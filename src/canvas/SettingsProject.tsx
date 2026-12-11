@@ -14,8 +14,9 @@ import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import type { Change } from '@/host/settingsClient.ts'
 import { cn } from '@/lib/utils'
 import { SETTINGS_TARGETS, type SettingsAnswer } from '@/shared/agentSettings.ts'
-import { CARE_BOUNDS, CARE_COUNTS, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
-import { PARENT_WORDS, parentCountFromInput, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
+import { CARE_BOUNDS, CARE_COUNTS, CARE_HEADING, careCountFromInput, type CareCount } from '@/shared/checkoutCare.ts'
+import { PARENT_WORDS, type ParentChange, type ParentsView } from '@/shared/orchestrator.ts'
+import { parentCountRead } from '@/shared/countRead.ts'
 import { BASE_BRANCH_SAID, type BaseBranch, type Project } from '@/shared/projects.ts'
 import { TRACKER_NEWS_WORDS } from '@/shared/trackerNews.ts'
 import { NOTICE_WORDS } from '@/shared/trackerNotices.ts'
@@ -171,7 +172,7 @@ export function CheckoutCareSettings({ answer, onChange }: { answer: SettingsAns
   return (
     <>
       <Heading id="worktrees" lead={CARE_WORDS.lead}>
-        Worktree folders
+        {CARE_HEADING}
       </Heading>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2" data-checkout-care>
         {CARE_COUNTS.map((which) => (
@@ -254,7 +255,12 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
                 description={words.about(bounds.min, bounds.max, bounds.default)}
                 value={view.settings[which]}
                 bounds={bounds}
-                read={(text) => parentCountFromInput(which, text)}
+                read={(text) => {
+                  /* Past the bounds is refused in words, never clamped and saved (#741); the field goes back to what is kept. */
+                  const got = parentCountRead(which, text)
+                  setTrouble(got.ok ? null : got.why)
+                  return got.ok ? got.value : null
+                }}
                 onChange={(next) => save({ [which]: next })}
                 inputAttrs={{ 'data-parents-count': which }}
               />

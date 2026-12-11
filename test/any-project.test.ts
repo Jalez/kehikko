@@ -243,10 +243,10 @@ describe('what agents read at the door', () => {
     expect(edit.description).toContain('Pass project')
     expect(edit.description).toContain('never write .kehikot/host/spaces.json')
     for (const tool of tools) {
-      /* About this machine, not a project: the storage overview, Kehikot's own logs, a recording of the host's performance, and restarting a module's server (its ask goes to the conversation's own project). */
+      /* About this machine, not a project: the storage overview, Kehikot's own logs, a recording of the host's performance, restarting a module's server (its ask goes to the conversation's own project), and uninstalling a module. */
       /* So is clearing the Inbox: only the project the conversation's place token names (`clearing.ts`), never one it names. */
-      /* The project orchestrator's own tools act in its own project only, which its key says (protocol 2.122.0): they take none. */
-      if (['my_place', 'storage', 'read_logs', 'record_performance', 'restart_module', 'close_my_items', 'propose_clearing', 'start_in_space', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration'].includes(tool.name)) continue
+      /* The project orchestrator's own tools act in its own project only, which its key says (protocol 2.122.0): they take none. So does my_worktree, for the conversation's own space. */
+      if (['my_place', 'storage', 'read_logs', 'record_performance', 'restart_module', 'uninstall_module', 'close_my_items', 'propose_clearing', 'start_in_space', 'my_worktree', 'set_space_orchestration', 'watch', 'read_orchestration', 'propose_orchestration', 'close_run'].includes(tool.name)) continue
       expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toContain('project')
     }
   })

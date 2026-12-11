@@ -1,8 +1,10 @@
 import type { Database } from 'bun:sqlite'
+import type { z } from 'zod'
 import {
   linkKey,
   linkRefusal,
   eachSpace,
+  familyOf,
   mapSpaces,
   sameSpace,
   spaceAt,
@@ -42,6 +44,7 @@ import { listProjects, type Project } from '../projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, readSpaceLinksView, stackedOf, type LinkEdit } from '../projects/spaceLinks.ts'
 import { eachStateNode, plansOf, readSpaceStates, sessionsBySpace } from '../projects/spaceStates.ts'
 import { rootSections, spaceTreeView } from '../projects/spaces.ts'
+import { alsoUnderSaid } from '../projects/spaceParents.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
 import { spaceStore } from '../base/spaceStore.ts'
@@ -68,7 +71,11 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 /** Who an edit is for: the person, or an agent's conversation (its module and session id). */
-export type EditWho = { kind: 'person' } | { kind: 'agent'; module: string; session: string }
+export type EditWho = { kind: 'person' } | AgentWho
+/** An agent's conversation, by its module and session id: whose an agent's link is. */
+export type AgentWho = { kind: 'agent'; module: string; session: string }
+/** One edit of a link, as `spaces.link` takes it (protocol 2.132.0). */
+export type SpacesLinkParams = z.infer<typeof spacesLinkParams>
 
 export interface SpaceMapDeps {
   db: Database
@@ -163,6 +170,8 @@ export class SpaceMap {
     const tree = mapSpaces(held, (node, path, children: SpaceMapNode[]): SpaceMapNode => ({
       id: node.id,
       name: node.name,
+      /* Protocol 2.159.0 (#675): the other parents it is listed under, those that name a space; the protocol's `rooted` shows it under each. */
+      ...alsoUnderSaid(held, node, path),
       kehikko: kehikkoOf(path.join('/')),
       sections: (node as HeldNode).sections?.map((one) => ({ ...one })) ?? [],
       section: (node as HeldNode).section ?? null,
@@ -237,6 +246,8 @@ export class SpaceMap {
     const named = new Map(nodes.map((node) => [node.key, node.name]))
     const stateOf = new Map(nodes.map((node) => [node.key, node.state]))
     const now = new Date(this.deps.now?.() ?? Date.now()).toISOString()
+    /* The children of the space asked about, by their home paths: its own and those listed under it from elsewhere (#675). */
+    const kids = asked ? new Set((familyOf(spaceTreeView(root), asked)?.children ?? []).map((child) => child.ids.join('/'))) : null
     const states: SpaceStateRow[] = nodes.map((node) => {
       const row: SpaceStateRow = { space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)), turn: null, turnWhy: '' }
       /*
@@ -244,7 +255,7 @@ export class SpaceMap {
        * included — the one rule (`spaceTurnOf`) over the child's own facts its planners keep (`own.marked`, `own.aside`),
        * the conversations placed in it, and the blocks links into it that are not done.
        */
-      if (asked === null || node.path.length !== asked.length + 1 || !sameSpace(node.path.slice(0, asked.length), asked)) return row
+      if (!kids?.has(node.path.join('/'))) return row
       /* From the store (`plansUnder`), not a walk of each child's subtree on the disk per read (#611). */
       const own = spaceStore.plansUnder(root, node.path).filter((one) => sameSpace(one.ids, node.path) && one.own).map((one) => one.own!)
       const live = sessions?.get(node.key) ?? []
@@ -372,10 +383,19 @@ export class SpaceMap {
     const by = here!
     if (asked.named && asked.project !== by.project.path) return declined(SPACE_MAP_SAYS.elsewhere)
     if (by.project.missing) return declined(SPACE_MAP_SAYS.noProject)
-    const held = this.deps.parentRefusal?.(by) ?? null
+    return this.byAgent(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) }, by)
+  }
+
+  /**
+   * An agent's edit of the links, whichever way it came — a module's server (`fromServer`) or the door's `link_spaces`:
+   * held while the parent that started its conversation is stopped, made as the agent's (`edit`), and, when it is a
+   * parent's own link below it in the same project, logged with Take back. `here`: the conversation's place, when known.
+   */
+  byAgent(project: Project, params: SpacesLinkParams, who: AgentWho, here: Here | null): SpacesLinkResult {
+    const held = here ? (this.deps.parentRefusal?.(here) ?? null) : null
     if (held) return declined(held)
-    const done = this.edit(by.project, parsed.data, { kind: 'agent', module: by.module!, session: sessionIdOf(by.conversation, token!) })
-    if (done.outcome === 'changed' && parsed.data.act === 'add') this.deps.linkedBy?.(by, { from: [...parsed.data.from], to: [...parsed.data.to], kind: parsed.data.kind })
+    const done = this.edit(project, params, who)
+    if (done.outcome === 'changed' && params.act === 'add' && here && here.project.id === project.id) this.deps.linkedBy?.(here, { from: [...params.from], to: [...params.to], kind: params.kind })
     return done
   }
 

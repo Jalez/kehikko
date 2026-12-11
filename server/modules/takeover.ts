@@ -49,8 +49,12 @@ export interface Processes {
   cwdOf(pid: number): Promise<string | null>
   /** That process's group, or `null` when it is gone. */
   groupOf(pid: number): Promise<number | null>
+  /** The command line that process runs, or `null` when it is gone. Said to a person; never run. */
+  commandOf(pid: number): Promise<string | null>
   /** Signal a whole process group. */
   signalGroup(pgid: number, signal: NodeJS.Signals): void
+  /** Signal one process, and nothing else (`whoAnswers.ts`). */
+  signal(pid: number, signal: NodeJS.Signals): void
   /** Whether nothing is listening on that port any more. */
   portFree(port: number): Promise<boolean>
   /** This host's own process group, which is never signalled. */
@@ -69,7 +73,7 @@ export type TakeOver =
 
 const POLL_MS = 250
 /** After SIGKILL the kernel lets go of the socket almost at once; this is only a bound. */
-const KILL_GRACE_MS = 2000
+export const KILL_GRACE_MS = 2000
 
 /** Whether `path` is `root` or sits inside it, compared after symlinks are resolved. */
 export function within(path: string, root: string): boolean {
@@ -206,7 +210,8 @@ export async function takeOver(id: string, run: Runnable, os: Processes): Promis
   return stopped.kind === 'unproven' ? refuse(stopped.detail) : stopped
 }
 
-async function freed(port: number, ms: number, os: Processes): Promise<boolean> {
+/** Whether the port came free within `ms`, asked every `POLL_MS`. Only after a signal this host sent. */
+export async function freed(port: number, ms: number, os: Processes): Promise<boolean> {
   for (let waited = 0; waited < ms; waited += POLL_MS) {
     if (await os.portFree(port)) return true
     await os.sleep(POLL_MS)
@@ -266,10 +271,23 @@ export const systemProcesses: Processes = {
       return null
     }
   },
+  async commandOf(pid) {
+    try {
+      const out = await ask('ps', ['-o', 'command=', '-p', String(pid)])
+      return out?.trim().split('\n')[0]?.trim().slice(0, 300) || null
+    } catch {
+      return null
+    }
+  },
   signalGroup(pgid, signal) {
     /* The last line of defence, repeated here so no caller can get it wrong. */
     if (!Number.isInteger(pgid) || pgid <= 1) throw new Error(`refusing to signal process group ${pgid}`)
     process.kill(-pgid, signal)
+  },
+  signal(pid, signal) {
+    /* Never init, never this host, never a group (a negative pid): one process. */
+    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) throw new Error(`refusing to signal process ${pid}`)
+    process.kill(pid, signal)
   },
   async portFree(port) {
     try {
