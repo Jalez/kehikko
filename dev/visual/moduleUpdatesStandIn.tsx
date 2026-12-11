@@ -147,6 +147,19 @@ export function notesBody(tag: string): string {
       'Works with Kehikot 0.7.83 and later.',
     ].join('\n')
   }
+  if (tag === 'v1.63.20') {
+    /* A long headline from before the headline rule, and a long detail: both wrap, neither is cut. */
+    return [
+      '#### New',
+      '',
+      '- **A conversation that was already open can now use a module that was installed or updated after it started.** It no longer has to be closed and started again: the module’s tools are offered to it at its next turn, and its log says when they arrived.',
+      '- **Space runs chart.** Each space’s runs, drawn over time, in its own tab.',
+      '',
+      '#### Fixed',
+      '',
+      '- **Held port on restart.**',
+    ].join('\n')
+  }
   return `### What's new\n- **What ${tag} brings.** In more words.`
 }
 

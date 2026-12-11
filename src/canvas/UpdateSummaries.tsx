@@ -119,13 +119,12 @@ export function UpdateSummaries({
   return (
     <ul className="text-foreground space-y-0.5 pt-1" data-testid="updates-summaries">
       {shown.map((line, i) => (
-        <li key={`${line.tag}-${i}`} className="flex h-4 items-center gap-1.5" data-testid="updates-summary" data-tag={line.tag}>
+        <li key={`${line.tag}-${i}`} className="flex min-h-4 items-start gap-1.5 leading-4" data-testid="updates-summary" data-tag={line.tag}>
           <span aria-hidden className="text-muted-foreground shrink-0">
             •
           </span>
-          <span className="min-w-0 flex-1 truncate" title={line.text}>
-            {line.text}
-          </span>
+          {/* Wrapped, never cut: the whole headline is read. */}
+          <span className="min-w-0 flex-1 break-words">{line.text}</span>
         </li>
       ))}
       {Array.from({ length: waiting }, (_, i) => (

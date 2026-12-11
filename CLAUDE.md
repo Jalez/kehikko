@@ -476,9 +476,12 @@
 
 - Nobody bumps, writes notes or tags by hand. Every host pull request carries a
   `## Release note` section (`.github/pull_request_template.md`): one line for
-  the app's release page (`**Short bold lead.** One plain sentence.`), or
-  `none` when nothing changes for the person. The `release note` check
-  (`.github/workflows/release-note.yml`) fails a PR without it, or whose line
+  the app's release page (`**Headline of 2-4 words.** One plain sentence.`), or
+  `none` when nothing changes for the person. The headline is what What's new
+  and the Updates menu show (`src/host/noteChange.ts`); the sentence is folded
+  under it. The format is the protocol's (its release-notes doc). The `release note` check
+  (`.github/workflows/release-note.yml`) fails a PR without it, whose headline
+  is over 6 words, or whose line
   names a module or a vendor.
 - kehikko-desktop's `auto-release.yml` runs hourly from its `main`: it compares
   this repository's `main` with the commit the latest app release was built from

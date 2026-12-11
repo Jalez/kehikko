@@ -6,7 +6,8 @@
  * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
  * At every width it fails when the page scrolls sideways, when the update line or "What's new" is not inside the
- * module's own row, or when "What's new" is cut off.
+ * module's own row, or when "What's new" is cut off. A release with a long headline (`long`) and its What's new open with
+ * the long detail unfolded (`notes`) fail when any line of the notes is cut instead of wrapped.
  *
  *     node dev/visual/module-updates.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -19,7 +20,7 @@ const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-module-updates-shots')
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
-const STATES = ['offer', 'several', 'reading', 'failed', 'updated']
+const STATES = ['offer', 'several', 'reading', 'failed', 'updated', 'long', 'notes']
 /* What each state must show inside the module's row. */
 const MUST = {
   offer: '[data-testid="updates-gist"]',
@@ -27,7 +28,11 @@ const MUST = {
   reading: '[data-testid="updates-gist-reading"]',
   failed: '[data-testid="updates-gist-failed"]',
   updated: '[data-module-updated]',
+  long: '[data-testid="updates-gist"]',
+  notes: '[data-testid="updates-gist"]',
 }
+/* The lines of notes that must wrap, never be cut: the gist, and in What's new each headline and detail. */
+const NOTE_LINES = '[data-testid="updates-gist"], [data-note-change] strong, [data-note-detail]'
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -52,7 +57,14 @@ try {
         await row.locator(MUST[state]).waitFor({ state: 'attached', timeout: 5000 })
         await page.waitForTimeout(150)
         if (state === 'updated') await row.locator('[data-module-updated]').focus()
-        const fit = await page.evaluate((must) => {
+        if (state === 'notes') {
+          await row.locator('[data-testid="updates-whats-new"]').click()
+          const change = page.locator('[role="dialog"] [data-note-change] summary').first()
+          await change.waitFor({ state: 'visible', timeout: 5000 })
+          await change.click()
+          await page.waitForTimeout(150)
+        }
+        const fit = await page.evaluate(([must, lines]) => {
           const row = document.querySelector('[data-module-row="kehikot.example"]')
           const whatsNew = document.querySelector('[data-testid="updates-whats-new"]')
           const change = document.querySelector('[data-inline-update-change]')
@@ -64,9 +76,14 @@ try {
             right: whatsNew ? whatsNew.getBoundingClientRect().right : 0,
             seen: Boolean(shown && shown.width > 0 && shown.height > 0),
             sizes: { row: size(row?.getBoundingClientRect()), change: size(change?.getBoundingClientRect()), must: size(shown) },
+            /* A line of the notes that is cut (an ellipsis, or wider than its box) instead of wrapped. */
+            cut: [...document.querySelectorAll(lines)]
+              .filter((one) => getComputedStyle(one).textOverflow === 'ellipsis' || one.scrollWidth > one.clientWidth + 1)
+              .map((one) => one.textContent?.slice(0, 40)),
           }
-        }, MUST[state])
-        if (fit.scrolls || !fit.inside || !fit.seen || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        }, [MUST[state], NOTE_LINES])
+        if (state === 'notes' && !(await page.locator('[role="dialog"] details[open] [data-note-detail]').count())) fit.cut.push('the detail did not open')
+        if (fit.scrolls || !fit.inside || !fit.seen || fit.right > width || fit.cut.length) failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
         shots += 1
       }
