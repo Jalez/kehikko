@@ -195,6 +195,9 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     const done = await call('propose_clearing', { ids: ['m.tests/t1', 'b.agent/j1', 'm.tests/t1'], why: 'These finished an hour ago.' }, doorOf(hereOf('c1')))
     expect(done.failed).toBe(false)
     expect(done.text).toContain('Nothing was cleared')
+    /* Where its button is, and how to take the person there (kehikko#743). */
+    expect(done.text).toContain('the line “Agent proposes clearing 2 items”, its button “Clear them”')
+    expect(done.text).toContain('jump with inbox: { module: "kehikko.clearing", id: "proposal:1" }')
     expect(away()).toEqual([])
     const [proposal, ...rest] = host()
     expect(rest).toEqual([])
@@ -478,5 +481,39 @@ describe('read_inbox and close_my_items agree on whose an item is (#588)', () =>
       const read = await call('read_inbox', { kehikko: canvasId(), scope: 'everywhere', earlier: 0 }, doorOf(hereOf('c1', 'a.agent', project, { space: at.space })))
       expect(marksOf(read.text)).toEqual(PLACES.map((_, n) => `a.agent/i${n}`))
     }
+  })
+})
+
+describe('jump with inbox: the person taken to a line of Kehikot’s own, its buttons lit (kehikko#743)', () => {
+  const jumping = (orders: unknown[], answer: { ok: boolean; why: string } | null = { ok: true, why: '' }): Door => {
+    const screen = listCanvases(db).find((one) => one.project === project.id)!
+    return {
+      ...doorOf(hereOf('c1')),
+      which: () => ({ ok: true, id: screen.id }),
+      jumps: new Map(),
+      now: () => clock,
+      headers: { jump: async (kehikko: number, order: unknown) => (orders.push({ kehikko, order }), answer) },
+    } as unknown as Door
+  }
+
+  test('a proposal’s line: opened on the page on screen, by its module and id; nothing is answered', async () => {
+    seed()
+    await call('propose_clearing', { ids: ['m.tests/t1'], why: 'Done.' }, doorOf(hereOf('c1')))
+    const orders: unknown[] = []
+    const went = await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:1' } }, jumping(orders))
+    expect(went.failed).toBe(false)
+    expect(went.text).toContain('Opened the person’s Inbox at the line “Agent proposes clearing 1 item”')
+    expect(orders).toEqual([{ kehikko: listCanvases(db).find((one) => one.project === project.id)!.id, order: { inbox: { module: CLEARING_MODULE, id: 'proposal:1', project: project.id } } }])
+    expect(away()).toEqual([])
+  })
+
+  test('refused: not a line of Kehikot’s own that waits for a press, one not there, a bad shape, or with a place too', async () => {
+    seed()
+    const orders: unknown[] = []
+    expect((await call('jump', { inbox: { module: 'm.tests', id: 't1' } }, jumping(orders))).text).toContain('not one of Kehikot’s own that waits')
+    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:9' } }, jumping(orders))).text).toContain('no open line of Kehikot’s own')
+    expect((await call('jump', { inbox: 'proposal:1' }, jumping(orders))).text).toContain('inbox is { module, id }')
+    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:1' }, space: 'auth' }, jumping(orders))).text).toContain('name one or the other')
+    expect(orders).toEqual([])
   })
 })

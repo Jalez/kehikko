@@ -3,6 +3,7 @@ import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
+import { inboxGo } from './inboxGo.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
@@ -373,6 +374,12 @@ export function useProjectSwitch({
   jumpedRef.current = (order) => {
     if (jumpsMade.current.includes(order.id)) return
     jumpsMade.current = [...jumpsMade.current.slice(-31), order.id]
+    /* An Inbox line of Kehikot's own, its buttons lit (Jalez/kehikko#743): the view stays; `app/inboxGo.ts`. */
+    if (order.inbox) {
+      const why = inboxGo.current ? inboxGo.current(order.inbox) : 'This page has no Inbox.'
+      void answerPress(order.id, why === null ? { ok: true, why: '' } : { ok: false, why })
+      return
+    }
     const before = placeRef.current
     if (!before) {
       void answerPress(order.id, { ok: false, why: 'No project is open on the page on screen.' })

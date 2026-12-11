@@ -17,6 +17,7 @@ import {
   recordOf,
 } from '../../src/shared/clearing.ts'
 import { isHostEntry, isHostQuestion, moduleSaid } from '../../src/shared/hostIds.ts'
+import { buttonWhere } from '../../src/shared/inboxLine.ts'
 import { byName, isDismissed, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { at, json, type RouteTable } from '../base/routes.ts'
 import type { Here } from '../messages/doorPlaces.ts'
@@ -408,7 +409,7 @@ export class Clearings {
     this.say(caller.project)
     return {
       ok: true,
-      said: `Proposed to the person: clearing ${itemsWord(held.length)}, as ONE item in their Inbox by Kehikot that names your conversation (proposal ${id}). Nothing was cleared: the person clears them with one press, or keeps them. Items that need them again by then are left.`,
+      said: `Proposed to the person: clearing ${itemsWord(held.length)}, as ONE item in their Inbox by Kehikot that names your conversation (proposal ${id}). Nothing was cleared: the person clears them with one press, or keeps them. Items that need them again by then are left. ${buttonWhere({ module: CLEARING_MODULE, id: proposalId(id) }, plainText(`${caller.name} proposes clearing ${itemsWord(held.length)}`, LIMITS.ACTIVITY_LABEL), CLEARING_CHOICES.yes)}`,
     }
   }
 

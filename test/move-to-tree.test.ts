@@ -112,6 +112,9 @@ describe('move_to_tree', () => {
     expect(inbox.entry(project.id, TREE_INBOX_MODULE, TREE_OFFER_ID)?.dismissed).not.toBeNull()
 
     expect(await call({ project: dir })).toEqual({ text: TREE_ASK_SAYS.asked(project.name), failed: false })
+    /* Where the button is, and how to take the person there (kehikko#743). */
+    expect(TREE_ASK_SAYS.asked(project.name)).toContain('its button “Move it”')
+    expect(TREE_ASK_SAYS.asked(project.name)).toContain('jump with inbox: { module: "kehikko.tree", id: "move-to-tree" }')
     expect(treeSwitched(dir)).toBe(false)
     const line = inbox.entry(project.id, TREE_INBOX_MODULE, TREE_OFFER_ID)
     expect(line?.label).toBe(TREE_OFFER_SAYS.label)
