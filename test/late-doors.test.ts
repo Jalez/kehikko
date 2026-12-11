@@ -44,6 +44,7 @@ describe('a module door connected after the conversation started', () => {
     const session = openSession(db, 'claude', 1_000)
     recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
     const door = doorFor(session)
+    await late.refresh()
     expect(await names(door)).toEqual(expect.arrayContaining(['try__read_try', 'try__press_try']))
     const answer = await ask(door, 'tools/call', { name: 'try__read_try', arguments: { project: '/p' } })
     expect((answer.body as { result: { content: { text: string }[] } }).result.content[0]!.text).toBe('Nothing has been tried.')
@@ -53,6 +54,7 @@ describe('a module door connected after the conversation started', () => {
   test('a conversation started after it has the module’s own server, and is given no relay', async () => {
     recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
     const session = openSession(db, 'claude', 3_000)
+    await late.refresh()
     expect((await names(doorFor(session))).some((name) => name.startsWith('try__'))).toBe(false)
   })
 
@@ -60,6 +62,7 @@ describe('a module door connected after the conversation started', () => {
     const session = openSession(db, 'claude', 1_000)
     recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
     const door = doorFor(session, true)
+    await late.refresh()
     const listed = await names(door)
     expect(listed).toContain('try__read_try')
     expect(listed).not.toContain('try__press_try')
@@ -73,6 +76,7 @@ describe('a module door connected after the conversation started', () => {
     await names(door)
     expect(holdsStaleList(door)).toBe(false)
     recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
+    await late.refresh()
     const answered = await ask(door, 'tools/call', { name: 'my_place', arguments: {} })
     expect((answered as { notify?: unknown[] }).notify).toEqual([{ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }])
     keepListed(db, session, revisionOf([]))
@@ -82,6 +86,7 @@ describe('a module door connected after the conversation started', () => {
     const session = openSession(db, 'claude', 1_000)
     recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp?kehikot-place=someone-elses-token-xxxxxxx', title: 'Try it' }, 2_000)
     const token = 'A'.repeat(32)
+    await late.refresh()
     await ask(doorFor(session, false, token), 'tools/call', { name: 'try__read_try', arguments: { project: '/p', placeToken: token } })
     const last = calls.at(-1)!
     expect(new URL(last.url).searchParams.getAll('kehikot-place')).toEqual([token])
@@ -116,3 +121,76 @@ describe('names: the host’s own always win, and nothing collides', () => {
   })
 })
 
+
+describe('never waited on (#784)', () => {
+  test('tools/list answers in under a second with a stalled module door and a slow one; they are left out, then told', async () => {
+    const session = openSession(db, 'claude', 1_000)
+    const stalled = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) })
+    const quick = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: TRY_TOOLS } }) })
+    try {
+      recordMade(db, { module: 'kehikot.stalled', name: 'stalled', url: `http://127.0.0.1:${stalled.port}/mcp`, title: 'Stalled' }, 2_000)
+      recordMade(db, { module: 'kehikot.try', name: 'try', url: `http://127.0.0.1:${quick.port}/mcp`, title: 'Try it' }, 2_000)
+      const real = new LateDoors(db)
+      const moved: number[][] = []
+      real.onMoved = (at) => moved.push([...at])
+      const door = { ...(doorFor(session) as object), late: real } as unknown as Door
+      for (const round of [1, 2, 3]) {
+        const started = performance.now()
+        const listed = await names(door)
+        expect(performance.now() - started).toBeLessThan(1000)
+        expect(listed).toContain('my_place')
+        expect(listed.some((name) => name.startsWith('stalled__'))).toBe(false)
+        if (round === 1) await Bun.sleep(300)
+      }
+      /* The quick door was read in the background, listed from then on, and the move was told. */
+      expect(await names(door)).toContain('try__read_try')
+      expect(moved.length).toBeGreaterThan(0)
+      expect(real.touched(moved[0]!, session)).toBe(true)
+    } finally {
+      stalled.stop(true)
+      quick.stop(true)
+    }
+  })
+
+  test('a door that answered is not asked again; one that did not is asked again only after RETRY_MS', async () => {
+    let now = 10_000
+    let asked = 0
+    let up = false
+    const counting = new LateDoors(db, async () => {
+      asked++
+      if (!up) throw new Error('down')
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: TRY_TOOLS } }))
+    }, () => now)
+    recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
+    await counting.refresh()
+    await counting.refresh()
+    expect(asked).toBe(1)
+    up = true
+    now += 60_001
+    expect(await counting.refresh()).toBe(true)
+    await counting.refresh()
+    expect(asked).toBe(2)
+  })
+
+  test('a stream whose session a move touches is told; one made after the door is not', async () => {
+    const { ToolStreams } = await import('../server/mcp/toolListChanged.ts')
+    const streams = new ToolStreams()
+    const before = openSession(db, 'claude', 1_000)
+    const after = openSession(db, 'claude', 5_000)
+    const read = async (response: Response) => {
+      const reader = response.body!.getReader()
+      const chunks: string[] = []
+      for (let i = 0; i < 2; i++) {
+        const got = await Promise.race([reader.read(), Bun.sleep(50).then(() => null)])
+        if (!got || got.done) break
+        chunks.push(new TextDecoder().decode(got.value))
+      }
+      return chunks.join('')
+    }
+    const a = streams.open(before, false)
+    const b = streams.open(after, false)
+    streams.tell((session) => late.touched([2_000], session))
+    expect(await read(a)).toContain('notifications/tools/list_changed')
+    expect(await read(b)).not.toContain('notifications/tools/list_changed')
+  })
+})

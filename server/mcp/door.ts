@@ -394,7 +394,7 @@ export interface Door {
    * Module doors connected after a conversation started, relayed as `<server>__<tool>` until it restarts and has them
    * itself (`lateDoors.ts`, Jalez/kehikko#773).
    */
-  late?: Pick<LateDoors, 'refresh' | 'toolsFor' | 'find' | 'call'>
+  late?: Pick<LateDoors, 'kick' | 'refresh' | 'toolsFor' | 'find' | 'call'>
   /** The calling session's own place token, when it has one: what a relayed call carries, as its direct call would. */
   placeToken?: string | null
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
