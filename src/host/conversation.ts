@@ -389,8 +389,7 @@ export class Conversation {
   private readonly loadingAfterMs: number
   private readonly wentTimeoutMs: number
   private readonly pressedTimeoutMs: number
-  private readonly pressed: () => boolean
-  private readonly spentPresses: SpentPresses
+  private readonly pressed: (method: string) => boolean
 
   constructor(
     private readonly frame: Pick<HTMLIFrameElement, 'contentWindow'>,
@@ -419,12 +418,11 @@ export class Conversation {
       loadingAfterMs?: number
       wentTimeoutMs?: number
       pressedTimeoutMs?: number
-      /** Whether the person's press into this frame is fresh now (`pressFreshFor`); replaced in tests. */
-      pressed?: () => boolean
+      /** Whether the person's press into this frame is fresh now for `method` (`pressFreshFor`, spent by `SpentPresses`); replaced in tests. */
+      pressed?: (method: string) => boolean
     } = {},
   ) {
-    this.pressed = options.pressed ?? (() => pressFreshFor(moduleId))
-    this.spentPresses = new SpentPresses()
+    this.pressed = options.pressed ?? ((spent) => (method: string) => spent.take(moduleId, method, pressFreshFor(moduleId)))(new SpentPresses())
     this.name = options.name ?? moduleId
     this.entry = options.entry ?? null
     this.session = options.session ?? newSession()
@@ -1081,8 +1079,7 @@ export class Conversation {
          which is what it asked for. */
       /* Read NOW, synchronously, while the event that carried the request is
          being handled: the person's activation is transient. */
-      /* And spent, for an act one press backs once (`SpentPresses`). */
-      const pressed = this.spentPresses.take(this.moduleId, message.method, this.pressed())
+      const pressed = this.pressed(message.method)
       void this.ask(message.method, message.params, { pressed }).then((answer) => {
         if (this.closed) return
         this.post(

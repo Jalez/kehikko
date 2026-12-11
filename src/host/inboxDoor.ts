@@ -5,28 +5,12 @@ import {
   LIMITS,
   ROOT_SPACE_NAME,
   actNeedsPress,
-  inboxBatchResult,
   type InboxBatchResult,
-  inboxActResult,
-  inboxAnswerResult,
   inboxItemSchema,
-  inboxLogResult,
   inboxLogRowSchema,
-  inboxOpenResult,
-  inboxReadResult,
-  inboxUseResult,
-  inboxNoticesResult,
-  inboxNoticeActResult,
-  inboxNoticeWriteResult,
-  inboxNoticeReplyResult,
-  inboxNoticeUseResult,
-  inboxAdoptionResult,
-  inboxAdoptResult,
-  inboxAdoptWithResult,
-  inboxUntrackResult,
-  inboxUndoResult,
   isModuleIcon,
   methodParams,
+  methodResults,
   placeIsRoot,
   type InboxItem,
   type InboxNextKey,
@@ -486,39 +470,18 @@ export async function answerInbox(
   return checked(method, await answerUnchecked(method, rawParams, pressed, door, told, now))
 }
 
-/** The schema each method's answer is read with by a module. */
-const RESULTS: Record<string, { safeParse(data: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
-  'inbox.read': inboxReadResult,
-  'inbox.log': inboxLogResult,
-  'inbox.act': inboxActResult,
-  'inbox.answer': inboxAnswerResult,
-  'inbox.open': inboxOpenResult,
-  'inbox.use': inboxUseResult,
-  'inbox.adoption': inboxAdoptionResult,
-  'inbox.adopt': inboxAdoptResult,
-  'inbox.adoptWith': inboxAdoptWithResult,
-  'inbox.untrack': inboxUntrackResult,
-  'inbox.undo': inboxUndoResult,
-  'inbox.notices': inboxNoticesResult,
-  'inbox.noticeAct': inboxNoticeActResult,
-  'inbox.noticeWrite': inboxNoticeWriteResult,
-  'inbox.noticeReply': inboxNoticeReplyResult,
-  'inbox.noticeUse': inboxNoticeUseResult,
-  'inbox.adoptMany': inboxBatchResult,
-  'inbox.untrackMany': inboxBatchResult,
-}
-
 /**
  * The last check before an answer goes: one the module would refuse is never sent. What is
  * repaired is repaired above; this is the guard for anything that was not, said in one line, and
  * answered as a failure naming the field rather than as a shape the module cannot read.
  */
 function checked(method: string, answer: Answer): Answer {
-  const schema = RESULTS[method]
+  /* The schema each method's answer is read with by a module: the protocol's own (`methodResults`). */
+  const schema = (methodResults as Record<string, { safeParse(data: unknown): { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } }>)[method]
   if (!answer.ok || !schema) return answer
   const got = schema.safeParse(answer.data)
   if (got.success) return answer
-  const issue = got.error.issues[0]
+  const issue = got.error?.issues[0]
   const where = issue?.path.length ? issue.path.join('.') : 'the answer'
   console.warn(`[inbox] ${method}: not sent — ${where}: ${issue?.message ?? 'malformed'}`)
   return { ok: false, reason: 'failed', error: `The canvas could not answer ${method} in the protocol’s shape (${where}: ${issue?.message ?? 'malformed'}).` }

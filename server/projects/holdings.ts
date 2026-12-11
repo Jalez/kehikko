@@ -925,27 +925,6 @@ export interface RefEdited {
  * `add`: the ref goes into `refs` and into each of `parts` (which must be the epic's). Otherwise it
  * comes out of `refs` and out of every part. No change, no write. Never throws.
  */
-/**
- * Whether an epic holds `ref` as one of its own adopted refs (`refs`, the field `editEpicRef` writes), and in which of its
- * parts (`partRefs`): what a move takes out and an Undo puts back. Null when it does not hold it so (a plan may still
- * name it), or the file cannot be read.
- */
-export function epicRefHeld(root: string | null | undefined, slug: string, ref: string): { parts: string[] } | null {
-  if (!root || !SLUG.test(slug)) return null
-  let own: Record<string, unknown> | null
-  try {
-    own = parse(readFileSync(epicFile(root, slug), 'utf8'))
-  } catch {
-    return null
-  }
-  if (!own || !Array.isArray(own.refs) || !own.refs.includes(ref)) return null
-  const parts: string[] = []
-  if (own.partRefs && typeof own.partRefs === 'object' && !Array.isArray(own.partRefs)) {
-    for (const [id, list] of Object.entries(own.partRefs as Record<string, unknown>)) if (Array.isArray(list) && list.includes(ref)) parts.push(id)
-  }
-  return { parts }
-}
-
 export function editEpicRef(root: string | null | undefined, slug: unknown, ref: string, parts: readonly string[], add: boolean): RefEdited {
   const declined = (why: string): RefEdited => ({ outcome: 'declined', why })
   if (typeof slug !== 'string' || !SLUG.test(slug) || !root || !epicsIn(root)) return declined('There is no such epic in this project.')

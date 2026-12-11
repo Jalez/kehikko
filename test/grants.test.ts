@@ -97,6 +97,8 @@ const PARAMS: Record<string, unknown> = {
   'inbox.adoptWith': { module: 'a', id: 'b' },
   'inbox.untrack': { module: 'a', id: 'b' },
   'inbox.undo': { module: 'a', id: 'b' },
+  'inbox.adoptMany': { refs: ['!1'], epic: 'auth' },
+  'inbox.untrackMany': { refs: ['!1'] },
   'settings.open': { key: 'limit' },
   'page.window': { title: 'A page', html: '<p>x</p>' },
 }

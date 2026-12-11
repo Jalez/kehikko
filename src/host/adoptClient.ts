@@ -131,6 +131,15 @@ export async function postBatchUndo(project: number, id: string): Promise<Done> 
   return got?.result ?? { outcome: 'declined', changed: 0, why: got?.error ?? NO_ANSWER }
 }
 
+/** The Inbox door's batch acts for the open project (`InboxDoor.batches`), or another named by the call. */
+export function batchesDoor(projectId: number | null) {
+  return {
+    adoptMany: (params: { refs: readonly string[]; epic: string; parts: readonly string[] }, inProject?: number) => postAdoptMany(inProject ?? projectId ?? 0, params),
+    untrackMany: (refs: readonly string[], inProject?: number) => postUntrackMany(inProject ?? projectId ?? 0, refs),
+    undo: (id: string, inProject?: number) => postBatchUndo(inProject ?? projectId ?? 0, id),
+  }
+}
+
 export async function fetchUntracked(project: number): Promise<{ id: string; ref: string; title: string; at: number }[]> {
   return (await ask<{ untracked?: { id: string; ref: string; title: string; at: number }[] }>(`/host/inbox/untracked?project=${project}`))?.untracked ?? []
 }
