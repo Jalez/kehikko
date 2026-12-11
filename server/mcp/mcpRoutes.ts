@@ -50,6 +50,9 @@ export function mcpDesk(deps: McpRouteDeps): Desk & { streams: ToolStreams } {
   const streams = new ToolStreams()
   const table = routes(MCP_ROUTES, {
     door: async (request, url) => {
+      /* A tool call may take longer than the listener's idle timeout under load (a start, a busy store): the socket was
+         closed under it and the caller saw ECONNRESET for a call that went on to finish (#795). It is the caller's to end. */
+      deps.patient(request)
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
       if (!body || typeof body.method !== 'string') {
         return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'not a request' } }, 400)

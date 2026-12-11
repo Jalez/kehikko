@@ -1,3 +1,4 @@
+import { MESSAGE_KEY_PROPERTY, keyUsedSaid, type MessageKeys } from './messageKeys.ts'
 import {
   AGENT_DELIVERY,
   NOT_PLACED_HEAD,
@@ -71,10 +72,20 @@ export function withProject<T extends { inputSchema: Record<string, unknown> }>(
 
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
-  return messageTools(false).map(withProject).map((tool) => (tool.name === 'send_message' ? { ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` } : tool))
+  return messageTools(false)
+    .map(withProject)
+    .map((tool) => (tool.name === 'send_message' ? withKey({ ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` }) : tool))
+}
+
+/** `key` on `send_message` (#795): a retry after a failed call never sends the message twice (`messageKeys.ts`). */
+function withKey<T extends { inputSchema: Record<string, unknown> }>(tool: T): T {
+  const schema = tool.inputSchema as { properties?: Record<string, unknown> }
+  return { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...(schema.properties ?? {}), key: MESSAGE_KEY_PROPERTY } } }
 }
 
 export interface DoorMessageDeps {
+  /** What each sender's message keys became (`messageKeys.ts`, #795). Absent: keys are not kept. */
+  keys?: Pick<MessageKeys, 'sent' | 'keep'>
   /** The desk, as a module's server question reaches it (`messageRoutes.serverAnswer`). */
   serverAnswer(module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>, into?: Project | null): Promise<MessageAsked>
   /** The modules providing `agent.delivery` that are in use here. */
@@ -155,7 +166,13 @@ export async function answerDoorMessage(
   const project = into ?? here.project
   const me = { module: here.module, session: sessionIdOf(here.conversation, here.token) }
   if (name === 'send_message') {
+    /* Sent already with this key (#795): said, never sent twice. The sender is the conversation, by its module and session. */
+    const sender = `${me.module}\n${me.session}`
+    const was = deps.keys?.sent(project.id, sender, args.key) ?? null
+    if (was !== null) return { text: `${keyUsedSaid(was)} In ${project.name}.`, failed: false }
     const sent = await deps.serverAnswer(here.module, 'messages.send', { ...params, token: here.token }, into)
+    const id = sent.ok ? messageSendResult.safeParse(sent.data).data?.id : null
+    if (id) deps.keys?.keep(project.id, sender, args.key, id)
     return reached(sentAnswer(sent, params.to), sent, project, me, deps)
   }
   const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token }, into)
