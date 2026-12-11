@@ -351,8 +351,8 @@ describe('the running server and where a request came from', () => {
 
     /* And what the page changed is what is there now. */
     const after = await send('GET', '/host/canvases', undefined, {})
-    /* Each space made through the one writer got its own kehikko, named as the space. */
-    expect(after.body.canvases.map((one: { name: string }) => one.name).sort()).toEqual(['A first part', 'One', 'Two', 'renamed', 'third'])
+    /* A space made with no kehikko chosen uses its parent's: none was made for it (Jalez/kehikko#731). */
+    expect(after.body.canvases.map((one: { name: string }) => one.name).sort()).toEqual(['renamed', 'third'])
     expect(after.body.projects.map((one: { id: number }) => one.id)).toEqual([project])
     expect(readFileSync(at('claude.json'), 'utf8')).toBe(JSON.parse(before).agent)
   }, 60000)

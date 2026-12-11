@@ -43,6 +43,8 @@ export const TOOL_NAMES = [
   'module_settings',
   'kehikko_skills',
   'create_kehikko',
+  'read_kehikot',
+  'edit_kehikko',
   'send_message',
   'read_messages',
   'post_notice',
