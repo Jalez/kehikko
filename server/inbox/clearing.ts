@@ -38,7 +38,8 @@ import { OWNER_SAYS, ownerOf, ownsItem, type Owner } from './owner.ts'
  *    Clear them / Keep them. Only the person's answer (`POST /host/inbox/answer`, the page's, on a fresh
  *    press) clears — and then only the items still as they were proposed: one that changed state since
  *    (needs the person again) is left, and the person is told. Undo after. Dismissing the proposal declines it.
- *    One open proposal per conversation, `PER_HOUR` per project an hour; keys that name nothing, or the
+ *    One open proposal per conversation, which a second call adds to (asked again, so a press on what the
+ *    person saw before is refused); `PER_HOUR` new ones per project an hour; keys that name nothing, or the
  *    host's own items, are refused in words.
  *  - Undo (`POST /host/inbox/clearing/undo`, page-only, on the person's press; `inbox.undo` on the host's
  *    "closed" / "cleared" item): what is still put away as it was cleared is shown again.
@@ -357,12 +358,14 @@ export class Clearings {
     }
   }
 
-  /** Why the caller may not propose now (one open per conversation, `PER_HOUR` per project), or null. */
+  /** The caller's own open proposal, which a second call adds to (#746); null for none. */
+  #openOf(caller: Caller): Record | null {
+    return this.#ofProject(caller.project).find((one) => one.kind === 'proposed' && one.status === 'open' && one.module === caller.module && one.session === caller.session) ?? null
+  }
+
+  /** Why the caller may not file a new proposal now (`PER_HOUR` per project), or null. */
   #paced(caller: Caller): string | null {
     const records = this.#ofProject(caller.project)
-    if (records.some((one) => one.kind === 'proposed' && one.status === 'open' && one.module === caller.module && one.session === caller.session)) {
-      return 'Your conversation has a proposal open already: the person answers it first (or dismisses it). Nothing was proposed.'
-    }
     const lately = records.filter((one) => one.kind === 'proposed' && one.at > this.#now() - CLEARING_LIMITS.HOUR_MS).length
     if (lately >= CLEARING_LIMITS.PER_HOUR) {
       return `This project had ${CLEARING_LIMITS.PER_HOUR} proposals to clear in the last hour, the most it takes. Tell the person in this conversation instead. Nothing was proposed.`
@@ -395,15 +398,39 @@ export class Clearings {
     const why = whyOf(args.why, true, 'Nothing was proposed.')
     if ('refused' in why) return { ok: false, why: why.refused }
     this.#settle(caller.project)
-    const paced = this.#paced(caller)
+    const open = this.#openOf(caller)
+    const paced = open ? null : this.#paced(caller)
     if (paced) return { ok: false, why: paced }
     const held = this.#proposed(caller.project, args.ids)
     if ('refused' in held) return { ok: false, why: held.refused }
+    if (open) return this.#addTo(open, held, why.why)
     const id = this.#file(caller, 'proposed', held, why.why, 'open')
     this.say(caller.project)
     return {
       ok: true,
       said: `Proposed to the person: clearing ${itemsWord(held.length)}, as ONE item in their Inbox by Kehikot that names your conversation (proposal ${id}). Nothing was cleared: the person clears them with one press, or keeps them. Items that need them again by then are left.`,
+    }
+  }
+
+  /**
+   * More items for the caller's open proposal (#746), instead of a second one: the new ones are added, each once,
+   * up to `IDS` in all, and its reason gains the new one. It is asked again (`at` moves, so its `entered` does): an
+   * answer the person pressed on the proposal as it was is refused as out of date (`inboxRoutes.ts`), and nothing
+   * they did not see is cleared. Still only the person's press clears.
+   */
+  #addTo(record: Record, held: readonly Held[], why: string): Said {
+    const fresh = held.filter((one) => !record.items.some((had) => had.module === one.module && had.id === one.id))
+    if (!fresh.length) return { ok: true, said: `Every one of them is in your open proposal (proposal ${record.id}) already. Nothing was added.` }
+    if (record.items.length + fresh.length > CLEARING_LIMITS.IDS) {
+      return { ok: false, why: `Your open proposal names ${itemsWord(record.items.length)}; one proposal names at most ${CLEARING_LIMITS.IDS}. Nothing was added.` }
+    }
+    const items = [...record.items, ...fresh]
+    const reason = why && why !== record.why ? plainText(`${record.why} Also: ${why}`, CLEARING_LIMITS.WHY) : record.why
+    this.#db.query('update inbox_clearings set items = ?, why = ?, at = ? where id = ?').run(JSON.stringify(items), reason, Math.max(this.#now(), record.at + 1), record.id)
+    this.say(record.project)
+    return {
+      ok: true,
+      said: `Added ${itemsWord(fresh.length)} to your open proposal (proposal ${record.id}), which now names ${itemsWord(items.length)}. Nothing was cleared: the person clears them with one press, or keeps them.`,
     }
   }
 

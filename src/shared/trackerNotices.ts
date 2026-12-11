@@ -399,11 +399,10 @@ export function happenings(
     }
   }
 
-  /* The person's review asked for: by the reviewers when both readings had them, else by the roles. */
-  const meAt = me !== null && row.reviewers ? row.reviewers.find((r) => same(r.login, me))?.state : undefined
-  const meWas = me !== null && facts.reviewers ? facts.reviewers[lower(me)] : undefined
-  const askedNow = row.reviewers && facts.reviewers && me !== null ? meAt === 'requested' : Boolean(row.myRoles?.includes('reviewer-asked'))
-  const askedWas = row.reviewers && facts.reviewers && me !== null ? meWas === 'requested' : Boolean(facts.roles?.includes('reviewer-asked'))
+  /* The person's review asked for, by their role (`stillAsked` in server/trackers/roles.ts): asked, or their verdict
+     left behind by a push since (#745) — asked again. The same rule `stillTrue` keeps the item by. */
+  const askedNow = Boolean(row.myRoles?.includes('reviewer-asked'))
+  const askedWas = Boolean(facts.roles?.includes('reviewer-asked'))
   if (row.state === 'open' && askedNow && !askedWas) out.push({ kind: 'review-requested', at: now })
 
   /* Merged, closed, reopened — not when the person did it. */

@@ -6,6 +6,7 @@ import type { Narrowing, Inbox } from './inbox.ts'
 import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
 import { isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { itemsIn } from './inbox.ts'
+import { answeredAfter } from './wentOn.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
 import type { RouteTable } from '../base/routes.ts'
 
@@ -32,7 +33,7 @@ import type { RouteTable } from '../base/routes.ts'
  *  - `POST /host/inbox/migrate` — what the page kept in its own storage, once.
  *  - `POST /host/inbox/use` — `{ module, use }`: the person's "Use inbox" switch for one module,
  *    machine-wide (`Inbox.use`). Every project's record is said to have changed.
- *  - `POST /host/inbox/answer` — `{ project, module, item, answer?, choice?, pressed: true }`: the
+ *  - `POST /host/inbox/answer` — `{ project, module, item, answer?, choice?, entered?, pressed: true }`: the
  *    person's answer to an entry's question (protocol 2.55.0), sent to the session the question
  *    names as the PERSON's message, by `INBOX_VIA`, and the entry marked answered (`answer` below).
  *
@@ -88,6 +89,7 @@ export const ANSWER_SAYS = {
   noHost: 'That is not a question Kehikot answers here. Nothing was sent.',
   /** Protocol 2.120.0: anything but the host's own question, a draft from a page opened before the update included. */
   answeredThere: INBOX_ANSWERED_THERE,
+  askedAgain: 'This was asked again since you saw it. Nothing was done: look at it again and answer that.',
 } as const
 
 const reply = (body: unknown, status = 200): Response =>
@@ -102,7 +104,9 @@ const notReported = (what: string, module: string | null): Response =>
   module === null ? reply({ ok: false, why: `${what} names the module.` }, 400) : reply({ ok: false, why: reservedSaid(module) }, 403)
 
 /** The host's own act on an answer to its own question (`isHostQuestion`), or why not. Nothing is ever sent to a session. */
-function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string, seen: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
+  /* Asked again since the person saw it (a proposal added to, #746): their press was on something else. */
+  if (typeof seen === 'number' && seen !== entry.entered) return Promise.resolve({ ok: false as const, why: ANSWER_SAYS.askedAgain })
   const acted = isHostQuestion(entry, 'answer') ? deps.hostAnswer?.(project, entry, text) : null
   return acted ?? Promise.resolve({ ok: false as const, why: ANSWER_SAYS.noHost })
 }
@@ -289,13 +293,15 @@ export function inboxDesk(deps: InboxDeps) {
         relays: deps.relays?.(module) ?? false,
         ...(loadedAt !== undefined ? { loadedAt } : {}),
       })
-      if (out.rev !== before) deps.changed(project, out.rev)
+      /* A question its conversation went on from is answered (#746): put away, and the record says so. */
+      const after = answeredAfter(inbox, project, module, out, !unplaced && !unreported)
+      if (after.rev !== before) deps.changed(project, after.rev)
       const missing = missingPlaceLine(module, items, out.unplaced ?? [])
       const key = `${project}\u0000${module}`
       if (missing !== null && logged.get(key) !== missing) console.warn(missing)
       if (missing === null) logged.delete(key)
       else logged.set(key, missing)
-      return reply({ ok: true, rev: out.rev, open: out.open, earlier: out.earlier, news: out.news })
+      return reply({ ok: true, ...after.body })
     }
 
     if (url.pathname === INBOX_ROUTES.notice.path) {
@@ -343,7 +349,7 @@ export function inboxDesk(deps: InboxDeps) {
       if (!isHostQuestion(entry, 'answer')) return reply({ ok: false, why: ANSWER_SAYS.answeredThere }, 409)
       const said = answerFor(entry, { answer: body.answer, choice: body.choice })
       if (!said.ok) return reply({ ok: false, why: said.why }, 409)
-      const done = await hostActs(deps, project, entry, said.text)
+      const done = await hostActs(deps, project, entry, said.text, body.entered)
       if (!done.ok) return reply({ ok: false, why: done.why }, 409)
       /* Marked against the question pressed: one the act asked in its place stays to be answered. */
       const marked = inbox.answer(project, module, id, said.text, { entered: entry.entered, text: entry.question?.text ?? '' })
