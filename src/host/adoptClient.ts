@@ -4,6 +4,8 @@
  * these is called (`answerInbox`). Adopting itself is the `/kehikko-spaces` skill's, in an agent conversation.
  */
 
+import type { InboxBatchResult } from 'kehikot-module-protocol'
+
 type Key = { module: string; id: string }
 
 /** Where the person stands in a project: the place a conversation started for them is filed at. */
@@ -108,6 +110,25 @@ export async function postUndo(project: number, key: Key): Promise<Done> {
 export async function undoLast(undismiss: () => number | null, project: number, key: Key): Promise<Done> {
   const shown = undismiss()
   return shown === null ? postUndo(project, key) : { outcome: 'done', changed: shown, why: '' }
+}
+
+/** Protocol 2.172.0: several refs as one act (`server/inbox/batches.ts`), on a module page's call made on the person's press. */
+export async function postAdoptMany(project: number, params: { refs: readonly string[]; epic: string; parts: readonly string[] }): Promise<InboxBatchResult> {
+  const got = await post<{ result?: InboxBatchResult; error?: string }>('/host/inbox/adopt-many', { project, refs: params.refs, epic: params.epic, parts: params.parts })
+  forgetAdoptions()
+  return got?.result ?? { outcome: 'declined', changed: 0, act: null, said: '', left: [], why: got?.error ?? NO_ANSWER }
+}
+
+export async function postUntrackMany(project: number, refs: readonly string[]): Promise<InboxBatchResult> {
+  const got = await post<{ result?: InboxBatchResult; error?: string }>('/host/inbox/untrack-many', { project, refs })
+  forgetAdoptions()
+  return got?.result ?? { outcome: 'declined', changed: 0, act: null, said: '', left: [], why: got?.error ?? NO_ANSWER }
+}
+
+export async function postBatchUndo(project: number, id: string): Promise<Done> {
+  const got = await post<{ result?: Done; error?: string }>('/host/inbox/batch/undo', { project, id })
+  forgetAdoptions()
+  return got?.result ?? { outcome: 'declined', changed: 0, why: got?.error ?? NO_ANSWER }
 }
 
 export async function fetchUntracked(project: number): Promise<{ id: string; ref: string; title: string; at: number }[]> {

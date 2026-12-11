@@ -6,7 +6,7 @@ import type { Here, Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
-import { forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
+import { forgetAdoptions, onAdoptionsForgotten, postAdoptMany, postBatchUndo, postUntrack, postUntrackMany, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { PARENT_INBOX_MODULE, parentItemInSpace } from '@/shared/orchestrator.ts'
 
@@ -697,6 +697,12 @@ export function useInboxWiring({
     clearing: clearingDoor(projectId),
     /* The person's Take back of a parent space's act, on its own item (`parentActItem`). */
     parents: parentActsDoor(projectId),
+    /* Several refs as one act with one Undo (protocol 2.172.0), on a module page's call made on the person's press. */
+    batches: {
+      adoptMany: (params, inProject) => postAdoptMany(inProject ?? projectId ?? 0, params),
+      untrackMany: (refs, inProject) => postUntrackMany(inProject ?? projectId ?? 0, refs),
+      undo: (id, inProject) => postBatchUndo(inProject ?? projectId ?? 0, id),
+    },
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),

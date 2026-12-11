@@ -21,7 +21,7 @@ import {
   type ModuleContext,
   type PressValue,
 } from 'kehikot-module-protocol'
-import { pressFreshFor } from './gesture.ts'
+import { SpentPresses, pressFreshFor } from './gesture.ts'
 import { CARRIES } from './carry.ts'
 import { fitContext } from './fitContext.ts'
 
@@ -390,6 +390,7 @@ export class Conversation {
   private readonly wentTimeoutMs: number
   private readonly pressedTimeoutMs: number
   private readonly pressed: () => boolean
+  private readonly spentPresses: SpentPresses
 
   constructor(
     private readonly frame: Pick<HTMLIFrameElement, 'contentWindow'>,
@@ -423,6 +424,7 @@ export class Conversation {
     } = {},
   ) {
     this.pressed = options.pressed ?? (() => pressFreshFor(moduleId))
+    this.spentPresses = new SpentPresses()
     this.name = options.name ?? moduleId
     this.entry = options.entry ?? null
     this.session = options.session ?? newSession()
@@ -1079,7 +1081,8 @@ export class Conversation {
          which is what it asked for. */
       /* Read NOW, synchronously, while the event that carried the request is
          being handled: the person's activation is transient. */
-      const pressed = this.pressed()
+      /* And spent, for an act one press backs once (`SpentPresses`). */
+      const pressed = this.spentPresses.take(this.moduleId, message.method, this.pressed())
       void this.ask(message.method, message.params, { pressed }).then((answer) => {
         if (this.closed) return
         this.post(
