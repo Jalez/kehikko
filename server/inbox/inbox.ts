@@ -49,7 +49,7 @@ import {
 } from '../../src/shared/inbox.ts'
 import { HOST_LISTS, isHostEntry, isHostList, isMuted, isReservedId, isUnverified } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../../src/shared/trackerNotices.ts'
-import { CLEARING_ACTS, isClearingAct, type ClearingAct } from '../../src/shared/clearing.ts'
+import { CLEARING_ACTS, clearable, isClearingAct, type ClearingAct } from '../../src/shared/clearing.ts'
 
 /**
  * The Inbox's record, on this machine and not in the project.
@@ -492,7 +492,7 @@ export class Inbox {
       const at = this.clock()
       for (const key of keys) {
         const was = this.entry(project, key.module, key.id)
-        if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered || was.state !== key.state || isHostEntry(was)) continue
+        if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered || was.state !== key.state || !clearable(was)) continue
         this.#write(project, { ...was, dismissed: was.entered })
         this.db
           .query('insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, ?)')

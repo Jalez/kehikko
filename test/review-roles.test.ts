@@ -275,8 +275,8 @@ describe('GitLab: the people of a merge request', () => {
     expect(mr.authorLogin).toBe('eread')
     expect(mr.assigneeLogins).toEqual(['eread'])
     expect(mr.discussions).toEqual({ resolved: 1, unresolved: 3 })
-    /* The pipeline was made after the commit (pushed later): the later of the two. */
-    expect(mr.lastPushAt).toBe('2026-10-20T23:29:22.000Z')
+    /* The newest commit's time, not the pipeline made after it: a pipeline is made by more than a push (#785). */
+    expect(mr.lastPushAt).toBe('2026-10-20T23:25:26.000Z')
     expect(read.people).toBeUndefined()
   })
 
