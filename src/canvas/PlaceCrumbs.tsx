@@ -134,7 +134,8 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       <BreadcrumbList className="min-w-0 flex-nowrap gap-0 text-xs sm:gap-0">
         {/* The project, one control at every depth: its name and chevron open the projects menu. At the narrowest
             its chevron alone, with no separator (there is no room for one). */}
-        <BreadcrumbItem className="min-w-0 shrink-[3] gap-0" data-crumb-projects="">
+        {/* Its floor is its own (`projectFloor`): the item does not give way past it, so where you are never draws over it. */}
+        <BreadcrumbItem className="min-w-12 shrink-[3] gap-0 max-[300px]:min-w-5 max-[220px]:min-w-4" data-crumb-projects="">
           <Projects {...projectsMenu} named onCloseAutoFocus={ret.onCloseAutoFocus} />
         </BreadcrumbItem>
         {mode === 'current' ? null : <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />}

@@ -247,8 +247,13 @@ describe('the breadcrumbs', () => {
     await wait(50)
     /* Escape in the search box, where the keyboard is as the list opens. */
     await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
-    await wait(50)
-    expect($('[data-space-picker]')).toBeNull()
+    /* Closed: gone, or on its way out (a slow machine may still be running its exit animation). */
+    const closed = () => {
+      const picker = $('[data-space-picker]')
+      return !picker || picker.getAttribute('data-state') === 'closed'
+    }
+    for (let i = 0; i < 40 && !closed(); i++) await wait(25)
+    expect(closed()).toBe(true)
   })
 
   test('the project’s chevron is the projects menu and holds only projects, at the root and below it', async () => {

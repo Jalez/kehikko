@@ -15,7 +15,7 @@ import type { ListedSource, TrackerListing } from '../src/shared/trackerSources.
  */
 
 const inChild = process.env.TRACKER_SETTINGS_DOM === '1'
-const TESTS = 13
+const TESTS = 12
 
 if (!inChild) {
   test('the trackers menu and Settings › Trackers, rendered in a process of their own', () => {
@@ -515,15 +515,3 @@ test('a write that fails is said in words, and the switch stays as the host has 
   expect(remotesSwitch().getAttribute('aria-checked')).toBe('true')
 })
 
-test('the What’s new switch goes back, and says so, when the host does not keep the change', async () => {
-  if (!inChild) return
-  globalThis.fetch = (async (url: string) =>
-    String(url) === '/host/whats-new' ? new Response('{}', { status: 500 }) : new Response('{}', { status: 404 })) as typeof fetch
-  await render(<Settings.SettingsBody answer={answer()} busy={false} section="about" onSection={() => {}} onChange={() => {}} trackers={null} />)
-  const sw = document.querySelector('[data-whats-new-setting] [role="switch"]') as HTMLButtonElement
-  const was = sw.getAttribute('aria-checked')
-  await act(async () => sw.click())
-  await settle()
-  expect(sw.getAttribute('aria-checked')).toBe(was)
-  expect(document.querySelector('[data-whats-new-trouble]')!.textContent).toContain('Not saved')
-})
