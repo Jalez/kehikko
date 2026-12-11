@@ -38,7 +38,7 @@ import type { ParentRow, ParentStore } from './store.ts'
  *   (`spacePressRefusal`), held before it gets here: a page, on the person's fresh press (`spaceMapRoutes.ts`), never a
  *   module's server (`serverAsk.ts`).
  *
- * - `spaces.runs { everywhere: true }` (protocol 2.167.0): every project this host holds at once, each run and waiting
+ * - `spaces.runs { everywhere: true }` (protocol 2.168.0): every project this host holds at once, each run and waiting
  *   start marked with its project's permanent id, and each project with any by name with its own limits (`everywhere`).
  *   Its news is `CONTENT_SPACES_EVERYWHERE`, moved in every project's content wherever `CONTENT_SPACES` is (`server.ts`).
  *   A cancel names a waiting start by its row, which no two projects share, so it is found in whichever project holds it.

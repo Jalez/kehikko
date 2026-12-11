@@ -8,7 +8,7 @@ import {
   type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
-import { NO_TREE_SAID, type SpaceAnswers } from './spaceAnswers.ts'
+import { NO_TREE_SAID, readRuns, type SpaceAnswers } from './spaceAnswers.ts'
 import {
   ANSWERED_BY_THE_SERVER,
   ANSWERED_BY_THE_VIEW,
@@ -629,10 +629,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'spaces.describe': ({ params, root, spaces }) => nothingToShow('spaces.describe', root && spaces?.describe ? spaces.describe(root, params) : { outcome: 'declined', why: NO_TREE_SAID, summary: null }),
   /* Protocol 2.161.0: the runs spaces started under a space, at work and waiting, and the limits, from what is held (`spaceRuns.ts`). */
   'spaces.runs': ({ params, root, spaces }) => {
-    const asked = params as { space?: string[]; everywhere?: true }
-    /* Protocol 2.167.0: every project at once, whichever (if any) this call stands in. */
-    if (asked.everywhere && spaces?.runsEverywhere) return nothingToShow('spaces.runs', spaces.runsEverywhere(root ?? null))
-    const said = root && spaces?.runs ? spaces.runs(root, asked.space) : null
+    const said = readRuns(spaces, root ?? null, params)
     return said ? nothingToShow('spaces.runs', said) : notMineToSay('This call is standing in no project, or this host was not given the runs its spaces started.')
   },
 

@@ -2409,7 +2409,7 @@ const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) 
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
-/* Protocol 2.167.0: what a reader of every project's runs (`spaces.runs { everywhere: true }`) follows, `CONTENT_SPACES_EVERYWHERE`:
+/* Protocol 2.168.0: what a reader of every project's runs (`spaces.runs { everywhere: true }`) follows, `CONTENT_SPACES_EVERYWHERE`:
    moved in EVERY project's content whenever any project's spaces move, so it is heard whichever project the reader stands in.
    At most once a second per project, as every topic; in memory only. */
 const everywhereNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES_EVERYWHERE)
