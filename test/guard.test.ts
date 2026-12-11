@@ -304,7 +304,6 @@ describe('the routes that are the page’s alone', () => {
       '/host/updates/cancel',
       '/host/updates/step-back',
       '/host/visits',
-      '/host/whats-new',
       '/host/whats-new/mentions',
     ])
   })

@@ -15,8 +15,10 @@ export interface DoorPaces {
   jumps: Map<number, number>
   /** When each conversation (`session:<id>`) and project (`project:<id>`) changed links between spaces. */
   links: Map<string, number[]>
+  /** When each conversation (`session:<id>`) and project (`project:<id>`) swapped a space's kehikko (`edit_space` swap). */
+  swaps: Map<string, number[]>
 }
 
 export function doorPaces(): DoorPaces {
-  return { arranges: new Map(), jumps: new Map(), links: new Map() }
+  return { arranges: new Map(), jumps: new Map(), links: new Map(), swaps: new Map() }
 }
