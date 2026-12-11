@@ -167,8 +167,6 @@ export interface Door {
     log(parent: number, act: 'kehikko' | 'kehikko-name' | 'kehikko-removed', target: string, undo: Record<string, unknown> | null): number
     logged(parent: number, limit?: number): { act: string; undo: Record<string, unknown> | null; takenBack: number | null }[]
   }
-  /** When each conversation and project swapped a space's kehikko (`paces.ts`). Absent: not paced. */
-  swaps?: Map<string, number[]>
   /** The door wrote this epic: every container showing it reads it again. See `server/projects/content.ts`. */
   epicWritten?(project: number, slug: string): void
   /** A project's dispositions file changed; see `dispositionsChanged` in `wake.ts`. */
