@@ -434,7 +434,7 @@ if (!inChild) {
       view.done()
     })
 
-    test('a new space’s kehikko is chosen beside its name: a new empty one unless one of the project’s, or a copy of one, is picked', async () => {
+    test('a new space’s kehikko is chosen beside its name: the parent’s unless a new empty one, one of the project’s, or a copy of one, is picked', async () => {
       const edits: unknown[] = []
       const host = document.createElement('div')
       document.body.appendChild(host)
@@ -474,7 +474,7 @@ if (!inChild) {
         })
       click(row('auth').querySelector('[data-space-add]')!)
       const options = [...document.querySelectorAll('select[data-new-space-kehikko] option')].map((one) => one.textContent)
-      expect(options).toEqual(['its kehikko: a new empty one', 'Main', 'Wide', 'a copy of Main', 'a copy of Wide'])
+      expect(options).toEqual(['its kehikko: the parent space’s', 'a new empty one', 'Main', 'Wide', 'a copy of Main', 'a copy of Wide'])
       name('Tokens')
       /* A new space says what it provides: none, or over 10 words, is said on the form and nothing is sent. */
       expect(document.querySelector('[data-space-summary-count]')!.textContent).toContain('0/10 words')
@@ -499,10 +499,16 @@ if (!inChild) {
       summarize('Who did what, when')
       choose('from:main')
       await enter()
+      click(row('auth').querySelector('[data-space-add]')!)
+      name('Scratch')
+      summarize('Loose notes')
+      choose('new')
+      await enter()
       expect(edits).toEqual([
         { create: { parent: ['auth'], name: 'Tokens', summary: 'Issues and checks access tokens' } },
         { create: { parent: ['auth'], name: 'Keys', summary: 'Signing keys', kehikko: { use: 'wide' } } },
         { create: { parent: ['auth'], name: 'Audit', summary: 'Who did what, when', kehikko: { from: { kehikko: 'main' } } } },
+        { create: { parent: ['auth'], name: 'Scratch', summary: 'Loose notes', kehikko: {} } },
       ])
       act(() => root.unmount())
       host.remove()

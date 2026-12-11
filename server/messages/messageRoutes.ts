@@ -21,6 +21,8 @@ import { OUTSIDE, OUTSIDE_BODY } from '../../src/shared/outside.ts'
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
 import { whomFor, type Whom } from './knockWhom.ts'
+import { byToken } from './knockNames.ts'
+import { peekAnswer } from './peekAnswer.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -107,6 +109,8 @@ export interface MessageDeps {
    * conversation): true working, false not, null when nothing says. Absent: nothing says.
    */
   working?(project: number, session: SessionKey): boolean | null
+  /** The question a session waits on the person for, as the Inbox holds it (`decisionAnswers.ts`, #694); null for none. */
+  decision?(project: number, session: SessionKey): string | null
 }
 
 /** Who the host's own word to one session is from (`hostSay`): Kehikot, under the host's id. */
@@ -228,7 +232,9 @@ function placeIn(here: Here, project: Project): Pick<Sender, 'epic' | 'parts' | 
   return { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null }
 }
 
-export function messageDesk(deps: MessageDeps) {
+export function messageDesk(given: MessageDeps) {
+  /* A knock names a session also by each token the host holds for it (`knockNames.ts`). */
+  const deps: MessageDeps = { ...given, changed: (project, whom) => given.changed(project, byToken(given.db, whom)) }
   const { messages, db } = deps
   const mutes = new MessageMutes(db)
   /** A muted module's own message, declined: nothing kept, nothing woken. */
@@ -394,6 +400,7 @@ export function messageDesk(deps: MessageDeps) {
     if (method === 'messages.notify') return notify(module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
+    if (method === 'messages.peek') return peekAnswer((token, limit) => serverAnswer(module, 'messages.read', { token, limit }, root, into), params)
     if (method === 'messages.send') {
       const asked = messageSendParams.safeParse(params ?? {})
       if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.send: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }

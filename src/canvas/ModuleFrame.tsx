@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
 
-import { readableBy } from '@/host/context.ts'
+import { readableBy } from '@/host/readableBy.ts'
 
 import { whileAway, whileFrozen } from '@/host/context.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'

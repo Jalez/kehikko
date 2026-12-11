@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-31 behaviours, 69 tests. `bun run verify` runs them (with the type check, the unit tests and the
+32 behaviours, 72 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -298,11 +298,23 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
-  Scenario Outline: A new space gets a new kehikko of its own, named after it
+  Scenario Outline: A new space uses its parent’s kehikko unless one is chosen
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And I count the project’s kehikot
     When an agent makes a space "Notes" in <space> without choosing a kehikko
+    Then "Notes" uses the kehikko of <space>
+    And no kehikko was made
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |
+
+  Scenario Outline: A new space asked to have a new empty kehikko gets one named after it
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When an agent makes a space "Notes" in <space> with kehikko: {}
     Then "Notes" uses a new kehikko called "Notes"
-    And it is not a copy of the kehikko of the space it was made in
 
     Examples:
       | space                 |

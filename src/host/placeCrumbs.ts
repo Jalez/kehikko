@@ -1,22 +1,22 @@
-import type { Space, SpaceNode } from 'kehikot-module-protocol'
+import type { Space } from 'kehikot-module-protocol'
 
-import { keyOf, levelRows, ROOT_SPACE_NAME, type Crumb } from '../shared/spaces.ts'
+import { ROOT_SPACE_NAME, type Crumb } from '../shared/spaces.ts'
 
 /**
- * The breadcrumbs in the bar: `Project › Space › Sub-space › Where you are`, every part a place to go.
+ * The breadcrumbs in the bar: `Project ▾ › Root › Space › Where you are ▾`, the same at every depth.
  *
- * One rule at every depth. The project is the root space (`ids` empty), the first part, called by the project's
- * name; every part but the last is two controls — its name, which goes there, and a chevron listing what is
- * beside it — and the last is one control listing what is beside it and what is inside it. The root is no
- * exception: what is beside the project is the other projects, and what is inside it is its top-level spaces,
- * exactly as for any space. What is beside and inside a space comes from the one tree walk (`levelRows`).
+ * The project comes first, and it is one control: its name and chevron open the projects menu, at every depth. Then
+ * the path of spaces, starting at the root space — called Root, as the space picker calls it, and the last part
+ * when the page stands at the root: `Project ▾ › Root ▾`. Every part but the last is two controls — its name, which
+ * goes there, and a chevron to the spaces beside it — and the last opens the space picker at where you are. Every
+ * list of spaces is the space picker's (`canvas/SpacePicker.tsx`); the projects menu holds only projects.
  *
- * As the bar narrows the middle folds into "…" (its menu lists what it holds), and at the narrowest only the
- * last part shows, its menu holding the whole way there on top (`crumbModeFor`). Pure, so the bar
- * (`canvas/PlaceCrumbs.tsx`) and the tests share it.
+ * As the bar narrows the spaces above the last fold into "…" (its menu lists them), and at the narrowest only the
+ * last part shows, the project by its chevron alone (`crumbModeFor`) — the root as any other depth. Pure, so the
+ * bar (`canvas/PlaceCrumbs.tsx`) and the tests share it.
  */
 
-/** The way from the project to where the page stands, the project first and where it stands last. */
+/** The way from the root space to where the page stands, Root first and where it stands last. */
 export interface PlaceCrumbs {
   path: Crumb[]
   /** Several sub-spaces of the last part picked side by side: how many (0 for none). */
@@ -30,36 +30,23 @@ export interface PlaceCrumbs {
 }
 
 /**
- * Where the page stands, as parts: the project, and the path of `here` under it. No space, or the whole project
- * (`all`): the project alone. `via` is the parent path the person came through, for a space linked under
+ * Where the page stands, as parts: Root, and the path of `here` under it. No space, or the whole project
+ * (`all`): Root alone. `via` is the parent path the person came through, for a space linked under
  * several (null until the tree says a space has more than one parent).
  */
-export function crumbsOf(project: { name: string } | null, here: Space | null, all: boolean, via: Crumb[] | null = null): PlaceCrumbs {
-  const root: Crumb = { ids: [], name: project?.name ?? ROOT_SPACE_NAME }
+export function crumbsOf(here: Space | null, all: boolean, via: Crumb[] | null = null): PlaceCrumbs {
+  const root: Crumb = { ids: [], name: ROOT_SPACE_NAME }
   if (all || !here) return { path: [root], picked: 0, via: null }
   const path = [root, ...here.path.map((step, index) => ({ ids: here.path.slice(0, index + 1).map((one) => one.id), name: step.name || step.id }))]
   return { path, picked: here.picked.length, via }
 }
 
-/** The spaces beside one (its siblings, itself left out). The root's are the other projects: not in the tree. */
-export function besideOf(tree: readonly SpaceNode[], ids: readonly string[]): Crumb[] {
-  if (!ids.length) return []
-  const self = keyOf(ids)
-  return levelRows(tree, ids.slice(0, -1))
-    .filter((row) => keyOf(row.ids) !== self)
-    .map((row) => ({ ids: row.ids, name: row.name || row.ids[row.ids.length - 1]! }))
-}
-
-/** The spaces inside one (its children); the root's are the project's top-level spaces. */
-export function insideOf(tree: readonly SpaceNode[], ids: readonly string[]): Crumb[] {
-  return levelRows(tree, ids).map((row) => ({ ids: row.ids, name: row.name || row.ids[row.ids.length - 1]! }))
-}
-
 /**
  * How the parts are drawn at a bar `width`:
  *  - `full`: every part, each name cut with an ellipsis where it must;
- *  - `folded`: the project, "…" for the middle, and the last part (also at full width past `FULL_PARTS`);
- *  - `current`: only the last part, its menu holding the whole way there.
+ *  - `folded`: the project, "…" for every space above the last, and the last part (also at full width past
+ *    `FULL_PARTS`);
+ *  - `current`: the project's chevron and the last part; the picker's own breadcrumb goes up.
  */
 export type CrumbMode = 'full' | 'folded' | 'current'
 
@@ -70,7 +57,7 @@ export const FULL_PARTS = 4
 
 export function crumbModeFor(width: number, parts: number): CrumbMode {
   if (width < CRUMB_WIDTHS.folded) return 'current'
-  if (width < CRUMB_WIDTHS.full || parts > FULL_PARTS) return parts > 2 ? 'folded' : 'full'
+  if (width < CRUMB_WIDTHS.full || parts > FULL_PARTS) return parts > 1 ? 'folded' : 'full'
   return 'full'
 }
 
@@ -79,7 +66,7 @@ export function laidOut(path: readonly Crumb[], mode: CrumbMode): { before: Crum
   const last = path[path.length - 1]!
   const above = path.slice(0, -1)
   if (mode === 'current') return { before: [], folded: [...above], last }
-  if (mode === 'folded') return { before: above.slice(0, 1), folded: above.slice(1), last }
+  if (mode === 'folded') return { before: [], folded: [...above], last }
   return { before: [...above], folded: [], last }
 }
 
