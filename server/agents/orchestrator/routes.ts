@@ -41,6 +41,8 @@ export interface OrchestratorRouteDeps {
   orchestration: Orchestration
   /** The Plan sub-spaces and Organize requests in hand: asked through it, cancelled through it, shown in every view. */
   planning: Plannings
+  /** The person changed the limits: the watcher looks now and drains what a raised limit lets start (#741). */
+  limitsChanged?: (project: number) => void
 }
 
 const NO_PROJECT = 'There is no project with that id here.'
@@ -71,6 +73,7 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
       const change = parentChange(said)
       if (!change.ok) return json({ ok: false, why: change.why }, 400)
       const done = orchestration.configure(project, change.change)
+      if (done.ok) deps.limitsChanged?.(project.id)
       return json(done.ok ? { ok: true, parents: viewOf(project) } : done)
     },
     /* The person's switch of one space's running of its sub-spaces: theirs alone, never an agent's. */

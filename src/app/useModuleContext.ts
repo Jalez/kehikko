@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicPart, ModuleContext, ShowingManifest } from 'kehikot-module-protocol'
 
 import { receiverContext, type ContextFacts } from '../host/connectionContext.ts'
-import { kehikkoOnWire, toWireContext, type Subject } from '../host/context.ts'
+import { kehikkoOnWire, spaceOnWire, toWireContext, type Subject } from '../host/context.ts'
 import type { RegistryView } from '../host/registry.ts'
 import { NOTHING_SAID, passageOn, pointedBy, type Said } from '../host/said.ts'
 import { containersKey, containersOf } from '../host/showing.ts'
 import type { useDrawnTheme } from '../host/appearanceStore.ts'
-import { NO_ADDRESSES, addressOn, type Addresses, type Offer } from '../shared/address.ts'
+import { NO_ADDRESSES, addressOn, slottedOn, type Addresses, type Offer } from '../shared/address.ts'
 import type { Canvas } from '../shared/canvases.ts'
 import { NO_LOCATIONS, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '../shared/location.ts'
 import { showReceivers, type HeldShow } from '../shared/navigate.ts'
 import type { subjectOf } from '../shared/subject.ts'
 import { placedStanding, useKehikkoAgent } from './useKehikkoAgent.ts'
+import { useSpaceBranch } from './useSpaceBranch.ts'
 import type { useTrackerReading } from './useTrackerReading.ts'
 
 /** Who the host's own pointing is filed under in `said`: its id on the wire. */
@@ -322,6 +323,13 @@ function useContexts(
   /* The address on the open kehikko, by value (`addressAt`) for `pointing`'s reason. */
   const shownAddress = addressOn(addresses, openId)
   const addressAt = shownAddress === null ? '' : JSON.stringify(shownAddress)
+  /* The panes (protocol 2.166.0): the newest per sender and slot, by value for the same reason. */
+  const panes = slottedOn(addresses, openId)
+  const panesAt = JSON.stringify(panes)
+
+  /* The branch the open space works on (2.166.0), read from its checkouts; a string, so by value already. */
+  const standing = spaceOnWire(subject)
+  const spaceBranch = useSpaceBranch(projectId, standing ? standing.path.map((step) => step.id).join('/') : null)
 
   /**
    * Every container on the open kehikko, whether it is picked out, and what it
@@ -364,6 +372,8 @@ function useContexts(
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        addresses: panes,
+        spaceBranch,
         agent,
       }),
     /* `pointing` and not `passage`, `arranged` and not `described`: the
@@ -372,7 +382,7 @@ function useContexts(
        essays on `pointing` and `described` above. `agent` is held by value
        (`useKehikkoAgent`). */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, agent],
+    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, panesAt, spaceBranch, agent],
   )
 
   /**
@@ -414,6 +424,8 @@ function useContexts(
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
         address: shownAddress,
+        addresses: panes,
+        spaceBranch,
         agent,
       }
       const out: Record<string, ModuleContext> = {}

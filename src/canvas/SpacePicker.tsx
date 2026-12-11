@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
 
 import { Input } from '@/components/ui/input.tsx'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover.tsx'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { branchesTo, crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, spacesUnder, typeAhead, type LevelRow } from '@/shared/spaces.ts'
 import { loadVisits, usePickerSort, useVisits } from '@/host/pickerStore.ts'
 import { bucketOf, headings, sortedTree, spaceLives, type Bucket, type SpaceActivity } from '@/host/spaceRecency.ts'
@@ -21,11 +21,11 @@ import type { ParentsDoor } from '@/host/parentsClient.ts'
 import { useParents } from './SubSpaces.tsx'
 
 /**
- * The project's spaces, all of them: the list "All spaces…" and "New space…" open from the bar's breadcrumbs
- * (`PlaceCrumbs.tsx`), under them. The breadcrumbs go to a space beside or inside any part; this is where a space
- * is found by name at any depth, made, renamed, finished, moved, deleted or set aside, picked several side by
- * side, and where the checkouts are said. It was the bar's picker, and its own breadcrumb trigger is gone: the
- * breadcrumbs are that now.
+ * The project's spaces, all of them: the list every space part of the bar's breadcrumbs opens (`PlaceCrumbs.tsx`).
+ * Where you are opens it at your space; an ancestor's chevron opens it at the level that ancestor is in, to go
+ * beside it. It is where a space is found by name at any depth, made, renamed, finished, moved, deleted or set
+ * aside, picked several side by side, and where the checkouts are said — and where the spaces are told apart by
+ * when each was touched (the time headings below), which the person named as what matters most in it.
  *
  * Its list shows ONE space at a time, and works the same in every one: the space itself on top, then its children
  * grouped under its own time headings. The root space is the project's own, called Root — what was "All spaces"
@@ -77,10 +77,10 @@ export interface SpacePickerProps {
   /** Whether it is open, when the breadcrumbs open it (`PlaceCrumbs.tsx`); absent, it holds that itself. */
   open?: boolean
   onOpenChange?(open: boolean): void
-  /** Opened by "New space…": a name box for a space inside the one the page stands in, at once. */
-  naming?: boolean
-  /** What it is placed against: the breadcrumbs. Absent, a mark of its own. */
-  anchor?: ReactNode
+  /** Where it opens: a space's path (an ancestor's chevron opens its level). Absent: where you are (`openingAt`). */
+  startAt?: readonly string[] | null
+  /** What opens it and what it is placed against: where you are, in the breadcrumbs. Absent, a mark of its own. */
+  trigger?: ReactNode
   /** The host's sentence when the project's tree of spaces could not be read: said in place of the list. */
   unread?: string | null
   /** The open project's Inbox record, for the dots and for when each space last saw activity. */
@@ -152,8 +152,8 @@ export function SpacePicker({
   defaultOpen = false,
   open: openAsked,
   onOpenChange,
-  naming: nameAtOnce = false,
-  anchor,
+  startAt = null,
+  trigger,
   unread = null,
   activity = NO_ACTIVITY,
   readCheckouts = null,
@@ -246,20 +246,14 @@ export function SpacePicker({
     const kids = levelRows(ordered, ids)
     return kids.length ? 1 + focusIn(kids, from, hereIds) : 0
   }
-  /* Opening the list starts it where the project is, and puts the focus there, on the row that is or holds where
-     you are; "New space…" opens it with a name box for a space inside it. Nothing scrolls for it. */
+  /* Opening the list starts it where the project is — or at the level a crumb's chevron asked for — and puts the
+     focus there, on the row that is or holds where you are. Nothing scrolls for it. */
   useEffect(() => {
     if (!isOpen) return
-    const at = openingAt(here, all)
+    const at = startAt ?? openingAt(here, all)
     setAt(at)
     setFocus(entry(at, null))
-    if (nameAtOnce && onEdit) {
-      setNaming({ parent: [...at] })
-      setName('')
-      setSummary('')
-      setKehikkoChoice('')
-    }
-  }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, startAt ? keyOf(startAt) : null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Show another space: going into a row, or up to a step of the breadcrumb. Only the person's own press does it. */
   const show = (ids: readonly string[]) => {
@@ -306,7 +300,7 @@ export function SpacePicker({
         setKehikkoChoice('')
       },
       ...parent,
-    }
+      ...moving.listed(row, level) /* "Remove from here" on a space listed here from elsewhere (#675) */ }
     if (!row.ids.length) return out
     out.rename = () => {
       setNaming({ path: row.ids })
@@ -324,7 +318,7 @@ export function SpacePicker({
         setAt(row.ids.slice(0, -1))
         setAside.finish(row.ids)
       }
-    out.move = moving.action(key)
+    Object.assign(out, moving.actions(key))
     out.remove = { armed: arming?.key === key, press: () => void remove(row.ids) }
     return out
   }
@@ -501,16 +495,16 @@ export function SpacePicker({
         }
       }}
     >
-      {/* Placed against the breadcrumbs that open it; its own trigger is gone (`PlaceCrumbs.tsx`). */}
-      <PopoverAnchor asChild>{anchor ?? <span data-space-anchor="" className="inline-block h-6 w-0" />}</PopoverAnchor>
+      {/* Opened by where you are in the breadcrumbs, and placed against it (`PlaceCrumbs.tsx`). */}
+      {trigger ? <PopoverTrigger asChild>{trigger}</PopoverTrigger> : <PopoverAnchor asChild><span data-space-anchor="" className="inline-block h-6 w-0" /></PopoverAnchor>}
       <PopoverContent
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto p-1"
         data-space-picker
-        /* Typing is finding a space, whatever stands above the box; a new space's name box when "New space…" opened it. */
+        /* Typing is finding a space at any depth, whatever stands above the box. */
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          if (!nameAtOnce || !onEdit) filterRef.current?.focus()
+          filterRef.current?.focus()
         }}
       >
         <Input

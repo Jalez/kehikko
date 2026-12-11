@@ -1,0 +1,1 @@
+- `link_spaces` is on the kehikko door again: link any two spaces at any depth, including ones under different parents, as blocks or shares, with a one-line `why`. Links are Kehikot's own data; a map only draws them. `remove: true` takes back a link you made.

@@ -29,6 +29,8 @@ export interface ProcessDeps {
   onEnded(id: string, at: number, code: number | null): void
   /** The host's log. */
   log?: (line: string) => void
+  /** A module's script was run, in its folder: an installed copy started without its build is said (`unbuiltStarts.ts`). */
+  started?(id: string, dir: string | undefined): void
   /* Seams, for tests: the spawn, the clock, the module's log file and whether a module takes any port. */
   start?: typeof startProcess
   now?: () => number
@@ -98,6 +100,7 @@ export class Processes {
     if (!ran.ok || !ran.child) return ran
     /* Whoever started it — the open kehikko, an update, a press: the timeline's start of it. */
     startup.mark(`started ${id}`)
+    this.#deps.started?.(id, runnable.dir)
     nursery.keep(id, { child: ran.child, at, url: runnable.url, ...(ran.token ? { token: ran.token } : {}) })
     if (anyPort) ran.anyPort = true
     manifests.forget(id)

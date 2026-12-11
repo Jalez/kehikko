@@ -6,6 +6,7 @@ import type { PickerSorts, Visits } from './pickerOrder.ts'
 import type { NoticeSettings } from './trackerNotices.ts'
 import { APPEARANCE_TARGET, type AppearanceAnswer } from './appearance.ts'
 import type { StartsMost, StartsRule } from './serviceCalls.ts'
+import { PROJECT_SETTINGS_TITLE } from './settingsPlaces.ts'
 
 /**
  * Whether the person's agent program uses every module's tools and skills in conversations started
@@ -306,7 +307,7 @@ export function nextChordSaid(mac: boolean): string {
 /**
  * The pages of the settings windows, in the order each window's nav lists them. Each belongs to one
  * scope (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and is shown
- * only in that scope's window: the app's (the gear in the strip), the project's (the projects menu),
+ * only in that scope's window: the app's (the gear in the strip), a project's (the gear on its row in the projects menu),
  * or one kehikko's (the gear on its row in the kehikko menu). A module's own settings are its own
  * window (`ModuleSettingsDialog`, from its container's menu), not a page here.
  */
@@ -368,7 +369,7 @@ export function settingsTitle(scope: SettingsScope, name: string | null): string
     case 'app':
       return 'App settings'
     case 'project':
-      return name ? `Project settings: ${name}` : 'Project settings'
+      return name ? `${PROJECT_SETTINGS_TITLE}: ${name}` : PROJECT_SETTINGS_TITLE
     case 'kehikko':
       return name ? `Kehikko settings: ${name}` : 'Kehikko settings'
     case 'module':

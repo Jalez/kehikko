@@ -23,6 +23,7 @@ import { wanted, type Standing, type Wanted } from './modules/lifecycle.ts'
 import type { Idleness } from './modules/idleness.ts'
 import type { ManifestCache } from './modules/manifests.ts'
 import { adoptedReadyBuilt, builtAt, isUnder, ModuleBuilds, runBuild, whyNoBuilds, withOwnBun } from './modules/moduleBuilds.ts'
+import { UnbuiltStarts } from './modules/unbuiltStarts.ts'
 import type { ModuleBook } from './modules/moduleBook.ts'
 import { pinSummary, pinsNeeded, pinUses } from './modules/pins.ts'
 import { readRegistrations, type Registration } from './modules/registrations.ts'
@@ -131,6 +132,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     manifests,
     staleness,
     onEnded: (id, at, code) => void supervisor.ended(id, at, code),
+    started: (id, dir) => void (dir && isInstalled(dir) ? unbuilt.started({ id, name: knownName(id) ?? id, dir }) : null),
   })
 
   /*
@@ -448,9 +450,11 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     head: (dir) => headOf(dir),
     stamp: (dir, commit) => builtAt(dir, commit),
     hasScript: (dir) => adoptedReadyBuilt(dir),
-    async running(id) {
-      if (nursery.holds(id)) return true
+    async running({ id, dir }) {
       const registration = registered.get(id)
+      /* A copy staged beside the installed one (`gitCopy` in `installs.ts`) is a folder nothing runs: built now, never put off. */
+      if (registration?.dir && !isUnder(dir, registration.dir)) return false
+      if (nursery.holds(id)) return true
       /* Through the kept manifests: the backfill asks this of every installed copy. */
       return registration ? (await manifests.read(registration)).reached : false
     },
@@ -470,6 +474,11 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
         .catch(() => null)
     },
   })
+
+  /* An installed copy started without its build: warned once per commit, shown in the Updates menu, built when it next stops. */
+  const unbuilt = new UnbuiltStarts({ head: headOf, adopted: adoptedReadyBuilt, builtAt, build: (copy) => void builds.build(copy).catch(() => null), warn: (line) => console.warn(line) })
+  /** Every build that did not finish, and every copy running without its build, for the Updates menu. */
+  const buildProblems = { said: () => ({ ...unbuilt.said(), ...builds.said() }) }
 
   /** The module's log, made ready to be appended to; null when it cannot be. */
   function buildLog(id: string): string | null {
@@ -544,6 +553,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     auto,
     boot,
     builds,
+    buildProblems,
     buildPlace,
     copiesPass,
     halt,
