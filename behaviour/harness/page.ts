@@ -95,7 +95,6 @@ export class SpacePicker {
   /** Go to a space by its ids and name, in the list of every space: Root by going back up to it, any other by finding it by name. */
   async go(path: Path, name: string): Promise<void> {
     await this.pilot.order('click', { selector: HERE })
-    await this.pilot.order('click', { selector: '[data-crumb-all]' })
     if (!path.length) {
       await this.pilot.order('click', { selector: '[data-space-picker] [data-space-crumb=""]' }).catch(() => {})
       await this.pilot.order('click', { selector: '[data-space-picker] [data-space-row=""] button', text: 'Root' })

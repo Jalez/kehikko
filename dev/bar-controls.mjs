@@ -3,13 +3,13 @@
  * one spelling for every drive, so a change to the bar is a change here.
  *
  *   - the open project's name is the breadcrumbs' `data-project`;
- *   - the projects menu is the project's chevron, or the last part where the project is the last part (the root);
+ *   - the projects menu is the project's chevron, at every depth;
  *   - where you are is the last part, its name in `[data-crumb-name]`;
- *   - the list of every space opens from the last part's menu, "All spaces…".
+ *   - the list of every space (the space picker) is what where you are opens.
  */
 
 export const CRUMBS = 'nav[data-place-crumbs]'
-export const PROJECT_MENU = '[data-crumb-beside=""], [data-crumb-current=""]'
+export const PROJECT_MENU = '[data-crumb-beside=""]'
 export const HERE = '[data-crumb-current]'
 export const BACK = '[data-place-back]'
 export const FORWARD = '[data-place-forward]'
@@ -29,10 +29,9 @@ export const untilProject = (page, want, timeout = 15000) =>
 export const untilHere = (page, want, timeout = 15000) =>
   page.waitForFunction(([here, name]) => document.querySelector(`${here} [data-crumb-name]`)?.textContent?.includes(name), [HERE, want], { timeout })
 
-/** Opens the list of every space (the old picker's list), from the last part's menu. */
+/** Opens the list of every space (the space picker): where you are opens it. */
 export async function openAllSpaces(page, timeout = 15000) {
   await page.locator(HERE).click({ timeout })
-  await page.locator('[data-crumb-all]').click({ timeout })
   await page.waitForSelector('[data-space-picker]', { timeout })
 }
 

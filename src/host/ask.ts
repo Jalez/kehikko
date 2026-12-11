@@ -209,7 +209,7 @@ export interface CanvasControls {
    * when none does and the person was asked instead, `declined` otherwise.
    * `from` is supplied out of the registration and becomes the address's `by`.
    */
-  openAddress(from: string, url: string, title: string | undefined, intent: AddressIntent | undefined): AddressOpenResult
+  openAddress(from: string, url: string, title: string | undefined, intent: AddressIntent | undefined, slot?: string): AddressOpenResult
   /**
    * Hold what one container says it is showing, and tell every module.
    *
@@ -633,8 +633,8 @@ function answerInTheView(
    * credential. Every outcome is `ok: true`; `offered` is an answer, not a fault.
    */
   if (method === 'address.open') {
-    const { url, title, intent } = parsed.data as { url: string; title?: string; intent?: AddressIntent }
-    return succeeded(method, canvas.openAddress(moduleId, url, title, intent))
+    const { url, title, intent, slot } = parsed.data as { url: string; title?: string; intent?: AddressIntent; slot?: string }
+    return succeeded(method, canvas.openAddress(moduleId, url, title, intent, slot))
   }
 
   /*

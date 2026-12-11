@@ -20,7 +20,6 @@ import {
   servicesCallResult,
   agentTaskStopResult,
   tasksStop,
-  tasksTake,
   STOP_SAYS,
   stopCannotNoRoute,
   stopTarget,
@@ -49,7 +48,6 @@ import {
   startDetail,
   startItemId,
   startLabel,
-  worksSaid,
   type StartOffer,
   type StartState,
   type StartsRule,
@@ -61,7 +59,8 @@ import { phaseOf, preparedKey, type AgentStarts, type Seen, type StartRow, type 
 import { ANSWER_WITHIN_MS } from './agentSession.ts'
 import type { AtWork } from './atWork.ts'
 import { spaceTree } from '../projects/spaces.ts'
-import type { StepAt, StepFolders, StepMade } from './stepFolders.ts'
+import type { StepAt, StepFolders } from './stepFolders.ts'
+import { WORKTREE_SAYS, briefOnDemand } from '../../src/shared/worktreeOnDemand.ts'
 
 /**
  * A module's call of another module's service, relayed by this host (`services.call`, protocol 2.116.0).
@@ -99,16 +98,17 @@ import type { StepAt, StepFolders, StepMade } from './stepFolders.ts'
  * work and an hour there as the person said, each one said in the Inbox, with an agent the person chose, and none at
  * all when the person says Never. A program on this computer that does as it likes is not held by this.
  *
- * ## For a step: a space of its own, and its worktree
+ * ## For a step: a space of its own; a worktree only when asked
  *
- * A call that names a step of the calling module's plan (protocol 2.117.0) is held to that plan, and works in a
- * space of its own under the step's space, in that space's worktree (`stepFolders.ts`). The dialog shows both as
- * they are or would be, making nothing; they are made after Start (or, for a conversation, after the limits let it),
- * under the row that counts it, which says so while it lasts (`making`) and then points at the worktree's row. Only
- * an agent whose descriptor takes a folder is sent it; any other works in the project folder, and is said to. A
- * worktree that cannot be had fails the start, and nothing is sent — except in a project with no repository, which
- * has none and says so. A module's server is answered within its wait: still making, the start is accepted
- * (`pending`), and what became of it is its Inbox line.
+ * A call that names a step of the calling module's plan (protocol 2.117.0) is held to that plan, and is filed in a
+ * space of its own under the step's space (`stepFolders.ts`). The dialog shows it as it is or would be, making
+ * nothing; it is made after Start (or, for a conversation, after the limits let it), under the row that counts it,
+ * which says so while it lasts (`making`). Every start, for a step or not, works in the PROJECT FOLDER, as the
+ * protocol has a start sent no `folder`: no worktree is checked out for it. Its conversation asks for its space's
+ * worktree the first time it is about to change files (`my_worktree`, `worktreeOnDemand.ts`), through the one maker,
+ * so a space that only reads, plans or writes through Kehikot never has one. Its brief is told so (`WORKTREE_SAYS`).
+ * A module's server is answered within its wait: still making, the start is accepted (`pending`), and what became
+ * of it is its Inbox line.
  */
 
 export interface ServiceCallDeps {
@@ -140,8 +140,8 @@ export interface ServiceCallDeps {
   failed(row: StartRow, why: string): void
   /** Something about a project's starts changed: every page reads again. */
   news(project: number): void
-  /** A start for a step: its space and that space's worktree (`stepFolders.ts`). Absent: a call that names a step is declined. */
-  steps?: Pick<StepFolders, 'read' | 'offer' | 'make'> & Partial<Pick<StepFolders, 'offerIn' | 'makeIn'>>
+  /** Where a start is filed: a step's own space, or the space it names (`stepFolders.ts`). Absent: a call that names a step is declined. */
+  steps?: Pick<StepFolders, 'read' | 'offer' | 'place'> & Partial<Pick<StepFolders, 'offerIn' | 'placeIn'>>
   /** The project's tree of spaces (`spaceTree`); for tests. */
   tree?(root: string): ReturnType<typeof spaceTree>
   /** How long a module's server waits while they are made (`MAKING_ANSWER_MS`); for tests. */
@@ -152,14 +152,6 @@ export interface ServiceCallDeps {
    * and a started conversation starts nothing further.
    */
   parentOf?(parent: number): ParentOf | null
-  /**
-   * Stacked starts (`watch.ts`): the unmerged branch a start a parent made in one of these
-   * spaces may stand on — a blocks link into it marked so, whose blocker's run finished its turn with its change open —
-   * and the blocker's row; null for none. Absent: every worktree starts from the base.
-   */
-  stackOn?(project: number, spaces: readonly (readonly string[])[]): { branch: string; blocker: number } | null
-  /** A worktree was made on a blocker's branch: kept, so its run is told once if that change is closed unmerged. */
-  stacked?(project: number, start: number, blocker: number, branch: string): void
   fetch?: typeof fetch
 }
 
@@ -247,19 +239,19 @@ const ACCEPTED: ServicesCallResult = servicesCallResult.parse({ outcome: 'answer
 /**
  * ONE START PATH (protocol 2.138.0): where a start works. A step's start works in the step's own space, made under the
  * step's (`step`); every other start in a space that is there (`space`): the one the call names, else the asker's own.
- * Null only for a conversation that only reads (protocol 2.126.0), which needs no worktree. A page's Start, a module's
- * call and a parent's `start_in_space` are read into this the same way, held to one guard (`#outside`) and had by one
- * maker (`#make`, through `StepFolders.makeIn`).
+ * Null only for a conversation that only reads (protocol 2.126.0), which is filed nowhere new. A page's Start, a
+ * module's call and a parent's `start_in_space` are read into this the same way, held to one guard (`#outside`) and
+ * filed by one path (`#make`, through `StepFolders.place`/`placeIn`); none is checked out (worktree on demand).
  */
 export type StartTarget = { step: StepAt } | { space: string[] } | null
 
 export class ServiceCalls {
   constructor(private readonly deps: ServiceCallDeps) {}
 
-  /** Whether where a start works is made for it here: a step's start, or a space's when this host has the one maker. */
+  /** Whether where a start is filed is had for it here: a step's start, or a space's when this host files them. */
   #makes(at: StartTarget): boolean {
     if (at === null) return false
-    return 'step' in at ? true : !!this.deps.steps?.makeIn
+    return 'step' in at ? true : !!this.deps.steps?.placeIn
   }
 
   #tree(root: string): ReturnType<typeof spaceTree> {
@@ -314,14 +306,6 @@ export class ServiceCalls {
     if (call.body.prepare === undefined) return
     const draft = call.body.draft ? taskDraftSchema.safeParse({ ...(call.body.draft as object), module }) : null
     this.deps.starts.prepared(id, draft?.success ? (draft.data as TaskDraft) : null)
-  }
-
-  /** Which of these agents run in a folder they are given (`takes: ['folder']`). */
-  #takes(root: string, agents: readonly Agent[]): string[] {
-    return this.deps
-      .providers(AGENT_TASKS, root)
-      .filter((one) => agents.some((agent) => agent.module === one.module) && tasksTake(serviceDescriptor(AGENT_TASKS, one.descriptor), 'folder'))
-      .map((one) => one.module)
   }
 
   /* ---- from a page ---- */
@@ -380,9 +364,7 @@ export class ServiceCalls {
     const runs = runsIn(read.root)
     const target = read.target
     const had = this.deps.starts.same(ask.project, title, brief, target && 'step' in target ? target.step.step : null, preparedKey(read.call.body))
-    const offered = [...(picked?.agent ? [picked.agent] : []), ...(picked?.choose ?? [])]
-    const takes = this.#takes(read.root, offered)
-    const step = target === null || !this.deps.steps ? null : 'step' in target ? await this.deps.steps.offer(ask.project, target.step, takes) : this.deps.steps.offerIn ? await this.deps.steps.offerIn(ask.project, target.space, takes) : null
+    const step = target === null || !this.deps.steps ? null : 'step' in target ? await this.deps.steps.offer(ask.project, target.step) : this.deps.steps.offerIn ? await this.deps.steps.offerIn(ask.project, target.space) : null
     return {
       offer: {
         from: { module: ask.module, name: this.deps.nameOf(ask.module) },
@@ -838,7 +820,7 @@ export class ServiceCalls {
 
   /* ---- a step's space and worktree, then the relay, and what comes of it ---- */
 
-  /** A start, under its row: for a step, its space and worktree first, and nothing is sent when they cannot be had. */
+  /** A start, under its row: its space first (a step's own made), and nothing is sent when it cannot be had. */
   async #go(row: StartRow, call: Call, asker: ServiceAsker, target: StartTarget, wakeMs?: number): Promise<ServicesCallResult> {
     if (!target || !this.#makes(target)) return this.#run(row, call, asker, wakeMs)
     const had = await this.#make(row, target)
@@ -846,38 +828,31 @@ export class ServiceCalls {
     return this.#run(had.row, call, asker, wakeMs, had.sent)
   }
 
-  /** Where a start works, had for a start whose row says it is making it: a step's own space and its worktree, or a space's worktree. Fails closed. */
-  async #make(row: StartRow, target: Exclude<StartTarget, null>): Promise<{ ok: true; row: StartRow; sent: { folder: string; branch: string; space: string[] } | null } | { ok: false; result: ServicesCallResult }> {
+  /**
+   * Where a start is filed, had for a start whose row says it is making it: a step's own space, or the space it names.
+   * Nothing is checked out (worktree on demand): it works in the project folder until its conversation asks
+   * (`my_worktree`). Fails closed: a space that cannot be had sends nothing.
+   */
+  async #make(row: StartRow, target: Exclude<StartTarget, null>): Promise<{ ok: true; row: StartRow; sent: { space: string[] } } | { ok: false; result: ServicesCallResult }> {
     const { starts } = this.deps
     const failed = (why: string) => {
       starts.ended(row.id, 'failed', why.slice(0, LIMITS.REASON))
       return { ok: false as const, result: callUnavailable(why.slice(0, LIMITS.REASON)) }
     }
     if (!this.deps.steps) return failed(SERVICE_CALL_SAYS.noStep)
-    const under = 'step' in target ? target.step.under : target.space
-    /* A start a parent made may stand on its blocker's unmerged branch, where the link is marked so. */
-    const stack = row.parent !== null ? (this.deps.stackOn?.(row.project, [under, ...(row.place?.space ? [row.place.space] : [])]) ?? null) : null
-    /* Past the person's limit of folders, one more only for a start the person pressed, whose dialog said so. */
-    const making: Promise<StepMade | { ok: false; why: string }> =
-      'step' in target
-        ? this.deps.steps.make(row.project, target.step, row.module, stack?.branch, row.asker === null)
-        : this.deps.steps.makeIn!(row.project, target.space, row.module, stack?.branch, row.asker === null)
-    const made = await making.catch((error: unknown) => ({ ok: false as const, why: STEP_SAYS.failed(error instanceof Error ? error.message : String(error)) }))
-    if (!made.ok) return failed(made.why)
-    if (stack && made.checkout?.outcome === 'made') this.deps.stacked?.(row.project, row.id, stack.blocker, stack.branch)
-    const root = this.deps.pathOf(row.project) ?? row.folder
-    const takes = made.checkout !== null && this.#takes(root, [row.agent]).length > 0
-    const space = made.space
+    const placing = 'step' in target ? this.deps.steps.place(row.project, target.step) : this.deps.steps.placeIn!(row.project, target.space)
+    const placed = await placing.catch((error: unknown) => ({ ok: false as const, why: `Nothing was started: ${error instanceof Error ? error.message : String(error)}` }))
+    if (!placed.ok) return failed(placed.why)
+    const space = placed.space
     const place = conversationPlaceSchema.safeParse({ epic: space[0] ?? null, parts: space.length > 1 ? [space[1]] : [], kehikko: row.place?.kehikko ?? null, ...(space.length ? { space } : {}) })
-    const works = worksSaid(made.checkout, row.agent.name, takes, space)
-    if (!starts.made(row.id, { space, checkout: made.checkout?.id ?? null, place: place.success ? place.data : row.place, works })) {
+    if (!starts.made(row.id, { space, checkout: null, place: place.success ? place.data : row.place, works: WORKTREE_SAYS.works(space) })) {
       return { ok: false, result: callUnavailable(STEP_SAYS.stopped) }
     }
-    return { ok: true, row: starts.get(row.id) ?? row, sent: { ...(takes && made.checkout ? { folder: made.checkout.folder, branch: made.checkout.branch } : { folder: '', branch: '' }), space } }
+    return { ok: true, row: starts.get(row.id) ?? row, sent: { space } }
   }
 
   /** The agent brought up when it is not running, and the call handed to it as this host's own. Its row says what came of it. */
-  async #run(row: StartRow, call: Call, asker: ServiceAsker, wakeMs?: number, sent: { folder: string; branch: string; space: string[] } | null = null): Promise<ServicesCallResult> {
+  async #run(row: StartRow, call: Call, asker: ServiceAsker, wakeMs?: number, sent: { space: string[] } | null = null): Promise<ServicesCallResult> {
     try {
       return await this.#relay(row, call, asker, wakeMs, sent)
     } catch (error) {
@@ -886,7 +861,7 @@ export class ServiceCalls {
     }
   }
 
-  async #relay(row: StartRow, call: Call, asker: ServiceAsker, wakeMs: number | undefined, sent: { folder: string; branch: string; space: string[] } | null): Promise<ServicesCallResult> {
+  async #relay(row: StartRow, call: Call, asker: ServiceAsker, wakeMs: number | undefined, sent: { space: string[] } | null): Promise<ServicesCallResult> {
     const { starts } = this.deps
     /* Nothing was sent: the start failed, and may be tried again. */
     const unsent = (why: string, told: string): ServicesCallResult => {
@@ -903,14 +878,16 @@ export class ServiceCalls {
     /* Protocol 2.126.0: never sent as one that writes. */
     const cannot = prepareRefused(call.body, descriptor, row.agent.name)
     if (cannot) return unsent(cannot, cannot)
-    /* The folder and branch go only to an agent that takes them; to any other, nothing of the kind (`taskTaken`). */
-    const there = sent?.folder && tasksTake(descriptor, 'folder') ? { folder: sent.folder, branch: sent.branch } : {}
-    /* Protocol 2.138.0: the space it works in, as this host decided it, to every agent. */
-    const request = serviceRequest(call, { project: this.deps.pathOf(row.project) ?? root, place: row.place, ...there, ...(sent ? { space: sent.space } : {}) }, asker, descriptor.takes ?? [])
+    /*
+     * Protocol 2.138.0: the space it is filed in, as this host decided it, to every agent. No `folder` to any agent: it
+     * starts in the project folder, and its brief says how its space's worktree is had when it will change files.
+     */
+    const told = sent ? { space: sent.space, brief: briefOnDemand(String(call.body.brief ?? ''), sent.space) } : {}
+    const request = serviceRequest(call, { project: this.deps.pathOf(row.project) ?? root, place: row.place, ...told }, asker, descriptor.takes ?? [])
     if (!request) return unsent(START_SAYS.notPut, START_SAYS.notPut)
     const reason = `agent.tasks.start for ${asker.module}, ${asker.session ? 'asked by a conversation' : 'the person pressed'}`
     const relayed = await because(reason, () =>
-      relayServiceCall({ origin, path: descriptor.start, spec: call.spec, request, pass: mintServerPass(), ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) }),
+      relayServiceCall({ origin, path: descriptor.start, spec: call.spec, request, pass: mintServerPass(), timeoutMs: START_LIMITS.relayMs, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) }),
     )
     this.#became(row, relayed)
     return relayed.result

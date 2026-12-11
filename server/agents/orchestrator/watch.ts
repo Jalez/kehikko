@@ -34,6 +34,7 @@ import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
 import { budgetOf } from './budget.ts'
 import { runIn } from './nextUp.ts'
+import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
 import type { ReportSeen } from './subSpaceReports.ts'
@@ -464,7 +465,7 @@ export class OrchestratorWatcher {
     const rows = this.deps.starts.treeRows(project.id, row.id, now - WEEK)
     const looks = rows.length ? await this.deps.runs(project, rows, reads) : new Map<number, RunLook>()
     const seen = this.#runs.get(project.id) ?? new Map()
-    seen.set(row.id, { rows, looks })
+    if (keptLooks(seen, row.id, { rows, looks })) this.deps.changed(project.id) // a run began or stopped counting at work: `spaces.runs` (2.161.0)
     this.#runs.set(project.id, seen)
 
     const events: { event: OrchestrationEvent; fact: DigestFact }[] = []
