@@ -23,6 +23,8 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
+import { startActNow, startActSaid, startPendingSaid } from './startAct.ts'
+import { namesOf } from './spaceNames.ts'
 import { spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import {
   PARENT_ACT_LISTED_MS,
@@ -46,9 +48,9 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
-import { LinkMarks } from '../../projects/linkMarks.ts'
 import type { Project } from '../../projects/projects.ts'
-import { editSpaceLinks, readSpaceLinks } from '../../projects/spaceLinks.ts'
+import { linkTakenBack } from './takeBackLink.ts'
+import { closeRunBy, closeTakenBack } from './closeRun.ts'
 import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
@@ -148,18 +150,6 @@ export { PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
-/** A space's path, root first, as the tree names it; `[]` is the root, which is no node. */
-function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): string[] {
-  const out: string[] = []
-  let level: readonly SpaceNode[] = tree
-  for (const id of ids) {
-    const node = level.find((one) => one.id === id)
-    out.push(node?.name || id)
-    level = node?.children ?? []
-  }
-  return out
-}
-
 /** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
 export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
   /* Root is a node like any other: a parent while it has spaces. On the tree rooted once (`rootedOnce`): rooted again per call, the space states, the view's marks and the watch,
@@ -213,7 +203,7 @@ export class Orchestration {
     return this.deps.store
       .logged(row.id, 50)
       .filter((one) => one.takenBack === null && one.at >= since)
-      .map((one) => parentActItem(one, row.space, names))
+      .map((one) => parentActItem(startActNow(one, this.deps.starts), row.space, names))
   }
 
   /** The list said whole: every parent's acts, then the watcher's lines. */
@@ -666,22 +656,13 @@ export class Orchestration {
         said = run ? (run.outcome === 'stopped' ? 'Its run was stopped.' : `Its run is held: ${run.why || 'its module did not stop it.'}`) : 'Its run is not at work any more.'
       } else said = 'It had not started.'
     } else if (line.act === 'link') {
-      const key = typeof line.undo?.key === 'string' ? line.undo.key : null
-      const read = readSpaceLinks(project.path)
-      if (!key || !read.ok) return { ok: false, why: read.ok ? 'That link cannot be named any more.' : read.why }
-      const link = read.file.links.find((one) => linkKey(one) === key)
-      if (!link) said = 'That link is not there any more.'
-      else if (!link.by) return { ok: false, why: 'That link is yours now (you kept it); remove it where the links between spaces are shown.' }
-      else {
-        const done = editSpaceLinks(project.path, { remove: key })
-        if (done.outcome === 'declined') return { ok: false, why: done.why }
-        if (project.uid) new LinkMarks(this.deps.store.db).forget(project.uid, key)
-        said = 'The link was removed.'
-      }
+      const done = linkTakenBack(project, this.deps.store, line)
+      if (!done.ok) return done
+      said = done.said
     } else if (line.act === 'watch') {
       const watch = typeof line.undo?.watch === 'string' ? line.undo.watch : null
       said = watch && this.deps.store.endWatch(row.id, watch) ? 'The watch was removed.' : 'That watch had ended.'
-    }
+    } else if (line.act === 'close') said = closeTakenBack(this.deps.store.db, line)
     this.deps.store.takenBack(id)
     /* Kept for the parent to be told once, so it does not do it again (the watcher's, protocol `taken-back`). */
     this.deps.store.addEvent(row.id, 'taken-back', { act: String(id), kind: line.act })
@@ -714,6 +695,13 @@ export class Orchestration {
     const name = this.#said(project, space)
     if (!reading && row.stoppedAt !== null) return { ok: false, why: PARENT_SAYS.stopped(name) }
     return { ok: true, project, row, space, name, seen }
+  }
+
+  /** `close_run`: a run this parent started that finished or never started stops counting, with Undo in the Inbox (#737). */
+  closeRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
+    const me = this.#asParent(here, 'close_run')
+    if (!me.ok) return { text: me.why, failed: true }
+    return closeRunBy({ db: this.deps.store.db, starts: this.deps.starts, store: this.deps.store, runState: (start) => this.deps.held?.runState(me.project.id, start), said: (ids) => this.#said(me.project, ids), changed: () => this.deps.changed(me.project.id) }, me, args.start)
   }
 
   async startInSpace(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Promise<Answer> {
@@ -760,10 +748,10 @@ export class Orchestration {
     if (held) return { text: held, failed: true }
     const got = await this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief: this.briefOf(project, row, who, ask.brief) })
     if (got.outcome === 'started') {
-      const said = `Started “${clip(ask.title, 80)}” in ${where} with ${got.row.agent.name}`
+      const said = startActSaid(got.row, clip(ask.title, 80), where, got.row.agent.name)
       this.deps.store.log(row.id, 'start', said, { start: got.row.id })
       this.deps.changed(project.id)
-      return { text: `${said}: start ${got.row.id}. ${got.row.works || ''}`.trim(), failed: false }
+      return { text: [`${said}: start ${got.row.id}.`, got.row.outcome === 'started' ? '' : startPendingSaid(got.row.agent.name), got.row.works].filter(Boolean).join(' '), failed: false }
     }
     if (got.outcome === 'limit' && queuedId === undefined) {
       const log = this.deps.store.log(row.id, 'start', `Queued “${clip(ask.title, 80)}” in ${where}`, null)
@@ -797,7 +785,7 @@ export class Orchestration {
         if (one.log !== null) {
           this.deps.store.relog(
             one.log,
-            got.outcome === 'started' ? `Started “${clip(one.start.title, 80)}” in ${this.#said(project, one.start.space)} with ${got.row.agent.name}` : `Queued “${clip(one.start.title, 80)}” could not start: ${clip(got.why, 160)}`,
+            got.outcome === 'started' ? startActSaid(got.row, clip(one.start.title, 80), this.#said(project, one.start.space), got.row.agent.name) : `Queued “${clip(one.start.title, 80)}” could not start: ${clip(got.why, 160)}`,
             got.outcome === 'started' ? { start: got.row.id } : null,
           )
         }

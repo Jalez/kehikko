@@ -22,6 +22,7 @@ import type { messageDesk, MessageAsked } from './messageRoutes.ts'
 import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
+import { decisionSaid } from './decisionAnswers.ts'
 import { gather, knockBody, type Gathered, type Whom } from './knockWhom.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
@@ -163,15 +164,21 @@ export async function answerDoorMessage(
   return { text: [readMessagesText(result), `In ${project.name}.`, ...deliveryLines(result, project, me, deps)].join('\n'), failed: false }
 }
 
-/** The words for one session a message is for: its address, and whether it was handed it or when it will be. */
-function sessionSaid(one: Reach['sessions'][number]): string {
+/** How long ago a reached message was sent, in ms, at `now`. */
+const waitedOf = (reach: Pick<Reach, 'at'>, now: number): number => Math.max(0, now - (Date.parse(reach.at) || now))
+
+/**
+ * The words for one session a message is for: its address, and whether it was handed it or when it will be — and for
+ * one waiting at the person's decision, that this is its answer and whether it was woken for it (#694, `decisionSaid`).
+ */
+function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
   const state = one.shown
     ? 'shown it'
-    : one.working === true
+    : decisionSaid(one, waitedMs) ?? (one.working === true
       ? 'not shown it yet: it is in a turn now and is shown it at its next tool call'
       : one.working === false
         ? 'not shown it yet: it is not in a turn now, so it is shown it when its next turn starts (or when its module wakes it for this)'
-        : 'not shown it yet: it is shown it at its next tool call or turn'
+        : 'not shown it yet: it is shown it at its next tool call or turn')
   return `${addressWords(one)} — ${state}`
 }
 
@@ -180,7 +187,7 @@ function sessionSaid(one: Reach['sessions'][number]): string {
  * heard from lately, whether each was handed it, and when the others will be. A message for nobody heard
  * from says so: it waits, and nobody has it yet.
  */
-export function reachWords(reach: Reach, said = false): string {
+export function reachWords(reach: Reach, said = false, now = Date.now()): string {
   /* `said`: the answer named the project already. */
   const where = said ? '' : `In ${reach.project.name} (${reach.project.path}).`
   const { sessions } = reach
@@ -189,7 +196,7 @@ export function reachWords(reach: Reach, said = false): string {
   }
   const shown = sessions.filter((one) => one.shown).length
   const head = sessions.length === 1 ? 'To 1 session' : `To ${sessions.length} sessions (${shown} shown it so far)`
-  const listed = sessions.slice(0, REACH_LISTED).map(sessionSaid)
+  const listed = sessions.slice(0, REACH_LISTED).map((one) => sessionSaid(one, waitedOf(reach, now)))
   const more = sessions.length > REACH_LISTED ? [`and ${sessions.length - REACH_LISTED} more`] : []
   return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
 }
@@ -223,7 +230,7 @@ function deliveryLines(read: MessageReadResult, project: Project, me: SessionKey
     if (!reach) return []
     if (!reach.sessions.length) return [`- #${one.id}: nobody it is for was heard from lately; nobody has it yet.`]
     const shown = reach.sessions.filter((s) => s.shown).length
-    return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map(sessionSaid).join('; ')}`]
+    return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map((s) => sessionSaid(s, waitedOf(reach, Date.now()))).join('; ')}`]
   })
   return lines.length ? ['What this conversation sent, and who was shown it:', ...lines] : []
 }

@@ -114,6 +114,7 @@ describe('the door says what it is and what it offers', () => {
       'adopt_item',
       'arrange_modules',
       'close_my_items',
+      'close_run',
       'create_epic',
       'create_kehikko',
       'edit_space',

@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   header-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
   # Agents empty and with three, and the question, at 380, 280 and 200 pixels, light and dark
   # (`dev/visual/primary-agent.shots.mjs`). Fails when something does not fit; kept as `primary-agent-shots`.
   primary-agent-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
   # under… open, at 380, 280 and 200 pixels, light and dark (`dev/visual/space-parents.shots.mjs`). Fails when something
   # does not fit; kept as `space-parents-shots`.
   space-parents-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -143,7 +143,7 @@ jobs:
   # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
   # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
   perf-recording-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -173,7 +173,7 @@ jobs:
   # failed read and the "Updated" badge, at 380, 280 and 200 pixels, light and dark (`dev/visual/module-updates.shots.mjs`).
   # Fails when the update is not inside its module's row or does not fit; kept as `module-updates-shots`.
   module-updates-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -204,7 +204,7 @@ jobs:
   # (`dev/visual/header-nav.shots.mjs`). Fails when the bar is not one row or a menu leaves the window; kept as
   # `header-nav-shots`.
   header-nav-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
