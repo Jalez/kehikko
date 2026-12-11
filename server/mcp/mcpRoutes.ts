@@ -73,6 +73,8 @@ export function mcpDesk(deps: McpRouteDeps): Desk & { streams: ToolStreams } {
       const door = await deps.door(request, url, { method: 'notifications/stream' }, session)
       if (door.session !== session || !sessionOf(door.db, session)) return json({ ok: false, error: 'this door holds no such session' }, 405)
       deps.patient(request)
+      /* Doors connected since this session started (`lateDoors.ts`): read before saying whether its list is stale. */
+      await door.late?.refresh().catch(() => false)
       return streams.open(session, deps.stale(door))
     },
   })
