@@ -349,10 +349,14 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
     await door.late?.refresh().catch(() => false)
     /* A module's tool relayed for a session that began before its door was connected (`lateDoors.ts`). */
     const name = String(rpc.params?.name ?? '')
-    const relayed = door.late?.find(door.session, name, readsOnly) ?? null
+    /* The host's own tools are always the host's: a relayed name is never one of them (`RESERVED`). */
+    const relayed = (TOOL_NAMES as readonly string[]).includes(name) ? null : (door.late?.find(door.session, name, readsOnly, RESERVED) ?? null)
     if (relayed) {
       try {
-        const result = await door.late!.call(relayed, (rpc.params?.arguments ?? {}) as Record<string, unknown>)
+        /* The calling session's own place token, as its direct call to the module carries it. */
+        /* The host's own `placeToken` argument is the host's: a direct call to the module would not carry it. */
+        const { placeToken: _hosts, ...args } = (rpc.params?.arguments ?? {}) as Record<string, unknown>
+        const result = await door.late!.call(relayed, args, door.placeToken ?? null)
         const answered = reply(result ?? { content: [] })
         return holdsStaleList(door) ? { ...answered, notify: [LIST_CHANGED] } : answered
       } catch (error) {
@@ -373,8 +377,11 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
 /** The tools this door lists for a call: every one, or only those that only read (protocol 2.126.0). */
 const listFor = (readsOnly: boolean, door?: Pick<Door, 'late' | 'session'>) => [
   ...(readsOnly ? toolList().filter(onlyReads) : toolList()),
-  ...(door?.late?.toolsFor(door.session, readsOnly) ?? []),
+  ...(door?.late?.toolsFor(door.session, readsOnly, RESERVED) ?? []),
 ]
+
+/** The host's own tool names: never a relayed one's (`lateDoors.ts`). */
+const RESERVED: ReadonlySet<string> = new Set(TOOL_NAMES as readonly string[])
 
 /** Whether the connection a call came on holds another tool list than the one this door would give it now (#630). */
 export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly' | 'places' | 'late'>): boolean {

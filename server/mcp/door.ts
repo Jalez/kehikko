@@ -395,6 +395,8 @@ export interface Door {
    * itself (`lateDoors.ts`, Jalez/kehikko#773).
    */
   late?: Pick<LateDoors, 'refresh' | 'toolsFor' | 'find' | 'call'>
+  /** The calling session's own place token, when it has one: what a relayed call carries, as its direct call would. */
+  placeToken?: string | null
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
   places?: {
     /** A new MCP session, for `initialize`. `client` is what the client calls itself. */

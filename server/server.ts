@@ -2600,7 +2600,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       } else if (place) tag(request, { place })
       /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
       const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
-      return { here, unrecorded, settled: settled === true, readsOnly }
+      return { here, unrecorded, settled: settled === true, readsOnly, placeToken: token }
     })()),
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,

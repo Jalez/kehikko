@@ -34,8 +34,8 @@ beforeEach(() => {
   })
 })
 
-const doorFor = (session: string, readsOnly = false) =>
-  ({ db, here: null, readsOnly, session, late, places: { open: (client: string) => openSession(db, client), bind: () => null } }) as unknown as Door
+const doorFor = (session: string, readsOnly = false, placeToken: string | null = null) =>
+  ({ db, here: null, readsOnly, session, late, placeToken, places: { open: (client: string) => openSession(db, client), bind: () => null } }) as unknown as Door
 const ask = (door: Door, method: string, params: Record<string, unknown> = {}) => mcp({ jsonrpc: '2.0', id: 1, method, params } as never, door, { name: 'kehikko', version: '0' })
 const names = async (door: Door) => ((await ask(door, 'tools/list')).body as { result: { tools: { name: string }[] } }).result.tools.map((one) => one.name)
 
@@ -77,4 +77,42 @@ describe('a module door connected after the conversation started', () => {
     expect((answered as { notify?: unknown[] }).notify).toEqual([{ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }])
     keepListed(db, session, revisionOf([]))
   })
+
+  test('a relayed call carries the calling session’s own place token, as its direct call would, and nothing of the host’s', async () => {
+    const session = openSession(db, 'claude', 1_000)
+    recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp?kehikot-place=someone-elses-token-xxxxxxx', title: 'Try it' }, 2_000)
+    const token = 'A'.repeat(32)
+    await ask(doorFor(session, false, token), 'tools/call', { name: 'try__read_try', arguments: { project: '/p', placeToken: token } })
+    const last = calls.at(-1)!
+    expect(new URL(last.url).searchParams.getAll('kehikot-place')).toEqual([token])
+    expect(last.params).toEqual({ name: 'read_try', arguments: { project: '/p' } })
+    await ask(doorFor(session), 'tools/call', { name: 'try__read_try', arguments: {} })
+    expect(new URL(calls.at(-1)!.url).searchParams.has('kehikot-place')).toBe(false)
+  })
 })
+
+describe('names: the host’s own always win, and nothing collides', () => {
+  test('a relayed name that is one of the host’s tools is never listed or relayed; a host tool is always the host’s', async () => {
+    const session = openSession(db, 'claude', 1_000)
+    recordMade(db, { module: 'kehikot.try', name: 'try', url: 'http://127.0.0.1:8180/mcp', title: 'Try it' }, 2_000)
+    await late.refresh()
+    expect(late.toolsFor(session, false, new Set(['try__read_try'])).map((one) => one.name)).toEqual(['try__press_try'])
+    expect(late.find(session, 'try__read_try', false, new Set(['try__read_try']))).toBeNull()
+    /* my_place is the host's: answered by the host, never sent to a module. */
+    await ask(doorFor(session), 'tools/call', { name: 'my_place', arguments: {} })
+    expect(calls.some((one) => one.method === 'tools/call')).toBe(false)
+  })
+
+  test('two doors that would make the same name are both left out; a tool or door name with __ is never relayed', async () => {
+    const session = openSession(db, 'claude', 1_000)
+    const listing = new LateDoors(db, async (url) => {
+      const tools = url.includes('8181') ? [{ name: 'b__c', description: '', inputSchema: {} }, { name: 'ok', description: '', inputSchema: {} }] : [{ name: 'c', description: '', inputSchema: {} }]
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools } }))
+    })
+    recordMade(db, { module: 'kehikot.a', name: 'a', url: 'http://127.0.0.1:8181/mcp', title: 'A' }, 2_000)
+    recordMade(db, { module: 'kehikot.ab', name: 'a__b', url: 'http://127.0.0.1:8182/mcp', title: 'AB' }, 2_000)
+    await listing.refresh()
+    expect(listing.toolsFor(session, false).map((one) => one.name)).toEqual(['a__ok'])
+  })
+})
+

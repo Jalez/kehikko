@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
+import { PLACE_PARAM, PLACE_TOKEN } from 'kehikot-module-protocol'
+
 /**
  * A module's door that reached the agent after its conversation started (Jalez/kehikko#773, "the agent door appears
  * only after a restart").
@@ -20,6 +22,19 @@ import type { Database } from 'bun:sqlite'
  * (`list_changed`) and asks again; a session started after it has the module's own server and is given no relay.
  * Every rule stays the module's: the relay forwards the call as the agent would have made it, and answers with
  * what the module answered.
+ *
+ * ## What it never widens
+ *
+ *  - **Who calls.** A relayed call goes to the module's door with the calling session's own place token
+ *    (`?kehikot-place=`, `PLACE_PARAM`), the one a direct call from that session carries; a session with none is
+ *    relayed with none, as its direct call would be. Nothing of the host's own is added.
+ *  - **What the module allows.** The call is forwarded unchanged and answered with the module's answer: its grants,
+ *    refusals and checks are its own. Only tools the module's own `tools/list` names are relayed, and a conversation
+ *    that only reads gets only the ones it marks `readOnlyHint`. A person's press is never a tool, so it is never here.
+ *  - **The host's own names.** A relayed tool is `<server>__<tool>`; a name that is one of this door's tools, or that
+ *    two doors would both make, or longer than a tool name may be, is left out rather than cut or overridden. The
+ *    host's own tools are always answered by the host.
+ *  - **Time.** Nothing here runs on a timer or polls: the doors are read again when a session calls or opens its stream.
  */
 
 export interface LateTool {
@@ -110,32 +125,52 @@ export class LateDoors {
     return [...this.#doors.values()].filter((door) => door.at > made).sort((a, b) => a.name.localeCompare(b.name))
   }
 
-  /** The relayed tools a session is listed. `readsOnly`: only those the module marks as only reading. */
-  toolsFor(session: string | null | undefined, readsOnly: boolean): LateTool[] {
-    return this.#lateFor(session).flatMap((door) =>
-      door.tools
-        .filter((tool) => !readsOnly || tool.annotations?.readOnlyHint === true)
-        .map((tool) => ({
-          ...tool,
-          name: `${door.name}${LATE_SEP}${tool.name}`.slice(0, 64),
-          description: `${tool.description ?? ''} (Through Kehikot: ${door.title || door.name}'s own door was connected after this conversation started, so its tools are here until the conversation restarts and has them itself.)`.trim(),
-        })),
-    )
-  }
-
-  /** The module door and tool a relayed name stands for in this session, or null. */
-  find(session: string | null | undefined, name: string, readsOnly: boolean): { door: Door; tool: string } | null {
+  /**
+   * Every relayed tool of a session by its name: never one of the host's own (`reserved`), never a name two doors
+   * would both make (both left out), never one longer than a tool name may be; the door and tool each stands for.
+   */
+  #relayed(session: string | null | undefined, readsOnly: boolean, reserved: ReadonlySet<string>): Map<string, { door: Door; tool: LateTool }> {
+    const out = new Map<string, { door: Door; tool: LateTool }>()
+    const clashed = new Set<string>()
     for (const door of this.#lateFor(session)) {
-      const prefix = `${door.name}${LATE_SEP}`
-      if (!name.startsWith(prefix)) continue
-      const tool = door.tools.find((one) => one.name === name.slice(prefix.length))
-      if (tool && (!readsOnly || tool.annotations?.readOnlyHint === true)) return { door, tool: tool.name }
+      if (door.name.includes(LATE_SEP)) continue
+      for (const tool of door.tools) {
+        if (readsOnly && tool.annotations?.readOnlyHint !== true) continue
+        if (tool.name.includes(LATE_SEP)) continue
+        const name = `${door.name}${LATE_SEP}${tool.name}`
+        if (name.length > 64 || reserved.has(name)) continue
+        if (out.has(name)) {
+          out.delete(name)
+          clashed.add(name)
+        } else if (!clashed.has(name)) out.set(name, { door, tool })
+      }
     }
-    return null
+    return out
   }
 
-  /** A relayed call: forwarded to the module's door as it was made; its answer as the module gave it. */
-  async call(found: { door: Door; tool: string }, args: Record<string, unknown>): Promise<unknown> {
-    return rpc(this.fetcher, found.door.url, 'tools/call', { name: found.tool, arguments: args })
+  /** The relayed tools a session is listed. `readsOnly`: only those the module marks as only reading. */
+  toolsFor(session: string | null | undefined, readsOnly: boolean, reserved: ReadonlySet<string> = new Set()): LateTool[] {
+    return [...this.#relayed(session, readsOnly, reserved).entries()].map(([name, { door, tool }]) => ({
+      ...tool,
+      name,
+      description: `${tool.description ?? ''} (Through Kehikot: ${door.title || door.name}'s own door was connected after this conversation started, so its tools are here until the conversation restarts and has them itself.)`.trim(),
+    }))
+  }
+
+  /** The module door and tool a relayed name stands for in this session, or null. A host tool's name is never one. */
+  find(session: string | null | undefined, name: string, readsOnly: boolean, reserved: ReadonlySet<string> = new Set()): { door: Door; tool: string } | null {
+    const found = this.#relayed(session, readsOnly, reserved).get(name)
+    return found ? { door: found.door, tool: found.tool.name } : null
+  }
+
+  /**
+   * A relayed call: forwarded to the module's door as it was made, with the calling session's own place token (the
+   * one its direct call carries) and nothing else; answered with what the module answered.
+   */
+  async call(found: { door: Door; tool: string }, args: Record<string, unknown>, placeToken: string | null = null): Promise<unknown> {
+    const at = new URL(found.door.url)
+    at.searchParams.delete(PLACE_PARAM)
+    if (placeToken && PLACE_TOKEN.test(placeToken)) at.searchParams.set(PLACE_PARAM, placeToken)
+    return rpc(this.fetcher, at.href, 'tools/call', { name: found.tool, arguments: args })
   }
 }
