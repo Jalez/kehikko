@@ -4,6 +4,7 @@ import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
 import { openSettings } from '@/host/openSettings.ts'
+import { inboxGo } from './inboxGo.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
@@ -378,6 +379,12 @@ export function useProjectSwitch({
     if (order.settings) {
       openSettings(order.settings.section, order.settings.target)
       void answerPress(order.id, { ok: true, why: '' })
+      return
+    }
+    /* An Inbox line of Kehikot's own, its buttons lit (Jalez/kehikko#743): the view stays; `app/inboxGo.ts`. */
+    if (order.inbox) {
+      const why = inboxGo.current ? inboxGo.current(order.inbox) : 'This page has no Inbox.'
+      void answerPress(order.id, why === null ? { ok: true, why: '' } : { ok: false, why })
       return
     }
     const before = placeRef.current

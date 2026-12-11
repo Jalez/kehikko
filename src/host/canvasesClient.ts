@@ -1,6 +1,6 @@
 import type { ConnectionsSetting } from '../shared/connections.ts'
 import { z } from 'zod'
-import { EPIC_SLUG, LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
+import { LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 import { projectSchema, type Project } from '../shared/projects.ts'
 import { subjectsSchema, type Subjects } from '../shared/subject.ts'
 import { foldNoteIn, type FoldNote } from './folds.ts'
@@ -17,7 +17,10 @@ import { registryIn, type RegistryView } from './registry.ts'
 import { REASON_MOST, type FrameFacts } from '../shared/frameReload.ts'
 import type { Told } from '../shared/jump.ts'
 import { canvasSchema, type Canvas, type Placement } from '../shared/canvases.ts'
-import { settingsOrderIn, type SettingsOrder } from '../shared/settingsJump.ts'
+import { pageId } from './pageId.ts'
+import { jumpOrderIn, type JumpOrder } from './jumpOrder.ts'
+
+export { pageId, jumpOrderIn, type JumpOrder }
 
 /** The page's requests about kehikot, and the host's stream of news it listens to. The shapes and rules are `canvases.ts`. */
 /** Which canvas this browser had open. See below for why this one thing is local. */
@@ -122,41 +125,6 @@ async function reason(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null
   if (body && typeof body.error === 'string') return body.error
   return `Kehikot answered with error ${response.status}`
-}
-
-/**
- * Which page this is, so the server can tell one tab's report from another's.
- *
- * In `sessionStorage`, which is per tab and survives a reload — so a page that
- * reloads REPLACES its own report rather than adding a second one beside it.
- * Minted fresh when there is none, and falling back to a value that lives only
- * in this module when storage refuses, which is the private-browsing case: a
- * report that cannot be replaced across a reload is worse than none only if it
- * disagrees with the new one, and the withdrawal on `pagehide` covers that.
- *
- * It is not a credential and there is nothing behind it. See `/host/open` in
- * `server/server.ts`.
- */
-const PAGE_KEY = 'kehikot.frame.page.v1'
-
-let minted: string | null = null
-
-export function pageId(): string {
-  if (minted) return minted
-  try {
-    const had = window.sessionStorage.getItem(PAGE_KEY)
-    if (had) {
-      minted = had
-      return had
-    }
-    const made = crypto.randomUUID()
-    window.sessionStorage.setItem(PAGE_KEY, made)
-    minted = made
-    return made
-  } catch {
-    minted = crypto.randomUUID()
-    return minted
-  }
 }
 
 /**
@@ -595,48 +563,6 @@ export function addressOrderIn(value: unknown, page: string = pageId()): Address
   if (!isWebAddress(said.url)) return null
   if (said.title !== undefined && (typeof said.title !== 'string' || !said.title.trim() || said.title.length > LIMITS.TITLE)) return null
   return { id: said.id, kehikko: said.kehikko, url: said.url, ...(said.title === undefined ? {} : { title: said.title.trim() }) }
-}
-
-/**
- * Where an agent asked to jump the view, as the server hands it to the page on
- * screen. Anything absent is "stay where you are". `id` comes back with the
- * answer, through `answerPress`.
- */
-export interface JumpOrder extends Partial<SettingsOrder> {
-  id: string
-  project?: number
-  kehikko?: string
-  epic?: string
-  parts?: string[]
-  /** The space by its path of ids, when it is deeper than epic and parts say (protocol 2.89.0); its first id is `epic`. */
-  space?: string[]
-  step?: number
-  title?: string
-}
-
-/** A jump order off the stream, or `null` for anything that is not one — and for one addressed to another page. */
-export function jumpOrderIn(value: unknown, page: string = pageId()): JumpOrder | null {
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as Record<string, unknown>
-  if (said.page !== page) return null
-  if (typeof said.id !== 'string' || !said.id || said.id.length > 64) return null
-  if (said.project !== undefined && (typeof said.project !== 'number' || !Number.isInteger(said.project) || said.project <= 0)) return null
-  if (said.kehikko !== undefined && (typeof said.kehikko !== 'string' || !said.kehikko || said.kehikko.length > 64)) return null
-  if (said.epic !== undefined && (typeof said.epic !== 'string' || !EPIC_SLUG.test(said.epic))) return null
-  if (said.parts !== undefined && (!Array.isArray(said.parts) || said.parts.length > 64 || !said.parts.every((one) => typeof one === 'string' && one.length > 0 && one.length <= 64))) return null
-  if (said.space !== undefined && (!Array.isArray(said.space) || said.space.length > 32 || said.space[0] !== said.epic || !said.space.every((one) => typeof one === 'string' && EPIC_SLUG.test(one)))) return null
-  if (said.step !== undefined && (typeof said.step !== 'number' || !Number.isInteger(said.step) || said.step < 1 || said.step > 999)) return null
-  const title = typeof said.title === 'string' && said.title.trim() && said.title.length <= LIMITS.TITLE ? said.title.trim() : undefined
-  return {
-    id: said.id,
-    ...(said.project !== undefined ? { project: said.project as number } : {}),
-    ...(said.kehikko !== undefined ? { kehikko: said.kehikko as string } : {}),
-    ...(said.epic !== undefined ? { epic: said.epic as string } : {}),
-    ...(said.parts !== undefined ? { parts: [...new Set(said.parts as string[])] } : {}),
-    ...(said.space !== undefined ? { space: [...(said.space as string[])] } : {}),
-    ...(said.step !== undefined ? { step: said.step as number } : {}),
-    ...(title ? { title } : {}), ...settingsOrderIn(said.settings),
-  }
 }
 
 /**
