@@ -31,7 +31,7 @@ import { startSpace, type AgentStarts, type StartRow } from '../agentStarts.ts'
  */
 
 /** States in which a run is no load: its turn ended, its program does not run, it waits for the person, or its start failed. */
-const RESTING: ReadonlySet<StepRunState> = new Set<StepRunState>(['finished', 'asleep', 'waits', 'failed'])
+export const RESTING: ReadonlySet<StepRunState> = new Set<StepRunState>(['finished', 'asleep', 'waits', 'failed'])
 
 /** Whether a run may be at work, by the state last read of it; one not read counts unless its start failed. */
 export const mayBeAtWork = (row: StartRow, state: StepRunState | undefined): boolean => (state === undefined ? row.outcome !== 'failed' : !RESTING.has(state))

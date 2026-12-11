@@ -14,6 +14,7 @@ export const TOOL_NAMES = [
   'reorganization_complete',
   'finish_space',
   'tidy_worktrees',
+  'my_worktree',
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',
@@ -50,5 +51,6 @@ export const TOOL_NAMES = [
   'start_in_space',
   'watch',
   'read_orchestration',
+  'close_run',
 ] as const
 export type ToolName = (typeof TOOL_NAMES)[number]

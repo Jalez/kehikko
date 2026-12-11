@@ -1204,6 +1204,21 @@
       }
     },
     {
+      "name": "my_worktree",
+      "description": "Your space’s own worktree: its folder and branch, made now if your space has none yet (that can take a minute). You start in the project folder; call this before you change any file of the project, and only if you will — reading, planning, reviewing and writing through Kehikot’s tools need none, and a space that never changes files never gets one. Then work only in the folder it gives you (change to it, run git there), never in the project folder. Asking again, or another conversation of your space asking, gives the same one. Root is the project itself and has none; neither has a project with no git repository of its own. The person’s limit of folders holds.",
+      "annotations": {
+        "title": "My space’s worktree",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "create_epic",
       "description": "Create a top-level space in the project a kehikko is standing in (older name: an epic). The same edit as edit_space with create: { parent: [], name, summary }, which is preferred: the same writer, and the same answer — the new space gets its one kehikko (a new empty one named as the space) and the spaces it changed are told the same way. The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is refused, never overwritten. Pass project to make it in any project this host knows; never write the file by hand.",
       "inputSchema": {
@@ -2135,7 +2150,7 @@
     },
     {
       "name": "start_in_space",
-      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space and working in that space’s own worktree (for a step of a plan, in a space of its own made for it). The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
+      "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): start work in YOUR space’s subtree, at any depth — a new conversation with the kehikko’s agent, filed in that space (for a step of a plan, in a space of its own made for it). It starts in the project folder and gets that space’s worktree only by asking my_worktree: say in the brief whether it will change code. The person’s limits for spaces that run their sub-spaces hold; when one is full the start waits in your queue (at most 10) and starts when a limit frees. Refused outside your subtree, the same start twice within ten minutes, and when the person said Never, switched your space’s running off or stopped it. my_place says whether you are a parent. Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.",
       "annotations": {
         "title": "Start work in a space",
         "readOnlyHint": false,
@@ -2281,6 +2296,29 @@
         "type": "object",
         "properties": {},
         "required": []
+      }
+    },
+    {
+      "name": "close_run",
+      "description": "For the conversation of a space with sub-spaces: close a run you started once it has finished or never started, so it no longer counts toward the person’s at-work limit. start: its number, as read_orchestration lists it (start N). Refused for a run that may still be at work or waits for the person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the close in their Inbox and may undo it.",
+      "annotations": {
+        "title": "Close a finished run",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "description": "The run’s start number (start N in read_orchestration)."
+          }
+        },
+        "required": [
+          "start"
+        ]
       }
     }
   ]
