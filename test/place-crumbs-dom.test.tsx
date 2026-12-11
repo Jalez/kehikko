@@ -20,7 +20,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  */
 
 const inChild = process.env.PLACE_CRUMBS_DOM === '1'
-const TESTS = 9
+const TESTS = 10
 
 if (!inChild) {
   test('the bar’s navigation, rendered in a process of its own', () => {
@@ -156,19 +156,41 @@ function drawCrumbs({ ids = ['support', 'tools', 'drafting'], width = 1280, acti
 describe('the breadcrumbs', () => {
   if (!inChild) return
 
-  test('a nav landmark, the project first and where you are last, marked as the current page', async () => {
+  test('a nav landmark: the project, Root and the path, where you are last, marked as the current page', async () => {
     await drawCrumbs()
     const nav = $('nav[aria-label="breadcrumb"]')!
     expect(nav).not.toBeNull()
     expect(nav.getAttribute('data-place-crumbs')).toBe('full')
-    expect(texts('[data-crumb-go]')).toEqual(['Project', 'SUPPORT', 'Tool requests'])
+    expect($('[data-crumb-project]')!.textContent).toBe('Project')
+    expect(texts('[data-crumb-go]')).toEqual(['Root', 'SUPPORT', 'Tool requests'])
     const last = $('[data-crumb-current]')!
     expect(last.getAttribute('aria-current')).toBe('page')
     expect(last.textContent).toContain('Drafting')
-    /* Left to right in the Tab order: each ancestor's name, then its chevron, then the last part. */
-    const order = all('nav button').map((one) => one.getAttribute('data-crumb-go') ?? one.getAttribute('data-crumb-beside') ?? (one.hasAttribute('data-crumb-current') ? 'last' : '?'))
-    expect(order).toEqual(['', '', 'support', 'support', 'support/tools', 'support/tools', 'last'])
+    /* Left to right in the Tab order: the project (one control), each space's name and its chevron, then the last part. */
+    const order = all('nav button').map((one) =>
+      one.hasAttribute('data-crumb-project') ? 'project' : (one.getAttribute('data-crumb-go') ?? one.getAttribute('data-crumb-beside') ?? (one.hasAttribute('data-crumb-root') ? 'root' : one.hasAttribute('data-crumb-current') ? 'last' : '?')),
+    )
+    expect(order).toEqual(['project', '', 'root', 'support', 'support', 'support/tools', 'support/tools', 'last'])
     expect(all('nav button').every((one) => one.tabIndex === 0)).toBe(true)
+  })
+
+  test('at the root it reads as any depth: `Project ▾ › Root ▾`, the project one control, Root the picked space', async () => {
+    await drawCrumbs({ ids: [] })
+    expect($('[data-crumb-project]')!.textContent).toBe('Project')
+    expect(all('[data-crumb-go]')).toEqual([])
+    expect($('[data-crumb-current] [data-crumb-name]')!.textContent).toBe('Root')
+    /* One control for the projects, and nothing else beside where you are: no second chevron. */
+    expect(all('nav [data-crumb-beside]').map((one) => one.hasAttribute('data-crumb-project'))).toEqual([true])
+    expect(all('[data-crumb-last] button').length).toBe(1)
+    /* Root opens the space picker at the root; the project opens the projects. */
+    await click('[data-crumb-current]')
+    await wait(20)
+    expect($('[data-space-picker] [data-space-head]')!.getAttribute('data-space-row')).toBe('')
+    act(() => unmount?.())
+    document.body.innerHTML = ''
+    await drawCrumbs({ ids: [] })
+    await open('[data-crumb-project]')
+    expect($('[data-tour="add-project"]')).not.toBeNull()
   })
 
   test('an ancestor’s name goes there; its chevron opens the space picker at its level, by when each was touched, and goes nowhere', async () => {
@@ -248,9 +270,10 @@ describe('the breadcrumbs', () => {
   test('they fold at 380, 280 and 200 pixels, and where you are still opens the picker, its own way up in it', async () => {
     await drawCrumbs({ width: 380 })
     expect($('nav')!.getAttribute('data-place-crumbs')).toBe('folded')
-    expect(texts('[data-crumb-go]')).toEqual(['Project'])
+    expect($('[data-crumb-project]')).not.toBeNull()
+    expect(texts('[data-crumb-go]')).toEqual([])
     await open('[data-crumb-fold]')
-    expect(texts('[data-crumb-way]')).toEqual(['SUPPORT', 'Tool requests'])
+    expect(texts('[data-crumb-way]')).toEqual(['Root', 'SUPPORT', 'Tool requests'])
     act(() => unmount?.())
     document.body.innerHTML = ''
     for (const width of [280, 200]) {
