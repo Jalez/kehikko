@@ -1,3 +1,4 @@
+import { keepKey, sentWithKey, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
   messageMineParams,
@@ -80,6 +81,8 @@ import { projectById, type Project } from '../projects/projects.ts'
  */
 
 export interface MessageDeps {
+  /** What a sending session's message keys became (`messageKeys.ts`, protocol 2.174.0, #795). Absent: keys are not kept. */
+  keys?: Pick<MessageKeys, 'sent' | 'keep'>
   db: Database
   messages: AgentMessages
   /** The place behind a token, as its module's record says now (`placeDesk.resolve`). */
@@ -411,6 +414,10 @@ export function messageDesk(given: MessageDeps) {
       const project = projectFor(here, into)
       const address = await addressedIn(deps, saw, project, readerIn(here, asked.data.token, project), asked.data)
       if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
+      /* Its own key (protocol 2.174.0, #795): sent already with it from this session, said and not sent again. */
+      const sender = `${module}\n${sessionIdOf(here.conversation, asked.data.token)}`
+      const repeated = sentWithKey(deps.keys, project.id, sender, asked.data.key)
+      if (repeated) return repeated
       const sent = messages.send(
         project.id,
         {
@@ -424,7 +431,10 @@ export function messageDesk(given: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(project.id, whomFor(address.to))
+      if (sent.ok) {
+        deps.changed(project.id, whomFor(address.to))
+        keepKey(deps.keys, project.id, sender, asked.data.key, sent.id)
+      }
       return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})

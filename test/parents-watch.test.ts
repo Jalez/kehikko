@@ -447,9 +447,33 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
       later(ORCHESTRATION.WAKE_EVERY_MS)
       if ((await look()).woke !== null) wakes += 1
     }
-    expect(wakes).toBe(1)
-    expect(said.filter((one) => one.body.includes('s-support'))).toHaveLength(1)
+    /* Told at the first turn, and woken once more at the fifth to hear the streak (2.173.0): never per turn. */
+    expect(wakes).toBe(2)
+    const lines = said.filter((one) => one.body.includes('s-support'))
+    expect(lines).toHaveLength(2)
+    expect(lines[1]!.body).toMatch(/s-support in your sub-space Auth › Login finished 5 turns without progress since \d\d:\d\d UTC; it may be blocked\./)
     expect(watcher.repeats.turns(parent.id, AGENT, 's-support')?.turns).toBe(11)
+  })
+
+  test('a short streak rides along with the parent’s next wake, waking nothing by itself', async () => {
+    await look()
+    for (let n = 0; n < 3; n += 1) {
+      entry('s-support', ['auth', 'login'], 'working', 'e-support', 'blocked')
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      await look()
+      entry('s-support', ['auth', 'login'], 'done', 'e-support', 'blocked')
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      await look()
+    }
+    const before = said.length
+    /* Something else wakes it: the streak's line comes with it. */
+    entry('s-login', ['auth', 'login'], 'done', 'e-login', 'login form done')
+    later(ORCHESTRATION.WAKE_EVERY_MS)
+    const got = await look()
+    expect(got.woke).not.toBeNull()
+    const body = said.slice(before).map((one) => one.body).join('\n')
+    expect(body).toContain('s-login in your sub-space Auth › Login finished its turn.')
+    expect(body).toMatch(/s-support in your sub-space Auth › Login finished 3 turns without progress/)
   })
 })
 

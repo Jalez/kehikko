@@ -1,4 +1,4 @@
-import { RepeatTurns } from './repeatTurns.ts'
+import { RepeatTurns, ridesAlong } from './repeatTurns.ts'
 import {
   LIMITS,
   ORCHESTRATION,
@@ -255,7 +255,7 @@ function judged(events: readonly { event: OrchestrationEvent; fact: DigestFact }
     if (one.because === 'watch' && one.watch) firing.push(one.watch)
     facts.push(one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact)
     wakeKeys.push(event.key)
-    if (event.kind !== 'thread-reply') wakes += 1
+    if (event.kind !== 'thread-reply' && !ridesAlong(event.key)) wakes += 1
   }
   return { said, facts, wakeKeys, quiet, firing, wakes }
 }
@@ -550,8 +550,7 @@ export class OrchestratorWatcher {
    */
   #childEvents(project: Project, row: ParentRow, self: { module: string; session: string } | null, children: readonly string[][], rows: readonly StartRow[], tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): void {
     if (!children.length) return
-    const { store } = this.deps
-    const keys = new Map(children.map((one) => [nodeKey(one), one]))
+    const { store } = this.deps, keys = new Map(children.map((one) => [nodeKey(one), one]))
     const runs = new Set(rows.flatMap((one) => [one.conversation, one.handle].filter((id): id is string => id !== null).map((id) => `${one.agent.module}\n${id.slice(0, LIMITS.SHOW_ID)}`)))
     /* The first look at a parent tells nothing of what finished or was reported before; what waits is told. */
     const first = !store.told(row.id, 'children:seeded'), quiet: string[] = []
@@ -565,12 +564,13 @@ export class OrchestratorWatcher {
       if (runs.has(`${entry.module}\n${session}`)) continue
       const child = keys.get(nodeKey(spaceOfPlace(entry.place) ?? [])) // the sub-space it is placed in, never one it picked (#672)
       if (!child) continue
-      const space = namedPath(tree, child)
-      const from = this.deps.nameOf(entry.module)
+      const space = namedPath(tree, child), from = this.deps.nameOf(entry.module)
       if (entry.state === 'done') {
-        const key = `child-finished:${entry.module}:${entry.id}`; standing.add(key)
-        if (first || (!store.told(row.id, key) && this.repeats.again(row.id, entry, now))) quiet.push(key) // a repeat is no news (#794, `repeatTurns.ts`)
+        const key = `child-finished:${entry.module}:${entry.id}`, seen = this.repeats.seen(row.id, entry, now, first || store.told(row.id, key))
+        standing.add(key)
+        if (first || seen.repeat) quiet.push(key) // a repeat is no news; its streak is said once (#794, `repeatTurns.ts`)
         else add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
+        if (seen.streak) add({ kind: 'child-finished', key: seen.streak.key, space: child, session }, { space, from, session, turns: seen.streak.turns, since: seen.streak.since })
       } else {
         const key = `child-waits:${entry.module}:${entry.id}`
         standing.add(key)

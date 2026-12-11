@@ -1,4 +1,4 @@
-import { MESSAGE_KEY_PROPERTY, keyUsedSaid, type MessageKeys } from './messageKeys.ts'
+import { keyUsedSaid, type MessageKeys } from './messageKeys.ts'
 import {
   AGENT_DELIVERY,
   NOT_PLACED_HEAD,
@@ -72,15 +72,8 @@ export function withProject<T extends { inputSchema: Record<string, unknown> }>(
 
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
-  return messageTools(false)
-    .map(withProject)
-    .map((tool) => (tool.name === 'send_message' ? withKey({ ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` }) : tool))
-}
-
-/** `key` on `send_message` (#795): a retry after a failed call never sends the message twice (`messageKeys.ts`). */
-function withKey<T extends { inputSchema: Record<string, unknown> }>(tool: T): T {
-  const schema = tool.inputSchema as { properties?: Record<string, unknown> }
-  return { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...(schema.properties ?? {}), key: MESSAGE_KEY_PROPERTY } } }
+  /* `key` on `send_message` is the protocol's since 2.174.0 (#795): listed by `messageTools`, kept by `messageKeys.ts`. */
+  return messageTools(false).map(withProject).map((tool) => (tool.name === 'send_message' ? { ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` } : tool))
 }
 
 export interface DoorMessageDeps {

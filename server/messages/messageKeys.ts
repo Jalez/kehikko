@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { messageSendResult, type MessageSendResult } from 'kehikot-module-protocol'
 
 /**
  * A message's own key (Jalez/kehikko#795): what makes `send_message` safe to call again after a call that failed on its
@@ -12,15 +13,6 @@ export const MESSAGE_KEY = /^[A-Za-z0-9_-]{8,64}$/
 
 /** How long a key is kept, in ms. */
 export const MESSAGE_KEY_KEEP_MS = 24 * 60 * 60 * 1000
-
-/** The tool argument, as `send_message` lists it. */
-export const MESSAGE_KEY_PROPERTY = {
-  type: 'string',
-  description:
-    'Optional: a key of your own for this message (8 to 64 letters, digits, - or _), new for each message. If a call fails on its '
-    + 'way back (the connection reset, a timeout), call again with the same key: a message already sent is not sent twice, and the '
-    + 'answer says it was sent and as which message.',
-} as const
 
 /** What a call that names a key already used is told. */
 export const keyUsedSaid = (id: number): string => `Already sent as message #${id}, with this key; not sent again.`
@@ -62,4 +54,15 @@ export class MessageKeys {
     this.db.query('insert or replace into agent_message_keys (project, sender, key, message, at) values (?, ?, ?, ?, ?)').run(project, sender, key, message, now)
     this.db.query('delete from agent_message_keys where at <= ?').run(now - MESSAGE_KEY_KEEP_MS)
   }
+}
+
+/** `messages.send` with a key a session used already: the message it became, answered as sent and `repeated`; else null. */
+export function sentWithKey(keys: Pick<MessageKeys, 'sent'> | undefined, project: number, sender: string, key: unknown): { ok: true; data: MessageSendResult } | null {
+  const was = keys?.sent(project, sender, key) ?? null
+  return was === null ? null : { ok: true, data: messageSendResult.parse({ outcome: 'sent', id: was, repeated: true }) }
+}
+
+/** Keep what a sent message's key became, when there are keys to keep and it has one. */
+export function keepKey(keys: Pick<MessageKeys, 'keep'> | undefined, project: number, sender: string, key: unknown, message: number): void {
+  keys?.keep(project, sender, key, message)
 }
