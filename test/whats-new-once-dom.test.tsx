@@ -80,13 +80,10 @@ function item(tags: string[], extra: Partial<NewsItem> = {}): NewsItem {
     kind: 'module',
     name: 'Factory',
     repo: 'Jalez/kehikko-factory',
-    from: '0.5.0',
     to: '0.6.0',
     tags,
     follows: 'release',
     works: Object.fromEntries(tags.map((tag) => [tag, WORKS])),
-    ack: {},
-    news: true,
     preparing: false,
     ...extra,
   } as NewsItem
@@ -96,7 +93,7 @@ async function show(one: NewsItem) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const made = createRoot(root)
-  await act(async () => made.render(<TooltipProvider><WhatsNew.WhatsNewDialog open items={[one]} show onClose={() => {}} load={load} /></TooltipProvider>))
+  await act(async () => made.render(<TooltipProvider><WhatsNew.WhatsNewDialog open items={[one]} onClose={() => {}} load={load} /></TooltipProvider>))
   unmount = () => made.unmount()
   for (let i = 0; i < 40 && document.querySelector('[data-pane] [data-testid="release-notes-release"] p')?.textContent?.startsWith('Reading') !== false; i++) {
     await act(async () => await new Promise((resolve) => setTimeout(resolve, 15)))
@@ -116,7 +113,7 @@ describe.skipIf(!inChild)('each thing once', () => {
     expect(pane.querySelector('[data-testid="release-notes-works"]')!.textContent).toBe(WORKS)
     /* The header names it once; no second "Factory 0.6.0" heading under it. */
     expect(count(pane.textContent!, 'Factory')).toBe(1)
-    expect(pane.textContent).toContain('0.5.0 → 0.6.0')
+    expect(pane.querySelector('[data-testid="whats-new-versions"]')!.textContent).toBe('0.6.0')
     /* Its date moved up into the header line. */
     expect(pane.querySelector('[data-testid="whats-new-date"]')!.textContent).toBe('Oct 26, 2026')
   })
