@@ -80,6 +80,75 @@ jobs:
           path: ${{ runner.temp }}/primary-agent-shots
           if-no-files-found: error
 
+  # A page blank until it is scrolled, in the real engine (`dev/visual/wk/probe.swift`): a WKWebView in an on-screen
+  # window shows one page placed, sized and hidden by the host's own rule (`src/host/frameBox.ts`) with a long page on
+  # another origin, takes it off screen and back while scrolled down, and captures the window as composited before
+  # any scroll. Two pages: a plain long document, and a module's real page (React, Tailwind) — the fixture page of a
+  # public module repository at a pinned commit, built here. Fails when the rule leaves a page blank, or when the
+  # fault set by hand is no longer seen. Then prices the rule: WebKit's CPU and memory, idle, with 12 pages hidden at
+  # full size by opacity, by visibility, and with none. Kept as `frames-wkwebview`.
+  frames-wkwebview:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # A module's real page: its fixture, from a commit that answers `{ fixture: 'scroll' | 'where' }`.
+      - uses: actions/checkout@v4
+        with:
+          repository: Jalez/kehikko-journeys
+          ref: 188fc8e2e0e324449f654718183211020cfda17a
+          path: module-page
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
+
+      - name: Build the module's page
+        working-directory: module-page
+        run: |
+          bun install --frozen-lockfile
+          bunx vite build --config visual/vite.config.ts
+
+      - run: swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit
+
+      # Three origins, as the host page and its modules are: one port each.
+      - name: Serve the host page and the two pages
+        run: |
+          nohup python3 -m http.server 8711 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/host.log" 2>&1 &
+          nohup python3 -m http.server 8712 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/plain.log" 2>&1 &
+          nohup python3 -m http.server 8713 --bind 127.0.0.1 --directory module-page/visual/out > "$RUNNER_TEMP/module.log" 2>&1 &
+          for url in http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html; do
+            for i in $(seq 1 50); do curl -sf "$url" > /dev/null && break; sleep 0.2; done
+          done
+
+      - name: Probe
+        run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" 3'
+
+      - name: Price the rule
+        if: always()
+        run: |
+          # Three rounds, each in another order, so that what ran before weighs on each the same.
+          for order in "none opacity visibility" "visibility none opacity" "opacity visibility none"; do
+            for hide in $order; do
+              "$RUNNER_TEMP/probe" cost http://127.0.0.1:8711/cost.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" "$hide" 12 30
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-wkwebview
+          path: ${{ runner.temp }}/frames-wkwebview
+          if-no-files-found: error
+
   # A space under two parents in the space picker (#675): "also under …", "home: …" with Remove from here, and Also show
   # under… open, at 380, 280 and 200 pixels, light and dark (`dev/visual/space-parents.shots.mjs`). Fails when something
   # does not fit; kept as `space-parents-shots`.

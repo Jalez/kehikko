@@ -205,14 +205,14 @@ describe('the layer of pages, kept by scope', () => {
       expect(iframe('kehikot.tests')).toBe(document)
     }
     /* Hidden and inert, as every kept page on another kehikko is. */
-    expect(frame('kehikot.tests')!.style.visibility).toBe('hidden')
+    expect(frame('kehikot.tests')!.style.opacity).toBe('0')
     expect(frame('kehikot.tests')!.hasAttribute('inert')).toBe(true)
     /* And the page at Epic went with its kehikko, as today. */
     expect(iframe('kehikot.flows')).toBeNull()
     /* Back on its kehikko, the same document, shown. */
     await open(1)
     expect(iframe('kehikot.tests')).toBe(document)
-    expect(frame('kehikot.tests')!.style.visibility).toBe('visible')
+    expect(frame('kehikot.tests')!.style.opacity).toBe('1')
   })
 
   test('a page at Project keeps its document across its project’s kehikot, and is let go with the project', async () => {

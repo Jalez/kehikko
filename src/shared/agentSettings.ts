@@ -414,7 +414,7 @@ export interface SettingsLink {
 export const SETTINGS_TARGETS = {
   /* Kehikot's share of the GitHub limit is the same for every project: App › Trackers. */
   githubShare: { section: 'notices', target: GITHUB_SHARE_TARGET },
-  /* Settings › Trackers (`src/canvas/TrackerSettings.tsx`): the open project's sources and how they are read. */
+  /* Project settings › Trackers (`src/canvas/TrackerSettings.tsx`): the open project's sources and how they are read. */
   trackerSources: { section: 'trackers', target: 'tracker-sources' },
   trackerAdd: { section: 'trackers', target: 'tracker-add' },
   trackerMode: { section: 'trackers', target: 'tracker-mode' },
@@ -476,7 +476,7 @@ export interface SettingsAnswer {
   inbox?: { colour: boolean }
   /** "Agents may start agents", and how many (`server/settings/startsRule.ts`). Absent from an older host, `most` too. */
   starts?: { rule: StartsRule; most?: StartsMost }
-  /** Settings › Worktrees: ask past this many folders, and the quiet days before the Inbox asks (`server/projects/checkoutCare.ts`). Absent from an older host. */
+  /** Project settings › Worktree folders: ask past this many folders, and the quiet days before the Inbox asks (`server/projects/checkoutCare.ts`). Absent from an older host. */
   checkouts?: CheckoutCare
   /** How the project, epic and kehikko pickers are ordered (`server/projects/pickerOrder.ts`). Absent from an older host. */
   picker?: PickerSorts

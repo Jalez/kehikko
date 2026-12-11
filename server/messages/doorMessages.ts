@@ -24,7 +24,7 @@ import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
 import { decisionSaid } from './decisionAnswers.ts'
 import { gather, knockBody, type Gathered, type Whom } from './knockWhom.ts'
-import { OUTSIDE } from '../../src/shared/outside.ts'
+import { OUTSIDE, OUTSIDE_LIMIT_SAID } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
 
 /**
@@ -71,7 +71,7 @@ export function withProject<T extends { inputSchema: Record<string, unknown> }>(
 
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
-  return messageTools(false).map(withProject)
+  return messageTools(false).map(withProject).map((tool) => (tool.name === 'send_message' ? { ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` } : tool))
 }
 
 export interface DoorMessageDeps {
