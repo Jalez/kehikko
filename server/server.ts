@@ -116,7 +116,7 @@ import { spaceStepsOf } from './projects/spaceSteps.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
@@ -2402,11 +2402,20 @@ const spaceMap = new SpaceMap({
 })
 /* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary
    (2.159.0); the runs spaces started (2.161.0, `spaceRuns.ts`), and the person's cancel of a waiting start on their press. */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space) }
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space), runsEverywhere: (root: string | null) => spaceRuns.everywhere(root) }
 const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
+/* Protocol 2.167.0: what a reader of every project's runs (`spaces.runs { everywhere: true }`) follows, `CONTENT_SPACES_EVERYWHERE`:
+   moved in EVERY project's content whenever any project's spaces move, so it is heard whichever project the reader stands in.
+   At most once a second per project, as every topic; in memory only. */
+const everywhereNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES_EVERYWHERE)
+/** A project's spaces moved: its own news, and every project's machine-wide one. */
+const spacesMoved = (root: string): void => {
+  spacesNews.moved(root, null)
+  for (const one of listProjects(db)) if (!one.missing) everywhereNews.moved(one.path, null)
+}
 /* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
    page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
 const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
@@ -2416,7 +2425,7 @@ inbox.onTurned = (project) => {
   wakes.readsChanged(project, 'parents')
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
-  if (root) spacesNews.moved(root, null)
+  if (root) spacesMoved(root)
   if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
 }
 wakes.listen((news) => {
@@ -2424,7 +2433,7 @@ wakes.listen((news) => {
   const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
   if (typeof said.epics === 'number') wakes.readsChanged(said.epics, 'parents')
   const root = rootOf(said.map ?? said.epics)
-  if (root) spacesNews.moved(root, null)
+  if (root) spacesMoved(root)
   const messagesRoot = rootOf(said.messages)
   if (messagesRoot) messagesNews.moved(messagesRoot, null)
 })

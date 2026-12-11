@@ -1,12 +1,15 @@
 import {
   LIMITS,
   ORCHESTRATION,
+  ORCHESTRATOR_SETTINGS,
+  SPACE_RUNS_PROJECTS_MOST,
   inSubtree,
   spacesUnqueueParams,
   type StepRunState,
   type SpaceRun,
   type SpaceRunBy,
   type SpaceRunWaits,
+  type SpaceRunsProject,
   type SpacesRunsResult,
   type SpacesUnqueueResult,
   type SpaceWaiting,
@@ -35,6 +38,11 @@ import type { ParentRow, ParentStore } from './store.ts'
  *   (`spacePressRefusal`), held before it gets here: a page, on the person's fresh press (`spaceMapRoutes.ts`), never a
  *   module's server (`serverAsk.ts`).
  *
+ * - `spaces.runs { everywhere: true }` (protocol 2.167.0): every project this host holds at once, each run and waiting
+ *   start marked with its project's permanent id, and each project with any by name with its own limits (`everywhere`).
+ *   Its news is `CONTENT_SPACES_EVERYWHERE`, moved in every project's content wherever `CONTENT_SPACES` is (`server.ts`).
+ *   A cancel names a waiting start by its row, which no two projects share, so it is found in whichever project holds it.
+ *
  * What either answers moves with `CONTENT_SPACES`: every change of a queue, a run or a limit calls the orchestration's
  * `changed` (a start queued, started, cancelled or refused, a limit changed), and a run ending turns the Inbox, which
  * tells it too (`inbox.onTurned` in `server.ts`). News only: nothing here runs on a timer.
@@ -48,6 +56,8 @@ export interface SpaceRunsDeps {
   runState(project: number, start: number): StepRunState | undefined
   /** The project this host holds at a folder, or null. */
   projectAt(root: string): Project | null
+  /** Every project this host holds (and can find on disk): what `everywhere` reads. */
+  projects(): Project[]
   /** A module's registered name, as the host says it. */
   nameOf(module: string): string
   /** Something of a project's runs changed: told as every change of the parents is (`CONTENT_SPACES`). */
@@ -60,6 +70,8 @@ const waitingId = (row: number): string => `q${row}`
 
 const iso = (at: number): string => new Date(at).toISOString()
 const shown = (id: string | null | undefined): string | null => (id ? id.slice(0, LIMITS.SHOW_ID) : null)
+/** How many runs or waiting starts one answer lists at most (the protocol's own cap). */
+const RUNS_MOST = 1_000
 const clip = (text: string): string => (text.length <= LIMITS.TITLE ? text : `${text.slice(0, LIMITS.TITLE - 1)}…`)
 
 /**
@@ -86,6 +98,32 @@ export class SpaceRuns {
   read(root: string, space: readonly string[] = []): SpacesRunsResult | null {
     const project = this.deps.projectAt(root)
     return project ? this.of(project, space) : null
+  }
+
+  /**
+   * `spaces.runs { everywhere: true }`: every project's runs and waiting starts, marked with the project they are in; the
+   * projects with any, by name, with their own limits; and `limits`, the open project's (`root`), or the defaults.
+   * A project with no permanent id yet cannot be marked, so it is left out.
+   */
+  everywhere(root: string | null): SpacesRunsResult {
+    const runs: SpaceRun[] = []
+    const waiting: SpaceWaiting[] = []
+    const projects: SpaceRunsProject[] = []
+    for (const project of this.deps.projects()) {
+      if (!project.uid || projects.length >= SPACE_RUNS_PROJECTS_MOST) continue
+      const one = this.of(project)
+      if (!one.runs.length && !one.waiting.length) continue
+      const id = project.uid
+      runs.push(...one.runs.map((run) => ({ ...run, project: id })))
+      waiting.push(...one.waiting.map((start) => ({ ...start, project: id })))
+      projects.push({ id, name: clip(project.name), limits: one.limits })
+    }
+    const open = root ? this.deps.projectAt(root) : null
+    const limits = open
+      ? this.of(open).limits
+      : { atWork: ORCHESTRATOR_SETTINGS.atWork.default, startsAnHour: ORCHESTRATOR_SETTINGS.startsAnHour.default, depth: ORCHESTRATOR_SETTINGS.depth.default, queued: ORCHESTRATION.QUEUED }
+    runs.sort((a, b) => a.since.localeCompare(b.since))
+    return { runs: runs.slice(0, RUNS_MOST), waiting: waiting.slice(0, RUNS_MOST), limits, projects }
   }
 
   of(project: Project, space: readonly string[] = []): SpacesRunsResult {
@@ -157,8 +195,11 @@ export class SpaceRuns {
     const asked = spacesUnqueueParams.safeParse(raw ?? {})
     if (!asked.success) return { outcome: 'declined', why: SPACE_RUNS_SAYS.params }
     const id = WAITING.exec(asked.data.id)
-    const found = id ? this.#waiting(project.id, Number(id[1])) : null
-    if (!found) return { outcome: 'unchanged', why: '' }
+    /* In the open project, or (asked from a machine-wide list) in whichever project holds that row. */
+    const holder = id ? [project, ...this.deps.projects().filter((one) => one.id !== project.id)].find((one) => this.#waiting(one.id, Number(id[1]))) : undefined
+    const found = holder && id ? this.#waiting(holder.id, Number(id[1])) : null
+    if (!found || !holder) return { outcome: 'unchanged', why: '' }
+    project = holder
     const { store } = this.deps
     const line = found.log === null ? null : store.logById(found.log)
     if (line && line.takenBack === null) {

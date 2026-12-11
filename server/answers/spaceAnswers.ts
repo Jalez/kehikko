@@ -14,6 +14,8 @@ export interface SpaceAnswers {
   describe?(root: string, params: unknown): SpacesDescribeResult
   /** `spaces.runs` (2.161.0, `orchestrator/spaceRuns.ts`): the runs spaces started under `space`, at work and waiting, and the limits. */
   runs?(root: string, space?: readonly string[]): SpacesRunsResult | null
+  /** Protocol 2.167.0, `spaces.runs { everywhere: true }`: every project's runs at once; `root` the open project, or null. */
+  runsEverywhere?(root: string | null): SpacesRunsResult
 }
 
 /** Said for an edit of a space's own record when there is no project, or no tree to edit: nothing changed. */
