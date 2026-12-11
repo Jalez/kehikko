@@ -7,6 +7,7 @@ import {
   CLEARING_CHOICES,
   CLEARING_LIMITS,
   CLEARING_MODULE,
+  clearable,
   clearedId,
   closedId,
   itemsWord,
@@ -16,7 +17,7 @@ import {
   proposalId,
   recordOf,
 } from '../../src/shared/clearing.ts'
-import { isHostEntry, isHostQuestion, moduleSaid } from '../../src/shared/hostIds.ts'
+import { isHostQuestion, moduleSaid } from '../../src/shared/hostIds.ts'
 import { buttonWhere } from '../../src/shared/inboxLine.ts'
 import { byName, isDismissed, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { at, json, type RouteTable } from '../base/routes.ts'
@@ -210,7 +211,7 @@ function callerOf(here: Here | null | undefined, nameOf: (module: string) => str
 /** Why one key may not be proposed, or null when it may. */
 function proposalRefusal(entry: Entry | null, shown: string): string | null {
   if (!entry) return `${shown} names no item in this project`
-  if (isHostEntry(entry)) return `${shown} is Kehikot’s own; it is not cleared this way`
+  if (!clearable(entry)) return `${shown} is Kehikot’s own; it is not cleared this way`
   if (!isOpen(entry)) return `${shown} is no longer open`
   if (isDismissed(entry)) return `${shown} is put away already`
   return null
