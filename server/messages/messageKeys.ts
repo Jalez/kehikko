@@ -13,15 +13,6 @@ export const MESSAGE_KEY = /^[A-Za-z0-9_-]{8,64}$/
 /** How long a key is kept, in ms. */
 export const MESSAGE_KEY_KEEP_MS = 24 * 60 * 60 * 1000
 
-/** The tool argument, as `send_message` lists it. */
-export const MESSAGE_KEY_PROPERTY = {
-  type: 'string',
-  description:
-    'Optional: a key of your own for this message (8 to 64 letters, digits, - or _), new for each message. If a call fails on its '
-    + 'way back (the connection reset, a timeout), call again with the same key: a message already sent is not sent twice, and the '
-    + 'answer says it was sent and as which message.',
-} as const
-
 /** What a call that names a key already used is told. */
 export const keyUsedSaid = (id: number): string => `Already sent as message #${id}, with this key; not sent again.`
 
@@ -62,4 +53,22 @@ export class MessageKeys {
     this.db.query('insert or replace into agent_message_keys (project, sender, key, message, at) values (?, ?, ?, ?, ?)').run(project, sender, key, message, now)
     this.db.query('delete from agent_message_keys where at <= ?').run(now - MESSAGE_KEY_KEEP_MS)
   }
+}
+
+/**
+ * Send once per key (protocol 2.174.0): a key this sender used already answers the message it became (`repeated`), never
+ * sending again; else `send` runs and what it kept is remembered under the key. No keys, or no key: `send` as it is.
+ */
+export function sendKeyed(
+  keys: Pick<MessageKeys, 'sent' | 'keep'> | undefined,
+  project: number,
+  sender: string,
+  key: unknown,
+  send: () => { ok: true; id: number } | { ok: false; why: string },
+): { ok: true; id: number; repeated?: true } | { ok: false; why: string } {
+  const was = keys?.sent(project, sender, key) ?? null
+  if (was !== null) return { ok: true, id: was, repeated: true }
+  const sent = send()
+  if (sent.ok) keys?.keep(project, sender, key, sent.id)
+  return sent
 }

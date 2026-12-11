@@ -1,3 +1,4 @@
+import { sendKeyed, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
   messageMineParams,
@@ -80,6 +81,8 @@ import { projectById, type Project } from '../projects/projects.ts'
  */
 
 export interface MessageDeps {
+  /** What a sending session's message keys became (`messageKeys.ts`, protocol 2.174.0, #795). Absent: keys are not kept. */
+  keys?: Pick<MessageKeys, 'sent' | 'keep'>
   db: Database
   messages: AgentMessages
   /** The place behind a token, as its module's record says now (`placeDesk.resolve`). */
@@ -411,7 +414,9 @@ export function messageDesk(given: MessageDeps) {
       const project = projectFor(here, into)
       const address = await addressedIn(deps, saw, project, readerIn(here, asked.data.token, project), asked.data)
       if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
-      const sent = messages.send(
+      /* Its own key (protocol 2.174.0, #795): sent already with it from this session, said and not sent again. */
+      const sender = `${module}\n${sessionIdOf(here.conversation, asked.data.token)}`
+      const sent = sendKeyed(deps.keys, project.id, sender, asked.data.key, () => messages.send(
         project.id,
         {
           module,
@@ -423,9 +428,9 @@ export function messageDesk(given: MessageDeps) {
         address.to,
         asked.data.thread ?? null,
         extrasOf(asked.data),
-      )
+      ))
       if (sent.ok) deps.changed(project.id, whomFor(address.to))
-      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id, repeated: sent.repeated } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.read: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }

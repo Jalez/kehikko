@@ -1768,6 +1768,7 @@ const placeRoutes = placeDesk({
 /* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
 const messageKeys = new MessageKeys(db)
 const messageRoutes = messageDesk({
+  keys: messageKeys,
   db,
   /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
   ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
