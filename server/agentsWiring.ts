@@ -19,12 +19,14 @@ import { atWork } from './agents/atWork.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
+import { SpaceRuns } from './agents/orchestrator/spaceRuns.ts'
 import { ParentStore } from './agents/orchestrator/store.ts'
 import { heldReadsOf, type orchestratorWatching } from './agents/orchestrator/wiring.ts'
 import type { placeDesk } from './agents/placeRoutes.ts'
 import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
 import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
 import { StepFolders } from './agents/stepFolders.ts'
+import { WorktreeOnDemand } from './agents/worktreeOnDemand.ts'
 import type { StepNews } from './agents/stepStatus.ts'
 import { changedIn } from './git/ownCheckout.ts'
 import { runOwnGit } from './git/ownGit.ts'
@@ -213,13 +215,11 @@ export function agentsWiring(deps: AgentsWiringDeps) {
    */
   /* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
   const agentStarts = new AgentStarts(db)
+  const stepFolders = new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) })
   const serviceCalls: ServiceCalls = new ServiceCalls({
     starts: agentStarts,
     /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
     parentOf: (parent) => orchestration.of(parent),
-    /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
-    stackOn: (project, spaces) => deps.watching()?.watcher.stackedOn(project, spaces) ?? null,
-    stacked: (project, start, blocker, branch) => deps.watching()?.watcher.stacked(project, start, blocker, branch),
     known: (module) => callers.has(module),
     may: (module, capability) => declared(module, capability),
     nameOf: personName,
@@ -251,7 +251,14 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       /* A run a parent started may have ended: what waits in its queue may start now. */
       drainSoon(project)
     },
-    steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
+    steps: stepFolders,
+  })
+  /* A space's worktree, made when its conversation first asks (`my_worktree`); stacked starts: a blocks link marked so starts on the blocker's unmerged branch. */
+  const worktreeOnDemand = new WorktreeOnDemand({
+    steps: stepFolders,
+    starts: agentStarts,
+    stackOn: (project, spaces) => deps.watching()?.watcher.stackedOn(project, spaces) ?? null,
+    stacked: (project, start, blocker, branch) => deps.watching()?.watcher.stacked(project, start, blocker, branch),
   })
   /*
    * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
@@ -299,8 +306,19 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     alive: (project, to) => aliveIn(inbox.open(project), to),
     changed: (project) => wakes.mapChanged(project),
   })
-  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
+  const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning, limitsChanged: (project) => deps.watching()?.watcher.poke(project, 'the limits changed') })
+  /* The runs spaces started, read by modules (`spaces.runs`), and the person's cancel of a waiting start (`spaces.unqueue`), protocol 2.161.0. */
+  const spaceRuns = new SpaceRuns({
+    store: orchestratorStore,
+    starts: agentStarts,
+    orchestration,
+    /* At work as the parents' budget counts it (#712): by the watcher's last look, held in memory. */
+    runState: (project, start) => deps.watching()?.watcher.runState(project, start),
+    projectAt: (root) => listProjects(db).find((one) => one.path === root && !one.missing) ?? null,
+    nameOf: spokenName,
+    changed: (project) => wakes.mapChanged(project),
+  })
   const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
-  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, orchestratorStore, orchestration, planning, orchestratorRoutes, serviceCallRoutes }
+  return { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes }
 }

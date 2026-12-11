@@ -277,8 +277,8 @@ export function itemOf(
  */
 function asksOf(entry: Entry, count: number): NonNullable<InboxItem['asks']> {
   const thread = threadOf(entry)
-  /* Answered by a parent space's conversation the person let answer for them (protocol 2.128.0): said so, never taken for the person's. */
-  const answered = entry.answered?.entered === entry.entered ? clip(entry.answered.by === 'space' ? answeredWords(entry.answered) : entry.answered.text, LIMITS.MESSAGE_BODY) : ''
+  /* Answered by a parent space's conversation, or by another conversation's message to it (#694): said so, never taken for the person's. */
+  const answered = entry.answered?.entered === entry.entered ? clip(entry.answered.by ? answeredWords(entry.answered) : entry.answered.text, LIMITS.MESSAGE_BODY) : ''
   return {
     text: clip(entry.question!.text, LIMITS.ACTIVITY_QUESTION),
     count: Math.max(1, Math.floor(count)),

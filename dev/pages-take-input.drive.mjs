@@ -353,7 +353,6 @@ async function chooseEpic(page, label, timed = false) {
   const trigger = page.locator(HERE)
   const [title, slug] = (await hereName(page)).includes('Results') ? ['Methods', 'methods'] : ['Results', 'results']
   await pressHost(page, trigger)
-  await pressHost(page, page.locator('[data-crumb-all]'))
   /* The list opens at the space the person is in; these rows are Root's, one step up. */
   const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
   if (await up.count()) await up.click()

@@ -379,3 +379,20 @@ export function checkoutsSaid(all: Checkouts, key: string | null, nameOf: (space
   ]
   return lines.join('\n')
 }
+
+/**
+ * 2.166.0. The branch a space works on (`context.space.branch`): the branch of its own checkout (the first, when it
+ * has one in several repositories), else the branch it was made on when nothing is checked out; null for a space
+ * with no checkout of its own, or one whose folder is gone.
+ */
+export function spaceBranchOf(checkouts: Checkouts | null, space: string): string | null {
+  if (!checkouts || !space) return null
+  const at = checkouts.spaces[space]?.at ?? []
+  for (const place of at) {
+    const one = checkouts.checkouts[place]
+    if (!one || one.gone) continue
+    const branch = one.branch ?? one.madeOn
+    if (branch && /^[A-Za-z0-9._/-]{1,255}$/.test(branch)) return branch
+  }
+  return null
+}
