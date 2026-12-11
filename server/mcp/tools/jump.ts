@@ -27,7 +27,7 @@ export const jump = doorTool({
       + 'they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go '
       + '(another project with the same calm switch), on the page on screen; with no Kehikot page open nothing '
       + 'moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than '
-      + 'the one that space uses is refused, since only the person swaps it (offer_jump lets them). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
+      + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
       + 'walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or '
       + 'one id; [] or "/" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
       + 'Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that '
@@ -56,7 +56,7 @@ export const jump = doorTool({
         },
         kehikko: {
           type: 'string',
-          description: 'A kehikko of that project: its name or key, as read_canvas prints them. One space has one kehikko and only the person swaps it, so a kehikko other than the one the space uses is refused (offer it with offer_jump instead). Left out: the space’s own kehikko.',
+          description: 'A kehikko of that project: its name or key, as read_canvas prints them. One space has one kehikko and a jump never swaps it, so a kehikko other than the one the space uses is refused (offer it with offer_jump instead). Left out: the space’s own kehikko.',
         },
         space: {
           type: ['array', 'string'],
@@ -352,7 +352,7 @@ function targetSpaceIds(door: Door, target: Target): string[] {
 }
 
 /**
- * Why a jump naming a kehikko is refused: one space has one kehikko, and only the person swaps it. A kehikko that
+ * Why a jump naming a kehikko is refused: one space has one kehikko, and a jump never swaps it. A kehikko that
  * is not the one the space gone to uses would be a swap, so `jump` refuses it, names the space's own and the spaces
  * that use the one asked for, and points to `offer_jump`, whose taking is the person's swap. Null: no swap.
  */
@@ -371,7 +371,7 @@ function swapRefusal(door: Door, target: Target): string | null {
   const using = Object.entries(memory.all()[String(target.project.id)] ?? {}).filter(([, key]) => key === target.kehikko!.key).flatMap(([key]) => named(key) ?? [])
   const here = ids.length ? `space ${ids.join('/')}` : `the root space (${target.project.name})`
   return (
-    `One space has one kehikko, and only the person swaps it: ${here} uses the kehikko ${own.name} (key ${own.key}), not ${target.kehikko.name}. `
+    `One space has one kehikko, and a jump never swaps it: ${here} uses the kehikko ${own.name} (key ${own.key}), not ${target.kehikko.name}. `
     + (using.length ? `${target.kehikko.name} is the kehikko of ${listWords(using)}: jump to that space, leaving kehikko out. ` : '')
     + `Leave kehikko out to go to ${here} on its own kehikko, or offer it with offer_jump: if the person takes it, ${target.kehikko.name} becomes that space’s kehikko.`
   )

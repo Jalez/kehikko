@@ -15,7 +15,6 @@ import {
   postAutoUpdates,
   requestRestart,
   restartModule,
-  type Checkout,
   type NotRestarted,
 } from '@/host/updates.ts'
 import { derive, idsToUpdate, initialState, outcomeOf, updatesReducer, type EngineAction, type Next } from '@/host/updatesEngine.ts'
@@ -25,7 +24,7 @@ import { askRestart, onRestartChanged, restartNow, restartState } from '@/host/r
 import { ON_FOCUS_AFTER_MS, shouldCheckOnOpen } from '@/host/updateModel.ts'
 import { useModuleNotes, useReleaseNotes } from './ReleaseNotes.tsx'
 import { hasNotes, worksSaid, type ModuleRelease } from '@/shared/moduleReleases.ts'
-import { pokeWhatsNew, readInUpdates } from '@/host/whatsNewClient.ts'
+import { pokeWhatsNew } from '@/host/whatsNewClient.ts'
 import { useJobSteps } from './StepProgress.tsx'
 
 /* The update engine the Updates menu (`Updates.tsx`) and the module list read. How the update system
@@ -72,23 +71,14 @@ export const DISARM_ANYWAY_AFTER_MS = 10_000
 /** How often a page that finds an update already running asks whether it has finished. */
 const PROGRESS_EVERY_MS = 2_000
 
-/**
- * The module list closed while these modules wore their "Updated" badge: the person has seen it.
- * The badge goes, and the release each moved to is acknowledged in the one What's new record
- * (`readInUpdates`), as reading its notes in the row would.
- */
-function useUpdatesSeen(checkouts: readonly ({ id: string } | Checkout)[], dispatch: Dispatch<EngineAction>) {
+/** The module list closed while these modules wore their "Updated" badge: the person has seen it, and the badge goes. */
+function useUpdatesSeen(dispatch: Dispatch<EngineAction>) {
   return useCallback(
     (ids: readonly string[]) => {
       if (ids.length === 0) return
-      for (const id of ids) {
-        const one = checkouts.find((it) => it.id === id)
-        const to = one && 'release' in one ? one.release?.installed : null
-        if (to) readInUpdates(id, null, to)
-      }
       dispatch({ type: 'updatesSeen', ids })
     },
-    [checkouts, dispatch],
+    [dispatch],
   )
 }
 
@@ -104,10 +94,8 @@ function useNotesDialogs() {
     if (moved) setMovedOpen(true)
   }, [moved])
   const notesOpen = notes.open || moduleNotes.open || movedOpen
-  const showModuleNotes = (id: string, name: string, release: ModuleRelease, opener: HTMLElement) => {
+  const showModuleNotes = (_id: string, name: string, release: ModuleRelease, opener: HTMLElement) => {
     if (hasNotes(release)) {
-      /* Read here, they need not be told again after the update: "What's new" leaves them out. */
-      readInUpdates(id, release.installed, release.notes[0]!)
       const works = Object.fromEntries(
         release.notes.flatMap((tag) => {
           const said = worksSaid(release, tag)
@@ -489,7 +477,7 @@ export function useUpdatesEngine({
     else if (offersAppRestart(outcomes.host, check?.restartable ?? false)) await restartApp()
   }
 
-  const updatesSeen = useUpdatesSeen(checkouts, dispatch)
+  const updatesSeen = useUpdatesSeen(dispatch)
 
   /* The row a press elsewhere asked for, once it is drawn: brought into view
      and given focus, so "Update <Module>" lands on that module's Update. */

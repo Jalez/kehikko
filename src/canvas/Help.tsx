@@ -22,7 +22,7 @@ import { IconButton } from './IconButton.tsx'
 
 /**
  * The "?" in the bar: help with Kehikot itself, whenever it is wanted. Every container has the same
- * menu for its module (`ContainerHelpMenu` in `HeaderMenus.tsx`), with the same icon, title, order
+ * menu for its module (`ContainerHelpMenu` in `HeaderHelp.tsx`), with the same icon, title, order
  * and words (`host/helpMenu.ts`): Introduction…, then the tour where a module has "How to use…",
  * then What's new…, then Feedback.
  *

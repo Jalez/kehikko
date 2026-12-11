@@ -121,22 +121,18 @@ beforeAll(async () => {
     'What’s new': held((open, close) => (
       <WhatsNewDialog
         open={open}
-        show
         onClose={close}
         load={never}
         items={[
           {
             id: 'kehikot',
-            kind: 'note',
+            kind: 'app',
             name: 'Kehikot',
             repo: null,
-            from: null,
             to: '0.1.0',
             tags: [],
-            follows: 'note',
+            follows: 'app',
             works: {},
-            ack: { note: 'x' },
-            news: true,
             preparing: false,
           },
         ]}

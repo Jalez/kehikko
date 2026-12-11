@@ -85,11 +85,11 @@ describe('the window is the whole of it', () => {
     expect(strip).toContain('flex h-8 shrink-0')
   })
 
-  test('the strip says whose window it is, mark first, before the project', () => {
+  test('the strip starts with Back, Forward and Reload, then the place; no app name, version or What’s new in it', () => {
     const header = strip.slice(strip.indexOf('<header'))
-    expect(header.indexOf('<KehikkoMark')).toBeGreaterThan(-1)
-    expect(header.indexOf('Kehikot')).toBeLessThan(header.indexOf('<PlaceCrumbs'))
-    expect(header.indexOf('<KehikkoMark')).toBeLessThan(header.indexOf('<PlaceNav'))
+    /* The person asked for the app's name and version, and "What's new", out of the header. */
+    for (const gone of ['<KehikkoMark', '<AppVersion', '<WhatsNewNotice', '>Kehikot<']) expect(header).not.toContain(gone)
+    expect(header.indexOf('<PlaceNav')).toBeGreaterThan(-1)
     expect(header.indexOf('<PlaceNav')).toBeLessThan(header.indexOf('<PlaceCrumbs'))
   })
 })
