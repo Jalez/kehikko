@@ -195,6 +195,15 @@ export function layoutsDir(env: Env = process.env, platform: string = process.pl
 }
 
 /**
+ * Try it's machine-level store (protocol 2.169.0, a scratch location): its step timings, the build caches it shares
+ * between tries and the recipes it keeps for the person. The host never writes here; it is spelled once so a scratch
+ * host and the test suite point it with every other machine location. `KEHIKOT_TRY_DIR` overrides it.
+ */
+export function tryDir(env: Env = process.env, platform: string = process.platform): string {
+  return env.KEHIKOT_TRY_DIR || join(machineDir(env, platform), 'try')
+}
+
+/**
  * Per-install secrets one module presents to another, one file each, readable
  * only by the user: today Review's Factory key, `keys/review-factory.key`
  * (kehikko-review, created on its first start). Machine-level because it
