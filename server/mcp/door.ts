@@ -1,3 +1,4 @@
+import type { LateDoors } from './lateDoors.ts'
 import type { Database } from 'bun:sqlite'
 import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesLinkResult, SpacesLinksResult, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
 
@@ -389,6 +390,13 @@ export interface Door {
     edited(project: { id: number; path: string }, organizer: string | null, edit: SpaceEdit, before: readonly SpaceNode[]): number
     complete(project: number, organizer: string, summary: string | null): { told: { module: string; session: string; space: string }[] }
   }
+  /**
+   * Module doors connected after a conversation started, relayed as `<server>__<tool>` until it restarts and has them
+   * itself (`lateDoors.ts`, Jalez/kehikko#773).
+   */
+  late?: Pick<LateDoors, 'refresh' | 'toolsFor' | 'find' | 'call'>
+  /** The calling session's own place token, when it has one: what a relayed call carries, as its direct call would. */
+  placeToken?: string | null
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
   places?: {
     /** A new MCP session, for `initialize`. `client` is what the client calls itself. */

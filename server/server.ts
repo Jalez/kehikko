@@ -2,6 +2,7 @@
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
+import { LateDoors } from './mcp/lateDoors.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
 import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
@@ -2589,6 +2590,9 @@ async function programsOf(id: string): Promise<string[] | null> {
  * What the host's own door is handed for one call (`mcpRoutes.ts`, `mcp.ts`): this host's state,
  * and the place the call is in — the token on the URL, or the binding of its MCP session.
  */
+/* Module doors connected after a conversation started, relayed through this door until it restarts (`lateDoors.ts`, #773). */
+const lateDoors = new LateDoors(db)
+
 async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>, session: string | null): Promise<McpDoor> {
   return {
     db,
@@ -2605,10 +2609,11 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       } else if (place) tag(request, { place })
       /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
       const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
-      return { here, unrecorded, settled: settled === true, readsOnly }
+      return { here, unrecorded, settled: settled === true, readsOnly, placeToken: token }
     })()),
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
+    late: lateDoors,
     messaging: {
       serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),

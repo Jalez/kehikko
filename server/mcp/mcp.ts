@@ -336,13 +336,33 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
   /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start, is listed and may call only the tools that only read. */
   const readsOnly = door.readsOnly === true
   if (rpc.method === 'tools/list') {
-    const tools = listFor(readsOnly)
+    /* Doors connected since this session started, read again: their tools are listed beside this door's (`lateDoors.ts`). */
+    await door.late?.refresh().catch(() => false)
+    const tools = listFor(readsOnly, door)
     /* Kept only by a door that keeps sessions (`places`): a session id is one it gave out. */
     if (door.places) keepListed(door.db, door.session, revisionOf(tools))
     return reply({ tools })
   }
 
   if (rpc.method === 'tools/call') {
+    /* A door connected since this session started may have come: its list is then told as changed beside this answer. */
+    await door.late?.refresh().catch(() => false)
+    /* A module's tool relayed for a session that began before its door was connected (`lateDoors.ts`). */
+    const name = String(rpc.params?.name ?? '')
+    /* The host's own tools are always the host's: a relayed name is never one of them (`RESERVED`). */
+    const relayed = (TOOL_NAMES as readonly string[]).includes(name) ? null : (door.late?.find(door.session, name, readsOnly, RESERVED) ?? null)
+    if (relayed) {
+      try {
+        /* The calling session's own place token, as its direct call to the module carries it. */
+        /* The host's own `placeToken` argument is the host's: a direct call to the module would not carry it. */
+        const { placeToken: _hosts, ...args } = (rpc.params?.arguments ?? {}) as Record<string, unknown>
+        const result = await door.late!.call(relayed, args, door.placeToken ?? null)
+        const answered = reply(result ?? { content: [] })
+        return holdsStaleList(door) ? { ...answered, notify: [LIST_CHANGED] } : answered
+      } catch (error) {
+        return text(`${relayed.door.title || relayed.door.name} did not answer through Kehikot: ${error instanceof Error ? error.message : String(error)}`, true)
+      }
+    }
     /* A connection holding another list than this one is told beside the answer (#630, `toolListChanged.ts`). */
     const answered = await callAnswer(rpc, door, readsOnly, text)
     return holdsStaleList(door) ? { ...answered, notify: [LIST_CHANGED] } : answered
@@ -355,11 +375,17 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
 }
 
 /** The tools this door lists for a call: every one, or only those that only read (protocol 2.126.0). */
-const listFor = (readsOnly: boolean) => (readsOnly ? toolList().filter(onlyReads) : toolList())
+const listFor = (readsOnly: boolean, door?: Pick<Door, 'late' | 'session'>) => [
+  ...(readsOnly ? toolList().filter(onlyReads) : toolList()),
+  ...(door?.late?.toolsFor(door.session, readsOnly, RESERVED) ?? []),
+]
+
+/** The host's own tool names: never a relayed one's (`lateDoors.ts`). */
+const RESERVED: ReadonlySet<string> = new Set(TOOL_NAMES as readonly string[])
 
 /** Whether the connection a call came on holds another tool list than the one this door would give it now (#630). */
-export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly' | 'places'>): boolean {
-  return door.places ? holdsStale(door.db, door.session, revisionOf(listFor(door.readsOnly === true))) : false
+export function holdsStaleList(door: Pick<Door, 'db' | 'session' | 'readsOnly' | 'places' | 'late'>): boolean {
+  return door.places ? holdsStale(door.db, door.session, revisionOf(listFor(door.readsOnly === true, door))) : false
 }
 
 /** One `tools/call`, answered: an unknown tool, one a reading conversation may not call, or the tool's answer in words. */
