@@ -53,6 +53,11 @@ jobs:
         with:
           browsers: chromium webkit
 
+      # The page's dependencies pre-bundled once, before any scratch host starts Vite: on a cold cache Vite finds
+      # a dependency late, bundles again, and answers the requests already in flight 504 ("outdated optimize dep"),
+      # which the behaviour suite rightly counts as something gone wrong behind a step.
+      - run: node node_modules/vite/bin/vite.js optimize
+
       - name: Run this shard's browser tests
         env:
           KEHIKOT_BROWSER_TESTS: '1'
