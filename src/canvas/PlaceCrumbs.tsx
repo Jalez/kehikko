@@ -136,7 +136,7 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
             its chevron alone, with no separator (there is no room for one). */}
         {/* Its floor is its own (`projectFloor`): the item does not give way past it, so where you are never draws over it. */}
         <BreadcrumbItem className="min-w-12 shrink-[3] gap-0 max-[300px]:min-w-5 max-[220px]:min-w-4" data-crumb-projects="">
-          <Projects {...projectsMenu} named onCloseAutoFocus={ret.onCloseAutoFocus} />
+          <Projects {...projectsMenu} named onCloseAutoFocus={ret.onCloseAutoFocus} quiet={ret.quiet} />
         </BreadcrumbItem>
         {mode === 'current' ? null : <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />}
         {before.map((crumb) => (
