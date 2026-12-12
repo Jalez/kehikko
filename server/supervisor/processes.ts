@@ -41,6 +41,17 @@ export interface ProcessDeps {
   leaving?: (held: readonly Held[]) => Promise<void>
 }
 
+/** `url` with its port replaced by `port`; null when `url` does not read as one. */
+export function handedAt(url: string, port: number): string | undefined {
+  try {
+    const at = new URL(url)
+    at.port = String(port)
+    return at.origin
+  } catch {
+    return undefined
+  }
+}
+
 export class Processes {
   readonly #deps: ProcessDeps
   readonly #start: typeof startProcess
@@ -102,7 +113,12 @@ export class Processes {
     startup.mark(`started ${id}`)
     this.#deps.started?.(id, runnable.dir)
     nursery.keep(id, { child: ran.child, at, url: runnable.url, ...(ran.token ? { token: ran.token } : {}) })
-    if (anyPort) ran.anyPort = true
+    if (anyPort) {
+      ran.anyPort = true
+      /* Where it will answer: the port it was handed, on the registration's host. A module that finds the
+         port taken binds the next free one and registers that; the registry's watch follows it there. */
+      if (runnable.port) ran.handed = handedAt(runnable.url, runnable.port)
+    }
     manifests.forget(id)
     states.ran(id, at)
     staleness.fresh(id)
