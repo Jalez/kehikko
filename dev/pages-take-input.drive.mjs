@@ -277,7 +277,9 @@ const WATCH = () => {
       const id = holder.getAttribute('data-frame')
       if (hit?.closest('[data-outgoing]')) seen.intoCopy.push(`${phase} ${id}`)
       const released = phase === 'arriving' || phase === 'shown'
-      if (released && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
+      /* A glide (`host/glide.ts`) moves the pages on both kehikot across one another: mid-way, another page on top is the glide, not a page that does not take the pointer. */
+      const crossing = phase === 'arriving' && document.querySelector('[data-glide]') && hit?.tagName === 'IFRAME' && hit.closest('[data-frame]') !== holder
+      if (released && !crossing && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
         seen.notThePage.push(`${phase} ${id}: ${hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ').slice(0, 4).join('.') : 'nothing'}`)
       }
     }
