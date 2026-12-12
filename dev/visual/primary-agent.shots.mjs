@@ -1,11 +1,12 @@
 /*
- * Screenshots of where a person chooses a kehikko's primary agent (#632): the kehikko menu with "kehikko settings…",
+ * Screenshots of where a person chooses a kehikko's primary agent (#632): the kehikko menu with the open kehikko's gear,
  * Kehikko settings › Agents with no agent on the kehikko and with three and none primary, and the question that asks by
  * itself — at 380, 280 and 200 pixels, light and dark. Drawn by Vite from `dev/visual/primary-agent.html`, with the real
  * theme and components; run in GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact
  * to be looked at.
  *
- * At every width it also fails when the page scrolls sideways, or when "kehikko settings…" or a button is cut off.
+ * At every width it also fails when the page scrolls sideways, when the open kehikko's gear is not shown or a button is
+ * cut off, or when the menu still has a separate "kehikko settings…" item.
  *
  *     node dev/visual/primary-agent.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -39,7 +40,7 @@ try {
         await page.locator('[data-shot-page]').waitFor({ state: 'visible', timeout: 30_000 })
         /* What must be seen in each state: the menu's item, the sentence or the cubes, the question's Confirm. */
         const must =
-          state === 'menu' ? '[data-kehikko-settings-item]'
+          state === 'menu' ? '[data-kehikko-settings-row="1"]'
           : state === 'question' ? '[data-primary-confirm]'
           : state === 'zero' ? '[data-settings-target="primary-agent"]'
           : '[data-agent-cubes]'
@@ -51,6 +52,7 @@ try {
           return { scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth, right: Math.max(0, ...rights) }
         }, must)
         if (fit.scrolls || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        if (state === 'menu' && (await page.locator('[data-kehikko-settings-item]').count())) failures.push(`${name}: the menu still has a separate "kehikko settings…" item`)
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
         shots += 1
       }
