@@ -542,6 +542,7 @@ async function oneRun(engine, ids, ports, n) {
   const run = { engine, n }
   try {
     const { t0 } = startHost()
+    trafficSince = 0
     const probe = probePorts({ ...ports }, t0, ids)
     const healthy = await untilHealthy()
     /* Every run opens where the first did: project-a, Methods, on Bench (a run leaves it elsewhere). */
@@ -581,6 +582,13 @@ async function oneRun(engine, ids, ports, n) {
       ]),
     )
     run.hostSteps = steps
+    /* What the host called and was called during the start, by where and why (the record of traffic). */
+    const coldRows = await trafficRows()
+    run.coldTraffic = {}
+    for (const row of coldRows) {
+      const key = `${row.side} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
+      run.coldTraffic[key] = (run.coldTraffic[key] ?? 0) + 1
+    }
     if (engine !== 'wkwebview') run.frames = await frameTimes(page, t0)
     run.coldRequests = requests.filter((one) => !one.frame).length
     run.coldFrameRequests = requests.filter((one) => one.frame).length
