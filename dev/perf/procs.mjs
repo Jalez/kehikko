@@ -44,7 +44,11 @@ function table() {
         try {
           cwd = readlinkSync(`/proc/${name}/cwd`)
         } catch {}
-        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd })
+        let command = ''
+        try {
+          command = readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ').slice(0, 300)
+        } catch {}
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command })
       } catch {}
     }
     return rows
@@ -86,6 +90,16 @@ function subtree(rows, root) {
   return out
 }
 
+/** What a browser process is, from its command line: the renderer, GPU, network or utility process, or the browser. */
+function kindOf(command) {
+  const type = /--type=([a-z-]+)/.exec(command)?.[1]
+  if (type) return type === 'utility' ? `utility ${/--utility-sub-type=([\w.]+)/.exec(command)?.[1] ?? ''}`.trim() : type
+  if (/WebKitWebProcess|com\.apple\.WebKit\.WebContent/.test(command)) return 'web content'
+  if (/WebKitNetworkProcess|com\.apple\.WebKit\.Networking/.test(command)) return 'network'
+  if (/WebKitGPUProcess|com\.apple\.WebKit\.GPU/.test(command)) return 'gpu'
+  return command.split(' ')[0].split('/').pop() || '?'
+}
+
 /**
  * One reading. `host`: the host's pid. `installs`: the folder installed copies are in (each module is
  * `<installs>/<id>`). `browserRoot`: the pid whose other children are the browser (this process).
@@ -115,7 +129,7 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
       cpu += row.cpu
       rss += row.rss
     }
-    return { cpu, rss, pids: [...pids] }
+    return { cpu, rss, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, kind: kindOf(row.command ?? '') })) }
   }
   return {
     at,
@@ -129,10 +143,18 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
 export function usage(before, after) {
   const wall = after.at - before.at
   const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, processes: b?.pids.length ?? 0 })
+  /* Each kind of browser process's share of the CPU between the readings. */
+  const kinds = {}
+  for (const now of after.browser.each ?? []) {
+    const was = (before.browser.each ?? []).find((one) => one.pid === now.pid)
+    if (!was) continue
+    kinds[now.kind] = (kinds[now.kind] ?? 0) + ((now.cpu - was.cpu) / wall) * 100
+  }
   return {
     wallMs: wall,
     host: one(before.host, after.host),
     modules: Object.fromEntries(Object.keys(after.modules).map((id) => [id, one(before.modules[id], after.modules[id])])),
     browser: one(before.browser, after.browser),
+    browserKinds: Object.fromEntries(Object.entries(kinds).map(([kind, cpu]) => [kind, Math.round(cpu * 10) / 10])),
   }
 }

@@ -746,6 +746,7 @@ async function oneRun(engine, ids, ports, n) {
       trafficRowsPerMin: perMinute(traffic.length),
     }
     run.idleModules = used.modules
+    run.idleBrowserKinds = used.browserKinds
     /* What keeps painting at idle: the animations running in the page and in each module's frame. */
     if (engine !== 'wkwebview') run.idleAnimations = await animationsNow(page)
     if (engine === 'chromium' && process.env.PROFILE_IDLE === '1') run.idleProfile = await idleProfile(page, 10_000)
