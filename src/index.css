@@ -484,8 +484,17 @@
  * rather than removing it, so no choice moves anything by a pixel and the
  * header measures the same at 380, 280 and 200. A picked-out container keeps
  * its coloured border and ring whatever is chosen: that is the selection.
+ *
+ * The app's own edges follow the same choice: `.app-edge` is the app footer's top rule (`KehikkoReel.tsx`), the one
+ * line the host draws between its chrome and the canvas. Its colour is the theme's `--border`, as a container's is;
+ * the choice here gives it the container's style, and "None" hides it the same way. (The header bar draws no rule.)
  */
-html[data-container-border='none'] .container-frame:not([data-picked]) {
+.app-edge {
+  border-top: 1px solid var(--border);
+}
+
+html[data-container-border='none'] .container-frame:not([data-picked]),
+html[data-container-border='none'] .app-edge {
   border-color: transparent;
 }
 
@@ -494,11 +503,13 @@ html[data-container-border='solid'] [data-frame] {
   border-radius: 0;
 }
 
-html[data-container-border='dotted'] .container-frame:not([data-picked]) {
+html[data-container-border='dotted'] .container-frame:not([data-picked]),
+html[data-container-border='dotted'] .app-edge {
   border-style: dotted;
 }
 
-html[data-container-border='dashed'] .container-frame:not([data-picked]) {
+html[data-container-border='dashed'] .container-frame:not([data-picked]),
+html[data-container-border='dashed'] .app-edge {
   border-style: dashed;
 }
 

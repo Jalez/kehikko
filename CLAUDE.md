@@ -630,6 +630,9 @@
   one and the arrows (`reelMode`). The order is the menu's, held through a
   visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
 - It draws and switches only: which pages stay mounted is the frames layer's.
+- Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
+  Settings › Appearance's border choice in the same rules as `.container-frame`.
+  Never a `border-t` or a colour of its own (`test/app-edge.test.ts`).
 
 ## Switching kehikot is warm
 
