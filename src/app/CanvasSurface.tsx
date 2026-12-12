@@ -192,6 +192,7 @@ export function CanvasSurface({
         <div
           ref={calm.incomingRef}
           data-switch={calm.phase}
+          data-glide={calm.glide ? '' : undefined}
           inert={!calm.interactive}
           className="pointer-events-none relative z-[1] h-full"
           style={layerStyle(calm.incoming)}
