@@ -49,6 +49,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      /* DIAG: React's profiling build, so <Profiler> times commits in production. */
+      'react-dom/client': 'react-dom/profiling',
       /*
        * There used to be a second alias here, pointing `kehikot-module-protocol`
        * at that package's source in the same repository. It is gone, and its

@@ -41,6 +41,7 @@
     marks: {},
     watching: [],
     requests: [],
+    renders: [],
     errors: [],
   }
   window.__perf = perf
