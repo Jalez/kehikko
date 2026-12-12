@@ -18,7 +18,7 @@ export async function untilPressable(page, frame, locator, ms = 30_000) {
   for (const until = Date.now() + ms; Date.now() < until; await page.waitForTimeout(100)) {
     const greeted = await frame.locator('#greeted').innerText()
     const at = await locator.boundingBox()
-    const top = at && (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.outerHTML?.slice(0, 200) ?? 'nothing', [at.x + Math.min(10, at.width / 2), at.y + at.height / 2]))
+    const top = at && (await page.evaluate(([x, y]) => ((hit) => (hit ? `${hit.outerHTML.slice(0, 200)}${hit.tagName === 'IFRAME' ? '' : ` saying “${(hit.textContent ?? '').trim().slice(0, 80)}”`}` : 'nothing'))(document.elementFromPoint(x, y)), [at.x + Math.min(10, at.width / 2), at.y + at.height / 2]))
     lately = `${greeted}, at ${JSON.stringify(at)}, on top ${top}`
     const ready = greeted === 'greeted' && !!top?.startsWith('<iframe')
     if (ready && was && was.x === at.x && was.y === at.y && was.width === at.width) return at

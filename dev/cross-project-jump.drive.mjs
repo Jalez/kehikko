@@ -17,6 +17,7 @@
  */
 import { openProjects, projectName, untilProject } from './bar-controls.mjs'
 import { SAMPLER, movesAfterShown, movesSaid, shownAtIn, stopSampling } from './calm-samples.mjs'
+import { untilPressable } from './module-page.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -51,7 +52,7 @@ const send = async (method, path, body) => {
 }
 const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
-fixtureEpic(b.path, 'plan', 'Plan')
+await fixtureEpic(b.path, 'plan', 'Plan')
 
 async function drive(kind) {
   let browser
@@ -89,6 +90,10 @@ async function drive(kind) {
   const standing = async () => `${await alpha.locator('#greeted').innerText().catch(() => '')} on ${await alpha.locator('#told').innerText().catch(() => '')}`
   for (const until = Date.now() + 20000; (await standing()) !== 'greeted on methods' && Date.now() < until; ) await page.waitForTimeout(50)
   expect((await standing()) === 'greeted on methods', `${kind}: Alpha's page is greeted, on project-a's epic methods (${await standing()})`)
+  /* Pressed where the page is the topmost thing (`untilPressable`, CLAUDE.md): a press that lands on something
+     of the host's over it — the second browser of a run comes to a host the first one left a mark on — never
+     reaches the page, and the drive went on as though it had. */
+  await untilPressable(page, alpha, alpha.locator('#jump'))
   await page.evaluate(SAMPLER)
   await alpha.locator('#jump').click()
   const arrived = await untilProject(page, 'project-b').then(() => true, () => false)
