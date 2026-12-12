@@ -51,7 +51,7 @@ const send = async (method, path, body) => {
 }
 const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
-fixtureEpic(b.path, 'plan', 'Plan')
+await fixtureEpic(b.path, 'plan', 'Plan')
 
 async function drive(kind) {
   let browser

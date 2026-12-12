@@ -142,7 +142,7 @@ async function drive(kind, first) {
   expect(gone.deleted.length === 0, `${kind}: the host holds no deleted space (${JSON.stringify(gone.deleted)})`)
 
   /* For the next browser: Results again, beside Methods. */
-  fixtureEpic(a.path, 'results', 'Results')
+  await fixtureEpic(a.path, 'results', 'Results')
   await context.close()
   await browser.close()
 }
