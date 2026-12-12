@@ -541,6 +541,8 @@ async function interactions(page, ids, run, idlePerf) {
   run.inputsDetail = interacted.inputs.map(({ label, ms, handlers, toFrame }) => ({ label, ms, handlers, toFrame }))
   const part = (key) => summary(interacted.inputs.map((one) => one[key]))
   run.inputParts = { handlers: part('handlers'), toFrame: part('toFrame'), total: part('ms') }
+  /* Each press with the React commits that started before its frame was drawn (React's profiling build, diag only). */
+  run.pressRenders = interacted.inputs.map((input) => ({ label: input.label, ms: input.ms, react: (interacted.renders ?? []).filter((one) => one.start >= input.at - 1 && one.start <= input.at + input.ms).reduce((sum, one) => sum + one.actual, 0) }))
   run.interactions = { ...blocking({ long: interacted.long.slice(fromMenus), gaps: interacted.gaps }, idlePerf.gaps.at(-1)?.at ?? 0), inputs: summary(interacted.inputs.map((one) => one.ms)), eventTiming: summary(interacted.events.map((one) => one.ms)), inp: interacted.events.length ? Math.max(...interacted.events.map((one) => one.ms)) : null }
 }
 

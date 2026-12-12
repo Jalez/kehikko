@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { Profiler, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 /* react-grid-layout's own behaviour lives in these two stylesheets. What they
@@ -40,7 +40,15 @@ if (!root) throw new Error('the page has no root to mount on')
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <Profiler
+      id="app"
+      onRender={(_id, phase, actual, _base, start, commit) => {
+        const perf = (window as unknown as { __perf?: { renders?: unknown[] } }).__perf
+        perf?.renders?.push({ phase, actual: Math.round(actual), start: Math.round(start), commit: Math.round(commit) })
+      }}
+    >
+      <App />
+    </Profiler>
   </StrictMode>,
 )
 /* The frame after the first one React drew: what was painted first. */
