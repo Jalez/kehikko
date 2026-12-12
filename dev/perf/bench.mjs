@@ -512,6 +512,42 @@ async function frameTimes(page, t0) {
   return out
 }
 
+/**
+ * Where the page and each module's frame spend their CPU at idle (`PROFILE_IDLE=1`, Chromium only): the V8
+ * profiler on each target for `ms`, then the busiest functions by self time, and each target's total.
+ */
+async function idleProfile(page, ms) {
+  const targets = []
+  for (const frame of page.frames()) {
+    try {
+      const session = await page.context().newCDPSession(frame)
+      await session.send('Profiler.enable')
+      await session.send('Profiler.setSamplingInterval', { interval: 1000 })
+      await session.send('Profiler.start')
+      targets.push({ frame, session, key: frame === page.mainFrame() ? 'page' : new URL(frame.url()).port })
+    } catch {}
+  }
+  await sleep(ms)
+  const out = {}
+  for (const { session, key } of targets) {
+    try {
+      const { profile } = await session.send('Profiler.stop')
+      const byNode = new Map(profile.nodes.map((node) => [node.id, node]))
+      const self = new Map()
+      const step = (profile.endTime - profile.startTime) / Math.max(1, profile.samples.length)
+      for (const id of profile.samples) {
+        const node = byNode.get(id)
+        const name = `${node.callFrame.functionName || '(anonymous)'} ${node.callFrame.url.split('/').pop()}:${node.callFrame.lineNumber}`
+        self.set(name, (self.get(name) ?? 0) + step / 1000)
+      }
+      const busy = [...self].filter(([name]) => !name.startsWith('(idle)') && !name.startsWith('(program)') && !name.startsWith('(garbage'))
+      const total = busy.reduce((sum, [, t]) => sum + t, 0)
+      out[key] = { busyMs: Math.round(total), top: busy.sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, t]) => `${Math.round(t)} ms ${name}`) }
+    } catch {}
+  }
+  return out
+}
+
 /** Running animations (CSS animations and transitions, Web Animations) in the page and each frame, by where they run. */
 async function animationsNow(page) {
   const out = {}
@@ -712,6 +748,7 @@ async function oneRun(engine, ids, ports, n) {
     run.idleModules = used.modules
     /* What keeps painting at idle: the animations running in the page and in each module's frame. */
     if (engine !== 'wkwebview') run.idleAnimations = await animationsNow(page)
+    if (engine === 'chromium' && process.env.PROFILE_IDLE === '1') run.idleProfile = await idleProfile(page, 10_000)
     run.idleDetail = {
       page: countBy(idlePerf.requests.slice(pageBefore), (row) => `${row.method} ${row.path}`),
       frames: countBy(idleRequests.filter((one) => one.frame), (row) => `${row.method} ${row.origin}${row.path}`),
