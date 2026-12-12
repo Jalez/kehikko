@@ -1005,7 +1005,11 @@ const survey = surveyor({
     if (sourcesTold) return
     sourcesTold = setTimeout(() => {
       sourcesTold = null
-      wakes.registryChanged()
+      /* With the reading itself, as the host's wait sends its news: no page asks for it again (`registryIn`). */
+      void because('where a module runs from was read again', async () => {
+        const view = await sweep({ kept: true })
+        wakes.registryChanged(await pageView(view))
+      }).catch(() => wakes.registryChanged())
     }, 250)
   },
   saw: (presences) => {
