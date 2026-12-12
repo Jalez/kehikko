@@ -35,7 +35,7 @@ let shots = 0
 
 /** Whether a box Radix places is drawn whole inside the window. */
 async function inside(page, selector, width, name) {
-  const box = await page.locator(selector).first().boundingBox()
+  const box = await page.locator(selector).first().boundingBox({ timeout: 5000 }).catch(() => null)
   if (!box) failures.push(`${name}: ${selector} is not drawn`)
   else if (box.x < -0.5 || box.x + box.width > width + 0.5) failures.push(`${name}: ${selector} is past the window's edge (${JSON.stringify(box)})`)
 }
@@ -87,14 +87,15 @@ try {
           if (after.current === before) failures.push(`${name}: › did not switch (still ${before})`)
           await page.screenshot({ path: join(OUT, `${name}-stepped.png`) })
           shots += 1
-          /* Next's tooltip, inside the window. */
-          await page.locator('[data-kehikko-reel-step="next"]').hover()
+          /* Next's tooltip, inside the window: it opens on focus as on hover (`Hint`). */
+          await page.mouse.move(0, 0)
+          await page.locator('[data-kehikko-reel-step="next"]').focus()
           await page.locator('[role="tooltip"]').first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => failures.push(`${name}: Next has no tooltip`))
           await page.waitForTimeout(250)
           await inside(page, '[data-radix-popper-content-wrapper] > *', width, `${name}-tooltip`)
           await page.screenshot({ path: join(OUT, `${name}-tooltip.png`) })
           shots += 1
-          await page.mouse.move(0, 0)
+          await page.keyboard.press('Escape')
           /* The kehikko menu, opened above the footer. */
           await page.locator('[aria-label="switch kehikko"]').click()
           await page.locator('[data-tour="new-kehikko"]').waitFor({ state: 'visible', timeout: 5000 })

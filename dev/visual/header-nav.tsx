@@ -52,7 +52,7 @@ function Harness() {
   const [ids, setIds] = useState(state === 'root' ? [] : state === 'one' ? ['support'] : ['support', 'tools', 'drafting'])
   const here = ids.length ? spaceHere(TREE, { epic: ids[0]!, parts: ids.slice(1, 2), space: { ids, picked: [] } }) : null
   return (
-    <div className="bg-background text-foreground w-full min-w-0">
+    <div className="bg-background text-foreground flex min-h-screen w-full min-w-0 flex-col">
       <Bar
         registry={{ presences: [] } as never}
         open={canvas as never}
@@ -74,7 +74,10 @@ function Harness() {
         nav={{ back: nothing, forward: nothing, canBack: true, canForward: false, onReload: nothing, canReload: true }}
         spaces={{ tree: TREE, here, all: false, onPick: (next) => setIds(next), onPickAll: () => setIds([]), onEdit: async () => ({ outcome: 'changed', why: '', path: null }) }}
       />
-      {/* The kehikko menu is the footer's now (`KehikkoReel.tsx`), drawn here so its "duplicate this kehikko…" can be pressed. */}
+      {/* The kehikko menu is the footer's now (`KehikkoReel.tsx`), drawn at the window's foot as in the app, so its
+          "duplicate this kehikko…" can be pressed and no tooltip of the bar lies over it. */}
+      <div className="flex-1" />
+
       <KehikkoFooter canvases={[canvas] as never} open={canvas as never} onOpen={nothing} onCreate={nothing} onDelete={nothing} />
       {/* The kehikko menu's "duplicate this kehikko…", answered as the host would: a copy named "(copy)". */}
       <DuplicateKehikko
