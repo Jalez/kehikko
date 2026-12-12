@@ -5,6 +5,7 @@ import { spaceHere } from './shared/spaces.ts'
 import { reloadedAll } from './host/kehikkoReload.ts'
 
 import { Bar } from './canvas/Bar.tsx'
+import { KehikkoFooter } from './canvas/KehikkoReel.tsx'
 import type { Framing } from './host/framing.ts'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
 import { held as heldPages } from './host/switching.ts'
@@ -1285,10 +1286,6 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden">
       <Bar
         registry={registry}
-        /* This project's kehikot, and no others. The rest are still held in
-           `canvases` — see `fetchCanvases` — because the frames layer needs the
-           union of every kehikko to know which pages to keep alive. */
-        canvases={here}
         open={open}
         placed={placed}
         subject={subject}
@@ -1299,9 +1296,6 @@ export function App() {
         onForgetProject={(id) => void onForgetProject(id)}
         onLocateProject={setLocating}
         storageViews={storageViews}
-        onOpen={setOpenId}
-        onCreate={() => openLayouts('new')}
-        onDelete={(id) => void onDelete(id)}
         onPlace={onPlace} onUnplace={onUnplace}
         trouble={trouble}
         onLookAgain={() => void look(true)}
@@ -1429,6 +1423,8 @@ export function App() {
           onSelect,
         }}
       />
+      {/* The app's footer: the kehikko reel, over this project's kehikot only (`here`; the frames layer keeps the union). See `KehikkoReel.tsx`. */}
+      <KehikkoFooter canvases={here} open={open} onOpen={setOpenId} onCreate={() => openLayouts('new')} onDelete={(id) => void onDelete(id)} />
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
@@ -1491,8 +1487,8 @@ export function App() {
         />
       ) : null}
 
-      {/* The lines at the foot of the page: one column, so that none covers another. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-50 flex flex-col items-center gap-2">
+      {/* The lines at the foot of the page, above the footer (28 px): one column, so that none covers another. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-2">
         {/* A project whose folder was renamed or moved, followed there by the
             host itself; said once. See `Followed.tsx`. */}
         <Followed projects={projects} />

@@ -468,7 +468,8 @@ describe('from a server: a conversation’s start', () => {
     const placed = await asServer(of)
     expect(placed).toEqual(declined(chooseSaid('Journey', ['One', 'Two'], true)))
     expect(placed).toEqual(declined('Nothing was started: One and Two can start work on the kehikko “Journey”, and none of them is its primary agent. The person chooses one in ' + PRIMARY_AT + '. Then ask again.'))
-    expect(PRIMARY_AT).toContain('“kehikko settings…”')
+    expect(PRIMARY_AT).toContain('the gear on the kehikko’s row')
+    expect(PRIMARY_AT).not.toContain('“kehikko settings…”')
     /* None of them is on that kehikko: it can have no primary, so the person is told to put one on it, not to choose one. */
     onKehikko = []
     const installed = await asServer(of)
