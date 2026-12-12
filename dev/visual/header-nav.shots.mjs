@@ -5,12 +5,12 @@
  * opens (its time headings first, its search focused) and with a search typed in it; with the projects menu the
  * project's chevron opens (projects only, the settings gear on another project's row with its tooltip); with the
  * folded middle's menu at 380; with the "⋯" that holds Back, Forward and Reload at 200; with Back's tooltip; and,
- * three down, with the kehikko menu and the window "duplicate this kehikko…" opens.
+ * three down, with the kehikko menu (the footer's, drawn under the bar) and the window "duplicate this kehikko…" opens.
  * Drawn by Vite from `dev/visual/header-nav.html`; run in GitHub Actions (`.github/workflows/visual.yml`), which
  * keeps the pictures as an artifact to be looked at.
  *
  * At every width it also fails when the bar scrolls sideways or grows past one row, when where you are is cut off
- * the window, or when a menu or tooltip is drawn past the window's edge.
+ * the window, when the bar still holds the kehikko switcher, or when a menu or tooltip is drawn past the window's edge.
  *
  *     node dev/visual/header-nav.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -64,8 +64,8 @@ try {
             height: bar.getBoundingClientRect().height,
             last: last ? { left: last.left, right: last.right, width: last.width } : null,
             nav: nav ? nav.width : 0,
-            /* Nothing drawn over where you are: the kehikko's control starts after it. */
-            overlaps: (document.querySelector('[data-tour="kehikko"]')?.getBoundingClientRect().left ?? Infinity) < (last?.right ?? 0) - 0.5,
+            /* The kehikko switcher is the footer's (`KehikkoReel.tsx`), never the bar's: the crumbs have its room. */
+            overlaps: Boolean(bar.querySelector('[data-tour="kehikko"], [aria-label="switch kehikko"]')),
             mode: document.querySelector('[data-place-crumbs]')?.getAttribute('data-place-crumbs'),
             /* Its name is begun, not cut to nothing beside its chevron. */
             named: document.querySelector('[data-crumb-current] [data-crumb-name]')?.getBoundingClientRect().width ?? 0,
