@@ -1,5 +1,3 @@
-import type { LateTool } from './lateDoors.ts'
-
 /**
  * A module's tool, made fit to be listed through this host's door (Jalez/kehikko#801), or null.
  *
@@ -14,6 +12,14 @@ import type { LateTool } from './lateDoors.ts'
  * object `outputSchema` when it has one, and of its annotations only a text `title` and the four true/false hints.
  * A tool that cannot be made so is left out. Pure.
  */
+
+/** A module's tool as this host relays it (`lateDoors.ts`). */
+export interface LateTool {
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+  annotations?: Record<string, unknown>
+}
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/
 const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const

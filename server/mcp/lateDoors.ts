@@ -2,8 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 import { PLACE_PARAM, PLACE_TOKEN } from 'kehikot-module-protocol'
 
-import { HOST_ID } from '../projects/kehikot.ts'
-import { relayedTool } from './relayedTool.ts'
+import { relayedTool, type LateTool } from './relayedTool.ts'
 
 /**
  * A module's door that reached the agent after its conversation started (Jalez/kehikko#773, "the agent door appears
@@ -49,12 +48,7 @@ import { relayedTool } from './relayedTool.ts'
  * its open stream (`onMoved`), and it lists again.
  */
 
-export interface LateTool {
-  name: string
-  description: string
-  inputSchema: Record<string, unknown>
-  annotations?: Record<string, unknown>
-}
+export type { LateTool } from './relayedTool.ts'
 
 interface Door {
   module: string
@@ -72,6 +66,9 @@ interface Door {
 
 /** The separator between a door's name and its tool's: the host's own tools never have it. */
 export const LATE_SEP = '__'
+
+/** This host's own module id (`HOST_ID` in projects/kehikot.ts, spelled here: importing it from there makes a cycle). */
+const HOST_ID = 'kehikko'
 
 /** How long a relayed call waits for the module, in ms. */
 const WAIT_MS = 30_000
