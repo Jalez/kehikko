@@ -10,9 +10,13 @@ import { LEFT_MODULE } from '@/host/switching.ts'
  */
 
 /**
- * As a glide starts: each container on both kehikot is taken out of the still copy and its incoming
- * chrome moves from where the copy had it to its own place; one only on the kehikko arriving fades in.
- * What stays in the copy — the containers not on the kehikko arriving — fades out with it.
+ * As a glide starts, the chrome: each container on both kehikot is drawn by its still copy, which moves
+ * from its old place to the new one and stays there until the copy is cleared as the switch is shown,
+ * while the incoming container is held invisible under it for the glide. The incoming grid itself is
+ * never moved, so every measurement of where a container's body is (`useRects`, which places the pages)
+ * reads where it IS, not a frame of an animation. A container only on the kehikko arriving fades in; one
+ * only on the kehikko left fades out in the copy. Under reduced motion nothing moves: the copy of a
+ * container on both is taken away and the incoming one is drawn at once.
  */
 export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElement | null>, outgoing: RefObject<HTMLElement | null>): void {
   const on = glide !== null
@@ -26,8 +30,10 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
     const left = new Map<string, Element>()
     for (const one of copy.querySelectorAll(`[${LEFT_MODULE}]`)) left.set(one.getAttribute(LEFT_MODULE)!, itemOf(one))
     for (const container of grid.querySelectorAll<HTMLElement>('[data-module]')) {
-      const item = itemOf(container) as HTMLElement
-      const was = left.get(container.dataset.module ?? '')
+      const id = container.dataset.module ?? ''
+      const item = itemOf(container)
+      const was = left.get(id)
+      left.delete(id)
       if (!canAnimate(item)) continue
       if (!was) {
         item.animate(fadeKeyframes(true), { duration: ms, easing: 'ease-out' })
@@ -35,11 +41,21 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
       }
       const from = drawnAt(was)
       const to = drawnAt(item)
-      was.remove()
-      if (moves && moved(from, to)) item.animate(chromeKeyframes(from, to), { duration: ms, easing: GLIDE_EASING })
+      if (!moves || !moved(from, to) || !canAnimate(was)) {
+        was.remove()
+        continue
+      }
+      was.animate(chromeKeyframes(from, to), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
+      /* Under the copy for the glide, and a frame less: the two overlap for a frame at the end rather than leave one with neither. */
+      item.animate(HIDDEN, { duration: Math.max(0, ms - FRAME_MS) })
     }
+    /* Not on the kehikko arriving: faded out where it was, and kept faded until the copy is cleared. */
+    for (const gone of left.values()) if (canAnimate(gone)) gone.animate(fadeKeyframes(false), { duration: ms, easing: 'ease-in', fill: 'forwards' })
   }, [on, ms, moves, incoming, outgoing])
 }
+
+const HIDDEN: Keyframe[] = [{ opacity: 0 }, { opacity: 0 }]
+const FRAME_MS = 16
 
 /**
  * A page's box in a glide: from where it was to where it is when both are seen, faded out when it stops

@@ -245,10 +245,19 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     expect(fadeOf(canvas.box('beta'))?.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }])
     expect(canvas.box('beta').style.opacity).toBe('0')
     expect(fadeOf(canvas.box('gamma'))?.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }])
-    /* The chrome: alpha's taken out of the still copy and moved, beta's left in it to fade. */
-    expect(copyHeld).toEqual(['beta'])
-    const item = document.querySelector('[data-module="alpha"]')!.parentElement!
-    expect(animated.find((one) => one.element === item)?.keyframes[0]).toEqual({ translate: '-800px 0px', width: '600px', height: '400px' })
+    /* The chrome: alpha's copy moves to where alpha is on Pair, over the incoming alpha held invisible
+       under it; beta's copy fades out; gamma, new, fades in. The incoming grid itself is not moved. */
+    expect(copyHeld).toEqual(['alpha', 'beta'])
+    const copied = (id: string) => animated.find((one) => one.element.getAttribute('data-left-module') === null && one.element.querySelector(`[data-left-module="${id}"]`))
+    expect(copied('alpha')?.keyframes).toEqual([
+      { translate: '0px 0px', width: '600px', height: '400px' },
+      { translate: '800px 0px', width: '400px', height: '800px' },
+    ])
+    expect(copied('beta')?.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }])
+    const item = (id: string) => document.querySelector(`[data-module="${id}"]`)!.parentElement!
+    expect(animated.find((one) => one.element === item('alpha'))?.keyframes).toEqual([{ opacity: 0 }, { opacity: 0 }])
+    expect(animated.find((one) => one.element === item('gamma'))?.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }])
+    expect(animated.some((one) => one.element === item('alpha') && 'translate' in (one.keyframes[0] ?? {}))).toBe(false)
     canvas.end()
   })
 

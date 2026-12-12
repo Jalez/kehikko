@@ -392,15 +392,15 @@ export function looks(
 }
 
 /**
- * A glide's layers: the incoming chrome and the pages drawn as they are, at once — what is on both
- * kehikot moves (`host/glide.ts`), what is new fades in on its own — and the still copy, which holds
- * only the containers that are not on the kehikko arriving, fading out. No underlay: no page is
- * faded through.
+ * A glide's layers, all drawn as they are, at once: what is on both kehikot moves and what comes or
+ * goes fades, each on its own (`host/glide.ts`, `canvas/useGlide.ts`) — the pages, the incoming
+ * chrome, and the still copy, whose containers carry the chrome of the ones on both to their new
+ * places. No underlay: no page is faded through.
  */
 function glideLooks(timing: Timing): { incoming: Look; outgoing: Look; pages: Look; underlay: { from: Look; to: Look } } {
   return {
     incoming: { opacity: 1, ms: 0 },
-    outgoing: { opacity: 0, ms: timing.glideMs, easing: 'ease-out' },
+    outgoing: { opacity: 1, ms: 0 },
     pages: { opacity: 1, ms: 0 },
     underlay: { from: { opacity: 0, ms: 0 }, to: { opacity: 0, ms: 0 } },
   }

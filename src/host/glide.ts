@@ -26,8 +26,9 @@ import type { Framing, Rect } from './framing.ts'
  *
  *   - a page that glides stays drawn, and its box moves and resizes from where it was to where it is
  *     going (`boxKeyframes`, in `canvas/Frames.tsx`), told the new context once as it is released;
- *   - its container's chrome is taken out of the still copy and the incoming one moves from the old
- *     place to its own (`chromeKeyframes`, in `canvas/useGlide.ts`);
+ *   - its container's chrome is drawn by the still copy, which moves to the new place while the
+ *     incoming container waits invisible under it (`chromeKeyframes`, in `canvas/useGlide.ts`): the
+ *     incoming grid is never animated, so what measures it to place the pages reads where it is;
  *   - a page on only the kehikko left fades out where it was, with its chrome in the still copy, and
  *     one on only the kehikko arriving fades in, with its chrome.
  *
@@ -91,13 +92,13 @@ export function boxKeyframes(from: Rect, to: Rect): Keyframe[] {
 }
 
 /**
- * A container's chrome, from where it was seen to where it is, both read on screen: by `translate`, which
- * composes with the grid's own `transform`, so the grid item keeps its place and only the way there is drawn.
+ * A container's chrome in the still copy, from where it was seen to where its incoming container is,
+ * both read on screen: by `translate`, which composes with the copied grid item's own `transform`.
  */
 export function chromeKeyframes(from: Rect, to: Rect): Keyframe[] {
   return [
-    { translate: `${from.x - to.x}px ${from.y - to.y}px`, width: `${from.width}px`, height: `${from.height}px` },
-    { translate: '0px 0px', width: `${to.width}px`, height: `${to.height}px` },
+    { translate: '0px 0px', width: `${from.width}px`, height: `${from.height}px` },
+    { translate: `${to.x - from.x}px ${to.y - from.y}px`, width: `${to.width}px`, height: `${to.height}px` },
   ]
 }
 

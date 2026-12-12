@@ -39,12 +39,15 @@ describe('which pages glide', () => {
     expect([...gliders(null, was, now)]).toEqual([])
   })
 
-  test('keyframes: a page box absolutely, a container by translate from its old place', () => {
+  test('keyframes: a page box absolutely, a copied container by translate from its old place', () => {
     expect(boxKeyframes(at(0), at(300))).toEqual([
       { transform: 'translate(0px, 0px)', width: '100px', height: '100px' },
       { transform: 'translate(300px, 0px)', width: '100px', height: '100px' },
     ])
-    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 })[0]).toEqual({ translate: '-300px -50px', width: '100px', height: '100px' })
+    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 })).toEqual([
+      { translate: '0px 0px', width: '100px', height: '100px' },
+      { translate: '300px 50px', width: '200px', height: '100px' },
+    ])
   })
 })
 
@@ -78,12 +81,11 @@ describe('a switch that glides', () => {
     expect(capped.glide).toBe(true)
   })
 
-  test('nothing is faded through: the pages and the incoming chrome are drawn at once, the still copy fades', () => {
+  test('nothing is faded through: every layer is drawn as it is, and what moves or fades does so on its own', () => {
     const look = looks({ ...settle(preparing(), true) }, TIMING)
     expect(look.pages).toEqual({ opacity: 1, ms: 0 })
     expect(look.incoming).toEqual({ opacity: 1, ms: 0 })
-    expect(look.outgoing.opacity).toBe(0)
-    expect(look.outgoing.ms).toBe(TIMING.glideMs)
+    expect(look.outgoing).toEqual({ opacity: 1, ms: 0 })
     expect(look.underlay.to.opacity).toBe(0)
     expect(STILL.glideMoves).toBe(false)
   })
