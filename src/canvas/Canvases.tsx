@@ -130,7 +130,9 @@ export function Canvases({
                   <Remove {...remove} />
                 </>
               }
-              pinned={remove.armed}
+              /* The open one's gear is always shown, not only under the pointer: a person told to choose a primary
+                 agent in Kehikko settings must find it (#632). It is the one way there; no separate menu item. */
+              pinned={remove.armed || canvas.id === open?.id}
               onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(canvas.id))}
               attrs={{
                 onKeyDown: (event) => {
@@ -145,12 +147,6 @@ export function Canvases({
         <AddItem onAdd={onCreate} tour="new-kehikko">
           new kehikko…
         </AddItem>
-        {/* The open one's settings, always shown: the row's gear appears only under the pointer or the keyboard, and a
-            person told to choose a primary agent in Kehikko settings did not find it there (#632). */}
-        <DropdownMenuItem onSelect={() => open && settings(open.id)} disabled={!open} data-kehikko-settings-item="">
-          <Settings className="text-muted-foreground size-3 shrink-0" />
-          kehikko settings…
-        </DropdownMenuItem>
         {/* A version of the open one to change while it stays as it was (`DuplicateKehikko.tsx`). */}
         <DropdownMenuItem onSelect={() => duplicateKehikko()} disabled={!open} data-duplicate-kehikko-item="">
           <Copy className="text-muted-foreground size-3 shrink-0" />
