@@ -254,6 +254,7 @@ export function CanvasSurface({
           still={calm.pagesStill}
           layer={layerStyle(calm.pages)}
           raised={expandedNow?.module.id ?? null}
+          glide={calm.glide}
         />
         {/* The container shown large (`host/expand.ts`): its panel, whose hollow body the page above is laid over. */}
         {expandedNow && open ? (

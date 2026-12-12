@@ -232,6 +232,8 @@ export function useFramings({
           veiled: !drawing.has(id) && loadingCovers.has(id),
           /* This container's kept string (protocol 2.51.0), its instance's since 2.133.0: see `host/kept.ts`. */
           state: keptFor(byId.get(id), id, openId, keptHere, instanceSlot),
+          /* The instance it is shown as, for a switch to glide it (`host/glide.ts`). */
+          slot: instanceSlot,
           /* The container's scope (protocol 2.29.0): the person's pick among its
              module's, or its default, and `project` on "All epics" for one at
              Epic or Part. A pinned container is not moved by "All epics". */

@@ -230,12 +230,23 @@ for (const kind of BROWSERS) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame] iframe', { state: 'attached', timeout: 30000 })
   const kehikko = () => page.locator('button[aria-label="switch kehikko"]').innerText().then((name) => name.trim())
+  /* Whatever is open over the canvas — a menu still closing, the question a fresh host asks once — is closed first. */
+  const clearOver = async () => {
+    for (let tries = 0; tries < 8 && (await page.locator('[role="dialog"], [role="menu"]').count()); tries += 1) {
+      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
+      if (await myself.count()) await myself.first().click()
+      else await page.keyboard.press('Escape')
+      await page.waitForTimeout(300)
+    }
+  }
   const pick = async (name) => {
+    await clearOver()
     await page.locator('button[aria-label="switch kehikko"]').click()
     const item = page.locator('[role="menuitem"]', { hasText: name }).first()
     await item.waitFor()
     return item
   }
+  try {
   /* Every page loaded and greeted: each kehikko once, then back to Wide. */
   for (const name of ['Tall', 'Pair', 'Wide']) {
     await (await pick(name)).click()
@@ -253,6 +264,9 @@ for (const kind of BROWSERS) {
     const read = await page.evaluate(READ)
     rows.push(judge(kind, from, to, read, requests, await told(page)))
     from = to
+  }
+  } catch (error) {
+    failures.push(`${kind}: the drive stopped: ${String(error.message).split('\n')[0]}`)
   }
   await context.close()
   await browser.close()
