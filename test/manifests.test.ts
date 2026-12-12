@@ -192,7 +192,11 @@ describe('the host waiting for a module it started', () => {
     await new Promise((done) => setTimeout(done, 0))
     expect(asked.length).toBe(1)
     answer = true
-    cache.nudge()
+    /* Another module's registration wakes nothing here. */
+    cache.nudge('kehikot.b')
+    await new Promise((done) => setTimeout(done, 0))
+    expect(asked.length).toBe(1)
+    cache.nudge('kehikot.a')
     expect((await waiting).up).toBe(true)
     expect(asked.length).toBe(2)
   })

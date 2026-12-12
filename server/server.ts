@@ -1428,7 +1428,7 @@ watchRegistry(registryDir(), () => {
       /* Nothing found out; the next sweep reads the registry anyway. */
     }
   })
-}, SETTLE_MS, () => manifests.nudge())
+}, SETTLE_MS, (file) => manifests.nudge(file?.endsWith('.json') ? file.slice(0, -'.json'.length) : null))
 
 /**
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
