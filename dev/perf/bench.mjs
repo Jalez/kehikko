@@ -512,6 +512,23 @@ async function frameTimes(page, t0) {
   return out
 }
 
+/** Running animations (CSS animations and transitions, Web Animations) in the page and each frame, by where they run. */
+async function animationsNow(page) {
+  const out = {}
+  const read = () =>
+    document.getAnimations().filter((one) => one.playState === 'running').map((one) => {
+      const target = one.effect?.target
+      const where = target ? `${target.tagName?.toLowerCase() ?? ''}${target.getAttribute?.('data-slot') ? `[${target.getAttribute('data-slot')}]` : ''}${target.className && typeof target.className === 'string' ? `.${target.className.split(' ').slice(0, 2).join('.')}` : ''}` : ''
+      return `${one.animationName ?? one.transitionProperty ?? one.constructor.name} on ${where}`
+    })
+  for (const frame of page.frames()) {
+    const key = frame === page.mainFrame() ? 'page' : await frame.evaluate(() => location.port).catch(() => 'frame')
+    const said = await frame.evaluate(read).catch(() => [])
+    if (said.length) out[key] = said.slice(0, 8)
+  }
+  return out
+}
+
 /** What the page's main thread blocked for, from `from` on (ms of the page's clock). */
 function blocking(perf, from = 0, to = Infinity) {
   const long = perf.long.filter((one) => one.at >= from && one.at <= to)
@@ -693,6 +710,8 @@ async function oneRun(engine, ids, ports, n) {
       trafficRowsPerMin: perMinute(traffic.length),
     }
     run.idleModules = used.modules
+    /* What keeps painting at idle: the animations running in the page and in each module's frame. */
+    if (engine !== 'wkwebview') run.idleAnimations = await animationsNow(page)
     run.idleDetail = {
       page: countBy(idlePerf.requests.slice(pageBefore), (row) => `${row.method} ${row.path}`),
       frames: countBy(idleRequests.filter((one) => one.frame), (row) => `${row.method} ${row.origin}${row.path}`),
