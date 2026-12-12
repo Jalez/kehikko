@@ -279,7 +279,9 @@ const WATCH = () => {
       /* Released: arriving, or shown AFTER the switch began — the frames before the press are the menu the
          drive opened to press it, drawn over a page on purpose. */
       const released = phase === 'arriving' || (phase === 'shown' && seen.phases.length > 1)
-      if (released && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
+      /* A glide (`host/glide.ts`) moves the pages on both kehikot across one another: mid-way, another page on top is the glide, not a page that does not take the pointer. */
+      const crossing = phase === 'arriving' && document.querySelector('[data-glide]') && hit?.tagName === 'IFRAME' && hit.closest('[data-frame]') !== holder
+      if (released && !crossing && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
         const menu = hit?.closest('[role="menu"], [data-menu-content]')
         seen.notThePage.push(`${phase} ${id}: ${hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ').slice(0, 4).join('.') : 'nothing'}${menu ? ` (in a menu, ${menu.getAttribute('data-state') ?? 'no state'}, frame ${seen.frames})` : ''}`)
       }
