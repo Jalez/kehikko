@@ -178,6 +178,12 @@ export interface Started {
   token?: string
   /** Started on any free port (`PORT=0`, `anyPort.ts`): where it answers is its registration's to say. */
   anyPort?: boolean
+  /**
+   * Where it was handed to answer, when that is not where it is registered: a module started on any port
+   * is given one of the band (`modulePorts.ts`) and registers it once it listens. The host's wait for it
+   * asks HERE, not at the registration it had before (`Supervisor.begin`).
+   */
+  handed?: string
 }
 
 /** A fresh start token: 32 hex characters, which `START_TOKEN` in the protocol accepts. */
