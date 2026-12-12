@@ -2,10 +2,36 @@
   "minRuns": 3,
   "busy": 1,
   "budgets": [
-    { "engine": "http", "reading": "githubAtStart", "max": 0, "why": "the first look reads the installed release from its bundle (#814)" },
-    { "engine": "http", "reading": "startedAfterOpen", "max": 400, "why": "no network before the open kehikko's modules start (#814)" },
-    { "engine": "http", "reading": "seenAfterListen", "max": 700, "why": "the host asks where it handed a port, woken by the registration (#815)" },
-    { "engine": "http", "reading": "waitAsksPerModule", "max": 12, "why": "no refused asks at an old address (#815)" },
-    { "engine": "http", "reading": "openUpAfterOpen", "max": 3000, "why": "the open kehikko's modules up, from the page's report" }
-  ]
+    {
+      "engine": "http",
+      "reading": "githubAtStart",
+      "max": 0,
+      "why": "the first look reads the installed release from its bundle (#814)"
+    },
+    {
+      "engine": "http",
+      "reading": "startedAfterOpen",
+      "max": 250,
+      "why": "no network before the open kehikko's modules start (#814)"
+    },
+    {
+      "engine": "http",
+      "reading": "seenAfterListen",
+      "max": 450,
+      "why": "the host asks where it handed a port, woken by the registration (#815)"
+    },
+    {
+      "engine": "http",
+      "reading": "waitAsksPerModule",
+      "max": 8,
+      "why": "no refused asks at an old address (#815)"
+    },
+    {
+      "engine": "http",
+      "reading": "openUpAfterOpen",
+      "max": 1200,
+      "why": "the open kehikko's modules up, from the page's report"
+    }
+  ],
+  "calibrated": "GitHub ubuntu-24.04 runner (4 cores), 5 runs, 2026-12-12: startedAfterOpen 87, seenAfterListen 268, waitAsksPerModule 2, openUpAfterOpen 629 ms; each budget about 1.7-3x that, for the runner-to-runner spread."
 }
