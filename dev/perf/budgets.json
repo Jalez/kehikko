@@ -1,0 +1,37 @@
+{
+  "minRuns": 3,
+  "busy": 1,
+  "budgets": [
+    {
+      "engine": "http",
+      "reading": "githubAtStart",
+      "max": 0,
+      "why": "the first look reads the installed release from its bundle (#814)"
+    },
+    {
+      "engine": "http",
+      "reading": "startedAfterOpen",
+      "max": 150,
+      "why": "no network before the open kehikko's modules start (#814)"
+    },
+    {
+      "engine": "http",
+      "reading": "seenAfterListen",
+      "max": 200,
+      "why": "the host sees a started module as it listens: the wait asks where it handed a port (#815) and a sweep does not wait for where each module runs from (#816); 268 before #816"
+    },
+    {
+      "engine": "http",
+      "reading": "waitAsksPerModule",
+      "max": 8,
+      "why": "no refused asks at an old address (#815)"
+    },
+    {
+      "engine": "http",
+      "reading": "openUpAfterOpen",
+      "max": 1000,
+      "why": "the open kehikko's modules up, from the page's report"
+    }
+  ],
+  "calibrated": "GitHub ubuntu-24.04 runner (4 cores), 5 runs, after #814-#816: githubAtStart 0, startedAfterOpen 50, seenAfterListen 51, waitAsksPerModule 2.5, openUpAfterOpen 571 ms. seenAfterListen read 268 before #816, so its budget of 200 catches that coming back."
+}
