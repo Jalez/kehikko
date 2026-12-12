@@ -380,3 +380,37 @@ jobs:
           name: kehikko-reel-shots
           path: ${{ runner.temp }}/kehikko-reel-shots
           if-no-files-found: error
+
+  # What is shown while something is read or drawn: the modules list and a release's notes as skeleton rows, and
+  # the bar along the canvas while a switch prepares, at 380, 280 and 200 pixels, light and dark, moving and under
+  # reduced motion (`dev/visual/skeletons.shots.mjs`). Fails on overflow, on anything animated but transform and
+  # opacity, on motion under reduced motion, or a wait without words. Kept as `skeleton-shots`.
+  skeleton-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      # The app's engine as well, when it installs; Chromium otherwise.
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit || echo "::warning::WebKit did not install; drawn in Chromium"
+
+      - run: node dev/visual/skeletons.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/skeleton-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skeleton-shots
+          path: ${{ runner.temp }}/skeleton-shots
+          if-no-files-found: error

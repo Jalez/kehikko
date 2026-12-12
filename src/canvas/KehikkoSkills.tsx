@@ -19,6 +19,7 @@ import {
   type KeptSkill,
 } from '@/host/kehikkoSkills.ts'
 import { IconButton } from './IconButton.tsx'
+import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 /**
  * "Skills for this kehikko…": the person's own skills for every agent session on the open kehikko
@@ -223,7 +224,7 @@ export function KehikkoSkillsPanel({
           </form>
         ) : (
           <div className="flex flex-col gap-2">
-            {skills === null && !error ? <p className="text-muted-foreground text-sm">Reading…</p> : null}
+            {skills === null && !error ? <SkeletonList label="Reading this kehikko’s skills…" rows={3} /> : null}
             {skills?.length === 0 ? <p className="text-muted-foreground text-sm">This kehikko has no skills of its own yet.</p> : null}
             {skills?.length ? (
               <ul className="flex flex-col divide-y rounded-md border" data-kehikko-skill-list="">

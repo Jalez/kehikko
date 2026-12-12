@@ -13,6 +13,7 @@ import { setListedIcons } from './ModuleIcon.tsx'
 import { RunsFrom, useDevelopment } from './Development.tsx'
 import { AvailableRow, ModuleRow } from './ModuleRows.tsx'
 import { MyModules, Rejected } from './MyModules.tsx'
+import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 /**
  * Kehikko modules: everything registered, whether or not it is on the canvas.
@@ -148,7 +149,7 @@ export function ModuleList({
     if (asked.module) setOpened((was) => (was === 'all' ? was : new Set(was).add(asked.module!)))
   }, [asked])
 
-  if (!registry) return <p className="text-muted-foreground p-4 text-sm">Reading the modules…</p>
+  if (!registry) return <SkeletonList className="p-2.5" label="Reading the modules…" rows={5} />
 
   const { presences, sweep } = registry
   const rows = rowsOf(presences, onCanvas, official.list, official.mine?.modules ?? null)

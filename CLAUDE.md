@@ -1955,6 +1955,9 @@
   Never fade a page that is on both, and never animate the incoming grid's items.
   While pages are held they keep what they were told (`toldAt`): one context each.
   `dev/keep-frames.drive.mjs` (`test/keep-frames.test.ts`, on bee) is the gate.
+- A switch still preparing after `slowMs` shows a 2 px bar along the top of the canvas (`Arranging` in
+  `src/app/CanvasSurface.tsx`, `.switch-bar` in `src/skeleton.css`): no room, no pointer, still under reduced
+  motion. A list being read is `SkeletonList` (`src/components/ui/skeleton.tsx`), its words for a screen reader.
 - A switch must not fidget: `host/switching.ts` holds the rule and the
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
