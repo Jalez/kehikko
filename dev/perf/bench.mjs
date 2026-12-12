@@ -872,8 +872,8 @@ function report(results) {
     group('interactions.', 'During the interactions')
     group('idle.', 'Idle', (key) => (key.includes('Cpu') ? '%' : key.includes('Mb') ? 'MB' : '/min'))
     const idle = runs.at(-1).idleDetail
-    lines.push('Idle requests of the last run, per minute:', '')
-    for (const [where, rows] of Object.entries(idle)) for (const [key, count] of Object.entries(rows).slice(0, 10)) lines.push(`- ${where}: ${count} × ${key}`)
+    if (idle) lines.push('Idle requests of the last run, per minute:', '')
+    for (const [where, rows] of Object.entries(idle ?? {})) for (const [key, count] of Object.entries(rows).slice(0, 10)) lines.push(`- ${where}: ${count} × ${key}`)
     lines.push('', 'Each module at idle (last run):', '')
     for (const [id, one] of Object.entries(runs.at(-1).idleModules ?? {})) lines.push(`- ${id}: ${one.cpu?.toFixed(2)} % CPU, ${Math.round(one.rss)} MB, ${one.processes} processes`)
   }
