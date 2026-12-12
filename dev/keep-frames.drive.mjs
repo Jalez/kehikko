@@ -194,6 +194,13 @@ function judge(kind, from, to, read, requests, toldNow) {
     shownMs: shownAt,
     settledMs: settledAt,
   }
+  /* DUMP=1: every painted frame of the switch, what changed on it, for reading where the time goes. */
+  if (process.env.DUMP === '1') {
+    for (let i = 1; i < samples.length; i += 1) {
+      const changed = Object.entries(samples[i].rows).filter(([what, now]) => samples[i - 1].rows[what]?.join() !== now.join()).map(([what, now]) => `${what} ${now.join(',')}`)
+      say(`    ${samples[i].t}ms ${samples[i].phase}${changed.length ? `: ${changed.join('; ')}` : ''}`)
+    }
+  }
   say(`${kind} ${row.switch}: shown ${row.shownMs} ms, settled ${row.settledMs} ms; frames ${row.same}; chrome ${row.chrome}; loads ${row.loads}; module documents ${row.docs}; host requests ${row.host} (${row.hostPaths}); dimmest ${row.dimmest}; told ${row.told || 'nothing'}`)
   if (!CHECK) return row
   for (const id of both) {

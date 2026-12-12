@@ -53,12 +53,12 @@ beforeAll(async () => {
   globalThis.requestAnimationFrame = ((run: FrameRequestCallback) => setTimeout(() => run(performance.now()), 16)) as unknown as typeof requestAnimationFrame
   globalThis.cancelAnimationFrame = ((id: number) => clearTimeout(id)) as typeof cancelAnimationFrame
   window.matchMedia = ((query: string) => ({ matches: reduced && query.includes('reduce'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
-  HTMLElement.prototype.animate = function (keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+  HTMLElement.prototype.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     animated.push({ element: this, keyframes, ms: Number(options.duration) })
     return { cancel() {}, playState: 'finished' } as unknown as Animation
   } as unknown as HTMLElement['animate']
   /* Where an element is drawn, from the rectangle the harness wrote on it (copied with it into the still copy). */
-  Element.prototype.getBoundingClientRect = function () {
+  Element.prototype.getBoundingClientRect = function (this: Element) {
     const box = JSON.parse(this.getAttribute('data-rect') ?? '{"x":0,"y":0,"width":0,"height":0}') as Rect
     return { ...box, left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, toJSON() {} } as DOMRect
   }
