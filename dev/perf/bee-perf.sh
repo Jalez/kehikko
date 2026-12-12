@@ -9,7 +9,8 @@
 # HOME and TMPDIR. `results.json` and `summary.md` are copied to [out dir] (default
 # `$TMPDIR/kehikko-perf/<run>`), and the run's directory is removed.
 #
-# Environment passed on to the benchmark: RUNS, ENGINES, IDLE_MS, SETTLE_MS, MODULES, ANATOMY.
+# Environment passed on to the benchmark: RUNS, ENGINES, IDLE_MS, SETTLE_MS, MODULES, ANATOMY, INJECT_CSS_B64
+# (a stylesheet, base64, put on the page before the interactions).
 # BEE_TIMEOUT=s gives up after this many seconds (default 5400).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,10 +28,10 @@ run_id="perf-${sha:0:12}-$(date +%Y%m%d-%H%M%S)-$$"
 out="${2:-${TMPDIR:-/tmp}/kehikko-perf/$run_id}"
 mkdir -p "$out"
 pass=()
-for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY; do
+for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64; do
   value="${!name:-}"
   [ -n "$value" ] || continue
-  [[ "$value" =~ ^[A-Za-z0-9.,_-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }
+  [[ "$value" =~ ^[A-Za-z0-9.,_=+/-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }
   pass+=("$name=$value")
 done
 echo "bee: perf at $ref ($sha) in ~/kehikko-ci/runs/$run_id ${pass[*]:-}"
