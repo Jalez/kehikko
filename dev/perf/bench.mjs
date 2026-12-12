@@ -467,7 +467,7 @@ async function typing(page) {
     const field = frame.locator('input[type="text"]:visible, input[type="search"]:visible, input:not([type]):visible, textarea:visible, [contenteditable="true"]:visible').first()
     if (!(await field.count().catch(() => 0))) continue
     try {
-      await frame.evaluate(COLLECTOR)
+      await frame.evaluate(`window.__perfInFrame = true; ${COLLECTOR}`)
       await field.click({ timeout: 5000 })
       await frame.evaluate(() => (window.__perf.inputs.length = 0))
       await field.pressSequentially('the quick brown fox', { delay: 60 })

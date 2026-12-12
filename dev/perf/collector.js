@@ -25,6 +25,10 @@
  */
 ;(function perfCollector() {
   if (window.__perf) return
+  /* Only the host's page: Playwright puts an init script in every frame too, and a collector's animation-frame
+     loop in each module's frame kept every frame painting, which was then counted as the browser's idle cost.
+     A frame that is measured on purpose (typing) sets `__perfInFrame` first. */
+  if (window.top !== window && !window.__perfInFrame) return
   var now = function () {
     return performance.now()
   }
