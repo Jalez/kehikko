@@ -25,7 +25,11 @@ export type Waiting = 'starting' | 'installing' | 'updating' | 'restarting' | 'l
 export type Showing =
   | { kind: 'page' }
   /** `label` (protocol 2.84.0): the module's own words for a `loading` cover, "Loading the plan…". */
-  | { kind: 'cover'; state: Waiting; label?: string }
+  /**
+   * `connecting`: a `loading` cover whose module's server answers while its page has not said
+   * `ready` yet. Said "Connecting…" (`coverSentence`); the module's own words still win.
+   */
+  | { kind: 'cover'; state: Waiting; label?: string; connecting?: true }
   | {
     kind: 'notice'
     condition: ModuleCondition
@@ -99,7 +103,7 @@ export function showing(said: Said, found: Found | undefined, asked = true, rest
   if (said.condition !== 'ready') {
     return { kind: 'notice', condition: said.condition, asleep: said.lifecycle === 'asleep', line: said.line }
   }
-  if (!found) return { kind: 'cover', state: 'loading' }
+  if (!found) return { kind: 'cover', state: 'loading', connecting: true }
   if (found.condition === 'ready') {
     if (found.stale) return { kind: 'cover', state: 'restarting' }
     if (!found.held) return { kind: 'page' }
@@ -269,15 +273,19 @@ export const COVER_WORDS: Record<Waiting, string> = {
   loading: 'Loading…',
 }
 
+/** A `loading` cover whose module's server answers and whose page has not said `ready` yet. */
+export const CONNECTING = 'Connecting…'
+
 /**
  * The sentence a cover says. `loading` is the module's own words when it gave
- * some (protocol 2.84.0), else "Loading <module>…" — a cover names whose page
+ * some (protocol 2.84.0), else "Connecting…" while the page has not answered its server's
+ * greeting, else "Loading <module>…" — a cover names whose page
  * is coming, beside that module's icon. The rest are the host's own doing, and
  * say what it is doing.
  */
-export function coverSentence(state: Waiting, name: string, label?: string | null): string {
+export function coverSentence(state: Waiting, name: string, label?: string | null, connecting?: boolean): string {
   if (state !== 'loading') return COVER_WORDS[state]
-  return label?.trim() || `Loading ${name}…`
+  return label?.trim() || (connecting ? CONNECTING : `Loading ${name}…`)
 }
 
 /**

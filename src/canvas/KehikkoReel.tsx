@@ -112,7 +112,7 @@ export function KehikkoFooter({
   )
 
   return (
-    <footer ref={strip} data-testid="app-footer" className="bg-background flex h-7 shrink-0 items-center justify-center border-t px-2 max-[300px]:px-1">
+    <footer ref={strip} data-testid="app-footer" className="app-edge bg-background flex h-7 shrink-0 items-center justify-center px-2 max-[300px]:px-1">
       <div role="group" aria-label="Kehikot" data-kehikko-reel="" data-mode={mode} className="flex min-w-0 max-w-full items-center gap-0.5">
         <IconButton
           label={previousLabel}

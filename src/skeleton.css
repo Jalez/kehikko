@@ -1,0 +1,51 @@
+/*
+ * What is being read and what is being drawn, before it is there (`components/ui/skeleton.tsx`, the
+ * switch's bar in `app/CanvasSurface.tsx`). Only transform and opacity move; no timer drives either.
+ * Under `prefers-reduced-motion` both hold still and the words say the rest.
+ */
+
+/* A skeleton row: a still placeholder in the muted colour, one sheen crossing it. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--muted);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--background) 70%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: skeleton-sheen 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes skeleton-sheen { to { transform: translateX(270%); } }
+
+/* A switch still preparing after `slowMs`: a thin segment along the top of the canvas. */
+.switch-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: switch-bar-in 200ms ease-out both;
+}
+.switch-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--foreground);
+  opacity: 0.55;
+  transform: translateX(-100%);
+  animation: switch-bar-run 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes switch-bar-in { from { opacity: 0; } }
+@keyframes switch-bar-run { to { transform: translateX(340%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none !important; display: none; }
+  .switch-bar,
+  .switch-bar::before { animation: none !important; }
+  .switch-bar::before { width: 100%; transform: none; opacity: 0.35; }
+}

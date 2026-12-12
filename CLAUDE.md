@@ -259,6 +259,10 @@
   (once, idempotent).
 - Every agent changing UI behaviour runs the browser tests on bee before its
   PR, and says the result in it.
+- They also run in GitHub Actions on every PR and on main (`.github/workflows/browser.yml`,
+  GitHub's runners, Chromium and WebKit, three shards, the files bee picks). Before it, only bee
+  ran them, by hand, and nine drives went stale against the breadcrumbs and the tree of spaces
+  with main failing them unseen. A red `browser` check is a real failure: fix the drive or the app.
 - A scratch host's spaces are made through the host's door (`fixtureEpic` in
   `dev/scratch-host.mjs`, `POST /host/spaces`), never by writing files: a scratch project is on
   the tree of spaces (protocol 2.136.0), where the old `.kehikot/host/epics/` is not read. A drive
@@ -626,6 +630,9 @@
   one and the arrows (`reelMode`). The order is the menu's, held through a
   visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
 - It draws and switches only: which pages stay mounted is the frames layer's.
+- Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
+  Settings › Appearance's border choice in the same rules as `.container-frame`.
+  Never a `border-t` or a colour of its own (`test/app-edge.test.ts`).
 
 ## Switching kehikot is warm
 
@@ -1115,6 +1122,21 @@
 - Beside its name the icon is decorative (`aria-hidden`); `alone` labels it
   with the name and gives it a tooltip. In a container's header it goes first
   under 240 pixels, so the row still fits at 200 and folded.
+
+## A module's cover while its page is on its way
+
+- Every cover draws the module's own icon moving its own way: `CoverIcon` (`src/canvas/CoverMotion.tsx`),
+  one of six motions (`COVER_MOTIONS`) picked by `motionOf` (`src/host/coverMotion.ts`) from a hash of
+  the icon key and the id — never a table of ids. The CSS is `src/waiting.css`.
+- Only `transform` and `opacity` animate, no timer drives anything, and `prefers-reduced-motion` stills
+  it all (`test/cover-motion.test.ts` reads the CSS). A stopped or failed module never moves.
+- The line is the host's phase (`coverSentence`, `src/host/standing.ts`): "Connecting…" while the
+  server answers and the page has not said `ready` (`connecting` on the cover); the module's own words win.
+- The cover gives way to the page in one cross-fade (`useCoverLeaving`, `src/canvas/useCoverLeaving.ts`):
+  the page is shown at once beneath it, and the cover goes on its own `animationend`; under reduced
+  motion it is a cut. Never hold the page back for the fade.
+- `dev/visual/waiting.shots.mjs` (`visual.yml`, `waiting-shots`) draws every motion and phase at 380,
+  280 and 200, light and dark, and records the hand-over in WebKit.
 
 ## A module's settings (protocol 2.15.0)
 
@@ -1933,6 +1955,9 @@
   Never fade a page that is on both, and never animate the incoming grid's items.
   While pages are held they keep what they were told (`toldAt`): one context each.
   `dev/keep-frames.drive.mjs` (`test/keep-frames.test.ts`, on bee) is the gate.
+- A switch still preparing after `slowMs` shows a 2 px bar along the top of the canvas (`Arranging` in
+  `src/app/CanvasSurface.tsx`, `.switch-bar` in `src/skeleton.css`): no room, no pointer, still under reduced
+  motion. A list being read is `SkeletonList` (`src/components/ui/skeleton.tsx`), its words for a screen reader.
 - A switch must not fidget: `host/switching.ts` holds the rule and the
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
