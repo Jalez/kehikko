@@ -105,7 +105,7 @@ export function KehikkoFooter({
       data-kehikko-id={one.id}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onOpen(one.id)}
-      className="text-muted-foreground hover:text-foreground min-w-0 max-w-32 shrink truncate rounded-sm px-1 text-[11px] opacity-60 outline-none hover:opacity-100"
+      className="text-muted-foreground hover:text-foreground min-w-0 max-w-32 shrink-[3] truncate rounded-sm px-1 text-[11px] opacity-60 outline-none hover:opacity-100"
     >
       {one.name}
     </button>
