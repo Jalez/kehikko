@@ -512,6 +512,42 @@ async function frameTimes(page, t0) {
   return out
 }
 
+/** Start the V8 profiler on a CDP session; the answer stops it and says the busiest functions by self time. */
+async function startProfile(session) {
+  await session.send('Profiler.enable')
+  await session.send('Profiler.setSamplingInterval', { interval: 500 })
+  await session.send('Profiler.start')
+  return async () => {
+    const { profile } = await session.send('Profiler.stop')
+    const byNode = new Map(profile.nodes.map((node) => [node.id, node]))
+    const parent = new Map()
+    for (const node of profile.nodes) for (const child of node.children ?? []) parent.set(child, node.id)
+    const self = new Map()
+    const stacks = new Map()
+    const step = (profile.endTime - profile.startTime) / Math.max(1, profile.samples.length) / 1000
+    for (const id of profile.samples) {
+      const node = byNode.get(id)
+      const name = `${node.callFrame.functionName || '(anonymous)'} ${node.callFrame.url.split('/').pop()}:${node.callFrame.lineNumber}`
+      if (/^\((idle|program|garbage collector)\)/.test(name)) continue
+      self.set(name, (self.get(name) ?? 0) + step)
+      /* Who it was called from, three frames up: what started the work. */
+      const up = []
+      for (let at = parent.get(id); at && up.length < 6; at = parent.get(at)) {
+        const frame = byNode.get(at).callFrame
+        if (frame.functionName) up.push(`${frame.functionName}:${frame.lineNumber}`)
+      }
+      const root = up.slice(-3).join(' < ')
+      stacks.set(root, (stacks.get(root) ?? 0) + step)
+    }
+    const total = [...self.values()].reduce((sum, t) => sum + t, 0)
+    return {
+      busyMs: Math.round(total),
+      top: [...self].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, t]) => `${Math.round(t)} ms ${name}`),
+      from: [...stacks].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, t]) => `${Math.round(t)} ms ${name}`),
+    }
+  }
+}
+
 /**
  * Where the page and each module's frame spend their CPU at idle (`PROFILE_IDLE=1`, Chromium only): the V8
  * profiler on each target for `ms`, then the busiest functions by self time, and each target's total.
@@ -738,6 +774,8 @@ async function oneRun(engine, ids, ports, n) {
     const metricsOf = async () => (cdp ? Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((one) => [one.name, one.value])) : null)
     if (cdp) await cdp.send('Performance.enable').catch(() => null)
     const metricsBefore = await metricsOf().catch(() => null)
+    /* PROFILE_IDLE=1 (Chromium): the V8 profiler on the page through the idle window itself. */
+    const profiling = cdp && process.env.PROFILE_IDLE === '1' ? await startProfile(cdp).catch(() => null) : null
     await trafficRows()
     const pageBefore = (await perfOf(page)).requests.length
     const requestsBefore = requests.length
@@ -748,6 +786,7 @@ async function oneRun(engine, ids, ports, n) {
     const traffic = await trafficRows()
     const idlePerf = await perfOf(page)
     const metricsAfter = await metricsOf().catch(() => null)
+    if (profiling) run.idleProfile = await profiling().catch(() => null)
     if (metricsBefore && metricsAfter) {
       const per = (key) => Math.round(((metricsAfter[key] - metricsBefore[key]) / IDLE_MS) * 60_000 * 10) / 10
       run.idleRendering = { layoutsPerMin: per('LayoutCount'), styleRecalcsPerMin: per('RecalcStyleCount'), layoutMsPerMin: Math.round(per('LayoutDuration') * 1000), styleMsPerMin: Math.round(per('RecalcStyleDuration') * 1000), scriptMsPerMin: Math.round(per('ScriptDuration') * 1000), taskMsPerMin: Math.round(per('TaskDuration') * 1000) }
@@ -782,7 +821,7 @@ async function oneRun(engine, ids, ports, n) {
     run.idleBrowserKinds = used.browserKinds
     /* What keeps painting at idle: the animations running in the page and in each module's frame. */
     if (engine !== 'wkwebview') run.idleAnimations = await animationsNow(page)
-    if (engine === 'chromium' && process.env.PROFILE_IDLE === '1') run.idleProfile = await idleProfile(page, 10_000)
+
     run.idleDetail = {
       page: countBy(idlePerf.requests.slice(pageBefore), (row) => `${row.method} ${row.path}`),
       frames: countBy(idleRequests.filter((one) => one.frame), (row) => `${row.method} ${row.origin}${row.path}`),
