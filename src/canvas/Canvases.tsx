@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
+import { ChevronUp, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -19,7 +19,18 @@ import { AddItem, armedSelect, NoOthers, Remove, removeKey, renameKey, RowButton
 import { MenuRow } from './MenuRow.tsx'
 
 /**
- * This space's kehikko: one space has one kehikko (`shared/spaceKehikot.ts`), and
+ * The project's kehikot in the kehikko menu's order: the person's sort (Recent or A to Z) over their visits. The
+ * menu draws this list, and the footer's reel (`KehikkoReel.tsx`) steps through it.
+ */
+export function useKehikkoOrder(canvases: readonly Canvas[]): { listed: Canvas[]; sort: string } {
+  const sort = usePickerSort('kehikot')
+  const visits = useVisits()
+  const listed = ordered(canvases, sort, (one) => one.name, (one) => (one.key === undefined || one.project === null ? undefined : visits.kehikot[kehikkoVisitKey(one.project, one.key)]))
+  return { listed, sort }
+}
+
+/**
+ * This space's kehikko, in the app's footer (`KehikkoReel.tsx`, between its neighbours): one space has one kehikko (`shared/spaceKehikot.ts`), and
  * this menu names it and swaps it — "use another kehikko here" lists the
  * project's other kehikot, and picking one makes it this space's. It is not a
  * list of several kehikot a space has: each space uses one at a time.
@@ -45,6 +56,8 @@ export function Canvases({
   onSettings = (id) => openKehikkoSettings('general', undefined, id),
   onCreate,
   onDelete,
+  onMenu,
+  describedBy,
 }: {
   canvases: readonly Canvas[]
   open: Canvas | null
@@ -53,15 +66,21 @@ export function Canvases({
   onSettings?(id: number): void
   onCreate(): void
   onDelete(id: number): void
+  /** Told when the menu opens or closes (the footer's reel takes the menu's order again on opening). */
+  onMenu?(shown: boolean): void
+  /** The id of what says which kehikko this is ("Current kehikko: …", `KehikkoReel.tsx`). */
+  describedBy?: string
 }) {
   /** Whether the menu is open: closed before a kehikko's settings open over it. */
-  const [shown, setShown] = useState(false)
+  const [shown, setShownState] = useState(false)
+  const setShown = (now: boolean) => {
+    setShownState(now)
+    onMenu?.(now)
+  }
   /** Which kehikko's removal has been asked about but not yet confirmed. */
   const [arming, setArming] = useState<number | null>(null)
   const alone = canvases.length < 2
-  const sort = usePickerSort('kehikot')
-  const visits = useVisits()
-  const listed = ordered(canvases, sort, (one) => one.name, (one) => (one.key === undefined || one.project === null ? undefined : visits.kehikot[kehikkoVisitKey(one.project, one.key)]))
+  const { listed } = useKehikkoOrder(canvases)
   const others = listed.filter((one) => one.id !== open?.id)
   const removal = (canvas: Canvas): Parameters<typeof Remove>[0] => ({
     armed: arming === canvas.id,
@@ -84,25 +103,29 @@ export function Canvases({
     setTimeout(() => onSettings(id), 0)
   }
 
+  /* The button's `shrink` is 1, not a fraction: alone in the reel's track at 280 and 200 pixels, a flex factor under 1
+     gives back only that fraction of the overflow, and the name ran off the window. The neighbours give way first. */
   return (
     <DropdownMenu open={shown} onOpenChange={setShown}>
-      <Hint label="this space’s kehikko — change it here" align="start">
+      <Hint label="this space’s kehikko — change it here" side="top">
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
             aria-label="switch kehikko"
+            aria-describedby={describedBy}
             data-tour="kehikko"
-            className="text-foreground h-6 max-w-52 min-w-6 shrink-[0.01] gap-1 max-[400px]:min-w-5 px-1.5 text-xs font-medium max-[640px]:has-[>svg]:px-1"
+            className="text-foreground h-6 max-w-52 min-w-6 shrink gap-1 px-1.5 text-xs font-medium max-[400px]:min-w-5 max-[640px]:has-[>svg]:px-1"
           >
-            <LayoutGrid className="text-muted-foreground size-3 shrink-0 max-[640px]:hidden" />
-            <span className="min-w-0 truncate">{open?.name ?? 'no kehikko'}</span>
-            <ChevronDown className="text-muted-foreground size-3 shrink-0 max-[640px]:hidden" />
+            <LayoutGrid className="text-muted-foreground size-3 shrink-0 max-[300px]:hidden" />
+            <span className="min-w-0 truncate" data-kehikko-current-name="">{open?.name ?? 'no kehikko'}</span>
+            <ChevronUp className="text-muted-foreground size-3 shrink-0 max-[300px]:hidden" />
           </Button>
         </DropdownMenuTrigger>
       </Hint>
       <DropdownMenuContent
-        align="start"
+        side="top"
+        align="center"
         className="max-h-[60vh] w-64 max-w-(--radix-dropdown-menu-content-available-width) overflow-auto"
         onCloseAutoFocus={() => {
           setArming(null)
@@ -130,7 +153,9 @@ export function Canvases({
                   <Remove {...remove} />
                 </>
               }
-              pinned={remove.armed}
+              /* The open one's gear is always shown, not only under the pointer: a person told to choose a primary
+                 agent in Kehikko settings must find it (#632). It is the one way there; no separate menu item. */
+              pinned={remove.armed || canvas.id === open?.id}
               onPick={armedSelect(remove.armed, () => setArming(null), () => onOpen(canvas.id))}
               attrs={{
                 onKeyDown: (event) => {
@@ -145,12 +170,6 @@ export function Canvases({
         <AddItem onAdd={onCreate} tour="new-kehikko">
           new kehikko…
         </AddItem>
-        {/* The open one's settings, always shown: the row's gear appears only under the pointer or the keyboard, and a
-            person told to choose a primary agent in Kehikko settings did not find it there (#632). */}
-        <DropdownMenuItem onSelect={() => open && settings(open.id)} disabled={!open} data-kehikko-settings-item="">
-          <Settings className="text-muted-foreground size-3 shrink-0" />
-          kehikko settings…
-        </DropdownMenuItem>
         {/* A version of the open one to change while it stays as it was (`DuplicateKehikko.tsx`). */}
         <DropdownMenuItem onSelect={() => duplicateKehikko()} disabled={!open} data-duplicate-kehikko-item="">
           <Copy className="text-muted-foreground size-3 shrink-0" />

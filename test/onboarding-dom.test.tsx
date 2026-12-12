@@ -37,6 +37,7 @@ let Onboarding: typeof import('../src/canvas/Onboarding.tsx')
 let Intro: typeof import('../src/canvas/Intro.tsx')
 let Layouts: typeof import('../src/canvas/Layouts.tsx')
 let Bar: typeof import('../src/canvas/Bar.tsx')
+let Reel: typeof import('../src/canvas/KehikkoReel.tsx')
 let Box: typeof import('../src/canvas/Container.tsx')
 let Tour: typeof import('../src/canvas/Tour.ts')
 let Look: typeof import('../src/host/appearanceStore.ts')
@@ -77,6 +78,7 @@ beforeAll(async () => {
   Intro = await import('../src/canvas/Intro.tsx')
   Layouts = await import('../src/canvas/Layouts.tsx')
   Bar = await import('../src/canvas/Bar.tsx')
+  Reel = await import('../src/canvas/KehikkoReel.tsx')
   Box = await import('../src/canvas/Container.tsx')
   Tour = await import('../src/canvas/Tour.ts')
   tour = await import('../src/host/tour.ts')
@@ -768,9 +770,9 @@ describe('the tour in the app', () => {
     const project = { id: 1, name: 'proj', path: '/p', epics: true } as never
     await render(
       <>
+        <Reel.KehikkoFooter canvases={[canvas]} open={canvas} onOpen={nothing} onCreate={nothing} onDelete={nothing} />
         <Bar.Bar
           registry={{ presences: [] } as never}
-          canvases={[canvas]}
           open={canvas}
           placed={[]}
           subject={{ epic: 'one', project } as never}
@@ -780,9 +782,6 @@ describe('the tour in the app', () => {
           onAddProject={nothing}
           onShareProject={nothing}
           onForgetProject={nothing}
-          onOpen={nothing}
-          onCreate={nothing}
-          onDelete={nothing}
           spaces={SPACES}
           onPlace={nothing}
           onUnplace={nothing}
@@ -875,7 +874,6 @@ describe('the tour in the app', () => {
     await render(
       <Bar.Bar
         registry={{ presences: [] } as never}
-        canvases={[canvas]}
         open={canvas}
         placed={[]}
         subject={{ epic: 'one', project } as never}
@@ -885,9 +883,6 @@ describe('the tour in the app', () => {
         onAddProject={nothing}
         onShareProject={nothing}
         onForgetProject={nothing}
-        onOpen={nothing}
-        onCreate={nothing}
-        onDelete={nothing}
         spaces={SPACES}
         onPlace={nothing}
         onUnplace={nothing}
@@ -901,7 +896,9 @@ describe('the tour in the app', () => {
     )
     await settle()
     const bar = document.querySelector('[data-testid="bar"]')!
-    const stops = ['project-bar', 'space-bar', 'kehikko-bar', 'pinned', 'settings', 'modules']
+    /* The kehikko is not a stop of the bar: it is the footer's reel (`KehikkoReel.tsx`). */
+    expect(tour.resolveFrame(tour.TOUR_STEPS.find((one) => one.id === 'kehikko-bar')!.frames[0]!, bar, false)).toBeNull()
+    const stops = ['project-bar', 'space-bar', 'pinned', 'settings', 'modules']
     /* Spaces inside spaces points at the + in the open picker, and at the breadcrumb while it is closed. */
     expect(tour.resolveFrame(tour.TOUR_STEPS.find((one) => one.id === 'sub-space-bar')!.frames[0]!, bar, false)?.getAttribute('data-tour')).toBe('space')
     const found = stops.map((id) => tour.resolveFrame(tour.TOUR_STEPS.find((one) => one.id === id)!.frames[0]!, bar, false))
