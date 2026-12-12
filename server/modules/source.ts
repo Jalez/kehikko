@@ -64,6 +64,44 @@ export async function sourceOf(
   return source
 }
 
+/** The readings being taken now, by module id, so a module is read once however many sweeps ask. */
+const reading = new Map<string, Promise<Source | null>>()
+
+/**
+ * What a sweep says of where a module runs from, without waiting for it: the kept reading when it is fresh,
+ * otherwise the last one kept (or null), while the module is read again beside the sweep. `moved` is told
+ * when that reading says something else than what was answered, so the pages read the modules again.
+ *
+ * A sweep used to wait for `sourceOf`, which for a module that answers is `lsof` and a checkout's `git`s, four
+ * at a time. A module that came up changed the key, so the sweep that tells the pages it is up waited for all
+ * of them again: about 380 ms of a cold start on a Linux machine, where every process started costs more, for
+ * a chip in a header (`dev/perf/bench.mjs`).
+ */
+export function sourceSoon(
+  id: string,
+  url: string,
+  registeredDir: string | undefined,
+  answering: boolean,
+  processes: Pick<Processes, 'listenerOf' | 'cwdOf'>,
+  moved: () => void,
+  now = Date.now(),
+): Source | null {
+  const key = `${url}\u0000${registeredDir ?? ''}\u0000${answering}`
+  const was = kept.get(id)
+  if (was && was.key === key && now - was.at < KEEP_MS) return was.source
+  const answered = was?.source ?? null
+  if (!reading.has(id)) {
+    const read = sourceOf(id, url, registeredDir, answering, processes, now)
+      .catch(() => answered)
+      .finally(() => reading.delete(id))
+    reading.set(id, read)
+    void read.then((source) => {
+      if (JSON.stringify(source) !== JSON.stringify(answered)) moved()
+    })
+  }
+  return answered
+}
+
 async function read(
   url: string,
   registeredDir: string | undefined,
