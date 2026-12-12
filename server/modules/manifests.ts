@@ -113,6 +113,8 @@ export class ManifestCache {
   readonly #waiting = new Map<string, Waiting>()
   readonly #sleep: (ms: number) => Promise<void>
   readonly #reading = new Map<string, { url: string; read: Promise<Presence> }>()
+  /** What wakes each wait's sleep between two asks early: `nudge`. */
+  readonly #wakers = new Set<() => void>()
   /** Bumped by `forget`, so a read that was out when the module changed is not kept as fresh. */
   readonly #generation = new Map<string, number>()
 
@@ -228,14 +230,36 @@ export class ManifestCache {
           if (presence) this.#keep(id, url, presence)
           return { up: false, presence, cancelled: false }
         }
-        /* Widening, but never past the deadline: the last ask is still made at it. */
-        await this.#sleep(Math.max(0, Math.min(wait, left)))
+        /* Widening, but never past the deadline: the last ask is still made at it. A nudge asks at once. */
+        await this.#napped(Math.max(0, Math.min(wait, left)))
         wait = nextAsk(wait)
         if (!current()) return { up: false, presence: mine.last, cancelled: true }
         asking = this.#look(registration)
       }
     } finally {
       if (current()) this.#waiting.delete(id)
+    }
+  }
+
+  /**
+   * Something says a module may have come up — a registration was written, which a module started on any
+   * port does the moment it listens: every wait asks now instead of at its next widening interval. The
+   * intervals reach a second (`ASK_LONGEST_MS`), and a module that listened just after an ask was seen
+   * up to that much later (`dev/perf/bench.mjs`).
+   */
+  nudge(): void {
+    for (const wake of [...this.#wakers]) wake()
+  }
+
+  /** `#sleep`, or less when nudged. */
+  async #napped(ms: number): Promise<void> {
+    let wake = () => {}
+    const nudged = new Promise<void>((done) => (wake = done))
+    this.#wakers.add(wake)
+    try {
+      await Promise.race([this.#sleep(ms), nudged])
+    } finally {
+      this.#wakers.delete(wake)
     }
   }
 
