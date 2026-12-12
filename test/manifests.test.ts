@@ -179,6 +179,24 @@ describe('the host waiting for a module it started', () => {
     expect(asked.length).toBe(2)
   })
 
+  test('a nudge asks at once, not at the next interval: a registration written as the module listens', async () => {
+    let answer = false
+    const asked: string[] = []
+    /* A sleep that never ends by itself: only a nudge can move the wait on. */
+    const cache = new ManifestCache(async (r) => {
+      asked.push(r.id)
+      return presence(r.id, answer)
+    }, { sleep: () => new Promise<void>(() => {}) })
+    const waiting = cache.wait(registration('kehikot.a'), 30_000)
+    await Promise.resolve()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(asked.length).toBe(1)
+    answer = true
+    cache.nudge()
+    expect((await waiting).up).toBe(true)
+    expect(asked.length).toBe(2)
+  })
+
   test('a 404 is not an answer, a page that is not a manifest is', async () => {
     const notFound = starting(1, { condition: 'silent', served: undefined })
     expect((await notFound.cache.wait(registration('kehikot.a'), 2_000)).up).toBe(false)

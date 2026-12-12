@@ -1414,6 +1414,8 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
  * waiting for a focus or a reload. See `registryWatch.ts`.
  */
 watchRegistry(registryDir(), () => {
+  /* A module started on any port writes its registration as it listens: the host's waits ask now. */
+  manifests.nudge()
   void because('a registration changed on disk', async () => {
     try {
       const now = await readRegistrations()
