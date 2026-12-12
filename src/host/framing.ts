@@ -63,4 +63,9 @@ export interface Framing {
    * resized for them. See `host/reveal.ts`.
    */
   covers: Covers | null
+  /**
+   * The instance slot it is shown in (protocol 2.133.0, `instanceSlot`): the project and the space. A
+   * switch glides a page only between two kehikot of one slot (`host/glide.ts`). Absent: unknown.
+   */
+  slot?: string | null
 }
