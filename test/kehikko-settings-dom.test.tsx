@@ -276,7 +276,7 @@ test('the kehikko menu: a gear on every row opens that kehikko’s settings; no 
   expect(opened).toEqual([2])
 })
 
-test('the kehikko menu: “kehikko settings…” is always shown and opens the open kehikko’s settings (#632)', async () => {
+test('the kehikko menu: no separate “kehikko settings…”; the open kehikko’s gear is always shown and opens its settings (#632)', async () => {
   if (!inChild) return
   const opened: number[] = []
   const canvas = (id: number, name: string) => ({ id, key: `k${id}`, name, project: 1, placements: [], connections: undefined }) as never
@@ -286,13 +286,14 @@ test('the kehikko menu: “kehikko settings…” is always shown and opens the 
     trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
     document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }))
   })
-  const item = document.querySelector<HTMLElement>('[data-kehikko-settings-item]')!
-  expect(item).not.toBeNull()
-  expect(item.textContent).toBe('kehikko settings…')
-  /* Drawn as a menu item, not a row action that waits for the pointer. */
-  expect(item.getAttribute('role')).toBe('menuitem')
-  expect(item.className).not.toContain('opacity-0')
-  await act(async () => item.click())
+  /* It only opened the open kehikko's settings, which that row's gear does: it is gone. */
+  expect(document.querySelector('[data-kehikko-settings-item]')).toBeNull()
+  expect(document.body.textContent).not.toContain('kehikko settings…')
+  /* The open one's gear is shown without waiting for the pointer (its row's actions pinned); another's waits for it. */
+  const gear = document.querySelector<HTMLElement>('[data-kehikko-settings-row="1"]')!
+  expect(gear.closest('[data-row-actions]')!.className).toMatch(/^flex /)
+  expect(document.querySelector('[data-kehikko-settings-row="2"]')!.closest('[data-row-actions]')!.className).toMatch(/^hidden /)
+  await act(async () => gear.click())
   await act(async () => new Promise((done) => setTimeout(done, 5)))
   expect(opened).toEqual([1])
 })
