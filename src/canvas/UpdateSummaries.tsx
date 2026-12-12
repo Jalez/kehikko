@@ -6,6 +6,7 @@ import { appRange } from '@/shared/whatsNew.ts'
 import { capped, moreSaid, summaryLines, type CompatBadge, type SummaryLine } from '@/host/updateSummaries.ts'
 import { linesKnown, summariesOf } from '@/host/summaryMemo.ts'
 import { cn } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/loading.tsx'
 
 export { forgetSummaries, summariesOf } from '@/host/summaryMemo.ts'
 
@@ -106,7 +107,7 @@ export function UpdateSummaries({
       <ul className="space-y-0.5 pt-1" data-testid="updates-summaries-reading">
         {(tags ?? ['']).slice(0, 3).map((tag, i) => (
           <li key={tag} className="flex h-4 items-center">
-            {i === 0 ? <span className="text-muted-foreground">{READING_WHATS_NEW}</span> : <span aria-hidden className="bg-muted h-2 w-3/4 animate-pulse rounded-sm" />}
+            {i === 0 ? <span className="text-muted-foreground">{READING_WHATS_NEW}</span> : <Skeleton className="h-2 w-3/4 rounded-sm" />}
           </li>
         ))}
       </ul>
@@ -129,7 +130,7 @@ export function UpdateSummaries({
       ))}
       {Array.from({ length: waiting }, (_, i) => (
         <li key={`waiting-${i}`} aria-hidden className="flex h-4 items-center" data-testid="updates-summary-reading">
-          <span className="bg-muted h-2 w-3/4 animate-pulse rounded-sm" />
+          <Skeleton className="h-2 w-3/4 rounded-sm" />
         </li>
       ))}
       {more > 0 ? (

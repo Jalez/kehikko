@@ -4,7 +4,7 @@ import type { ModuleCondition } from 'kehikot-module-protocol'
 import { cn } from '@/lib/utils'
 import { coverSentence, type Waiting } from '@/host/standing.ts'
 import { dotOf, type RunLook, type RunShape } from '@/host/runState.ts'
-import { ModuleIcon } from './ModuleIcon.tsx'
+import { CoverIcon } from './CoverMotion.tsx'
 import { StepProgress, useJob } from './StepProgress.tsx'
 
 /**
@@ -232,8 +232,8 @@ export function ConditionPanel({
  *
  * The same icon, in the same place, for all of them, so a module that goes
  * from "Updating" to "Loading" does not redraw the container twice on the way.
- * The icon is the MODULE's own (`CoverIcon`), breathing, so a person sees whose
- * page is coming; only the sentence changes (`coverSentence`). A page that is
+ * The icon is the MODULE's own (`CoverIcon`), moving its own way (`host/coverMotion.ts`), so a
+ * person sees whose page is coming; only the sentence changes (`coverSentence`). A page that is
  * loading says it in its own words when it gave some (protocol 2.84.0,
  * "Loading the plan…"), else "Loading <module>…".
  *
@@ -251,6 +251,7 @@ export function ModuleCover({
   id,
   name,
   label,
+  connecting,
 }: {
   state: Waiting
   at: string
@@ -260,6 +261,8 @@ export function ModuleCover({
   name: string
   /** The module's own words for `loading` (protocol 2.84.0). Text. */
   label?: string | null
+  /** Its server answers and its page has not said `ready`: "Connecting…". */
+  connecting?: boolean
 }) {
   const job = useJob(id)
   return (
@@ -270,7 +273,7 @@ export function ModuleCover({
       role="status"
     >
       <CoverIcon id={id} name={name} className="size-10" />
-      <p className="text-muted-foreground max-w-[46ch] text-balance text-sm leading-relaxed">{coverSentence(state, name, label)}</p>
+      <p className="text-muted-foreground max-w-[46ch] text-balance text-sm leading-relaxed">{coverSentence(state, name, label, connecting)}</p>
       {/* An update under way says its step, how long, and a bar — never just "Updating". */}
       {job && (state === 'updating' || state === 'restarting' || state === 'installing') ? <StepProgress job={job} className="w-full max-w-[18rem] text-left" /> : null}
       {detail ? <p className="text-muted-foreground/80 max-w-[46ch] text-balance text-xs">{detail}</p> : null}
@@ -279,16 +282,4 @@ export function ModuleCover({
   )
 }
 
-/**
- * The module's own icon, breathing: what every cover draws, at every size, so
- * the cover says whose page is on its way. Still under reduced motion
- * (`index.css`). Decorative: the sentence beside it, or the label of an
- * icon-only cover, says what it means.
- */
-export function CoverIcon({ id, name, className }: { id: string; name: string; className?: string }) {
-  return (
-    <span className={cn('module-cover-icon text-muted-foreground inline-flex shrink-0', className)} data-cover-icon={id} aria-hidden>
-      <ModuleIcon id={id} name={name} className="size-full" />
-    </span>
-  )
-}
+export { CoverIcon }
