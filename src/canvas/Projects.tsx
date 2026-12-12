@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, CornerLeftUp, FolderGit2, FolderPlus, FolderSearch, HardDrive, Layers, Settings } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type MutableRefObject, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -67,6 +67,7 @@ export function Projects({
   onLocate,
   storageViews,
   onCloseAutoFocus,
+  quiet,
   named = false,
 }: {
   projects: readonly Project[]
@@ -97,6 +98,8 @@ export function Projects({
   storageViews?: StorageViews
   /** Where focus goes as the menu closes (`useMenuReturn`). */
   onCloseAutoFocus?: (event: Event) => void
+  /** Set by `onCloseAutoFocus` while focus is handed back to the trigger: its tooltip stays down (`Hint`). */
+  quiet?: MutableRefObject<boolean>
   /**
    * The breadcrumbs' first part (`PlaceCrumbs.tsx`): the project's name and its chevron as one control, the
    * name going from sight under 300 pixels. Absent: the chevron alone.
@@ -179,9 +182,9 @@ export function Projects({
           }}
         >
           {named ? (
-            <ProjectCrumb open={open} />
+            <ProjectCrumb open={open} quiet={quiet} />
           ) : (
-            <IconButton label={PROJECTS_LABEL} align="start" className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
+            <IconButton label={PROJECTS_LABEL} align="start" quiet={quiet} className="text-muted-foreground hover:text-foreground h-6 w-4 min-w-4" data-crumb-beside="" data-tour="project">
               <ChevronDown className="size-3" />
             </IconButton>
           )}
@@ -576,10 +579,10 @@ function Row({
  * The breadcrumbs' first part: the project's name and chevron, one control that opens the projects menu at every
  * depth (`named`). Under 300 pixels the chevron alone. Its props come from the menu's trigger (`asChild`).
  */
-function ProjectCrumb({ open, ...trigger }: { open: Project | null } & ComponentProps<typeof Button>) {
+function ProjectCrumb({ open, quiet, ...trigger }: { open: Project | null; quiet?: MutableRefObject<boolean> } & ComponentProps<typeof Button>) {
   const name = open?.name ?? 'no project'
   return (
-    <Hint label={open ? <>Projects — {name}<span className="mt-0.5 block opacity-80">{open.path}</span></> : 'Projects'} align="start">
+    <Hint label={open ? <>Projects — {name}<span className="mt-0.5 block opacity-80">{open.path}</span></> : 'Projects'} align="start" quiet={quiet}>
       <Button type="button" variant="ghost" size="sm" aria-label={`${name}: projects`} data-crumb-beside="" data-crumb-project="" data-tour="project" className="text-muted-foreground hover:text-foreground h-6 min-w-0 shrink gap-1 px-1 text-xs font-normal has-[>svg]:px-1" {...trigger}>
         <span className="min-w-0 truncate max-[300px]:hidden" data-crumb-project-name="">
           {name}

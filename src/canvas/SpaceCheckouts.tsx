@@ -98,7 +98,7 @@ export function RowCheckouts({ rows, ids, open }: { rows: CheckoutRows | null; i
   const details = rows.details(key)
   return (
     <>
-      <bdi data-space-checkouts className="text-muted-foreground max-w-[48%] min-w-0 shrink-0 max-[420px]:max-w-[36%] truncate text-[11px] font-normal" title={details.join('\n') || line}>
+      <bdi data-space-checkouts className="text-muted-foreground max-w-[48%] min-w-0 shrink max-[420px]:max-w-[36%] truncate text-[11px] font-normal" title={details.join('\n') || line}>
         {line}
       </bdi>
       {details.length ? (
