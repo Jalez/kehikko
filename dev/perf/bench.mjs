@@ -480,6 +480,38 @@ async function typing(page) {
   return null
 }
 
+/**
+ * Each module page's own load, from inside its frame (Navigation Timing), in ms since the host process
+ * started: the frame's document began (`origin`), its HTML arrived, DOMContentLoaded, load, and what it
+ * fetched (resource count and bytes). Read from the frame by the driver; frames are another origin.
+ */
+async function frameTimes(page, t0) {
+  const out = {}
+  for (const element of await page.$$('[data-frame] iframe')) {
+    const id = await element.evaluate((frame) => frame.closest('[data-frame]')?.getAttribute('data-frame'))
+    const frame = await element.contentFrame().catch(() => null)
+    if (!id || !frame) continue
+    const said = await frame
+      .evaluate(() => {
+        const nav = performance.getEntriesByType('navigation')[0]
+        const resources = performance.getEntriesByType('resource')
+        return {
+          origin: performance.timeOrigin,
+          responseEnd: nav?.responseEnd ?? null,
+          dcl: nav?.domContentLoadedEventEnd ?? null,
+          load: nav?.loadEventEnd ?? null,
+          resources: resources.length,
+          bytes: resources.reduce((sum, one) => sum + (one.transferSize || one.encodedBodySize || 0), 0),
+        }
+      })
+      .catch(() => null)
+    if (!said) continue
+    const at = (ms) => (ms === null ? null : Math.round(said.origin - t0 + ms))
+    out[id] = { begun: at(0), html: at(said.responseEnd), dcl: at(said.dcl), load: at(said.load), resources: said.resources, kb: Math.round(said.bytes / 1024) }
+  }
+  return out
+}
+
 /** What the page's main thread blocked for, from `from` on (ms of the page's clock). */
 function blocking(perf, from = 0, to = Infinity) {
   const long = perf.long.filter((one) => one.at >= from && one.at <= to)
@@ -549,6 +581,7 @@ async function oneRun(engine, ids, ports, n) {
       ]),
     )
     run.hostSteps = steps
+    if (engine !== 'wkwebview') run.frames = await frameTimes(page, t0)
     run.coldRequests = requests.filter((one) => !one.frame).length
     run.coldFrameRequests = requests.filter((one) => one.frame).length
 
@@ -752,13 +785,17 @@ function report(results) {
       lines.push('')
     }
     group('cold.', 'Cold start (ms since the host process started)')
-    lines.push('### Module timeline, cold (ms since the host process started; median)', '', '| module | started | listened | answered | greeted |', '|---|---|---|---|---|')
+    lines.push('### Module timeline, cold (ms since the host process started; median)', '', '| module | started | listened | answered | frame begun | frame load | greeted |', '|---|---|---|---|---|---|---|')
     for (const id of results.modules) {
       const cell = (key) => {
         const stat = all[`timeline.${id}.${key}`]
         return stat?.n ? `${Math.round(stat.median)} (${Math.round(stat.min)}–${Math.round(stat.max)})` : '—'
       }
-      lines.push(`| ${id} | ${cell('started')} | ${cell('listened')} | ${cell('answered')} | ${cell('greeted')} |`)
+      const frameCell = (key) => {
+        const stat = all[`frames.${id}.${key}`]
+        return stat?.n ? `${Math.round(stat.median)} (${Math.round(stat.min)}–${Math.round(stat.max)})` : '—'
+      }
+      lines.push(`| ${id} | ${cell('started')} | ${cell('listened')} | ${cell('answered')} | ${frameCell('begun')} | ${frameCell('load')} | ${cell('greeted')} |`)
     }
     lines.push('')
     group('warm.', 'Warm start (page reloaded, everything running; ms since the reload)')
