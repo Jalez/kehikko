@@ -46,7 +46,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
-import { loadavg, tmpdir } from 'node:os'
+import { cpus, loadavg, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 
@@ -883,6 +883,19 @@ function report(results) {
   return lines.join('\n')
 }
 
+/*
+ * A shared machine (bee runs another project's CI) slows everything it runs, WebKit most. `CALM_WAIT_MS`: before
+ * each run, wait up to this long for the load average to fall under `CALM` × the cores, and record how long that
+ * took. 0 (the default) does not wait; `dev/perf/bee-perf.sh` waits.
+ */
+const CALM_WAIT_MS = Number(process.env.CALM_WAIT_MS ?? 0)
+const CALM = Number(process.env.CALM ?? 0.3)
+async function calm() {
+  const began = Date.now()
+  while (CALM_WAIT_MS > 0 && loadavg()[0] > CALM * cpus().length && Date.now() - began < CALM_WAIT_MS) await sleep(5000)
+  return Date.now() - began
+}
+
 /* ---------- the run ---------- */
 
 const results = {
@@ -915,7 +928,9 @@ try {
   for (const engine of ENGINES) {
     for (let n = 1; n <= RUNS; n += 1) {
       log(`${engine}, run ${n}`)
-      results.runs.push(engine === 'http' ? await coldHttp(ids, ports, n) : await oneRun(engine, ids, ports, n))
+      const waited = await calm()
+      const run = engine === 'http' ? await coldHttp(ids, ports, n) : await oneRun(engine, ids, ports, n)
+      results.runs.push({ ...run, calmWaitedMs: waited })
       writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2))
     }
   }

@@ -10,8 +10,9 @@
 # `$TMPDIR/kehikko-perf/<run>`), and the run's directory is removed.
 #
 # Environment passed on to the benchmark: RUNS, ENGINES, IDLE_MS, SETTLE_MS, MODULES, ANATOMY, INJECT_CSS_B64
-# (a stylesheet, base64, put on the page before the interactions).
-# BEE_TIMEOUT=s gives up after this many seconds (default 5400).
+# (a stylesheet, base64, put on the page before the interactions), CALM_WAIT_MS (default here 900000: wait up
+# to 15 min before each run for bee's load to fall, since another project's CI shares it) and CALM.
+# BEE_TIMEOUT=s gives up after this many seconds (default 10800).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 . "$here/bee.sh"
@@ -28,7 +29,8 @@ run_id="perf-${sha:0:12}-$(date +%Y%m%d-%H%M%S)-$$"
 out="${2:-${TMPDIR:-/tmp}/kehikko-perf/$run_id}"
 mkdir -p "$out"
 pass=()
-for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64; do
+CALM_WAIT_MS="${CALM_WAIT_MS:-900000}"
+for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 CALM_WAIT_MS CALM; do
   value="${!name:-}"
   [ -n "$value" ] || continue
   [[ "$value" =~ ^[A-Za-z0-9.,_=+/-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }
@@ -38,7 +40,7 @@ echo "bee: perf at $ref ($sha) in ~/kehikko-ci/runs/$run_id ${pass[*]:-}"
 
 remote() {
   bee_preamble
-  printf 'RUN_ID=%q\nSHA=%q\nREPO=%q\nLIMIT=%q\n' "$run_id" "$sha" "$repo" "${BEE_TIMEOUT:-5400}"
+  printf 'RUN_ID=%q\nSHA=%q\nREPO=%q\nLIMIT=%q\n' "$run_id" "$sha" "$repo" "${BEE_TIMEOUT:-10800}"
   printf 'PASS=('
   [ "${#pass[@]}" -gt 0 ] && printf '%q ' "${pass[@]}"
   printf ')\n'
