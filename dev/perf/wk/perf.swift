@@ -5,7 +5,7 @@
 //
 //   load <url>      navigate; answers when the navigation has committed
 //   reload          the same page again; answers when committed
-//   eval <js>       run <js> as the body of an async function; answers {"ok":true,"value":<its JSON>}
+//   eval <json>     run the JSON string's code as the body of an async function; answers {"ok":true,"value":<its JSON>}
 //   pid             this process's pid and its WebKit processes' (for CPU and memory)
 //   quit
 //
@@ -73,8 +73,13 @@ final class Driver: NSObject, NSApplicationDelegate, WKNavigationDelegate {
       }
       answer(["ok": true])
     case "eval":
+      /* The code comes as a JSON string, so it is one line with its own newlines inside. */
+      guard let data = rest.data(using: .utf8), let code = (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) as? String else {
+        answer(["ok": false, "error": "eval takes a JSON string"])
+        return
+      }
       do {
-        let value = try await web.callAsyncJavaScript("return JSON.stringify(await (async () => { \(rest) })())", arguments: [:], in: nil, contentWorld: .page)
+        let value = try await web.callAsyncJavaScript("return JSON.stringify(await (async () => { \(code)\n })())", arguments: [:], in: nil, contentWorld: .page)
         answer(["ok": true, "value": (value as? String) ?? "null"])
       } catch {
         answer(["ok": false, "error": "\(error)"])

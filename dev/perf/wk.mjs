@@ -22,11 +22,12 @@ export async function openWk(binary, collectorPath) {
   const ask = (line) =>
     new Promise((done) => {
       waiting.push(done)
-      child.stdin.write(`${line.replace(/\n/g, ' ')}\n`)
+      child.stdin.write(`${line}\n`)
     })
   const evaluate = async (fn, arg) => {
     const source = typeof fn === 'string' ? `return (${fn})` : `return await (${fn.toString()})(${JSON.stringify(arg ?? null)})`
-    const said = await ask(`eval ${source}`)
+    /* As a JSON string: one line, its own newlines kept (code without semicolons needs them). */
+    const said = await ask(`eval ${JSON.stringify(source)}`)
     if (!said.ok) throw new Error(`WKWebView: ${said.error}`)
     return JSON.parse(said.value ?? 'null')
   }

@@ -819,6 +819,8 @@ try {
       writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2))
     }
   }
+  /* A benchmark whose every run failed measured nothing: say so with its status. */
+  if (ENGINES.length && results.runs.every((one) => one.failed)) results.failed = `every run failed; the first: ${results.runs[0]?.failed}`
   if (ANATOMY) {
     log('module start anatomy')
     results.anatomy = await anatomy(ids, ports)
