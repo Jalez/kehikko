@@ -1149,7 +1149,7 @@
   Epic, Part or Kehikko. The module lists the scopes it can work at as `modes`,
   its default first. Every rule is in `src/shared/scope.ts` (`scopeOfContainer`,
   `scopeToKeep`, `scopeToTell`, `coveredForScope`); `src/canvas/Scope.tsx` only
-  draws it (header label, modules-menu chip, the settings window's control).
+  draws it (the Container menu's row icon, the settings window's control).
 - The person picks among the module's own scopes, per container, in its settings
   window. The pick is `scope` on the placement, shared in `kehikot.json`, and
   written only when it is not the default (an older host's strict schema refuses
@@ -1157,8 +1157,9 @@
   `read_canvas`; no MCP tool changes it. Never offer a scope the module does not
   list, and never add a second switch for it: a module's own "this epic / all
   epics" toggle is this setting.
-- The header row has no scope chip: the scope is the Container menu's "Scope:"
-  row at every width, which opens the settings window.
+- Neither the header row nor a modules-menu row has a scope chip: the scope is
+  said where it is changed — the Container menu's "Scope:" row at every width,
+  which opens the settings window, and that window's Scope control.
 
 ## A container shown large
 
