@@ -10,12 +10,7 @@
 # runner's own release and the lists are read again.
 # Run it after `bun install`: it uses node_modules/playwright-core.
 name: playwright browsers
-description: Install Playwright Chromium (and, asked, WebKit) with system dependencies, retrying a transient apt failure.
-
-inputs:
-  browsers:
-    description: The Playwright browsers to install, space-separated.
-    default: chromium
+description: Install Playwright Chromium with system dependencies, retrying a transient apt failure.
 
 runs:
   using: composite
@@ -25,7 +20,7 @@ runs:
     - uses: actions/cache@v4
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ inputs.browsers }}-${{ hashFiles('bun.lock') }}
+        key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
     - shell: bash
       run: |
@@ -46,7 +41,7 @@ runs:
         }
         for attempt in 1 2 3; do
           ensure_archive
-          if node node_modules/playwright-core/cli.js install --with-deps ${{ inputs.browsers }}; then
+          if node node_modules/playwright-core/cli.js install --with-deps chromium; then
             exit 0
           fi
           if [ "$attempt" -lt 3 ]; then
