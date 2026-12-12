@@ -538,6 +538,8 @@ async function interactions(page, ids, run, idlePerf) {
   if (INJECT_JS) run.injected = await page.evaluate(INJECT_JS)
   const fromMenus = (await perfOf(page)).long.length
   run.menus = await menus(page)
+  /* The same menus pressed by script, as WKWebView's are: what compares the three engines. */
+  run.menusScripted = await wkMenus(page)
   run.switch = await switches(page, ids)
   run.typing = await typing(page)
   const interacted = await perfOf(page)
@@ -546,6 +548,51 @@ async function interactions(page, ids, run, idlePerf) {
   const part = (key) => summary(interacted.inputs.map((one) => one[key]))
   run.inputParts = { handlers: part('handlers'), toFrame: part('toFrame'), total: part('ms') }
   run.interactions = { ...blocking({ long: interacted.long.slice(fromMenus), gaps: interacted.gaps }, idlePerf.gaps.at(-1)?.at ?? 0), inputs: summary(interacted.inputs.map((one) => one.ms)), eventTiming: summary(interacted.events.map((one) => one.ms)), inp: interacted.events.length ? Math.max(...interacted.events.map((one) => one.ms)) : null }
+}
+
+/**
+ * The bar's menus opened in WKWebView, which the driver cannot press: the press is dispatched by script on the
+ * trigger (pointer down, mouse down, pointer up, mouse up, click, as a pointer makes them), and timed from just
+ * before it to the first frame a menu is drawn in; Escape closes it. Each press is its own evaluation.
+ */
+async function wkMenus(page) {
+  const opened = {}
+  for (const name of ['project', 'space', 'kehikko', 'modules', 'updates', 'settings', 'help']) {
+    opened[name] = await page
+      .evaluate(
+        `(async () => {
+          const host = document.querySelector('[data-tour="${name}"]')
+          if (!host) return null
+          const trigger = host.tagName === 'BUTTON' ? host : host.querySelector('button')
+          if (!trigger) return null
+          const open = () => !!document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker]')
+          if (open()) return null
+          const box = trigger.getBoundingClientRect()
+          const at = { bubbles: true, cancelable: true, composed: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+          const began = performance.now()
+          trigger.dispatchEvent(new PointerEvent('pointerdown', at))
+          trigger.dispatchEvent(new MouseEvent('mousedown', at))
+          trigger.dispatchEvent(new PointerEvent('pointerup', at))
+          trigger.dispatchEvent(new MouseEvent('mouseup', at))
+          trigger.dispatchEvent(new MouseEvent('click', at))
+          const ms = await new Promise((done) => {
+            const until = began + 5000
+            const look = () => {
+              if (open()) return done(performance.now() - began)
+              if (performance.now() > until) return done(null)
+              requestAnimationFrame(look)
+            }
+            requestAnimationFrame(look)
+          })
+          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+          await new Promise((done) => setTimeout(done, 400))
+          return ms === null ? null : Math.round(ms)
+        })()`,
+      )
+      .catch(() => null)
+  }
+  return opened
 }
 
 /** One cold start, then warm, switching, menus, typing and idle, in one browser. */
@@ -645,8 +692,9 @@ async function oneRun(engine, ids, ports, n) {
       traffic: countBy(traffic, (row) => `${row.side} ${row.by ?? row.caller?.kind ?? '?'} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`),
     }
 
-    /* Interactions: Playwright's presses and keys; the WKWebView driver has none. */
+    /* Interactions: Playwright's presses and keys; in WKWebView, the menus pressed by script (`wkMenus`). */
     if (engine !== 'wkwebview') await interactions(page, ids, run, idlePerf)
+    else run.menus = await wkMenus(page)
 
     /* Warm: the page again, everything running. */
     const reloaded = Date.now()
