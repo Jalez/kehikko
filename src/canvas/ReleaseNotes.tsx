@@ -1,6 +1,5 @@
 import { ExternalLink, ScrollText } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loading } from '@/components/ui/loading.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Separator } from '@/components/ui/separator.tsx'
@@ -22,6 +21,7 @@ import {
 } from '@/host/releaseNotes.ts'
 import { IconButton } from './IconButton.tsx'
 import { NoteItem } from './NoteItem.tsx'
+import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 /**
  * Release notes: a small icon beside a version, and the dialog it opens.
@@ -189,7 +189,7 @@ export function ReleaseNotesDialog({
         />
         <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
           {reading.kind === 'reading' ? (
-            <Loading className="py-2" label="Reading the release notes…" />
+            <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
           ) : reading.kind === 'failed' ? (
             <div className="py-2 text-xs" data-testid="release-notes-trouble">
               <p className="text-foreground">
@@ -422,7 +422,7 @@ export function ReleaseSections({
               </p>
             ) : null}
             {reading.kind === 'reading' ? (
-              <Loading className="py-2" label="Reading the release notes…" />
+              <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
             ) : reading.kind === 'failed' ? (
               allFailed ? null : (
                 <p className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
@@ -615,7 +615,7 @@ export function MovedNotesDialog({
               The release notes for this update could not be read: this module does not say where its releases are published.
             </p>
           ) : tags === null ? (
-            <Loading className="py-2" label="Reading the release notes…" />
+            <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
           ) : (
             <ReleaseSections repo={repo} name={name} tags={tags} oneTrouble headings={tags.length > 1} />
           )}

@@ -12,6 +12,7 @@ import {
 } from '@/shared/fromProject.ts'
 import type { OfficialEntry } from '@/shared/layouts.ts'
 import { LayoutPreview } from './LayoutPreview.tsx'
+import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 /**
  * "From another project" in the New kehikko dialog: pick a project this host knows (searchable,
@@ -139,7 +140,7 @@ export function FromProject({
           />
         </label>
         {failed ? <p className="text-destructive text-xs">{failed}</p> : null}
-        {projects === null && !failed ? <p className="text-muted-foreground text-xs">Reading your projects…</p> : null}
+        {projects === null && !failed ? <SkeletonList label="Reading your projects…" rows={3} /> : null}
         {projects !== null && projects.length === 0 ? (
           <p className="text-muted-foreground text-xs">There is no other project here yet. Add one from the project menu.</p>
         ) : null}

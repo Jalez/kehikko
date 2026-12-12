@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Skeleton rows and the switch's bar: what is being read or drawn, before it is there. */
+@import './skeleton.css';
 /* The tour's own layout; dressed in this app's tokens at `.kehikot-tour` below. */
 @import 'driver.js/dist/driver.css';
 
