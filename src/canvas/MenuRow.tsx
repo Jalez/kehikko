@@ -48,6 +48,8 @@ export interface MenuRowProps {
 const LOOK = 'group/row flex min-w-0 items-center gap-1 rounded-sm py-1 pr-1 pl-2 text-xs'
 
 export function MenuRow({ kind, current, focused = false, name, said, lead, marks, actions, pinned = false, trail, editor, onPick, attrs }: MenuRowProps) {
+  /* The name keeps a floor (`min-w-6`): it is begun, at least, whatever the row's marks and actions take — at 200
+     pixels a space's checkout and its actions on hover left it four letters' room less than that. */
   const inner = (
     <>
       {/* Where you are: an eye in a slot every row keeps, so marking one moves nothing. */}
@@ -57,11 +59,11 @@ export function MenuRow({ kind, current, focused = false, name, said, lead, mark
       {lead}
       {editor ??
         (kind === 'list' && !current && onPick ? (
-          <button type="button" tabIndex={-1} className="min-w-0 flex-1 truncate text-left" title={said} onClick={(event) => onPick(event.nativeEvent)}>
+          <button type="button" tabIndex={-1} className="min-w-6 flex-1 truncate text-left" title={said} onClick={(event) => onPick(event.nativeEvent)}>
             {name}
           </button>
         ) : (
-          <span className="min-w-0 flex-1 cursor-default truncate select-none" title={said}>
+          <span className="min-w-6 flex-1 cursor-default truncate select-none" title={said}>
             {name}
           </span>
         ))}

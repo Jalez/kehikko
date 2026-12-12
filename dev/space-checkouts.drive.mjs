@@ -193,7 +193,8 @@ async function drive(kind) {
     await page.locator('[data-space-row="results"]').scrollIntoViewIfNeeded()
     await page.locator('[data-space-row="results"]').hover()
     const name = await page.evaluate(() => [...document.querySelectorAll('[data-space-row="results"] button')].find((one) => one.textContent === 'Results')?.getBoundingClientRect().width ?? 0)
-    expect(name >= 24 && (await spills()).length === 0, `${kind} ${width}×${height}: a row with a checkout keeps room for its name (${Math.round(name)})`)
+    const hovered = await spills()
+    expect(name >= 24 && hovered.length === 0, `${kind} ${width}×${height}: a row with a checkout keeps room for its name (${Math.round(name)}${hovered.length ? `; spills: ${hovered.join('; ')}` : ''})`)
     await shot(`${width}x${height}-rows`)
     await closeList()
   }
