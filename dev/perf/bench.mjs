@@ -716,6 +716,28 @@ async function oneRun(engine, ids, ports, n) {
     /* Idle: settled, then nothing pressed for IDLE_MS. */
     await sleep(SETTLE_MS)
     await page.evaluate(() => window.__perf.pause(true))
+    /* What changes on the page at idle: DOM mutations, by the nearest element that says what it is. */
+    await page.evaluate(() => {
+      const seen = (window.__idleMutations = {})
+      const nameOf = (node) => {
+        const at = node.nodeType === 1 ? node : node.parentElement
+        const near = at?.closest?.('[data-tour],[data-module],[data-frame],[aria-label],[data-slot],[role]')
+        if (!near) return at?.tagName?.toLowerCase() ?? '?'
+        const key = ['data-tour', 'data-module', 'data-frame', 'aria-label', 'data-slot', 'role'].find((one) => near.hasAttribute(one))
+        return `${near.tagName.toLowerCase()}[${key}=${String(near.getAttribute(key)).slice(0, 40)}]`
+      }
+      window.__idleObserver = new MutationObserver((list) => {
+        for (const one of list) {
+          const key = `${one.type}${one.attributeName ? ` ${one.attributeName}` : ''} at ${nameOf(one.target)}`
+          seen[key] = (seen[key] ?? 0) + 1
+        }
+      })
+      window.__idleObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+    }).catch(() => null)
+    const cdp = engine === 'chromium' ? await page.context().newCDPSession(page).catch(() => null) : null
+    const metricsOf = async () => (cdp ? Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((one) => [one.name, one.value])) : null)
+    if (cdp) await cdp.send('Performance.enable').catch(() => null)
+    const metricsBefore = await metricsOf().catch(() => null)
     await trafficRows()
     const pageBefore = (await perfOf(page)).requests.length
     const requestsBefore = requests.length
@@ -725,6 +747,17 @@ async function oneRun(engine, ids, ports, n) {
     const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID], browserAlso })
     const traffic = await trafficRows()
     const idlePerf = await perfOf(page)
+    const metricsAfter = await metricsOf().catch(() => null)
+    if (metricsBefore && metricsAfter) {
+      const per = (key) => Math.round(((metricsAfter[key] - metricsBefore[key]) / IDLE_MS) * 60_000 * 10) / 10
+      run.idleRendering = { layoutsPerMin: per('LayoutCount'), styleRecalcsPerMin: per('RecalcStyleCount'), layoutMsPerMin: Math.round(per('LayoutDuration') * 1000), styleMsPerMin: Math.round(per('RecalcStyleDuration') * 1000), scriptMsPerMin: Math.round(per('ScriptDuration') * 1000), taskMsPerMin: Math.round(per('TaskDuration') * 1000) }
+    }
+    run.idleMutations = await page
+      .evaluate(() => {
+        window.__idleObserver?.disconnect()
+        return Object.fromEntries(Object.entries(window.__idleMutations ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 12))
+      })
+      .catch(() => null)
     await page.evaluate(() => window.__perf.pause(false))
     const idleRequests = requests.slice(requestsBefore)
     const perMinute = (count) => Math.round((count / IDLE_MS) * 60_000 * 10) / 10
