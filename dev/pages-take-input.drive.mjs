@@ -51,7 +51,7 @@
  * The browsers are Playwright's own shared cache; if they are missing this
  * says the one command that installs them.
  */
-import { HERE, hereName } from './bar-controls.mjs'
+import { HERE, PROJECT_MENU, hereName } from './bar-controls.mjs'
 import { appearance, bootHost, drawnIn, lookedAt, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -276,11 +276,14 @@ const WATCH = () => {
       const hit = document.elementFromPoint(x, y)
       const id = holder.getAttribute('data-frame')
       if (hit?.closest('[data-outgoing]')) seen.intoCopy.push(`${phase} ${id}`)
-      const released = phase === 'arriving' || phase === 'shown'
+      /* Released: arriving, or shown AFTER the switch began — the frames before the press are the menu the
+         drive opened to press it, drawn over a page on purpose. */
+      const released = phase === 'arriving' || (phase === 'shown' && seen.phases.length > 1)
       /* A glide (`host/glide.ts`) moves the pages on both kehikot across one another: mid-way, another page on top is the glide, not a page that does not take the pointer. */
       const crossing = phase === 'arriving' && document.querySelector('[data-glide]') && hit?.tagName === 'IFRAME' && hit.closest('[data-frame]') !== holder
       if (released && !crossing && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
-        seen.notThePage.push(`${phase} ${id}: ${hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ').slice(0, 4).join('.') : 'nothing'}`)
+        const menu = hit?.closest('[role="menu"], [data-menu-content]')
+        seen.notThePage.push(`${phase} ${id}: ${hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ').slice(0, 4).join('.') : 'nothing'}${menu ? ` (in a menu, ${menu.getAttribute('data-state') ?? 'no state'}, frame ${seen.frames})` : ''}`)
       }
     }
     if (phase === 'shown' && seen.phases.length > 1) {
@@ -329,7 +332,8 @@ async function menuSettled(page) {
 }
 
 async function choose(page, kind, row, label) {
-  await pressHost(page, page.locator(`button[aria-label="switch ${kind}"]`))
+  /* The projects menu is the breadcrumbs' project chevron since the header's breadcrumbs (`bar-controls.mjs`). */
+  await pressHost(page, kind === 'project' ? page.locator(PROJECT_MENU).first() : page.locator(`button[aria-label="switch ${kind}"]`))
   const item = page.locator('[role="menuitem"]', { hasText: row }).first()
   await item.waitFor({ state: 'visible', timeout: CEILING })
   await menuSettled(page)
