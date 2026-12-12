@@ -526,13 +526,21 @@ function blocking(perf, from = 0, to = Infinity) {
   }
 }
 
+/* `INJECT_CSS`: a stylesheet put on the page before the interactions, to price one cause at a time. */
+const INJECT_CSS = process.env.INJECT_CSS ?? ''
+
 async function interactions(page, ids, run, idlePerf) {
   await clearDialogs(page)
+  if (INJECT_CSS) await page.addStyleTag({ content: INJECT_CSS })
   const fromMenus = (await perfOf(page)).long.length
   run.menus = await menus(page)
   run.switch = await switches(page, ids)
   run.typing = await typing(page)
   const interacted = await perfOf(page)
+  /* Each press: to the frame drawn after it, and how much of that the page's handlers took and the frame's start. */
+  run.inputsDetail = interacted.inputs.map(({ label, ms, handlers, toFrame }) => ({ label, ms, handlers, toFrame }))
+  const part = (key) => summary(interacted.inputs.map((one) => one[key]))
+  run.inputParts = { handlers: part('handlers'), toFrame: part('toFrame'), total: part('ms') }
   run.interactions = { ...blocking({ long: interacted.long.slice(fromMenus), gaps: interacted.gaps }, idlePerf.gaps.at(-1)?.at ?? 0), inputs: summary(interacted.inputs.map((one) => one.ms)), eventTiming: summary(interacted.events.map((one) => one.ms)), inp: interacted.events.length ? Math.max(...interacted.events.map((one) => one.ms)) : null }
 }
 

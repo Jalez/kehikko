@@ -120,22 +120,41 @@
   /* Input to the next frame after it was handled: the capture listener sees the event first, the
      frame after the page's own handlers ran is the one it waited for. */
   var pending = null
+  /* After the frame is drawn: a task posted from the frame's rAF runs once that frame has rendered. */
+  var afterRender = function (then) {
+    var channel = new MessageChannel()
+    channel.port1.onmessage = function () {
+      then(now())
+    }
+    requestAnimationFrame(function () {
+      var frameAt = now()
+      channel.port2.postMessage(null)
+      channel.frameAt = frameAt
+    })
+    return channel
+  }
   var onInput = function (event) {
     var started = event.timeStamp || now()
     var kind = event.type
     var target = event.target && event.target.closest ? event.target.closest('[data-tour],[aria-label],button,[role]') : null
     var label = target ? target.getAttribute('data-tour') || target.getAttribute('aria-label') || target.tagName : ''
-    pending = { kind: kind, label: label, at: Math.round(started) }
+    pending = { kind: kind, label: label, at: Math.round(started), handled: null }
     var mine = pending
     setTimeout(function () {
-      requestAnimationFrame(function () {
-        var painted = now()
-        perf.inputs.push({ kind: mine.kind, label: mine.label, at: mine.at, ms: Math.round(painted - started) })
+      /* ms: to the next frame drawn after the page's handlers and their work ran. handlers: the event's
+         own listeners (the window's bubble listener runs after the page's). toFrame: until the frame began
+         (handlers, then whatever tasks ran); the rest is style, layout and paint. */
+      var channel = afterRender(function (rendered) {
+        perf.inputs.push({ kind: mine.kind, label: mine.label, at: mine.at, ms: Math.round(rendered - started), handlers: mine.handled === null ? null : Math.round(mine.handled - started), toFrame: Math.round(channel.frameAt - started) })
       })
     }, 0)
   }
+  var onHandled = function () {
+    if (pending && pending.handled === null) pending.handled = now()
+  }
   ;['pointerdown', 'keydown'].forEach(function (type) {
     window.addEventListener(type, onInput, true)
+    window.addEventListener(type, onHandled, false)
   })
 
   /* One animation-frame loop: frame gaps, the canvas, and whatever the driver is watching. */
