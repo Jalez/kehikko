@@ -30,7 +30,7 @@ out="${2:-${TMPDIR:-/tmp}/kehikko-perf/$run_id}"
 mkdir -p "$out"
 pass=()
 CALM_WAIT_MS="${CALM_WAIT_MS:-900000}"
-for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 CALM_WAIT_MS CALM; do
+for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 INJECT_JS_B64 CALM_WAIT_MS CALM; do
   value="${!name:-}"
   [ -n "$value" ] || continue
   [[ "$value" =~ ^[A-Za-z0-9.,_=+/-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }

@@ -529,9 +529,13 @@ function blocking(perf, from = 0, to = Infinity) {
 /* `INJECT_CSS`: a stylesheet put on the page before the interactions, to price one cause at a time. */
 const INJECT_CSS = process.env.INJECT_CSS ?? (process.env.INJECT_CSS_B64 ? Buffer.from(process.env.INJECT_CSS_B64, 'base64').toString('utf8') : '')
 
+/* `INJECT_JS_B64`: an expression run on the page before the interactions (its value is kept as `injected`). */
+const INJECT_JS = process.env.INJECT_JS_B64 ? Buffer.from(process.env.INJECT_JS_B64, 'base64').toString('utf8') : ''
+
 async function interactions(page, ids, run, idlePerf) {
   await clearDialogs(page)
   if (INJECT_CSS) await page.addStyleTag({ content: INJECT_CSS })
+  if (INJECT_JS) run.injected = await page.evaluate(INJECT_JS)
   const fromMenus = (await perfOf(page)).long.length
   run.menus = await menus(page)
   run.switch = await switches(page, ids)
