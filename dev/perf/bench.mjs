@@ -662,6 +662,52 @@ async function oneRun(engine, ids, ports, n) {
   return run
 }
 
+/**
+ * A cold start with no browser (`ENGINES=http`): the page's own report of what it has open, made over
+ * HTTP as `src/App.tsx` makes it (`dev/cold-start.drive.mjs` does the same), and the host's timeline of
+ * each module: started, listened, answered. Safe anywhere; what the host waits on, without a page's cost.
+ */
+async function coldHttp(ids, ports, n) {
+  const run = { engine: 'http', n }
+  try {
+    const { t0 } = startHost()
+    trafficSince = 0
+    const probe = probePorts({ ...ports }, t0, ids)
+    await untilHealthy()
+    await place()
+    const kehikko = (await get('/host/canvases')).canvases.find((one) => one.name === 'Bench')?.id
+    const stream = new AbortController()
+    void fetch(`${ORIGIN}/host/watch?page=perf&kehikko=${kehikko}`, { headers: PAGE_HEADERS, signal: stream.signal }).then((answer) => answer.body?.getReader().read()).catch(() => null)
+    const asked = Date.now()
+    await get('/host/modules')
+    await send('POST', '/host/open', { page: 'perf', kehikko })
+    const until = Date.now() + READY_MS
+    let steps = []
+    while (Date.now() < until) {
+      steps = (await get('/host/startup')).steps
+      if (ids.every((id) => steps.some((one) => one.step === `answered ${id}`))) break
+      await sleep(100)
+    }
+    probe.stop()
+    stream.abort()
+    const mark = (step) => steps.find((one) => one.step === step)?.at ?? null
+    run.cold = { opened: asked - t0, openKehikkoUp: mark('open kehikko up') }
+    run.timeline = Object.fromEntries(ids.map((id) => [id, { started: mark(`started ${id}`), listened: probe.listened[id] ?? null, answered: mark(`answered ${id}`) }]))
+    run.hostSteps = steps
+    const coldRows = await trafficRows()
+    run.coldTraffic = {}
+    for (const row of coldRows) {
+      const key = `${row.side} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
+      run.coldTraffic[key] = (run.coldTraffic[key] ?? 0) + 1
+    }
+  } catch (error) {
+    run.failed = String(error?.stack ?? error)
+  } finally {
+    await stopHost()
+  }
+  return run
+}
+
 /** The host without a page: its own cold start to listening, and its idle cost with nothing open. */
 async function hostOnly(n) {
   const { t0 } = startHost()
@@ -860,7 +906,7 @@ try {
   for (const engine of ENGINES) {
     for (let n = 1; n <= RUNS; n += 1) {
       log(`${engine}, run ${n}`)
-      results.runs.push(await oneRun(engine, ids, ports, n))
+      results.runs.push(engine === 'http' ? await coldHttp(ids, ports, n) : await oneRun(engine, ids, ports, n))
       writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2))
     }
   }
