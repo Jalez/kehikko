@@ -64,10 +64,10 @@ const SETTLE_MS = Number(process.env.SETTLE_MS ?? 5_000)
 const READY_MS = Number(process.env.READY_MS ?? 90_000)
 const ANATOMY = process.env.ANATOMY !== '0'
 const BUN = process.env.BUN ?? 'bun'
-/* Eleven: the agent modules, Queue, References and Map, and what a working kehikko holds beside them. */
+/* Eleven: three agent modules (Claude's and Codex's bundles are macOS-only, so Linux gets one), Queue, References and Map, and what a working kehikko holds beside them. */
 export const MODULES = (
   process.env.MODULES ??
-  'kehikot.claude,kehikot.codex,kehikot.queue,kehikot.references,kehikot.map,kehikot.journeys,kehikot.notes,kehikot.source,kehikot.explorer,kehikot.terminal,kehikot.monitor'
+  'kehikot.claude,kehikot.codex,kehikot.opencode,kehikot.queue,kehikot.references,kehikot.map,kehikot.journeys,kehikot.notes,kehikot.source,kehikot.explorer,kehikot.monitor'
 ).split(',')
 const SMALL = ['kehikot.references', 'kehikot.notes', 'kehikot.map'].filter((id) => MODULES.includes(id))
 const OTHER = ['kehikot.journeys', 'kehikot.explorer', 'kehikot.source'].filter((id) => MODULES.includes(id))
@@ -299,20 +299,6 @@ function registeredPorts(ids) {
 function probePorts(ports, t0, ids = null) {
   const listened = {}
   let stopped = false
-  /* A module that takes any port (protocol 2.65.0) registers where it went: read again while probing. */
-  if (ids) {
-    const reread = async () => {
-      while (!stopped) {
-        const now = registeredPorts(ids)
-        for (const [id, port] of Object.entries(now)) if (port !== ports[id] && listened[id] === undefined) {
-          ports[id] = port
-          void loop(id, port)
-        }
-        await sleep(50)
-      }
-    }
-    void reread()
-  }
   const one = (id, port) =>
     new Promise((done) => {
       const socket = connect({ host: '127.0.0.1', port })
@@ -329,6 +315,20 @@ function probePorts(ports, t0, ids = null) {
     }
   }
   for (const [id, port] of Object.entries(ports)) void loop(id, port)
+  /* A module that takes any port (protocol 2.65.0) registers where it went: read again while probing. */
+  if (ids) {
+    const reread = async () => {
+      while (!stopped) {
+        const now = registeredPorts(ids)
+        for (const [id, port] of Object.entries(now)) if (port !== ports[id] && listened[id] === undefined) {
+          ports[id] = port
+          void loop(id, port)
+        }
+        await sleep(50)
+      }
+    }
+    void reread()
+  }
   return { listened, stop: () => (stopped = true) }
 }
 
