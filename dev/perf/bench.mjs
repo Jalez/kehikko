@@ -46,7 +46,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
-import { tmpdir } from 'node:os'
+import { loadavg, tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 
@@ -547,7 +547,8 @@ async function interactions(page, ids, run, idlePerf) {
 /** One cold start, then warm, switching, menus, typing and idle, in one browser. */
 async function oneRun(engine, ids, ports, n) {
   const { browser, page, requests, errors } = await openBrowser(engine)
-  const run = { engine, n }
+  /* The machine's load when the run began: a shared machine (bee) slows everything, and such a run is not comparable. */
+  const run = { engine, n, load: loadavg()[0] }
   try {
     const { t0 } = startHost()
     trafficSince = 0
