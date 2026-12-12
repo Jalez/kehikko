@@ -259,6 +259,10 @@
   (once, idempotent).
 - Every agent changing UI behaviour runs the browser tests on bee before its
   PR, and says the result in it.
+- They also run in GitHub Actions on every PR and on main (`.github/workflows/browser.yml`,
+  GitHub's runners, Chromium and WebKit, three shards, the files bee picks). Before it, only bee
+  ran them, by hand, and nine drives went stale against the breadcrumbs and the tree of spaces
+  with main failing them unseen. A red `browser` check is a real failure: fix the drive or the app.
 - A scratch host's spaces are made through the host's door (`fixtureEpic` in
   `dev/scratch-host.mjs`, `POST /host/spaces`), never by writing files: a scratch project is on
   the tree of spaces (protocol 2.136.0), where the old `.kehikot/host/epics/` is not read. A drive
@@ -626,6 +630,9 @@
   one and the arrows (`reelMode`). The order is the menu's, held through a
   visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
 - It draws and switches only: which pages stay mounted is the frames layer's.
+- Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
+  Settings › Appearance's border choice in the same rules as `.container-frame`.
+  Never a `border-t` or a colour of its own (`test/app-edge.test.ts`).
 
 ## Switching kehikot is warm
 
