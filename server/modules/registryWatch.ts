@@ -40,11 +40,11 @@ export function moved(known: Addresses, now: Addresses): boolean {
 export const SETTLE_MS = 150
 
 /**
- * Watch `dir` and call `look` once a burst of changes settles. Returns a close.
+ * Watch `dir` and call `look` once a burst of changes settles, and `heard` at every change. Returns a close.
  * A directory that cannot be watched (it does not exist yet, the platform has
  * no watcher) is not an error: the sweeps on focus and on the timer still run.
  */
-export function watchRegistry(dir: string, look: () => void, settleMs: number = SETTLE_MS): () => void {
+export function watchRegistry(dir: string, look: () => void, settleMs: number = SETTLE_MS, heard: () => void = () => {}): () => void {
   let watcher: FSWatcher
   try {
     watcher = watch(dir, { persistent: false })
@@ -54,6 +54,8 @@ export function watchRegistry(dir: string, look: () => void, settleMs: number = 
   let timer: ReturnType<typeof setTimeout> | null = null
   watcher.on('change', () => {
     forgetRegistrations(dir)
+    /* At once, before the settle: what only asks again (`ManifestCache.nudge`) need not wait for the burst to end. */
+    heard()
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null

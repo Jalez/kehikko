@@ -170,7 +170,7 @@ import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
-import { moved, watchRegistry } from './modules/registryWatch.ts'
+import { moved, SETTLE_MS, watchRegistry } from './modules/registryWatch.ts'
 import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
@@ -1411,11 +1411,10 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
 /**
  * A registration rewritten on disk — a module that moved itself off a taken
  * port — is followed at once: the pages are pointed at the new address without
- * waiting for a focus or a reload. See `registryWatch.ts`.
+ * waiting for a focus or a reload. See `registryWatch.ts`. And a module started on any port writes its
+ * registration as it listens, so every change at once wakes the host's waits to ask (`ManifestCache.nudge`).
  */
 watchRegistry(registryDir(), () => {
-  /* A module started on any port writes its registration as it listens: the host's waits ask now. */
-  manifests.nudge()
   void because('a registration changed on disk', async () => {
     try {
       const now = await readRegistrations()
@@ -1429,7 +1428,7 @@ watchRegistry(registryDir(), () => {
       /* Nothing found out; the next sweep reads the registry anyway. */
     }
   })
-})
+}, SETTLE_MS, () => manifests.nudge())
 
 /**
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
