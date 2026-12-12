@@ -46,6 +46,21 @@ describe('the registry directory is watched (watchRegistry)', () => {
     expect(looks).toBeGreaterThanOrEqual(1)
   })
 
+  test('every change is heard before the settle, for what only asks again', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'kehikot-registry-'))
+    const file = join(dir, 'kehikot.a.json')
+    let heard = 0
+    let looks = 0
+    close = watchRegistry(dir, () => looks++, 10_000, () => heard++)
+    await Bun.sleep(50)
+    writeFileSync(file, JSON.stringify({ id: 'kehikot.a', url: 'http://127.0.0.1:8011' }))
+    const until = Date.now() + 2000
+    while (heard === 0 && Date.now() < until) await Bun.sleep(10)
+    expect(heard).toBeGreaterThanOrEqual(1)
+    /* The look still waits for the burst to settle. */
+    expect(looks).toBe(0)
+  })
+
   test('a directory that is not there is not an error', () => {
     close = watchRegistry(join(tmpdir(), 'kehikot-no-such-registry-dir-x'), () => {})
     expect(typeof close).toBe('function')
