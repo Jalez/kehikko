@@ -2615,7 +2615,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       /* The conversation's key: on the URL, or passed once as `placeToken` and bound to this connection (protocol 2.95.0, `doorToken`). */
       const args = body.method === 'tools/call' ? (body.params as { arguments?: unknown } | undefined)?.arguments : undefined
       const token = doorToken(db, url.searchParams.get(PLACE_PARAM), session, args)
-      const { here, unrecorded, settled } = await placeRoutes.resolve(token, session, body.method === 'tools/call')
+      /* A list needs the place only to know whether its conversation only reads: never a module asked for it otherwise (#801). */
+      const listing = body.method === 'tools/list' && !anyPreparing(db)
+      const { here, unrecorded, settled } = listing ? { here: null, unrecorded: null, settled: false } : await placeRoutes.resolve(token, session, body.method === 'tools/call')
       /* Who is asking, for the record of traffic: a session its place token names is that module's, in that place. */
       const place = here ? placeSaid(here) : null
       if (here?.via === 'token' && here.module) {

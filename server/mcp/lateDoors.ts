@@ -2,6 +2,9 @@ import type { Database } from 'bun:sqlite'
 
 import { PLACE_PARAM, PLACE_TOKEN } from 'kehikot-module-protocol'
 
+import { HOST_ID } from '../projects/kehikot.ts'
+import { relayedTool } from './relayedTool.ts'
+
 /**
  * A module's door that reached the agent after its conversation started (Jalez/kehikko#773, "the agent door appears
  * only after a restart").
@@ -134,7 +137,8 @@ export class LateDoors {
         let answered = false
         try {
           const listed = (await rpc(this.fetcher, row.url, 'tools/list', {}, LIST_WAIT_MS)) as { tools?: LateTool[] } | null
-          tools = (listed?.tools ?? []).filter((one) => typeof one?.name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(one.name)).slice(0, 64)
+          /* Each in the shape the protocol takes, or left out: one odd tool must never fail a session's list (#801). */
+          tools = (Array.isArray(listed?.tools) ? listed.tools : []).flatMap((one) => relayedTool(one) ?? []).slice(0, 64)
           answered = true
         } catch {
           /* Not answering now: what it last listed, if anything, and asked again no sooner than `RETRY_MS`. */
@@ -169,7 +173,8 @@ export class LateDoors {
     if (!session) return []
     const made = this.db.query<{ made: number }, [string]>('select made from door_sessions where id = ?').get(session)?.made
     if (made === undefined) return []
-    return [...this.#doors.values()].filter((door) => door.at > made).sort((a, b) => a.name.localeCompare(b.name))
+    /* This host's own door is never relayed through itself: every session has its tools already (#801). */
+    return [...this.#doors.values()].filter((door) => door.at > made && door.module !== HOST_ID).sort((a, b) => a.name.localeCompare(b.name))
   }
 
   /**
