@@ -1,0 +1,810 @@
+/*
+ * The performance benchmark: how long Kehikot makes a person wait, measured on a scratch host with a
+ * realistic set of real modules, repeatably, with the median and spread of every number.
+ *
+ *     node dev/perf/bench.mjs                       # everything, Chromium and WebKit, 5 runs each
+ *     RUNS=7 ENGINES=chromium node dev/perf/bench.mjs
+ *     ENGINES=none node dev/perf/bench.mjs          # no browser: host, modules and bundles only
+ *     OUT=/tmp/perf node dev/perf/bench.mjs         # where results.json and summary.md go
+ *
+ * Browsers start only on bee (CLAUDE.md "Browser tests run on bee"): run it there with
+ * `dev/perf/bee-perf.sh <ref>`. The same numbers in the app's own engine, WKWebView, come from the
+ * `perf-wkwebview` job in `.github/workflows/perf.yml` (`dev/perf/wk/perf.swift`). Without a browser
+ * (`ENGINES=none`) it is safe anywhere; put a heavy run through the queue.
+ *
+ * ## What it builds
+ *
+ * Everything in one temporary folder; every `KEHIKOT_*` location and `HOME` in it, so nothing of the
+ * person's machine is read or written, and every process is stopped by its pid (`stopInside`). The
+ * host is the desktop app's own compiled host (`bun run build:sidecar`, or `SIDECAR=<path>`), which
+ * serves its built page itself — the page the app shows, not Vite's development page. The modules
+ * (`MODULES`) are installed by the host's own install (`POST /host/official/install`): cloned at their
+ * newest release, `bun install --frozen-lockfile`, built where they build. Two projects: project-a
+ * with two spaces and two kehikot ("Bench" with every module, "Small" with three), project-b with one.
+ * A stand-in reads the host's record of traffic, as the Monitor does.
+ *
+ * ## What it measures, each of `RUNS` times per engine
+ *
+ *   - cold start: the host process started with no module running, the page loaded as soon as the
+ *     host answers (as the desktop app's waiting room does). First paint, first contentful paint, LCP,
+ *     the canvas shown (first container drawn, every container drawn) and, per module, the timeline:
+ *     the host started it, its port listened (probed by TCP here, every 25 ms), the host saw it answer
+ *     its manifest, and the page was greeted by its frame. All in ms since the host process started.
+ *   - warm start: the page reloaded with the host and every module running.
+ *   - switching kehikko (Bench → Small → Bench), project (a → b → a) and space (Methods → Results →
+ *     Methods): press to the moment the new place is drawn and every frame it shows is greeted.
+ *   - opening the main menus: press to the menu drawn, for each of the bar's menus.
+ *   - typing in a module: 20 keys into the first text field a module page has; input to next frame.
+ *   - idle (`IDLE_MS`, after `SETTLE_MS`): CPU and memory of the host, each module and the browser;
+ *     every request the page started, every request any frame started, and the host's record of traffic.
+ *   - long tasks over 50 ms and frame gaps over 50 ms on the page during each phase.
+ *   - bundle sizes: the host page's assets (raw, gzip, brotli), the sidecar, each module's built page.
+ *   - module start anatomy (`ANATOMY=0` skips): each module's own `run.sh` started alone, the host
+ *     stopped, `RUNS` times: until its port listens, its manifest answers, its page answers. Against
+ *     the cold start's timeline this separates the module's own start from contention and from the host.
+ */
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+import { brotliCompressSync, gzipSync } from 'node:zlib'
+
+import { fixtureEpic, freePort, HOST, owns, scratch, stopInside } from '../scratch-host.mjs'
+import { sample, usage } from './procs.mjs'
+import { said, summarise, summary } from './stats.mjs'
+
+/* WKWebView's WebKit processes are launchd's children, not the driver's: found by name (CI only). */
+const WEBKIT_SERVICES = /com\.apple\.WebKit\./
+
+const RUNS = Number(process.env.RUNS ?? 5)
+const ENGINES = (process.env.ENGINES ?? 'chromium,webkit').split(',').filter((one) => one && one !== 'none')
+const IDLE_MS = Number(process.env.IDLE_MS ?? 30_000)
+const SETTLE_MS = Number(process.env.SETTLE_MS ?? 5_000)
+const READY_MS = Number(process.env.READY_MS ?? 90_000)
+const ANATOMY = process.env.ANATOMY !== '0'
+const BUN = process.env.BUN ?? 'bun'
+/* Eleven: the agent modules, Queue, References and Map, and what a working kehikko holds beside them. */
+export const MODULES = (
+  process.env.MODULES ??
+  'kehikot.claude,kehikot.codex,kehikot.queue,kehikot.references,kehikot.map,kehikot.journeys,kehikot.notes,kehikot.source,kehikot.explorer,kehikot.terminal,kehikot.monitor'
+).split(',')
+const SMALL = ['kehikot.references', 'kehikot.notes', 'kehikot.map'].filter((id) => MODULES.includes(id))
+const OTHER = ['kehikot.journeys', 'kehikot.explorer', 'kehikot.source'].filter((id) => MODULES.includes(id))
+const MANIFEST = '/.well-known/kehikot-module.json'
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const log = (line) => console.log(`perf: ${line}`)
+
+const ROOT = owns(realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-perf-'))))
+const OUT = process.env.OUT ?? join(ROOT, 'out')
+mkdirSync(OUT, { recursive: true })
+const at = (path) => join(ROOT, path)
+for (const dir of ['home', 'project-a', 'project-b', 'modules', 'versions', 'installed', 'logs', 'claude']) mkdirSync(at(dir), { recursive: true })
+writeFileSync(at('project-a/README.md'), 'a\n')
+writeFileSync(at('project-b/README.md'), 'b\n')
+const INSTALLS = at('installed')
+
+/* ---------- the host ---------- */
+
+const API = await freePort()
+const ORIGIN = `http://127.0.0.1:${API}`
+const ORIGINS = [ORIGIN, `http://localhost:${API}`]
+Object.assign(scratch, { api: API, page: API, root: ROOT })
+const inherited = { ...process.env }
+for (const key of ['PORT', 'HOST_PORT', 'KEHIKOT_ORIGIN', 'KEHIKOT_ORIGINS', 'KEHIKOT_HOST', 'KEHIKKO_RESTART_FILE', 'KEHIKKO_PORT', 'KEHIKKO_API_PORT', 'KEHIKKO_HOST_DIR']) delete inherited[key]
+const ENV = {
+  ...inherited,
+  KEHIKOT_ORIGIN: ORIGINS.join(' '),
+  KEHIKOT_ORIGINS: ORIGINS.join(' '),
+  KEHIKOT_HOST: ORIGIN,
+  HOME: at('home'),
+  PORT: String(API),
+  HOST_PORT: String(API),
+  CLAUDE_CONFIG: at('home/.claude.json'),
+  CLAUDE_CONFIG_DIR: at('claude'),
+  KEHIKOT_FRAME_DB: at('frame.sqlite'),
+  KEHIKOT_MODULES_DIR: at('modules'),
+  KEHIKOT_VERSIONS_DIR: at('versions'),
+  KEHIKOT_INSTALLS_DIR: INSTALLS,
+  KEHIKOT_OFFICIAL_CACHE: at('official-modules.json'),
+  KEHIKOT_LOGS_DIR: at('logs'),
+  /* The list this checkout was built with: what is measured is this commit's. */
+  KEHIKOT_OFFICIAL_LIST: 'off',
+  KEHIKOT_SEED_PROJECT: at('project-a'),
+  KEHIKKO_RESTART_FILE: at('restart'),
+  KEHIKOT_ONBOARDING: 'off',
+  /* The repositories are public: read over https, with no key (the protocol is a `git+ssh` dependency). */
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'url.https://github.com/.insteadOf',
+  GIT_CONFIG_VALUE_0: 'git@github.com:',
+  GIT_CONFIG_KEY_1: 'url.https://github.com/.insteadOf',
+  GIT_CONFIG_VALUE_1: 'ssh://git@github.com/',
+}
+const PAGE_HEADERS = { 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' }
+const get = async (path) => (await fetch(`${ORIGIN}${path}`, { headers: PAGE_HEADERS })).json()
+async function send(method, path, body) {
+  const response = await fetch(`${ORIGIN}${path}`, { method, headers: PAGE_HEADERS, body: JSON.stringify(body) })
+  const text = await response.text()
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`)
+  return text ? JSON.parse(text) : null
+}
+
+/** The compiled host: `SIDECAR`, or built here once (and timed: it is the desktop app's build). */
+function sidecar(bundles) {
+  if (process.env.SIDECAR) return process.env.SIDECAR
+  const out = at('kehikko-host')
+  const began = Date.now()
+  execFileSync(BUN, ['dev/build-sidecar.ts', '--out', out], { cwd: HOST, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env } })
+  bundles.sidecarBuildMs = Date.now() - began
+  return out
+}
+
+let host = null
+let HOST_BIN = null
+let hostRuns = 0
+/** Start the host process; `t0` is when it was spawned, every cold time is counted from it. */
+function startHost() {
+  hostRuns += 1
+  const out = createLog(`host-${hostRuns}.log`)
+  const t0 = Date.now()
+  const child = spawn(HOST_BIN, [], { cwd: ROOT, env: ENV, stdio: ['ignore', out, out] })
+  host = { child, t0, pid: child.pid }
+  return host
+}
+const createLog = (name) => execOpen(at(`logs-bench-${name}`))
+const execOpen = (file) => openSync(file, 'a')
+
+/** Until the host answers `/host/health`, asked every 25 ms; the time it first did. */
+async function untilHealthy(limit = 60_000) {
+  const until = Date.now() + limit
+  while (Date.now() < until) {
+    if (host.child.exitCode !== null) throw new Error(`the host ended (${host.child.exitCode}) before it answered; see ${ROOT}`)
+    try {
+      if ((await fetch(`${ORIGIN}/host/health`)).ok) return Date.now()
+    } catch {}
+    await sleep(25)
+  }
+  throw new Error('the host did not answer in time')
+}
+
+/** Every process with its working folder in an installed copy. */
+function moduleProcesses() {
+  const now = sample({ host: host?.pid ?? 0, installs: INSTALLS })
+  return Object.values(now.modules).flatMap((one) => one.pids)
+}
+
+/** Stop the host (it stops what it started) and anything still running in an installed copy. */
+async function stopHost() {
+  if (host && host.child.exitCode === null) {
+    host.child.kill('SIGTERM')
+    const until = Date.now() + 15_000
+    while (host.child.exitCode === null && host.child.signalCode === null && Date.now() < until) await sleep(50)
+    if (host.child.exitCode === null && host.child.signalCode === null) host.child.kill('SIGKILL')
+  }
+  host = null
+  for (let tries = 0; tries < 40 && moduleProcesses().length; tries += 1) {
+    stopInside([INSTALLS])
+    await sleep(250)
+  }
+  for (const pid of moduleProcesses()) {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
+}
+
+/** The stand-in that reads the host's record of traffic, as the Monitor does (`STANDIN_TRAFFIC`). */
+let TRAFFIC = 0
+let TRAFFIC_PID = 0
+async function trafficReader() {
+  TRAFFIC = await freePort()
+  const out = execOpen(at('logs-bench-traffic.log'))
+  mkdirSync(at('traffic'), { recursive: true })
+  TRAFFIC_PID = spawn(BUN, [join(HOST, 'test/fixtures/standin/server.ts'), 'kehikot.gamma', 'Traffic', String(TRAFFIC), ORIGINS.join(' ')], {
+    cwd: owns(at('traffic')),
+    env: { ...ENV, STANDIN_TRAFFIC: ORIGIN },
+    stdio: ['ignore', out, out],
+    detached: false,
+  }).pid
+  writeFileSync(at('modules/kehikot.gamma.json'), JSON.stringify({ url: `http://127.0.0.1:${TRAFFIC}`, keep: true }))
+}
+let trafficSince = 0
+/** Every row of the record since the last read. */
+async function trafficRows() {
+  const rows = []
+  for (;;) {
+    let got
+    try {
+      got = await (await fetch(`http://127.0.0.1:${TRAFFIC}/traffic?since=${trafficSince}`)).json()
+    } catch {
+      return rows
+    }
+    if (!got?.ok) return rows
+    rows.push(...got.data.calls)
+    trafficSince = got.data.calls.length ? got.data.calls.at(-1).seq : got.data.newest
+    if (got.data.calls.length < 5000) return rows
+  }
+}
+
+/* ---------- setting it up ---------- */
+
+async function install(results) {
+  const began = Date.now()
+  for (const id of MODULES) await send('POST', '/host/official/install', { module: id }).catch((error) => log(`install ${id}: ${error.message}`))
+  const done = {}
+  const until = Date.now() + 20 * 60_000
+  while (Date.now() < until) {
+    const { modules } = await get('/host/official')
+    for (const one of modules.filter((each) => MODULES.includes(each.id))) {
+      if (done[one.id]) continue
+      if (one.installed) done[one.id] = { ms: Date.now() - began }
+      else if (one.install?.state === 'failed') done[one.id] = { failed: one.install.why }
+    }
+    if (MODULES.every((id) => done[id])) break
+    await sleep(1000)
+  }
+  results.install = { totalMs: Date.now() - began, modules: done }
+  const failed = Object.entries(done).filter(([, one]) => one.failed)
+  for (const [id, one] of failed) log(`${id} did not install: ${one.failed}`)
+  return MODULES.filter((id) => done[id] && !done[id].failed)
+}
+
+const grid = (ids, columns = 3, w = 8, h = 20) => ids.map((id, n) => ({ i: id, x: (n % columns) * w, y: Math.floor(n / columns) * h, w, h }))
+
+async function arrange(ids) {
+  const first = await get('/host/canvases')
+  const a = first.projects.find((one) => one.path === at('project-a'))?.id ?? first.projects[0].id
+  const b = (await send('POST', '/host/projects', { path: at('project-b') })).project.id
+  await fixtureEpic(at('project-a'), 'methods', 'Methods')
+  await fixtureEpic(at('project-a'), 'results', 'Results')
+  const listed = await get('/host/canvases')
+  const ofA = listed.canvases.filter((one) => one.project === a)
+  const bench = ofA[0]
+  await send('PATCH', `/host/canvases/${bench.id}`, { name: 'Bench', placements: grid(ids) })
+  for (const extra of ofA.slice(1)) await send('PATCH', `/host/canvases/${extra.id}`, { name: `Spare ${extra.id}`, placements: [] })
+  await send('POST', '/host/canvases', { name: 'Small', project: a, placements: grid(SMALL.filter((id) => ids.includes(id))) })
+  const again = await get('/host/canvases')
+  const ofB = again.canvases.filter((one) => one.project === b)
+  const otherPlaced = grid(OTHER.filter((id) => ids.includes(id)))
+  if (ofB.length) await send('PATCH', `/host/canvases/${ofB[0].id}`, { name: 'Other', placements: otherPlaced })
+  else await send('POST', '/host/canvases', { name: 'Other', project: b, placements: otherPlaced })
+  const key = (await get('/host/canvases')).canvases.find((one) => one.id === bench.id)?.key
+  for (const space of ['', 'methods', 'results']) await send('POST', '/host/space-kehikot', { project: a, space, kehikko: key }).catch((error) => log(`space kehikko ${space}: ${error.message}`))
+  await send('PATCH', '/host/subject', { project: a, epic: 'methods' })
+  return { a, b }
+}
+
+/** Each installed module's registered port, for the TCP probe. */
+function registeredPorts(ids) {
+  const ports = {}
+  for (const id of ids) {
+    try {
+      const said = JSON.parse(readFileSync(at(`modules/${id}.json`), 'utf8'))
+      ports[id] = Number(new URL(said.url).port)
+    } catch {}
+  }
+  return ports
+}
+
+/** Watch each port by TCP every 25 ms from `t0`; `listened[id]` is when it first took a connection. */
+function probePorts(ports, t0) {
+  const listened = {}
+  let stopped = false
+  const one = (id, port) =>
+    new Promise((done) => {
+      const socket = connect({ host: '127.0.0.1', port })
+      socket.once('connect', () => {
+        socket.destroy()
+        done(true)
+      })
+      socket.once('error', () => done(false))
+    })
+  const loop = async (id, port) => {
+    while (!stopped && listened[id] === undefined) {
+      if (await one(id, port)) listened[id] = Date.now() - t0
+      else await sleep(25)
+    }
+  }
+  for (const [id, port] of Object.entries(ports)) void loop(id, port)
+  return { listened, stop: () => (stopped = true) }
+}
+
+/* ---------- the page ---------- */
+
+const COLLECTOR = readFileSync(join(HOST, 'dev/perf/collector.js'), 'utf8')
+
+async function openBrowser(engine) {
+  if (engine === 'wkwebview') {
+    if (!process.env.WK_DRIVER) throw new Error('ENGINES=wkwebview needs WK_DRIVER, the built dev/perf/wk/perf.swift')
+    const { openWk } = await import('./wk.mjs')
+    return openWk(process.env.WK_DRIVER, join(HOST, 'dev/perf/collector.js'))
+  }
+  const pw = await import('playwright-core')
+  const browser = await pw[engine].launch()
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+  await context.addInitScript({ content: COLLECTOR })
+  /* GitHub's release notes for What's new are nobody's wait here. */
+  await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
+  const requests = []
+  context.on('request', (request) => {
+    const url = new URL(request.url())
+    requests.push({ at: Date.now(), method: request.method(), origin: url.origin, path: url.pathname, frame: url.origin !== ORIGIN })
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  return { browser, context, page, requests, errors }
+}
+
+const perfOf = (page) => page.evaluate(() => {
+  const { watching, watch, pause, lastInput, ...rest } = window.__perf
+  return JSON.parse(JSON.stringify(rest))
+})
+
+/** Until every one of `ids` has greeted the page (or `limit`); what the page saw. */
+async function untilGreeted(page, ids, limit = READY_MS) {
+  await page
+    .waitForFunction((want) => want.every((id) => window.__perf?.greeted?.[id] !== undefined), ids, { timeout: limit, polling: 100 })
+    .catch(() => null)
+  return perfOf(page)
+}
+
+/** Dismiss anything that opens over the page on its own (a dialog asking something). */
+async function clearDialogs(page) {
+  for (let tries = 0; tries < 4 && (await page.locator('[role="dialog"]').count()); tries += 1) await page.keyboard.press('Escape')
+}
+
+/**
+ * Press, then the time from the press (the collector's own record of the input event) until the first
+ * frame `test` holds. `test` is a function source run in the page.
+ */
+async function timed(page, name, press, test) {
+  await page.evaluate(([mark, source]) => window.__perf.watch(mark, new Function(`return (${source})()`)), [name, test.toString()])
+  const before = await page.evaluate(() => performance.now())
+  await press()
+  const reached = await page
+    .waitForFunction((mark) => window.__perf.marks[mark] !== undefined, name, { timeout: 30_000, polling: 50 })
+    .then(() => true)
+    .catch(() => false)
+  const { marks, inputs } = await perfOf(page)
+  const pressed = inputs.filter((one) => one.at >= before - 1).map((one) => one.at)[0] ?? before
+  return reached ? marks[name] - pressed : null
+}
+
+const greetedAll = (ids) => `() => ${JSON.stringify(ids)}.every((id) => window.__perf.greeted[id] !== undefined)`
+
+async function menus(page) {
+  const opened = {}
+  const MENUS = ['project', 'space', 'kehikko', 'modules', 'updates', 'settings', 'help']
+  for (const name of MENUS) {
+    const trigger = page.locator(`[data-tour="${name}"]`).first()
+    if (!(await trigger.count())) continue
+    const clickable = (await trigger.evaluate((element) => element.tagName === 'BUTTON')) ? trigger : trigger.locator('button').first()
+    const ms = await timed(
+      page,
+      `menu ${name}`,
+      () => clickable.click({ timeout: 5000 }).catch(() => null),
+      () => !!document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker],[data-radix-popper-content-wrapper]'),
+    )
+    opened[name] = ms
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('[role="menu"],[data-space-picker],[data-radix-popper-content-wrapper]'), null, { timeout: 3000 }).catch(() => page.keyboard.press('Escape'))
+    await sleep(300)
+  }
+  return opened
+}
+
+async function pick(page, kind, row, test) {
+  const trigger = kind === 'project' ? page.locator('[data-crumb-beside=""]').first() : page.locator(`button[aria-label="switch ${kind}"]`)
+  await trigger.click({ timeout: 10_000 })
+  const item = page.locator('[role="menuitem"]', { hasText: row }).first()
+  await item.waitFor({ timeout: 10_000 })
+  /* Timed from the press on the row, not the opening of the menu. */
+  return timed(page, `${kind} ${row} ${Math.random()}`, () => item.click({ timeout: 10_000 }), test)
+}
+
+async function space(page, slug, title, test) {
+  await page.locator('[data-crumb-current]').click({ timeout: 10_000 })
+  await page.waitForSelector('[data-space-picker]', { timeout: 10_000 })
+  const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+  if (await up.count()) await up.click()
+  const row = page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first()
+  return timed(page, `space ${slug} ${Math.random()}`, () => row.click({ timeout: 10_000 }), test)
+}
+
+async function switches(page, ids) {
+  const shows = (list) => `() => document.querySelector('[data-switch]')?.getAttribute('data-switch') !== 'preparing' && ${JSON.stringify(list)}.every((id) => [...document.querySelectorAll('[data-module="' + id + '"]')].some((el) => el.getBoundingClientRect().width > 0)) && ${JSON.stringify(list)}.every((id) => window.__perf.greeted[id] !== undefined)`
+  const test = (list) => new Function(`return ${shows(list)}`)()
+  const out = {}
+  const small = SMALL.filter((id) => ids.includes(id))
+  const other = OTHER.filter((id) => ids.includes(id))
+  out.kehikkoFirst = await pick(page, 'kehikko', 'Small', test(small)).catch(() => null)
+  out.kehikkoBack = await pick(page, 'kehikko', 'Bench', test(ids)).catch(() => null)
+  out.kehikkoAgain = await pick(page, 'kehikko', 'Small', test(small)).catch(() => null)
+  await pick(page, 'kehikko', 'Bench', test(ids)).catch(() => null)
+  out.projectFirst = await pick(page, 'project', 'project-b', test(other)).catch(() => null)
+  out.projectBack = await pick(page, 'project', 'project-a', test(ids)).catch(() => null)
+  out.projectAgain = await pick(page, 'project', 'project-b', test(other)).catch(() => null)
+  await pick(page, 'project', 'project-a', test(ids)).catch(() => null)
+  const here = (title) => new Function(`return () => document.querySelector('[data-crumb-current] [data-crumb-name]')?.textContent?.includes(${JSON.stringify(title)}) && (${shows(ids)})()`)()
+  out.spaceFirst = await space(page, 'results', 'Results', here('Results')).catch(() => null)
+  out.spaceBack = await space(page, 'methods', 'Methods', here('Methods')).catch(() => null)
+  await clearDialogs(page)
+  return out
+}
+
+/** Twenty keys into the first text field of a module's page that takes them. */
+async function typing(page) {
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue
+    const field = frame.locator('input[type="text"]:visible, input[type="search"]:visible, input:not([type]):visible, textarea:visible, [contenteditable="true"]:visible').first()
+    if (!(await field.count().catch(() => 0))) continue
+    try {
+      await frame.evaluate(COLLECTOR)
+      await field.click({ timeout: 5000 })
+      await frame.evaluate(() => (window.__perf.inputs.length = 0))
+      await field.pressSequentially('the quick brown fox', { delay: 60 })
+      const { inputs, events, long } = await frame.evaluate(() => JSON.parse(JSON.stringify({ inputs: window.__perf.inputs, events: window.__perf.events, long: window.__perf.long })))
+      const keys = inputs.filter((one) => one.kind === 'keydown').map((one) => one.ms)
+      return { module: new URL(frame.url()).port, keys: summary(keys), p98: [...keys].sort((x, y) => x - y)[Math.floor(keys.length * 0.98)] ?? null, events: events.filter((one) => one.name.startsWith('key')).map((one) => one.ms), long: long.length }
+    } catch {}
+  }
+  return null
+}
+
+/** What the page's main thread blocked for, from `from` on (ms of the page's clock). */
+function blocking(perf, from = 0, to = Infinity) {
+  const long = perf.long.filter((one) => one.at >= from && one.at <= to)
+  const gaps = perf.gaps.filter((one) => one.at >= from && one.at <= to)
+  return {
+    longTasks: long.length,
+    longTaskMs: long.reduce((sum, one) => sum + one.ms, 0),
+    longestTask: long.reduce((most, one) => Math.max(most, one.ms), 0),
+    tbt: long.reduce((sum, one) => sum + Math.max(0, one.ms - 50), 0),
+    frameGaps: gaps.length,
+    longestGap: gaps.reduce((most, one) => Math.max(most, one.ms), 0),
+  }
+}
+
+async function interactions(page, ids, run, idlePerf) {
+  await clearDialogs(page)
+  const fromMenus = (await perfOf(page)).long.length
+  run.menus = await menus(page)
+  run.switch = await switches(page, ids)
+  run.typing = await typing(page)
+  const interacted = await perfOf(page)
+  run.interactions = { ...blocking({ long: interacted.long.slice(fromMenus), gaps: interacted.gaps }, idlePerf.gaps.at(-1)?.at ?? 0), inputs: summary(interacted.inputs.map((one) => one.ms)), eventTiming: summary(interacted.events.map((one) => one.ms)), inp: interacted.events.length ? Math.max(...interacted.events.map((one) => one.ms)) : null }
+}
+
+/** One cold start, then warm, switching, menus, typing and idle, in one browser. */
+async function oneRun(engine, ids, ports, n) {
+  const { browser, page, requests, errors } = await openBrowser(engine)
+  const run = { engine, n }
+  try {
+    const { t0 } = startHost()
+    const probe = probePorts(ports, t0)
+    const healthy = await untilHealthy()
+    const navigated = Date.now()
+    await page.goto(`${ORIGIN}/`, { waitUntil: 'commit' })
+    await page.evaluate((count) => (window.__perf.expect = count), ids.length)
+    const perf = await untilGreeted(page, ids)
+    await sleep(1500)
+    probe.stop()
+    const steps = (await get('/host/startup')).steps
+    const mark = (step) => steps.find((one) => one.step === step)?.at ?? null
+    const page0 = perf.origin - t0
+    const pageAt = (ms) => (ms === undefined || ms === null ? null : Math.round(page0 + ms))
+    run.cold = {
+      hostListening: mark('listening'),
+      hostHealthy: healthy - t0,
+      pageRequested: navigated - t0,
+      firstPaint: pageAt(perf.paint['first-paint']),
+      fcp: pageAt(perf.paint['first-contentful-paint']),
+      lcp: pageAt(perf.paint.lcp),
+      canvasFirst: pageAt(perf.canvas.first),
+      canvasAll: pageAt(perf.canvas.all),
+      allGreeted: ids.every((id) => perf.greeted[id] !== undefined) ? pageAt(Math.max(...ids.map((id) => perf.greeted[id]))) : null,
+      openKehikkoUp: mark('open kehikko up'),
+      ...blocking(perf),
+    }
+    run.timeline = Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          started: mark(`started ${id}`),
+          listened: probe.listened[id] ?? null,
+          answered: mark(`answered ${id}`),
+          greeted: pageAt(perf.greeted[id]),
+        },
+      ]),
+    )
+    run.hostSteps = steps
+    run.coldRequests = requests.filter((one) => !one.frame).length
+    run.coldFrameRequests = requests.filter((one) => one.frame).length
+
+    /* Idle: settled, then nothing pressed for IDLE_MS. */
+    await sleep(SETTLE_MS)
+    await page.evaluate(() => window.__perf.pause(true))
+    await trafficRows()
+    const pageBefore = (await perfOf(page)).requests.length
+    const requestsBefore = requests.length
+    const browserAlso = engine === 'wkwebview' ? WEBKIT_SERVICES : null
+    const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID], browserAlso })
+    await sleep(IDLE_MS)
+    const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID], browserAlso })
+    const traffic = await trafficRows()
+    const idlePerf = await perfOf(page)
+    await page.evaluate(() => window.__perf.pause(false))
+    const idleRequests = requests.slice(requestsBefore)
+    const perMinute = (count) => Math.round((count / IDLE_MS) * 60_000 * 10) / 10
+    const countBy = (rows, key) => {
+      const counts = {}
+      for (const row of rows) counts[key(row)] = (counts[key(row)] ?? 0) + 1
+      return Object.fromEntries(Object.entries(counts).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, perMinute(v)]))
+    }
+    const used = usage(before, after)
+    run.idle = {
+      hostCpu: used.host.cpu,
+      hostRssMb: used.host.rss,
+      browserCpu: used.browser.cpu,
+      browserRssMb: used.browser.rss,
+      modulesCpu: Object.values(used.modules).reduce((sum, one) => sum + (one.cpu ?? 0), 0),
+      modulesRssMb: Object.values(used.modules).reduce((sum, one) => sum + (one.rss ?? 0), 0),
+      pageRequestsPerMin: perMinute(idlePerf.requests.length - pageBefore),
+      frameRequestsPerMin: perMinute(idleRequests.filter((one) => one.frame).length),
+      trafficRowsPerMin: perMinute(traffic.length),
+    }
+    run.idleModules = used.modules
+    run.idleDetail = {
+      page: countBy(idleRequests.filter((one) => !one.frame), (row) => `${row.method} ${row.path}`),
+      frames: countBy(idleRequests.filter((one) => one.frame), (row) => `${row.method} ${row.origin}${row.path}`),
+      traffic: countBy(traffic, (row) => `${row.side} ${row.by ?? row.caller?.kind ?? '?'} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`),
+    }
+
+    /* Interactions: Playwright's presses and keys; the WKWebView driver has none. */
+    if (engine !== 'wkwebview') await interactions(page, ids, run, idlePerf)
+
+    /* Warm: the page again, everything running. */
+    const reloaded = Date.now()
+    await page.reload({ waitUntil: 'commit' })
+    await page.evaluate((count) => (window.__perf.expect = count), ids.length)
+    const warm = await untilGreeted(page, ids, 60_000)
+    const w0 = warm.origin - reloaded
+    const warmAt = (ms) => (ms === undefined ? null : Math.round(w0 + ms))
+    run.warm = {
+      fcp: warmAt(warm.paint['first-contentful-paint']),
+      lcp: warmAt(warm.paint.lcp),
+      canvasFirst: warmAt(warm.canvas.first),
+      canvasAll: warmAt(warm.canvas.all),
+      allGreeted: ids.every((id) => warm.greeted[id] !== undefined) ? warmAt(Math.max(...ids.map((id) => warm.greeted[id]))) : null,
+      ...blocking(warm),
+    }
+    run.warmGreeted = Object.fromEntries(ids.map((id) => [id, warmAt(warm.greeted[id])]))
+    run.errors = errors.slice(0, 20)
+  } catch (error) {
+    run.failed = String(error?.stack ?? error)
+    log(`${engine} run ${n} failed: ${error?.message ?? error}`)
+  } finally {
+    await browser.close().catch(() => {})
+    await stopHost()
+  }
+  return run
+}
+
+/** The host without a page: its own cold start to listening, and its idle cost with nothing open. */
+async function hostOnly(n) {
+  const { t0 } = startHost()
+  const healthy = await untilHealthy()
+  await sleep(SETTLE_MS)
+  const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
+  await sleep(Math.min(IDLE_MS, 15_000))
+  const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
+  const steps = (await get('/host/startup')).steps
+  const used = usage(before, after)
+  await stopHost()
+  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, steps }
+}
+
+/* ---------- a module's own start, alone ---------- */
+
+async function anatomy(ids, ports) {
+  const out = {}
+  const bare = []
+  for (let n = 0; n < RUNS; n += 1) {
+    const began = Date.now()
+    execFileSync(BUN, ['-e', '0'])
+    bare.push(Date.now() - began)
+  }
+  out.bunStart = summary(bare)
+  for (const id of ids) {
+    const dir = join(INSTALLS, id)
+    const port = ports[id]
+    if (!port || !existsSync(join(dir, 'run.sh'))) continue
+    const rows = []
+    for (let n = 0; n < RUNS; n += 1) {
+      const logFile = at(`logs-bench-anatomy-${id}-${n}.log`)
+      const fd = execOpen(logFile)
+      const t0 = Date.now()
+      const child = spawn('./run.sh', [], { cwd: dir, env: { ...ENV, PORT: String(port) }, detached: true, stdio: ['ignore', fd, fd] })
+      const probe = probePorts({ [id]: port }, t0)
+      let manifest = null
+      let pageAt = null
+      const until = Date.now() + 60_000
+      while (Date.now() < until && (manifest === null || pageAt === null)) {
+        if (manifest === null) {
+          try {
+            if ((await fetch(`http://127.0.0.1:${port}${MANIFEST}`)).ok) manifest = Date.now() - t0
+          } catch {}
+        }
+        if (manifest !== null && pageAt === null) {
+          try {
+            if ((await fetch(`http://127.0.0.1:${port}/`)).ok) pageAt = Date.now() - t0
+          } catch {}
+        }
+        if (manifest === null) await sleep(25)
+      }
+      probe.stop()
+      const said = readFileSync(logFile, 'utf8')
+      rows.push({ listened: probe.listened[id] ?? null, manifest, page: pageAt, built: /serves its built page/.test(said), installed: /bun install|Resolving|Saved lockfile|packages installed/i.test(said) })
+      try {
+        process.kill(-child.pid, 'SIGTERM')
+      } catch {}
+      for (let tries = 0; tries < 40 && moduleProcesses().length; tries += 1) await sleep(100)
+      stopInside([dir])
+      await sleep(300)
+    }
+    out[id] = {
+      listened: summary(rows.map((one) => one.listened)),
+      manifest: summary(rows.map((one) => one.manifest)),
+      page: summary(rows.map((one) => one.page)),
+      built: rows.every((one) => one.built),
+      installsOnStart: rows.some((one) => one.installed),
+      runSh: readFileSync(join(dir, 'run.sh'), 'utf8').split('\n').length,
+    }
+  }
+  return out
+}
+
+/* ---------- bundles ---------- */
+
+function sizesOf(dir, only = /\.(js|css|html|wasm|woff2?)$/) {
+  const files = []
+  const walk = (here) => {
+    for (const name of readdirSync(here)) {
+      const path = join(here, name)
+      const stat = statSync(path)
+      if (stat.isDirectory()) walk(path)
+      else if (only.test(name)) {
+        const bytes = readFileSync(path)
+        files.push({ file: relative(dir, path), raw: bytes.length, gzip: gzipSync(bytes).length, brotli: brotliCompressSync(bytes).length })
+      }
+    }
+  }
+  if (existsSync(dir)) walk(dir)
+  files.sort((a, b) => b.raw - a.raw)
+  const total = (key) => files.reduce((sum, one) => sum + one[key], 0)
+  return { raw: total('raw'), gzip: total('gzip'), brotli: total('brotli'), js: files.filter((one) => one.file.endsWith('.js')).reduce((sum, one) => sum + one.raw, 0), files: files.slice(0, 12) }
+}
+
+function bundles(results, ids) {
+  const page = at('page-dist')
+  const began = Date.now()
+  execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build', '--outDir', page, '--emptyOutDir'], { cwd: HOST, stdio: ['ignore', 'ignore', 'inherit'] })
+  results.bundles.pageBuildMs = Date.now() - began
+  results.bundles.page = sizesOf(page)
+  results.bundles.modules = Object.fromEntries(ids.map((id) => [id, sizesOf(join(INSTALLS, id, 'dist'))]))
+  results.bundles.sidecarBytes = statSync(HOST_BIN).size
+}
+
+/* ---------- the report ---------- */
+
+function report(results) {
+  const ok = (runs) => runs.filter((one) => !one.failed)
+  const lines = [`# Kehikot performance — ${results.commit}`, '', `${results.when} · ${results.machine} · ${RUNS} runs per engine · modules: ${results.modules.join(', ')}`, '']
+  const kb = (bytes) => `${Math.round(bytes / 1024)} KB`
+  lines.push('## Bundles', '', `- host page: ${kb(results.bundles.page.raw)} raw, ${kb(results.bundles.page.gzip)} gzip, ${kb(results.bundles.page.brotli)} brotli (JS ${kb(results.bundles.page.js)})`)
+  for (const file of results.bundles.page.files.slice(0, 6)) lines.push(`  - ${file.file}: ${kb(file.raw)} (${kb(file.gzip)} gzip)`)
+  lines.push(`- sidecar binary: ${Math.round(results.bundles.sidecarBytes / 1e6)} MB`)
+  for (const [id, one] of Object.entries(results.bundles.modules)) lines.push(`- ${id}: ${one.raw ? `${kb(one.raw)} raw, ${kb(one.gzip)} gzip` : 'no dist/ (runs from source)'}`)
+  lines.push('', '## Host alone (no page)', '')
+  const alone = summarise(results.hostOnly.map(({ steps, n, ...rest }) => rest))
+  for (const [key, stat] of Object.entries(alone)) lines.push(`- ${key}: ${said(stat, key.includes('Cpu') ? '%' : key.includes('Mb') ? 'MB' : 'ms')}`)
+  for (const engine of ENGINES) {
+    const runs = ok(results.runs.filter((one) => one.engine === engine))
+    if (!runs.length) continue
+    const all = summarise(runs.map(({ hostSteps, idleDetail, errors, engine: _, n, ...rest }) => rest))
+    lines.push('', `## ${engine} (${runs.length} runs)`, '')
+    const group = (prefix, title, unit = 'ms') => {
+      const keys = Object.keys(all).filter((key) => key.startsWith(prefix))
+      if (!keys.length) return
+      lines.push(`### ${title}`, '')
+      for (const key of keys) lines.push(`- ${key.slice(prefix.length)}: ${said(all[key], typeof unit === 'function' ? unit(key) : unit)}`)
+      lines.push('')
+    }
+    group('cold.', 'Cold start (ms since the host process started)')
+    lines.push('### Module timeline, cold (ms since the host process started; median)', '', '| module | started | listened | answered | greeted |', '|---|---|---|---|---|')
+    for (const id of results.modules) {
+      const cell = (key) => {
+        const stat = all[`timeline.${id}.${key}`]
+        return stat?.n ? `${Math.round(stat.median)} (${Math.round(stat.min)}–${Math.round(stat.max)})` : '—'
+      }
+      lines.push(`| ${id} | ${cell('started')} | ${cell('listened')} | ${cell('answered')} | ${cell('greeted')} |`)
+    }
+    lines.push('')
+    group('warm.', 'Warm start (page reloaded, everything running; ms since the reload)')
+    group('switch.', 'Switching (press to drawn and greeted)')
+    group('menus.', 'Opening menus (press to drawn)')
+    group('typing.', 'Typing in a module')
+    group('interactions.', 'During the interactions')
+    group('idle.', 'Idle', (key) => (key.includes('Cpu') ? '%' : key.includes('Mb') ? 'MB' : '/min'))
+    const idle = runs.at(-1).idleDetail
+    lines.push('Idle requests of the last run, per minute:', '')
+    for (const [where, rows] of Object.entries(idle)) for (const [key, count] of Object.entries(rows).slice(0, 10)) lines.push(`- ${where}: ${count} × ${key}`)
+    lines.push('', 'Each module at idle (last run):', '')
+    for (const [id, one] of Object.entries(runs.at(-1).idleModules ?? {})) lines.push(`- ${id}: ${one.cpu?.toFixed(2)} % CPU, ${Math.round(one.rss)} MB, ${one.processes} processes`)
+  }
+  if (results.anatomy) {
+    lines.push('', '## A module started alone (ms since its run.sh was spawned)', '', `bun's own start: ${said(results.anatomy.bunStart)}`, '', '| module | listened | manifest | page | built | installs on start |', '|---|---|---|---|---|---|')
+    for (const [id, one] of Object.entries(results.anatomy)) if (id !== 'bunStart') lines.push(`| ${id} | ${said(one.listened)} | ${said(one.manifest)} | ${said(one.page)} | ${one.built ? 'yes' : 'no'} | ${one.installsOnStart ? 'yes' : 'no'} |`)
+  }
+  if (results.install) {
+    lines.push('', `## Install (once): ${Math.round(results.install.totalMs / 1000)} s for ${results.modules.length}`)
+  }
+  return lines.join('\n')
+}
+
+/* ---------- the run ---------- */
+
+const results = {
+  commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: HOST, encoding: 'utf8' }).trim(),
+  when: new Date().toISOString(),
+  machine: `${process.platform} ${process.arch}, ${execFileSync('node', ['-p', 'require("os").cpus().length + " cores, " + Math.round(require("os").totalmem()/1e9) + " GB"'], { encoding: 'utf8' }).trim()}`,
+  engines: ENGINES,
+  bundles: {},
+  runs: [],
+  hostOnly: [],
+}
+try {
+  log(`scratch at ${ROOT}`)
+  HOST_BIN = sidecar(results.bundles)
+  log(`sidecar ${HOST_BIN}`)
+  await trafficReader()
+  startHost()
+  await untilHealthy()
+  log('installing the modules through the host')
+  const ids = await install(results)
+  results.modules = ids
+  await arrange(ids)
+  await stopHost()
+  const ports = registeredPorts(ids)
+  bundles(results, ids)
+  for (let n = 1; n <= RUNS; n += 1) {
+    log(`host alone, run ${n}`)
+    results.hostOnly.push(await hostOnly(n))
+  }
+  for (const engine of ENGINES) {
+    for (let n = 1; n <= RUNS; n += 1) {
+      log(`${engine}, run ${n}`)
+      results.runs.push(await oneRun(engine, ids, ports, n))
+      writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2))
+    }
+  }
+  if (ANATOMY) {
+    log('module start anatomy')
+    results.anatomy = await anatomy(ids, ports)
+  }
+} catch (error) {
+  results.failed = String(error?.stack ?? error)
+  log(`failed: ${error?.stack ?? error}`)
+} finally {
+  await stopHost().catch(() => {})
+  writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2))
+  try {
+    writeFileSync(join(OUT, 'summary.md'), report(results))
+  } catch (error) {
+    log(`no summary: ${error?.message}`)
+  }
+  log(`results in ${OUT}`)
+}
+process.exit(results.failed ? 1 : 0)

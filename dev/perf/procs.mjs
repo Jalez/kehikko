@@ -1,0 +1,138 @@
+/*
+ * What each process of a scratch host costs: CPU time and resident memory, read from the system, for the
+ * host itself, each module (every process whose working folder is in its installed copy, and what those
+ * started), and the browser the driver started. macOS (`ps`, `lsof`) and Linux (`/proc`) alike.
+ *
+ *     const before = sample({ host: pid, installs, browserRoot: process.pid })
+ *     … wait …
+ *     const after = sample(…)
+ *     usage(before, after)   // { host: { cpu: %, rss: MB }, modules: { id: … }, browser: … }
+ *
+ * CPU is the time the processes ran between the two samples over the wall time between them, as a
+ * percentage of one core (100 = one core busy the whole time).
+ */
+import { execFileSync } from 'node:child_process'
+import { readFileSync, readdirSync, readlinkSync } from 'node:fs'
+import { sep } from 'node:path'
+
+const LINUX = process.platform === 'linux'
+const TICK = LINUX ? Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).trim()) || 100 : 100
+const PAGE_KB = LINUX ? Number(execFileSync('getconf', ['PAGESIZE'], { encoding: 'utf8' }).trim()) / 1024 || 4 : 4
+
+/** `[[dd-]hh:]mm:ss[.cc]` as milliseconds. */
+function cpuMs(text) {
+  const [days, rest] = text.includes('-') ? text.split('-') : ['0', text]
+  const parts = rest.split(':').map(Number)
+  while (parts.length < 3) parts.unshift(0)
+  const [h, m, s] = parts
+  return Math.round(((Number(days) * 24 + h) * 3600 + m * 60 + s) * 1000)
+}
+
+/** Every process: pid, parent, CPU ms so far, resident KB, working folder (or null). */
+function table() {
+  const rows = new Map()
+  if (LINUX) {
+    for (const name of readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue
+      try {
+        const stat = readFileSync(`/proc/${name}/stat`, 'utf8')
+        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+        const ppid = Number(fields[1])
+        const cpu = ((Number(fields[11]) + Number(fields[12])) * 1000) / TICK
+        const rss = Number(fields[21]) * PAGE_KB
+        let cwd = null
+        try {
+          cwd = readlinkSync(`/proc/${name}/cwd`)
+        } catch {}
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd })
+      } catch {}
+    }
+    return rows
+  }
+  const listed = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,time=,command='], { encoding: 'utf8' })
+  for (const line of listed.split('\n')) {
+    const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
+    if (!pid) continue
+    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' ') })
+  }
+  let cwds = ''
+  try {
+    cwds = execFileSync('lsof', ['-a', '-d', 'cwd', '-Fpn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch (error) {
+    cwds = typeof error?.stdout === 'string' ? error.stdout : ''
+  }
+  let pid = 0
+  for (const line of cwds.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1))
+    else if (line.startsWith('n') && rows.has(pid)) rows.get(pid).cwd = line.slice(1)
+  }
+  return rows
+}
+
+/** `root` and every process under it. */
+function subtree(rows, root) {
+  const kids = new Map()
+  for (const row of rows.values()) {
+    if (!kids.has(row.ppid)) kids.set(row.ppid, [])
+    kids.get(row.ppid).push(row.pid)
+  }
+  const out = new Set()
+  const walk = (pid) => {
+    if (out.has(pid) || !rows.has(pid)) return
+    out.add(pid)
+    for (const kid of kids.get(pid) ?? []) walk(kid)
+  }
+  walk(root)
+  return out
+}
+
+/**
+ * One reading. `host`: the host's pid. `installs`: the folder installed copies are in (each module is
+ * `<installs>/<id>`). `browserRoot`: the pid whose other children are the browser (this process).
+ */
+export function sample({ host, installs, browserRoot = process.pid, exclude = [], browserAlso = null }) {
+  const rows = table()
+  const at = Date.now()
+  const hostTree = subtree(rows, host)
+  const modules = {}
+  for (const row of rows.values()) {
+    if (!row.cwd || !row.cwd.startsWith(installs + sep)) continue
+    const id = row.cwd.slice(installs.length + 1).split(sep)[0]
+    ;(modules[id] ??= new Set())
+    for (const pid of subtree(rows, row.pid)) modules[id].add(pid)
+  }
+  const others = new Set(exclude.flatMap((pid) => [...subtree(rows, pid)]))
+  const inModules = new Set(Object.values(modules).flatMap((pids) => [...pids]))
+  /* `browserAlso`: a pattern for browser processes that are nobody's child (WKWebView's WebKit services). */
+  const services = browserAlso ? [...rows.values()].filter((row) => row.command && browserAlso.test(row.command)).map((row) => row.pid) : []
+  const browser = new Set([...services, ...subtree(rows, browserRoot)].filter((pid) => pid !== browserRoot && !hostTree.has(pid) && !others.has(pid) && !inModules.has(pid)))
+  const sum = (pids) => {
+    let cpu = 0
+    let rss = 0
+    for (const pid of pids) {
+      const row = rows.get(pid)
+      if (!row) continue
+      cpu += row.cpu
+      rss += row.rss
+    }
+    return { cpu, rss, pids: [...pids] }
+  }
+  return {
+    at,
+    host: sum([host]),
+    modules: Object.fromEntries(Object.entries(modules).map(([id, pids]) => [id, sum(pids)])),
+    browser: sum(browser),
+  }
+}
+
+/** CPU (% of one core) and memory (MB, at the second reading) between two readings. */
+export function usage(before, after) {
+  const wall = after.at - before.at
+  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, processes: b?.pids.length ?? 0 })
+  return {
+    wallMs: wall,
+    host: one(before.host, after.host),
+    modules: Object.fromEntries(Object.keys(after.modules).map((id) => [id, one(before.modules[id], after.modules[id])])),
+    browser: one(before.browser, after.browser),
+  }
+}
