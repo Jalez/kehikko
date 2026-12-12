@@ -103,6 +103,8 @@ export function Canvases({
     setTimeout(() => onSettings(id), 0)
   }
 
+  /* The button's `shrink` is 1, not a fraction: alone in the reel's track at 280 and 200 pixels, a flex factor under 1
+     gives back only that fraction of the overflow, and the name ran off the window. The neighbours give way first. */
   return (
     <DropdownMenu open={shown} onOpenChange={setShown}>
       <Hint label="this space’s kehikko — change it here" side="top">
@@ -113,8 +115,6 @@ export function Canvases({
             aria-label="switch kehikko"
             aria-describedby={describedBy}
             data-tour="kehikko"
-            /* `shrink`, not a fraction: alone in the reel's track at 280 and 200 pixels, a flex factor under 1 gives
-               back only that fraction of the overflow, and the name ran off the window. The neighbours give way first. */
             className="text-foreground h-6 max-w-52 min-w-6 shrink gap-1 px-1.5 text-xs font-medium max-[400px]:min-w-5 max-[640px]:has-[>svg]:px-1"
           >
             <LayoutGrid className="text-muted-foreground size-3 shrink-0 max-[300px]:hidden" />
