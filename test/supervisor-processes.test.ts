@@ -98,12 +98,16 @@ describe('Processes.run', () => {
     expect(handed).not.toBe(7001)
     expect(handed).toBeGreaterThan(0)
     expect(on.spawned[0]!.run.command).toBe(`PORT=${handed} /m/a/run.sh`)
+    /* Where the host's wait asks: the port handed, not the one it was registered at. */
+    expect(ran.handed).toBe(`http://127.0.0.1:${handed}`)
 
     const off = world({ addresses: () => false, takesAnyPort: () => true })
     off.processes.run('kehikot.a', RUNNABLE)
     expect(off.spawned[0]!.run.port).toBe(7001)
     const plain = world({ addresses: () => true, takesAnyPort: () => false })
-    expect(plain.processes.run('kehikot.a', RUNNABLE).anyPort).toBeUndefined()
+    const ranPlain = plain.processes.run('kehikot.a', RUNNABLE)
+    expect(ranPlain.anyPort).toBeUndefined()
+    expect(ranPlain.handed).toBeUndefined()
   })
 })
 

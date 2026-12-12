@@ -176,7 +176,15 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     return { releases: list, error: null }
   }
 
-  return { needOf, releases }
+  /**
+   * A tag's need known without asking: the installed release's, which its own `bundle.json` says
+   * (`protocol`, the pin it was built with). Kept as a read answer, so it is never asked of GitHub.
+   */
+  function known(source: Source, tag: string, need: string | null): void {
+    needs.set(`${source.repo}\u0000${tag}`, { need, at: now(), ok: true })
+  }
+
+  return { needOf, releases, known }
 }
 
 export function bundleDesk(deps: BundleDeps) {
@@ -184,7 +192,7 @@ export function bundleDesk(deps: BundleDeps) {
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases } = releaseReader(deps, get, now)
+  const { needOf, releases, known } = releaseReader(deps, get, now)
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
@@ -397,6 +405,10 @@ export function bundleDesk(deps: BundleDeps) {
       release: base,
     }
     if (!source) return { ...checkout, release: { ...base, error: 'it is on no module list, so where its releases are is not known' } }
+    /* The installed release's need is in its bundle: asking GitHub for it put a network round trip
+       in front of every installed module's first start (the host's first look, `supervisor/boot.ts`),
+       up to `SMALL_TIMEOUT_MS` each on a slow network (`dev/perf/bench.mjs`). */
+    known(source, installed, info.protocol)
     const listed = await releases(source, fetch !== false)
     const all = listed.releases.includes(installed) ? listed.releases : releasesNewestFirst([...listed.releases, installed])
     const picked = await pick(source, all, installed)
