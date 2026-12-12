@@ -402,7 +402,7 @@ export class Supervisor<V extends Seen = Seen> {
     if (place) boot.checkWhenUp(place)
     /* Under its own reason: it is started from whatever request decided to start it (a page's
        report, a page's read of the modules), and its asks were filed under that, as the page's. */
-    void because('the host waits for a module it started', () => this.#untilAnswered(id, can.run.url))
+    void because('the host waits for a module it started', () => this.#untilAnswered(id, can.run.url, ran.handed))
   }
 
   /**
@@ -412,13 +412,17 @@ export class Supervisor<V extends Seen = Seen> {
    * there is room. Bounded by `STARTING_FOR_MS`, after which the host has
    * stopped saying "starting" anyway.
    */
-  async #untilAnswered(id: string, url: string): Promise<void> {
+  async #untilAnswered(id: string, url: string, handed?: string): Promise<void> {
     const { runs } = this.#deps.states
     const at = runs.get(id)
     const registration = this.#deps.registered.get(id)
     if (!registration || registration.url !== url) return
-    /* The one asker of a module the host started: every sweep meanwhile reads what this found. */
-    const waited = await this.#deps.manifests.wait(registration, STARTING_FOR_MS)
+    /* The one asker of a module the host started: every sweep meanwhile reads what this found. Started on any
+       port, it answers where it was handed one, not where it was registered before: asked there, the wait
+       went on refused for all of `STARTING_FOR_MS` and the module was seen only when its new registration
+       was swept, most of a second after it listened (`dev/perf/bench.mjs`). */
+    const asked = handed && handed !== registration.url ? { ...registration, url: handed } : registration
+    const waited = await this.#deps.manifests.wait(asked, STARTING_FOR_MS)
     /* Replaced, stopped or ended meanwhile: whoever did that decides, and tells. */
     if ((!waited.up && waited.cancelled) || runs.get(id) !== at) return
     try {
