@@ -21,8 +21,8 @@ import { IconButton } from './IconButton.tsx'
  * one, or one line. `StandingChip` is the folded header's word, and
  * `standingRows` the Container menu rows that carry the press there.
  *
- * The working state is the module's own icon at every size, breathing
- * (`CoverIcon`): tiny in the header and the line, small, full — and alone, with
+ * The working state is the module's own icon at every size, moving its own way
+ * (`CoverIcon`, `host/coverMotion.ts`): tiny in the header and the line, small, full — and alone, with
  * the sentence as its label and tooltip, in a cover under `ICON_ONLY_BELOW`
  * pixels wide. It is still under reduced motion (`index.css`).
  */
@@ -150,7 +150,7 @@ export function StandingBox({
     <div ref={ref} className="bg-card pointer-events-auto absolute inset-0 overflow-hidden" data-cover-layout={layout}>
       {layout === 'full' ? (
         showing.kind === 'cover' ? (
-          <ModuleCover state={showing.state} at={presence.at} detail={coverDetail} id={presence.id} name={name} label={showing.label} />
+          <ModuleCover state={showing.state} at={presence.at} detail={coverDetail} id={presence.id} name={name} label={showing.label} connecting={showing.connecting} />
         ) : notice ? (
           <ContainerNotice showing={showing} notice={notice} presence={presence} onStarted={onStarted} onRestart={onRestart} restartWhy={restartWhy} onReload={onReload} />
         ) : null

@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 /* The tour's own layout; dressed in this app's tokens at `.kehikot-tour` below. */
 @import 'driver.js/dist/driver.css';
+/* The waits: a module's cover moving its own way, skeletons, the switch's bar. */
+@import './waiting.css';
 
 /*
  * The dark canvas, and nothing beyond it.
@@ -649,14 +651,7 @@ html.tour-rows .react-grid-item [data-rows='hide'] > .container-reveal:not([data
   .kehikko-mark[data-working='true'] .built { animation: none; }
 }
 
-/* A module's cover: its own icon, breathing as the mark does (`CoverIcon` in
-   `canvas/Conditions.tsx`). Still under reduced motion. */
-.module-cover-icon {
-  animation: kehikko-breathe 3.4s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .module-cover-icon { animation: none; }
-}
+/* A module's cover moves its own way: `src/waiting.css`. */
 
 /*
  * The updates panel slides out from under its button and back up into it.

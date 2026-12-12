@@ -16,7 +16,7 @@ describe('what a container shows', () => {
   })
 
   test('a framed page that has not answered yet is covered as loading — first load or any later one', () => {
-    expect(showing(said(), undefined)).toEqual({ kind: 'cover', state: 'loading' })
+    expect(showing(said(), undefined)).toEqual({ kind: 'cover', state: 'loading', connecting: true })
   })
 
   test('everything the host is doing that ends on its own is the same cover, saying which', () => {

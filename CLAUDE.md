@@ -1123,6 +1123,21 @@
   with the name and gives it a tooltip. In a container's header it goes first
   under 240 pixels, so the row still fits at 200 and folded.
 
+## A module's cover while its page is on its way
+
+- Every cover draws the module's own icon moving its own way: `CoverIcon` (`src/canvas/CoverMotion.tsx`),
+  one of six motions (`COVER_MOTIONS`) picked by `motionOf` (`src/host/coverMotion.ts`) from a hash of
+  the icon key and the id — never a table of ids. The CSS is `src/waiting.css`.
+- Only `transform` and `opacity` animate, no timer drives anything, and `prefers-reduced-motion` stills
+  it all (`test/cover-motion.test.ts` reads the CSS). A stopped or failed module never moves.
+- The line is the host's phase (`coverSentence`, `src/host/standing.ts`): "Connecting…" while the
+  server answers and the page has not said `ready` (`connecting` on the cover); the module's own words win.
+- The cover gives way to the page in one cross-fade (`useCoverLeaving`, `src/canvas/useCoverLeaving.ts`):
+  the page is shown at once beneath it, and the cover goes on its own `animationend`; under reduced
+  motion it is a cut. Never hold the page back for the fade.
+- `dev/visual/waiting.shots.mjs` (`visual.yml`, `waiting-shots`) draws every motion and phase at 380,
+  280 and 200, light and dark, and records the hand-over in WebKit.
+
 ## A module's settings (protocol 2.15.0)
 
 - A module declares its settings (`declares.settings`) and is the ONLY writer
