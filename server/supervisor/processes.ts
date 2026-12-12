@@ -41,7 +41,17 @@ export interface ProcessDeps {
   leaving?: (held: readonly Held[]) => Promise<void>
 }
 
-/** `url` with its port replaced by `port`; null when `url` does not read as one. */
+/**
+ * Where a module started on any port was handed one (`handed`), when that is not where it is registered: it
+ * registers the port once it listens. The host's wait for it asks there (`Supervisor.begin`); asked at the
+ * registration it had before, the wait went on refused for all of `STARTING_FOR_MS`, and the module was
+ * seen only when its new registration was swept, most of a second after it listened (`dev/perf/bench.mjs`).
+ */
+export interface Handed {
+  handed?: string
+}
+
+/** `url` with its port replaced by `port`; undefined when `url` does not read as one. */
 export function handedAt(url: string, port: number): string | undefined {
   try {
     const at = new URL(url)
@@ -82,7 +92,7 @@ export class Processes {
    * `samePort`: a module that takes any port is handed the one it is registered at again, not a new
    * one (`Restarts.restartPlain`). It still says where it went, if something took that one meanwhile.
    */
-  run(id: string, runnable: Runnable, how: { samePort?: boolean } = {}): Started {
+  run(id: string, runnable: Runnable, how: { samePort?: boolean } = {}): Started & Handed {
     const { states, nursery, manifests, staleness, startup } = this.#deps
     const log = this.#logFile(id)
     let logged = true
@@ -104,7 +114,7 @@ export class Processes {
       const port = how.samePort ? runnable.port : portToHand(this.#deps.namedPorts()) ?? 0
       runnable = { ...runnable, port, command: `PORT=${port} ${runnable.script}` }
     }
-    const ran = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
+    const ran: Started & Handed = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
       states.exits.set(id, code)
       this.#ended(id, at, code)
     })
