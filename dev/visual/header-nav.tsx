@@ -6,6 +6,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { Bar } from '@/canvas/Bar.tsx'
 import { DuplicateKehikko } from '@/canvas/DuplicateKehikko.tsx'
+import { KehikkoFooter } from '@/canvas/KehikkoReel.tsx'
 import { noteVisit } from '@/host/pickerStore.ts'
 import { spaceHere } from '@/shared/spaces.ts'
 
@@ -54,7 +55,6 @@ function Harness() {
     <div className="bg-background text-foreground w-full min-w-0">
       <Bar
         registry={{ presences: [] } as never}
-        canvases={[canvas] as never}
         open={canvas as never}
         placed={[]}
         subject={{ epic: ids[0] ?? null, project } as never}
@@ -64,9 +64,6 @@ function Harness() {
         onAddProject={nothing}
         onShareProject={nothing}
         onForgetProject={nothing}
-        onOpen={nothing}
-        onCreate={nothing}
-        onDelete={nothing}
         onPlace={nothing}
         onUnplace={nothing}
         onTools={nothing}
@@ -77,6 +74,8 @@ function Harness() {
         nav={{ back: nothing, forward: nothing, canBack: true, canForward: false, onReload: nothing, canReload: true }}
         spaces={{ tree: TREE, here, all: false, onPick: (next) => setIds(next), onPickAll: () => setIds([]), onEdit: async () => ({ outcome: 'changed', why: '', path: null }) }}
       />
+      {/* The kehikko menu is the footer's now (`KehikkoReel.tsx`), drawn here so its "duplicate this kehikko…" can be pressed. */}
+      <KehikkoFooter canvases={[canvas] as never} open={canvas as never} onOpen={nothing} onCreate={nothing} onDelete={nothing} />
       {/* The kehikko menu's "duplicate this kehikko…", answered as the host would: a copy named "(copy)". */}
       <DuplicateKehikko
         project={1}

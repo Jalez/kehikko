@@ -14,7 +14,6 @@ import { modulesButton } from '@/host/moduleMenu.ts'
 import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
-import { Canvases } from './Canvases.tsx'
 import type { SpacePickerProps } from './SpacePicker.tsx'
 import { PlaceCrumbs } from './PlaceCrumbs.tsx'
 import { PlaceNav, useWidthOf, type PlaceNavView } from './PlaceNav.tsx'
@@ -32,9 +31,11 @@ import { IconButton } from './IconButton.tsx'
 /**
  * The whole of the host's own interface.
  *
- * One hairline strip, thirty-two pixels tall. On the left, three controls in
- * the order the things themselves nest in — the PROJECT you are in, the EPIC
- * inside it, and then the KEHIKKO, which is a layout over both. On the right, a
+ * One hairline strip, thirty-two pixels tall. On the left, the controls in
+ * the order the things themselves nest in — the PROJECT you are in, then the
+ * SPACE inside it. The KEHIKKO, a layout over both, was third here; it is the
+ * app footer's reel now (`KehikkoReel.tsx`), because beside the crumbs it read
+ * as one more of them. On the right, a
  * way to change how the canvas is drawn and a way to put a module on it.
  *
  * The order is the argument. A project is a folder, its epics live inside it,
@@ -65,7 +66,6 @@ import { IconButton } from './IconButton.tsx'
  */
 export function Bar({
   registry,
-  canvases,
   open,
   placed,
   subject,
@@ -77,9 +77,6 @@ export function Bar({
   onForgetProject,
   onLocateProject,
   storageViews,
-  onOpen,
-  onCreate,
-  onDelete,
   onPlace,
   onUnplace,
   onTools,
@@ -98,8 +95,7 @@ export function Bar({
   /** Back, Forward and "Reload this kehikko", before the breadcrumbs (`PlaceNav.tsx`). */
   nav: PlaceNavView
   registry: RegistryView | null
-  /** This project's kehikot, and no others. See `inProject`. */
-  canvases: readonly Canvas[]
+  /** The open kehikko: its switcher is the footer's (`KehikkoReel.tsx`); Help names it. */
   open: Canvas | null
   placed: readonly string[]
   subject: Subject
@@ -115,9 +111,6 @@ export function Bar({
   onLocateProject?(id: number): void
   /** Which modules on the open kehikko offer their own storage view (the projects menu's Storage). */
   storageViews?: StorageViews
-  onOpen(id: number): void
-  onCreate(): void
-  onDelete(id: number): void
   /** The project's spaces, at any depth: the breadcrumbs' parts and the list of every space (`PlaceCrumbs.tsx`). */
   spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'naming' | 'anchor'>
   onPlace(id: string): void
@@ -192,15 +185,8 @@ export function Bar({
           spaces={spaces}
         />
 
-        <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
-
-        <Canvases
-          canvases={canvases}
-          open={open}
-          onOpen={onOpen}
-          onCreate={onCreate}
-          onDelete={onDelete}
-        />
+        {/* The kehikko switcher is not here: beside the crumbs it read as one more of them. It is the footer's reel
+            (`KehikkoReel.tsx`). */}
 
         {/*
          * The person's pinned places, right after the breadcrumb they are

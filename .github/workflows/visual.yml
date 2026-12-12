@@ -314,3 +314,34 @@ jobs:
           name: header-nav-shots
           path: ${{ runner.temp }}/header-nav-shots
           if-no-files-found: error
+
+  # The app's footer: the kehikko reel with four, two, one and long-named kehikot, after ›, with Next's tooltip and
+  # with the kehikko menu, at 900, 380, 280 and 200 pixels, light and dark (`dev/visual/kehikko-reel.shots.mjs`).
+  # Fails when the footer is not one row, a name or arrow is cut off, or the neighbours show where they must not;
+  # kept as `kehikko-reel-shots`.
+  kehikko-reel-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/kehikko-reel.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/kehikko-reel-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kehikko-reel-shots
+          path: ${{ runner.temp }}/kehikko-reel-shots
+          if-no-files-found: error
