@@ -1,0 +1,11 @@
+{
+  "minRuns": 3,
+  "busy": 1,
+  "budgets": [
+    { "engine": "http", "reading": "githubAtStart", "max": 0, "why": "the first look reads the installed release from its bundle (#814)" },
+    { "engine": "http", "reading": "startedAfterOpen", "max": 400, "why": "no network before the open kehikko's modules start (#814)" },
+    { "engine": "http", "reading": "seenAfterListen", "max": 700, "why": "the host asks where it handed a port, woken by the registration (#815)" },
+    { "engine": "http", "reading": "waitAsksPerModule", "max": 12, "why": "no refused asks at an old address (#815)" },
+    { "engine": "http", "reading": "openUpAfterOpen", "max": 3000, "why": "the open kehikko's modules up, from the page's report" }
+  ]
+}

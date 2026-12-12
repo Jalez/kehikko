@@ -677,7 +677,7 @@ async function oneRun(engine, ids, ports, n) {
  * each module: started, listened, answered. Safe anywhere; what the host waits on, without a page's cost.
  */
 async function coldHttp(ids, ports, n) {
-  const run = { engine: 'http', n }
+  const run = { engine: 'http', n, load: loadavg()[0] }
   try {
     const { t0 } = startHost()
     trafficSince = 0
