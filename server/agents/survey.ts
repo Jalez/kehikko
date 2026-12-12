@@ -85,8 +85,10 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
   /* Read at the sweep: the cache is made after the sweep that reads through it (`server.ts`). */
   const manifests = deps.manifests
   const swept = ++count.sweeps
+  startup.mark(`DIAG sweep ${swept} begins`)
   const found = await readRegistrations()
   startup.mark('registry read')
+  startup.mark(`DIAG sweep ${swept} registry read`)
   /* From each module's kept manifest when it is fresh: see `manifests.ts`. `kept`: whatever is
      kept, however old — the sweep after the host's wait for one module, which changed nothing else. */
   manifests.keepOnly(found.registrations.map((registration) => registration.id))
@@ -101,6 +103,7 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
     }),
   )
   startup.mark('first sweep')
+  startup.mark(`DIAG sweep ${swept} presences read`)
   const knows = agentKnows()
 
   callers.clear()
@@ -218,6 +221,7 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
     return awarenessOf(mcp ? deps.doorUrl(presence.id, mcp.url) : null, presence.id, knows, mcp?.as)
   }
 
+  startup.mark(`DIAG sweep ${swept} done`)
   return {
     swept,
     /*
