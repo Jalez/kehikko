@@ -80,9 +80,10 @@ const send = async (method, path, body) => {
   return response.json()
 }
 const project = (await (await fetch(`${api}/host/canvases`)).json()).projects[0]
-const login = (await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Login' } })).path
-await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Copy review' } })
-for (let i = 1; i <= 30; i += 1) await send('POST', '/host/spaces', { project: project.id, create: { parent: [], name: `Chapter ${i}` } })
+/* Every new space says what it provides (protocol 2.159.0): a create without a summary is declined. */
+const login = (await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Login', summary: 'Signing in to the reader' } })).path
+await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Copy review', summary: 'Reading the copy once more' } })
+for (let i = 1; i <= 30; i += 1) await send('POST', '/host/spaces', { project: project.id, create: { parent: [], name: `Chapter ${i}`, summary: `Chapter ${i} of the book` } })
 /* A top-level space's epic record, where a project on the tree of spaces keeps it (protocol 2.136.0):
    `.kehikot/spaces/<id>/modules/host/epic.json`, not the old `.kehikot/host/epics/<slug>.json`. */
 const hold = (slug, change) => {

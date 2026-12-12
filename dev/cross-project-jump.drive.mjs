@@ -72,6 +72,9 @@ async function drive(kind) {
     await openProjects(page)
     await page.locator('[role="menuitem"]', { hasText: row }).first().click()
     await untilProject(page, row)
+    /* Off the breadcrumbs: a pointer left on the project's chevron keeps its tooltip open over the
+       pages below it, and a press meant for a module's page lands on the tooltip. */
+    await page.mouse.move(700, 880)
     await page.waitForTimeout(1500)
   }
   /* project-b once by the person's own switch, so the jump back to it is a revisit. */

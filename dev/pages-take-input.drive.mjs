@@ -276,7 +276,9 @@ const WATCH = () => {
       const hit = document.elementFromPoint(x, y)
       const id = holder.getAttribute('data-frame')
       if (hit?.closest('[data-outgoing]')) seen.intoCopy.push(`${phase} ${id}`)
-      const released = phase === 'arriving' || phase === 'shown'
+      /* Released: arriving, or shown AFTER the switch began — the frames before the press are the menu the
+         drive opened to press it, drawn over a page on purpose. */
+      const released = phase === 'arriving' || (phase === 'shown' && seen.phases.length > 1)
       if (released && !holder.hasAttribute('inert') && hit !== holder.querySelector('iframe')) {
         const menu = hit?.closest('[role="menu"], [data-menu-content]')
         seen.notThePage.push(`${phase} ${id}: ${hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).split(' ').slice(0, 4).join('.') : 'nothing'}${menu ? ` (in a menu, ${menu.getAttribute('data-state') ?? 'no state'}, frame ${seen.frames})` : ''}`)

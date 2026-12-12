@@ -192,7 +192,11 @@ async function drive(kind) {
   await shot('4-started')
   const given = (await seen('kehikot.helper')).slice(before)
   expect(given.length === 1, `${kind}: one conversation was started (${given.length})`)
-  expect(given[0]?.brief === SHOWN && given[0]?.title === title, `${kind}: with exactly what was shown (${JSON.stringify({ brief: given[0]?.brief, title: given[0]?.title })})`)
+  /* What was shown, and after it only the host's own paragraph on where a start in a space works
+     (`briefOnDemand`, `src/shared/worktreeOnDemand.ts`): the dialog shows the module's brief, never that. */
+  const sent = given[0]?.brief ?? ''
+  const own = sent.startsWith(`${SHOWN}\n\n`) ? sent.slice(SHOWN.length + 2) : null
+  expect(own !== null && own.startsWith('Where you work: ') && !own.includes('\n') && given[0]?.title === title, `${kind}: with exactly what was shown, and where it works said after it (${JSON.stringify({ after: own, title: given[0]?.title })})`)
   expect(given[0]?.place?.kehikko === canvas.key && given[0]?.place?.epic === 'methods', `${kind}: where the person stands (${JSON.stringify(given[0]?.place)})`)
   expect(given[0]?.project === project.path && given[0]?.asker?.module === PLANNER && given[0]?.asker?.session === undefined, `${kind}: in the project, with who asked (${JSON.stringify(given[0]?.asker)})`)
   await dialog.locator('[data-start-open]').click()
