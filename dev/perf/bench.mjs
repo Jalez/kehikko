@@ -566,6 +566,10 @@ async function wkMenus(page) {
           const trigger = host.tagName === 'BUTTON' ? host : host.querySelector('button')
           if (!trigger) return null
           const open = () => !!document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker]')
+          for (let tries = 0; tries < 20 && open(); tries += 1) {
+            ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+            await new Promise((done) => setTimeout(done, 100))
+          }
           if (open()) return null
           const box = trigger.getBoundingClientRect()
           const at = { bubbles: true, cancelable: true, composed: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }
@@ -584,9 +588,12 @@ async function wkMenus(page) {
             }
             requestAnimationFrame(look)
           })
-          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-          await new Promise((done) => setTimeout(done, 400))
+          /* Closed before the next: Escape where focus is, then on the document, until nothing is open (2 s at most). */
+          for (let tries = 0; tries < 20 && open(); tries += 1) {
+            ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+            await new Promise((done) => setTimeout(done, 100))
+          }
+          await new Promise((done) => setTimeout(done, 300))
           return ms === null ? null : Math.round(ms)
         })()`,
       )
