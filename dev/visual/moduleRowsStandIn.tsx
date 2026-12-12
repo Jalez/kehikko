@@ -9,7 +9,7 @@ import { checkout, level, offered, RESTARTED, useStandInEngine } from './moduleU
 /*
  * The module list ("Kehikko modules") with three rows side by side, from a stand-in update engine: a module with
  * an update offered (the Update button, and the row's blue border), one just updated (its "Updated" badge first
- * among Deprecated and its scope chip, on the name's line where it fits) and one with neither. What the DOM test
+ * before Deprecated, on the name's line where it fits; no scope chip) and one with neither. What the DOM test
  * (`test/module-row-update-dom.test.tsx`) and the screenshot page (`dev/visual/module-rows.tsx`) both draw.
  */
 

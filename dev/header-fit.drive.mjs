@@ -377,16 +377,15 @@ async function drive(kind, browserType) {
       }
       await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
-      /* The modules menu: every registered module's row has its scope. */
+      /* The modules menu: no row carries a scope chip; the scope is said where it is changed (above). */
       try {
         await page.locator('button[aria-label="Kehikko modules"]').first().click()
-        const chip = page.locator('[data-testid="module-scope"]').first()
-        await chip.waitFor({ timeout: 6000 })
-        const popover = page.locator('[data-slot="popover-content"], [data-radix-popper-content-wrapper]').first()
-        await popover.screenshot({ path: join(SHOTS, `${kind}-${scheme}-scope-modules-menu.png`) })
-        say(`ok   ${kind} ${scheme} modules menu: ${await page.locator('[data-testid="module-scope"]').count()} rows say their scope`)
+        await page.locator('[data-module-row]').first().waitFor({ timeout: 6000 })
+        const chips = await page.locator('[data-testid="module-scope"]').count()
+        if (chips) throw new Error(`${chips} rows still show a scope chip`)
+        say(`ok   ${kind} ${scheme} modules menu: no scope chip on its rows`)
       } catch (error) {
-        failures.push(`${kind} ${scheme}: the modules menu shows no scope (${error.message})`)
+        failures.push(`${kind} ${scheme}: the modules menu (${error.message})`)
       }
       await page.keyboard.press('Escape')
     }

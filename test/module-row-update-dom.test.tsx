@@ -89,12 +89,12 @@ if (inChild) {
     expect(group.parentElement).toBe(line)
     expect(toggle.parentElement).toBe(line)
     const each = [...group.children] as HTMLElement[]
-    expect(each.length).toBe(3)
+    expect(each.length).toBe(2)
     expect(each.every((one) => one.hasAttribute('data-module-badge') && one.className.includes('shrink-0'))).toBe(true)
-    /* "Updated" first, right after the name; then Deprecated and the scope chip. */
+    /* "Updated" first, right after the name; then Deprecated. No scope chip: the scope is said where it is changed. */
     expect(each[0]!.querySelector('[data-module-updated]')?.textContent).toBe('Updated')
     expect(each[1]!.textContent).toContain('Deprecated')
-    expect(each[2]!.querySelector('[data-testid="module-scope"]')).not.toBeNull()
+    expect(row.querySelector('[data-testid="module-scope"]')).toBeNull()
     /* The name wraps its own words and is never cut for them. */
     const name = toggle.querySelector('[data-module-name]') as HTMLElement
     expect(name.textContent).toBe('Release notes')

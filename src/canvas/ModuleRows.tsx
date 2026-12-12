@@ -16,7 +16,6 @@ import { Hint } from './Hint.tsx'
 import { IntroButton } from './ModuleHelp.tsx'
 import { openModuleSettings } from '@/host/openSettings.ts'
 import { settingsOf } from '@/shared/moduleSettings.ts'
-import { ScopeChip } from './Scope.tsx'
 import { Details, RemoveMine } from './ModuleDetails.tsx'
 import { UpdatedBadge } from './ModuleUpdateUnder.tsx'
 
@@ -343,8 +342,6 @@ export function ModuleRow({
         </Badge>
       </Hint>
     ) : null,
-    /* What its content belongs to (protocol 2.29.0): its default scope, the line and the others in the tooltip. */
-    row.scope ? <ScopeChip key="scope" scope={row.scope} /> : null,
     row.mine ? <AddedByYou key="mine" repo={row.mine.repo} /> : null,
   ]
   return (

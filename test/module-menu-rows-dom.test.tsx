@@ -207,7 +207,9 @@ describe('a row', () => {
     expect(line.className).toContain('flex-wrap')
     expect(badges.className).toBe('contents')
     const each = [...badges.children]
-    expect(each.length).toBeGreaterThanOrEqual(2)
+    /* Deprecated alone: no scope chip on a row (it is said where it is changed). */
+    expect(each.length).toBe(1)
+    expect(badges.querySelector('[data-testid="module-scope"]')).toBeNull()
     for (const one of each) {
       expect(one.hasAttribute('data-module-badge')).toBe(true)
       expect(one.className).toContain('shrink-0')

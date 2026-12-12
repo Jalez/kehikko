@@ -160,13 +160,6 @@ export function scopeTooltip(scope: ContainerScope): string {
   return `Scope: ${scope.name} (${scope.isDefault ? 'default' : 'changed'}). ${capitalised(scope.says)}`
 }
 
-/** A row's tooltip where nothing has been picked (the modules menu): the default's name and line. */
-export function scopeRowTooltip(scope: ContainerScope): string {
-  const others = scope.supported.filter((one) => !one.isDefault).map((one) => one.name)
-  const also = others.length ? ` Can also work for: ${others.join(', ')}.` : ''
-  return `Scope: ${scope.name}. ${capitalised(scope.says)}${also}`
-}
-
 /** What the settings window says for a module with one scope: it shows it, and cannot be changed. */
 export function onlyScopeSaid(scope: ContainerScope): string {
   return `This module only works for ${scope.name}.`
