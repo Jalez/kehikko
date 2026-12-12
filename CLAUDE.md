@@ -609,6 +609,20 @@
   re-read the menu and What's new. What's new tells an install from before the
   switch once (`NOTES`, `record.told`; a first run records them as told).
 
+## The kehikko reel (the app's footer)
+
+- The kehikko switcher is the app footer's, never the header's: beside the
+  project and space crumbs it read as one more of them. `KehikkoFooter`
+  (`src/canvas/KehikkoReel.tsx`) is one 28-pixel row under the canvas; every
+  rule is `src/host/kehikkoReel.ts` and is what to test.
+- The reel: the previous kehikko and the next, smaller and dimmed, either side
+  of the open one, which is the kehikko menu (`Canvases.tsx`). ‹ and ›, a press
+  on a neighbour, or Alt+Shift+[ / Alt+Shift+] (`reelChord`; not ⌘[ / ⌘], not
+  Alt+Shift+N or P) switch. It WRAPS at the ends. Under 300 pixels only the open
+  one and the arrows (`reelMode`). The order is the menu's, held through a
+  visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
+- It draws and switches only: which pages stay mounted is the frames layer's.
+
 ## Switching kehikot is warm
 
 - A module on the open kehikko is NEEDED; one on another kehikko of a project a
