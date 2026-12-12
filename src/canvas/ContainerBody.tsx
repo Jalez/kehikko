@@ -9,6 +9,7 @@ import { FindBar } from './FindBar.tsx'
 import { SourcedFooterBar } from './FooterBar.tsx'
 import { StandingBox } from './Standing.tsx'
 import { TileFace } from './Tile.tsx'
+import { useCoverLeaving } from './useCoverLeaving.ts'
 
 /**
  * Everything of a container (`Container.tsx`) below its header: the footer of a fold to two rows, a
@@ -73,6 +74,9 @@ export function ContainerBody({
   /* A page loading what a new context asks for, late: the same cover over its place (2.84.0). */
   const veil = veilOf(showing, loading)
   const veiled = veil ? standingOf(veil, null, presence.at, undefined, name) : null
+  /* The cover over the page now, and the one giving way to it: one cross-fade (`useCoverLeaving`). */
+  const covering = showing.kind === 'cover' && standing ? { showing, standing } : veil && veiled ? { showing: veil, standing: veiled } : null
+  const { leaving, gone } = useCoverLeaving(covering, showing.kind === 'page')
   /* What stands in for a page that is not showing, in a tile or the open body alike (see below). */
   const standingBox =
     showing.kind !== 'page' && standing ? (
@@ -143,6 +147,20 @@ export function ContainerBody({
         {veil && veiled ? (
           <div data-testid="loading-cover" className="contents">
             <StandingBox showing={veil} notice={null} standing={veiled} presence={presence} name={name} onStarted={onStarted} />
+          </div>
+        ) : null}
+
+        {/* The cover giving way: the page is already drawn beneath, and this fades off it. */}
+        {leaving ? (
+          <div
+            className="cover-leaving absolute inset-0"
+            data-cover-leaving={presence.id}
+            aria-hidden
+            onAnimationEnd={(event) => {
+              if (event.target === event.currentTarget) gone()
+            }}
+          >
+            <StandingBox showing={leaving.showing} notice={null} standing={leaving.standing} presence={presence} name={name} onStarted={onStarted} />
           </div>
         ) : null}
 
