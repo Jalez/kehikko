@@ -44,7 +44,7 @@ const send = async (method, path, body) => {
 }
 const listed = await (await fetch(`${api}/host/canvases`)).json()
 const b = listed.projects.find((one) => one.path === projectB)
-fixtureEpic(b.path, 'plan', 'Plan')
+await fixtureEpic(b.path, 'plan', 'Plan')
 
 /* The host's own door, as an agent calls it. */
 let rpc = 1

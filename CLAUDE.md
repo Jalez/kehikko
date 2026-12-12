@@ -259,6 +259,14 @@
   (once, idempotent).
 - Every agent changing UI behaviour runs the browser tests on bee before its
   PR, and says the result in it.
+- They also run in GitHub Actions on every PR and on main (`.github/workflows/browser.yml`,
+  GitHub's runners, Chromium and WebKit, three shards, the files bee picks). Before it, only bee
+  ran them, by hand, and nine drives went stale against the breadcrumbs and the tree of spaces
+  with main failing them unseen. A red `browser` check is a real failure: fix the drive or the app.
+- A scratch host's spaces are made through the host's door (`fixtureEpic` in
+  `dev/scratch-host.mjs`, `POST /host/spaces`), never by writing files: a scratch project is on
+  the tree of spaces (protocol 2.136.0), where the old `.kehikot/host/epics/` is not read. A drive
+  that edits an epic's record finds it at `.kehikot/spaces/<id>/modules/host/epic.json`.
 - Everything on bee is under `~/kehikko-ci/` of its WSL user, which also runs
   another project's GitHub Actions runner: that runner, `~/.bun` and
   `~/.cache/ms-playwright` are not ours. Kehikko gets no self-hosted runner —

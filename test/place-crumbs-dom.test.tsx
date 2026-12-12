@@ -13,7 +13,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
  *   - the project's chevron is the projects menu and holds only projects, at the root too;
  *   - the parts fold at 380, 280 and 200 pixels, and where you are still opens the picker;
  *   - the dot saying another space has news;
- *   - Escape gives focus back to the trigger;
+ *   - Escape gives focus back to the trigger, and its tooltip stays down;
  *   - Back and Forward disabled at their ends, folded into "⋯" at the narrowest; reload only calls reload.
  *
  * In a process of its own, as `header-menus.test.tsx` explains: Radix decides at load whether it has a DOM.
@@ -319,6 +319,10 @@ describe('the breadcrumbs', () => {
     await wait(20)
     expect(menu()).toBeNull()
     expect(document.activeElement).toBe(chevron)
+    /* And its tooltip stays down: nobody asked what the trigger is, they just used it. The project's crumb raised it,
+       over the module pages under the bar, until the person moved the focus. */
+    await wait(50)
+    expect($('[role="tooltip"]')).toBeNull()
   })
 })
 

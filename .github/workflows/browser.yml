@@ -1,0 +1,80 @@
+# The browser tests — every test file that spawns a `dev/` drive or imports Playwright, and the
+# behaviour suite's screens tier — on GitHub's own runners, in Chromium and WebKit, on every pull
+# request and on main. `test.yml` skips them (KEHIKOT_BROWSER_TESTS is unset there), and they used to
+# run only when an agent ran `dev/bee-browser-tests.sh`: nine of them went stale against the
+# breadcrumbs, the tree of spaces and the agent-start bounds, failing on main, and nothing said so.
+#
+# The same files `dev/bee-browser-tests.sh` picks, in three shards. bee stays the place to run them
+# from the Mac before a PR; this is what holds main to them.
+#
+# Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a
+# read-only token on GitHub's machine, never on bee.
+name: browser
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  browser-tests:
+    name: browser tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # The whole history and origin/main, as bee's checkout has them: some tests read both.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium webkit
+
+      # The page's dependencies pre-bundled once, before any scratch host starts Vite: on a cold cache Vite finds
+      # a dependency late, bundles again, and answers the requests already in flight 504 ("outdated optimize dep"),
+      # which the behaviour suite rightly counts as something gone wrong behind a step.
+      - run: node node_modules/vite/bin/vite.js optimize
+
+      - name: Run this shard's browser tests
+        env:
+          KEHIKOT_BROWSER_TESTS: '1'
+          SHOTS: ${{ runner.temp }}/shots
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p "$SHOTS"
+          # The files bee picks (`dev/bee-browser-tests.sh`), dealt round the shards in order.
+          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; grep -l "tier: 'screens'" behaviour/*.behaviour.ts | sed 's|^|./|'; } | sort)
+          FILES=()
+          for i in "${!ALL[@]}"; do [ $(( i % 3 + 1 )) -eq "$SHARD" ] && FILES+=("${ALL[$i]}"); done
+          echo "shard $SHARD: ${FILES[*]}"
+          bun test "${FILES[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-shots-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
