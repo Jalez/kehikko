@@ -341,7 +341,14 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
     door.late?.kick()
     const tools = listFor(readsOnly, door)
     /* Kept only by a door that keeps sessions (`places`): a session id is one it gave out. */
-    if (door.places) keepListed(door.db, door.session, revisionOf(tools))
+    /* What was listed is a note for later (#630); a store that cannot write it now never fails the list (#801). */
+    if (door.places) {
+      try {
+        keepListed(door.db, door.session, revisionOf(tools))
+      } catch {
+        /* Told as changed again later, at worst. */
+      }
+    }
     return reply({ tools })
   }
 
@@ -379,8 +386,17 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
 /** The tools this door lists for a call: every one, or only those that only read (protocol 2.126.0). */
 const listFor = (readsOnly: boolean, door?: Pick<Door, 'late' | 'session'>) => [
   ...(readsOnly ? toolList().filter(onlyReads) : toolList()),
-  ...(door?.late?.toolsFor(door.session, readsOnly, RESERVED) ?? []),
+  ...relayedFor(readsOnly, door),
 ]
+
+/** The relayed tools of a session (`lateDoors.ts`), or none when they cannot be read now: never a failed list (#801). */
+function relayedFor(readsOnly: boolean, door?: Pick<Door, 'late' | 'session'>) {
+  try {
+    return door?.late?.toolsFor(door.session, readsOnly, RESERVED) ?? []
+  } catch {
+    return []
+  }
+}
 
 /** The host's own tool names: never a relayed one's (`lateDoors.ts`). */
 const RESERVED: ReadonlySet<string> = new Set(TOOL_NAMES as readonly string[])

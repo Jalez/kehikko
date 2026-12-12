@@ -111,7 +111,7 @@ describe('names: the host’s own always win, and nothing collides', () => {
   test('two doors that would make the same name are both left out; a tool or door name with __ is never relayed', async () => {
     const session = openSession(db, 'claude', 1_000)
     const listing = new LateDoors(db, async (url) => {
-      const tools = url.includes('8181') ? [{ name: 'b__c', description: '', inputSchema: {} }, { name: 'ok', description: '', inputSchema: {} }] : [{ name: 'c', description: '', inputSchema: {} }]
+      const tools = url.includes('8181') ? [{ name: 'b__c', description: '', inputSchema: { type: 'object' } }, { name: 'ok', description: '', inputSchema: { type: 'object' } }] : [{ name: 'c', description: '', inputSchema: { type: 'object' } }]
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools } }))
     })
     recordMade(db, { module: 'kehikot.a', name: 'a', url: 'http://127.0.0.1:8181/mcp', title: 'A' }, 2_000)

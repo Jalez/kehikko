@@ -1,7 +1,8 @@
-import type { holdsStaleList, mcp } from './mcp.ts'
+import type { holdsStaleList, mcp, Reply } from './mcp.ts'
 import type { Door } from './door.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { sessionOf } from '../messages/doorPlaces.ts'
+import { toolList } from './registry.ts'
 import { eventOf, ToolStreams } from './toolListChanged.ts'
 
 /**
@@ -59,7 +60,12 @@ export function mcpDesk(deps: McpRouteDeps): Desk & { streams: ToolStreams } {
       }
       /* The place this call is in: the token on the URL, or the binding of its MCP session. */
       const session = request.headers.get('mcp-session-id')
-      const answered = await deps.mcp(body, await deps.door(request, url, body, session), deps.about)
+      const answered: Reply = await (async () => deps.mcp(body, await deps.door(request, url, body, session), deps.about))().catch((error: unknown) => {
+        /* A list is answered from what this host holds whatever failed on the way (#801): an MCP client that gets an error
+           for `tools/list` marks the whole door as failed and never asks again, so every tool is gone for the session. */
+        if (body.method !== 'tools/list') throw error
+        return { status: 200, body: { jsonrpc: '2.0', id: body.id ?? null, result: { tools: toolList() } } }
+      })
       if (answered.body === null) return new Response(null, { status: answered.status, ...(answered.headers ? { headers: answered.headers } : {}) })
       const out =
         answered.notify?.length && answered.status === 200 && accepts(request, 'text/event-stream')
