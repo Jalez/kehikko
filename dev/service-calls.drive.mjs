@@ -192,7 +192,7 @@ async function drive(kind) {
   await shot('4-started')
   const given = (await seen('kehikot.helper')).slice(before)
   expect(given.length === 1, `${kind}: one conversation was started (${given.length})`)
-  expect(given[0]?.brief === SHOWN && given[0]?.title === title, `${kind}: with exactly what was shown`)
+  expect(given[0]?.brief === SHOWN && given[0]?.title === title, `${kind}: with exactly what was shown (${JSON.stringify({ brief: given[0]?.brief, title: given[0]?.title })})`)
   expect(given[0]?.place?.kehikko === canvas.key && given[0]?.place?.epic === 'methods', `${kind}: where the person stands (${JSON.stringify(given[0]?.place)})`)
   expect(given[0]?.project === project.path && given[0]?.asker?.module === PLANNER && given[0]?.asker?.session === undefined, `${kind}: in the project, with who asked (${JSON.stringify(given[0]?.asker)})`)
   await dialog.locator('[data-start-open]').click()
@@ -268,9 +268,15 @@ async function drive(kind) {
   expect(await until(async () => (await page.locator('[data-agent-starts]').innerText()).includes('at most 1 at work at once')), `${kind}: the rule says it`)
   const full = await call(`${step}, past one`)
   expect(full.outcome === 'declined' && full.why.includes('the person said at most 1 at once'), `${kind}: it holds at once, in words (${JSON.stringify(full)})`)
-  await most.fill('99')
+  /* One past the most (`STARTS_MOST.running`, 100 since #741) is refused in words, never clamped and saved:
+     what is kept stays, and the field goes back to it. */
+  await most.fill('101')
   await page.locator('[data-agent-starts-count="hour"]').focus()
-  expect(await until(async () => (await keptMost()) === 10 && (await most.inputValue()) === '10'), `${kind}: one past the most is the most, kept on leaving the field`)
+  const refusedInWords = async () => (await page.locator('[data-agent-starts-most] [role="alert"]').count()) > 0
+  expect(
+    await until(async () => (await refusedInWords()) && (await keptMost()) === 1 && (await most.inputValue()) === '1'),
+    `${kind}: one past the most is refused in words, and what is kept stays (kept ${await keptMost()}, field ${await most.inputValue()})`,
+  )
   await most.fill('4')
   await most.press('Enter')
   expect(await until(async () => (await keptMost()) === 4), `${kind}: and it is four again`)

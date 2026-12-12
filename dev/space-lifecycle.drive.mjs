@@ -10,7 +10,7 @@
  * list stays on Results where it now is, while the project still stands on Methods. Then Results is deleted again,
  * and "Delete permanently…" asks once and deletes it for good.
  */
-import { openAllSpaces, openProjects, projectName, untilHere } from './bar-controls.mjs'
+import { hereName, openAllSpaces, openProjects, projectName, untilHere } from './bar-controls.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -125,7 +125,9 @@ async function drive(kind, first) {
   const heads = await page.evaluate(() => (clearInterval(window.__headsTimer), window.__heads.map(([t, h]) => `${t} ${h}`).join(' → ')))
   expect(moved, `${kind}: after Move to… Methods the list stays on Results, now Methods › Results (${heads})`)
   expect(shape(await tree()) === 'methods(results)', `${kind}: the tree has Results under Methods (${shape(await tree())})`)
-  expect((await picker.innerText()).includes('Methods') && !(await picker.innerText()).includes('Results'), `${kind}: the project still stands on Methods (${(await picker.innerText()).trim()})`)
+  /* Where the page stands is the breadcrumbs' last part now (`bar-controls.mjs`), not the old picker's button. */
+  const here = (await hereName(page)).trim()
+  expect(here.includes('Methods') && !here.includes('Results'), `${kind}: the project still stands on Methods (${here})`)
   await shot('lifecycle-moved')
 
   /* Delete permanently…: only from Deleted, asking once. */

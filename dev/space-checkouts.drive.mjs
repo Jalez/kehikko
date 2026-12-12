@@ -83,9 +83,10 @@ const project = (await (await fetch(`${api}/host/canvases`)).json()).projects[0]
 const login = (await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Login' } })).path
 await send('POST', '/host/spaces', { project: project.id, create: { parent: ['methods'], name: 'Copy review' } })
 for (let i = 1; i <= 30; i += 1) await send('POST', '/host/spaces', { project: project.id, create: { parent: [], name: `Chapter ${i}` } })
-const epics = join(scratch.root, 'project-a/.kehikot/host/epics')
+/* A top-level space's epic record, where a project on the tree of spaces keeps it (protocol 2.136.0):
+   `.kehikot/spaces/<id>/modules/host/epic.json`, not the old `.kehikot/host/epics/<slug>.json`. */
 const hold = (slug, change) => {
-  const file = join(epics, `${slug}.json`)
+  const file = join(scratch.root, 'project-a/.kehikot/spaces', slug, 'modules/host/epic.json')
   writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8'))), null, 2))
 }
 hold('methods', (epic) => ({ ...epic, refs: ['gh#14'], partRefs: { [login[1]]: ['gh#12', 'gh#13'] } }))
