@@ -85,7 +85,15 @@
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : input && input.url
     var method = (init && init.method) || (input && input.method) || 'GET'
-    perf.requests.push({ at: Math.round(now()), method: method, path: path(url) })
+    var entry = { at: Math.round(now()), method: method, path: path(url) }
+    /* A module's call through the page: which module and which method (never its parameters). */
+    if (path(url) === '/host/call' && init && typeof init.body === 'string') {
+      try {
+        var call = JSON.parse(init.body)
+        entry.path = '/host/call ' + call.module + ' ' + call.method
+      } catch (error) {}
+    }
+    perf.requests.push(entry)
     if (path(url) === '/host/startup' && init && typeof init.body === 'string') {
       try {
         var step = JSON.parse(init.body).step

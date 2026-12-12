@@ -252,6 +252,13 @@ async function install(results) {
 
 const grid = (ids, columns = 3, w = 8, h = 20) => ids.map((id, n) => ({ i: id, x: (n % columns) * w, y: Math.floor(n / columns) * h, w, h }))
 
+let PLACE = null
+async function place() {
+  if (!PLACE) return
+  for (const space of ['', 'methods', 'results']) await send('POST', '/host/space-kehikot', { project: PLACE.a, space, kehikko: PLACE.key }).catch(() => null)
+  await send('PATCH', '/host/subject', { project: PLACE.a, epic: 'methods' }).catch(() => null)
+}
+
 async function arrange(ids) {
   const first = await get('/host/canvases')
   const a = first.projects.find((one) => one.path === at('project-a'))?.id ?? first.projects[0].id
@@ -271,7 +278,8 @@ async function arrange(ids) {
   else await send('POST', '/host/canvases', { name: 'Other', project: b, placements: otherPlaced })
   const key = (await get('/host/canvases')).canvases.find((one) => one.id === bench.id)?.key
   for (const space of ['', 'methods', 'results']) await send('POST', '/host/space-kehikot', { project: a, space, kehikko: key }).catch((error) => log(`space kehikko ${space}: ${error.message}`))
-  await send('PATCH', '/host/subject', { project: a, epic: 'methods' })
+  PLACE = { a, key }
+  await place()
   return { a, b }
 }
 
@@ -288,9 +296,23 @@ function registeredPorts(ids) {
 }
 
 /** Watch each port by TCP every 25 ms from `t0`; `listened[id]` is when it first took a connection. */
-function probePorts(ports, t0) {
+function probePorts(ports, t0, ids = null) {
   const listened = {}
   let stopped = false
+  /* A module that takes any port (protocol 2.65.0) registers where it went: read again while probing. */
+  if (ids) {
+    const reread = async () => {
+      while (!stopped) {
+        const now = registeredPorts(ids)
+        for (const [id, port] of Object.entries(now)) if (port !== ports[id] && listened[id] === undefined) {
+          ports[id] = port
+          void loop(id, port)
+        }
+        await sleep(50)
+      }
+    }
+    void reread()
+  }
   const one = (id, port) =>
     new Promise((done) => {
       const socket = connect({ host: '127.0.0.1', port })
@@ -301,7 +323,7 @@ function probePorts(ports, t0) {
       socket.once('error', () => done(false))
     })
   const loop = async (id, port) => {
-    while (!stopped && listened[id] === undefined) {
+    while (!stopped && listened[id] === undefined && ports[id] === port) {
       if (await one(id, port)) listened[id] = Date.now() - t0
       else await sleep(25)
     }
@@ -369,7 +391,8 @@ async function timed(page, name, press, test) {
     .catch(() => false)
   const { marks, inputs } = await perfOf(page)
   const pressed = inputs.filter((one) => one.at >= before - 1).map((one) => one.at)[0] ?? before
-  return reached ? marks[name] - pressed : null
+  /* Met before the press: the test was true already, which says nothing about the press. */
+  return reached && marks[name] >= pressed ? marks[name] - pressed : null
 }
 
 const greetedAll = (ids) => `() => ${JSON.stringify(ids)}.every((id) => window.__perf.greeted[id] !== undefined)`
@@ -385,11 +408,11 @@ async function menus(page) {
       page,
       `menu ${name}`,
       () => clickable.click({ timeout: 5000 }).catch(() => null),
-      () => !!document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker],[data-radix-popper-content-wrapper]'),
+      () => !!document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker]'),
     )
     opened[name] = ms
     await page.keyboard.press('Escape')
-    await page.waitForFunction(() => !document.querySelector('[role="menu"],[data-space-picker],[data-radix-popper-content-wrapper]'), null, { timeout: 3000 }).catch(() => page.keyboard.press('Escape'))
+    await page.waitForFunction(() => !document.querySelector('[role="menu"],[role="dialog"],[role="listbox"],[data-space-picker]'), null, { timeout: 3000 }).catch(() => page.keyboard.press('Escape'))
     await sleep(300)
   }
   return opened
@@ -415,18 +438,21 @@ async function space(page, slug, title, test) {
 
 async function switches(page, ids) {
   const shows = (list) => `() => document.querySelector('[data-switch]')?.getAttribute('data-switch') !== 'preparing' && ${JSON.stringify(list)}.every((id) => [...document.querySelectorAll('[data-module="' + id + '"]')].some((el) => el.getBoundingClientRect().width > 0)) && ${JSON.stringify(list)}.every((id) => window.__perf.greeted[id] !== undefined)`
-  const test = (list) => new Function(`return ${shows(list)}`)()
+  const test = (list, name = null) =>
+    new Function(`return () => ${name ? `(document.querySelector('button[aria-label="switch kehikko"]')?.textContent ?? '').includes(${JSON.stringify(name)}) && ` : ''}(${shows(list)})()`)()
+  const inProject = (list, name) =>
+    new Function(`return () => (document.querySelector('nav[data-place-crumbs]')?.getAttribute('data-project') ?? '').includes(${JSON.stringify(name)}) && (${shows(list)})()`)()
   const out = {}
   const small = SMALL.filter((id) => ids.includes(id))
   const other = OTHER.filter((id) => ids.includes(id))
-  out.kehikkoFirst = await pick(page, 'kehikko', 'Small', test(small)).catch(() => null)
-  out.kehikkoBack = await pick(page, 'kehikko', 'Bench', test(ids)).catch(() => null)
-  out.kehikkoAgain = await pick(page, 'kehikko', 'Small', test(small)).catch(() => null)
-  await pick(page, 'kehikko', 'Bench', test(ids)).catch(() => null)
-  out.projectFirst = await pick(page, 'project', 'project-b', test(other)).catch(() => null)
-  out.projectBack = await pick(page, 'project', 'project-a', test(ids)).catch(() => null)
-  out.projectAgain = await pick(page, 'project', 'project-b', test(other)).catch(() => null)
-  await pick(page, 'project', 'project-a', test(ids)).catch(() => null)
+  out.kehikkoFirst = await pick(page, 'kehikko', 'Small', test(small, 'Small')).catch(() => null)
+  out.kehikkoBack = await pick(page, 'kehikko', 'Bench', test(ids, 'Bench')).catch(() => null)
+  out.kehikkoAgain = await pick(page, 'kehikko', 'Small', test(small, 'Small')).catch(() => null)
+  await pick(page, 'kehikko', 'Bench', test(ids, 'Bench')).catch(() => null)
+  out.projectFirst = await pick(page, 'project', 'project-b', inProject(other, 'project-b')).catch(() => null)
+  out.projectBack = await pick(page, 'project', 'project-a', inProject(ids, 'project-a')).catch(() => null)
+  out.projectAgain = await pick(page, 'project', 'project-b', inProject(other, 'project-b')).catch(() => null)
+  await pick(page, 'project', 'project-a', inProject(ids, 'project-a')).catch(() => null)
   const here = (title) => new Function(`return () => document.querySelector('[data-crumb-current] [data-crumb-name]')?.textContent?.includes(${JSON.stringify(title)}) && (${shows(ids)})()`)()
   out.spaceFirst = await space(page, 'results', 'Results', here('Results')).catch(() => null)
   out.spaceBack = await space(page, 'methods', 'Methods', here('Methods')).catch(() => null)
@@ -445,6 +471,7 @@ async function typing(page) {
       await field.click({ timeout: 5000 })
       await frame.evaluate(() => (window.__perf.inputs.length = 0))
       await field.pressSequentially('the quick brown fox', { delay: 60 })
+      await sleep(1000)
       const { inputs, events, long } = await frame.evaluate(() => JSON.parse(JSON.stringify({ inputs: window.__perf.inputs, events: window.__perf.events, long: window.__perf.long })))
       const keys = inputs.filter((one) => one.kind === 'keydown').map((one) => one.ms)
       return { module: new URL(frame.url()).port, keys: summary(keys), p98: [...keys].sort((x, y) => x - y)[Math.floor(keys.length * 0.98)] ?? null, events: events.filter((one) => one.name.startsWith('key')).map((one) => one.ms), long: long.length }
@@ -483,8 +510,10 @@ async function oneRun(engine, ids, ports, n) {
   const run = { engine, n }
   try {
     const { t0 } = startHost()
-    const probe = probePorts(ports, t0)
+    const probe = probePorts({ ...ports }, t0, ids)
     const healthy = await untilHealthy()
+    /* Every run opens where the first did: project-a, Methods, on Bench (a run leaves it elsewhere). */
+    await place()
     const navigated = Date.now()
     await page.goto(`${ORIGIN}/`, { waitUntil: 'commit' })
     await page.evaluate((count) => (window.__perf.expect = count), ids.length)
@@ -557,9 +586,9 @@ async function oneRun(engine, ids, ports, n) {
     }
     run.idleModules = used.modules
     run.idleDetail = {
-      page: countBy(idleRequests.filter((one) => !one.frame), (row) => `${row.method} ${row.path}`),
+      page: countBy(idlePerf.requests.slice(pageBefore), (row) => `${row.method} ${row.path}`),
       frames: countBy(idleRequests.filter((one) => one.frame), (row) => `${row.method} ${row.origin}${row.path}`),
-      traffic: countBy(traffic, (row) => `${row.side} ${row.by ?? row.caller?.kind ?? '?'} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`),
+      traffic: countBy(traffic, (row) => `${row.side} ${row.by ?? row.caller?.kind ?? '?'} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`),
     }
 
     /* Interactions: Playwright's presses and keys; the WKWebView driver has none. */
