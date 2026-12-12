@@ -9,14 +9,16 @@ import type { Framing, Rect } from './framing.ts'
  * "If the kehikko we switch to has same modules as previous one, the modules should just move to the
  * places they have in that kehikko, no? Right now it looks like it reloads everything every time."
  *
- * Measured on a scratch host (`dev/keep-frames.drive.mjs`, three stand-ins on two kehikot of one
- * project, and a third kehikko with two of them), a module on both kehikot was NOT reloaded: the same
- * iframe element, no `load`, no request for its page, told one `kehikot.context`. Its page already
+ * Measured on a scratch host (`dev/keep-frames.drive.mjs`: three stand-ins on two kehikot of one
+ * project, and a third kehikko with two of them; Chromium and WebKit on bee), a module on both kehikot
+ * was NOT reloaded: the same iframe element, no `load`, no request for its page. Its page already
  * outlives the grid (`canvas/Frames.tsx`). What read as a reload was the switch itself
- * (`host/switching.ts`): every page faded out where it was, blurred, to nothing (measured at opacity
- * 0 on every switch), and faded in at its new place, while every container's chrome crossed with a
- * blur — exactly what a page loading again looks like, for about 400 ms.
- *
+ * (`host/switching.ts`): every page faded out where it was, blurred, to nothing (opacity 0 on every
+ * switch in Chromium), and faded in at its new place while every container crossed with a blur —
+ * what a page loading again looks like, for about half a second. And a page held through the switch
+ * was told the new kehikko's prompt and filters with the old kehikko's context, then the new context:
+ * two `kehikot.context` where one is due (`held`, `toldAt`).
+
  * ## What is done instead
  *
  * As the switch stops preparing — the kehikko arriving is drawn and settled, out of sight — the pages
