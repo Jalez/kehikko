@@ -987,6 +987,7 @@ async function doorOf(id: string): Promise<{ ok: true; door: Door } | NoDoor> {
  * Sweep the registry and ask every registered program what it is, into the book (`agents/survey.ts`).
  * `manifests` is made further down, so it is handed over as a getter, read at each sweep.
  */
+let sourcesTold: ReturnType<typeof setTimeout> | null = null
 const survey = surveyor({
   db,
   book,
@@ -999,6 +1000,18 @@ const survey = surveyor({
   describe: (dir) => describeFolder(dir),
   own,
   doorUrl: (id, url) => agentDoorUrl(id, url),
+  /* Where a module runs from, read again beside a sweep, changed: the pages look again, once for a burst. */
+  sourcesMoved: () => {
+    if (sourcesTold) return
+    sourcesTold = setTimeout(() => {
+      sourcesTold = null
+      /* With the reading itself, as the host's wait sends its news: no page asks for it again (`registryIn`). */
+      void because('where a module runs from was read again', async () => {
+        const view = await sweep({ kept: true })
+        wakes.registryChanged(await pageView(view))
+      }).catch(() => wakes.registryChanged())
+    }, 250)
+  },
   saw: (presences) => {
     /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
     offerRetired()

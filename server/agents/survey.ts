@@ -14,7 +14,7 @@ import type { ModuleBook } from '../modules/moduleBook.ts'
 import type { officialSource } from '../modules/officialSource.ts'
 import { idOfFile, readRegistrations, type RegistrationSweep } from '../modules/registrations.ts'
 import { noteOf } from '../modules/retired.ts'
-import { sourceOf } from '../modules/source.ts'
+import { sourceSoon } from '../modules/source.ts'
 import { systemProcesses } from '../modules/takeover.ts'
 import { isOwnCheckout, uninstalledModules } from '../modules/uninstall.ts'
 import { readKept, readState } from '../projects/canvases.ts'
@@ -45,6 +45,8 @@ export interface SurveyDeps {
    * manifest declares is kept: the retired modules' offer, the update news for agents, the agent sync.
    */
   saw: (presences: readonly Presence[]) => void
+  /** Where a module runs from was read again beside a sweep and says something new: the pages read again (`sourceSoon`). */
+  sourcesMoved?: () => void
 }
 
 /** What a sweep answers: see `survey`. */
@@ -250,7 +252,7 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
           /* Which folder and branch it is actually running from, for the
              container's header. See `source.ts`. */
           source: registration
-            ? await sourceOf(presence.id, registration.url, registration.dir, presence.reached, systemProcesses)
+            ? sourceSoon(presence.id, registration.url, registration.dir, presence.reached, systemProcesses, () => deps.sourcesMoved?.())
             : null,
         }
       }),
