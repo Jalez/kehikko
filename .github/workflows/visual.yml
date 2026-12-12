@@ -80,6 +80,41 @@ jobs:
           path: ${{ runner.temp }}/primary-agent-shots
           if-no-files-found: error
 
+  # A module's cover while its page is on its way: the six motions, the line and the folded chip, and one module
+  # through every phase, at 380, 280 and 200 pixels, light and dark, moving and under reduced motion; the hand-over
+  # into the page as frames and a WebKit recording (`dev/visual/waiting.shots.mjs`). Fails when a cover does not fit,
+  # says other words than the host's phase, animates anything but transform and opacity, moves under reduced motion,
+  # or does not give way to the page. Kept as `waiting-shots`.
+  waiting-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      # The app's engine as well: the pictures and the recording are drawn in WebKit when it installs.
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit || echo "::warning::WebKit did not install; drawn in Chromium"
+
+      - run: node dev/visual/waiting.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/waiting-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waiting-shots
+          path: ${{ runner.temp }}/waiting-shots
+          if-no-files-found: error
+
   # A page blank until it is scrolled, in the real engine (`dev/visual/wk/probe.swift`): a WKWebView in an on-screen
   # window shows one page placed, sized and hidden by the host's own rule (`src/host/frameBox.ts`) with a long page on
   # another origin, takes it off screen and back while scrolled down, and captures the window as composited before

@@ -95,8 +95,8 @@ export function standingOf(
   if (showing.kind === 'cover') {
     return {
       tone: 'working',
-      word: COVER_SHORT[showing.state],
-      sentence: coverSentence(showing.state, name, showing.label),
+      word: showing.connecting && !showing.label?.trim() ? 'Connecting' : COVER_SHORT[showing.state],
+      sentence: coverSentence(showing.state, name, showing.label, showing.connecting),
       more: [...(coverDetail ? [coverDetail] : []), at],
       action: null,
     }

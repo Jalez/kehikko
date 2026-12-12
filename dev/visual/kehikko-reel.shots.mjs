@@ -7,7 +7,9 @@
  *
  * At every width it fails when the page scrolls sideways, when the footer is more than one 28-pixel row, when the
  * open kehikko's name or an arrow is cut off the window, when the neighbours show at 280 or 200 pixels or are missing
- * wider, when › does not switch, or when the menu or a tooltip is drawn past the window's edge.
+ * wider, when › does not switch, or when the menu or a tooltip is drawn past the window's edge. And for every border
+ * choice in Settings › Appearance, light and dark, at 900 and 200: it fails when the footer's top edge is not a
+ * container outline's style, colour and width, when "None" leaves it visible, or when a theme does not move its colour.
  *
  *     node dev/visual/kehikko-reel.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -21,6 +23,8 @@ const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-reel-shots')
 const WIDTHS = [900, 380, 280, 200]
 const THEMES = ['light', 'dark']
 const STATES = ['four', 'two', 'one', 'long']
+/* Settings › Appearance's border choices (`BORDERS` in `src/shared/appearance.ts`). */
+const BORDERS = ['none', 'solid', 'rounded', 'dotted', 'dashed']
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -108,6 +112,39 @@ try {
       }
       await page.close()
     }
+  }
+
+  /* The footer's edge follows Settings › Appearance as a container's outline does: every border choice, both themes. */
+  const edges = {}
+  for (const theme of THEMES) {
+    for (const border of BORDERS) {
+      for (const width of [900, 200]) {
+        const page = await browser.newPage({ viewport: { width, height: 240 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+        await page.goto(`${origin}/dev/visual/kehikko-reel.html?state=four&theme=${theme}&border=${border}`)
+        await page.locator('[data-testid="app-footer"]').waitFor({ state: 'visible', timeout: 30_000 })
+        const name = `border-${border}-${width}-${theme}`
+        const edge = await page.evaluate(() => {
+          const top = (one, side) => {
+            const s = getComputedStyle(one)
+            return { style: s[`border${side}Style`], color: s[`border${side}Color`], width: s[`border${side}Width`] }
+          }
+          return { footer: top(document.querySelector('[data-testid="app-footer"]'), 'Top'), frame: top(document.querySelector('[data-shot-frame]'), 'Top') }
+        })
+        if (JSON.stringify(edge.footer) !== JSON.stringify(edge.frame)) failures.push(`${name}: the footer's edge ${JSON.stringify(edge.footer)} is not the container's ${JSON.stringify(edge.frame)}`)
+        const want = border === 'dotted' || border === 'dashed' ? border : 'solid'
+        if (edge.footer.style !== want) failures.push(`${name}: the footer's edge is ${edge.footer.style}, not ${want}`)
+        if (border === 'none' && !/^rgba\(.*,\s*0\)$|transparent/.test(edge.footer.color)) failures.push(`${name}: "None" leaves the footer's edge ${edge.footer.color}`)
+        if (edge.footer.width !== '1px') failures.push(`${name}: the footer's edge is ${edge.footer.width} wide; every choice keeps its one pixel`)
+        edges[`${border}-${theme}`] = edge.footer.color
+        await page.screenshot({ path: join(OUT, `${name}.png`) })
+        shots += 1
+        await page.close()
+      }
+    }
+  }
+  /* The theme moves the colour: the same choice is not the same line in light and dark. */
+  for (const border of BORDERS.filter((one) => one !== 'none')) {
+    if (edges[`${border}-light`] === edges[`${border}-dark`]) failures.push(`border-${border}: the footer's edge is ${edges[`${border}-light`]} in both themes`)
   }
 } finally {
   await browser.close()
