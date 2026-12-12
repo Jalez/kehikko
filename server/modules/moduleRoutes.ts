@@ -56,6 +56,7 @@ export function moduleDesk<View extends { presences: readonly Presence[] }>(deps
       const press = url.searchParams.get('fresh') === '1'
       startup.mark('page asked for the modules')
       const view = await sweep(press)
+      startup.mark('DIAG modules swept')
       /* And then act on it. A sweep is the only moment the host knows both what
          is running and what is wanted, so it is where a module on the open
          kehikko that nothing answers for gets started. Synchronous — it spawns
@@ -63,6 +64,7 @@ export function moduleDesk<View extends { presences: readonly Presence[] }>(deps
          whatever was just run, and the container says so instead of sitting on
          a sentence about a program that is not running. */
       govern(view.presences)
+      startup.mark('DIAG modules governed')
       const answer = await pageView(view, press)
       startup.mark('page given the modules')
       return json(answer)
