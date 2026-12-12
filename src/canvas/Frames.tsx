@@ -6,9 +6,11 @@ import type { ConversationWatcher } from '@/host/conversation.ts'
 import type { EventBus } from '@/host/events.ts'
 import { boxStyle, keeper, seenStyle } from '@/host/frameBox.ts'
 import type { Framing, Rect } from '@/host/framing.ts'
+import type { Glide } from '@/host/glide.ts'
 import type { Presses } from '@/host/presses.ts'
 import { revealHandlers, type Reveals } from '@/host/reveal.ts'
 import { ModuleFrame, type DocumentEvent } from './ModuleFrame.tsx'
+import { useBoxGlide } from './useGlide.ts'
 
 /**
  * Every module's page, loaded once, positioned over the container that asked for it.
@@ -96,6 +98,7 @@ export function Frames({
   layer,
   reveals = null,
   raised = null,
+  glide = null,
 }: {
   framings: readonly Framing[]
   context: ModuleContext
@@ -167,6 +170,11 @@ export function Frames({
    * backdrop. Raised in place, never moved in the DOM: the document in it is the same one.
    */
   raised?: string | null
+  /**
+   * While a switch glides (`host/glide.ts`): a page on both kehikot moves from where it was to its
+   * new place, one that stops or starts being seen fades. `null`: a page is put where it goes.
+   */
+  glide?: Glide | null
 }) {
   /* A page that is hidden while it has the focus gives it back: `inert` makes
      it unfocusable, but a browser leaves the focus where it was, and a module
@@ -200,6 +208,8 @@ export function Frames({
         return (
         <FrameBox
           rect={rect}
+          seen={seen}
+          glide={glide}
           /* The entry is in the key, so a page whose container switched version
              — a different address, on the version's own port — is a new
              document rather than the old one pointed somewhere else. */
@@ -251,10 +261,12 @@ export function Frames({
  * a page kept at its size and hidden by opacity is composited whole when it is shown again (`frameBox.ts`
  * has the measurement).
  */
-function FrameBox({ rect, style, children, ...rest }: { rect: Rect | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+function FrameBox({ rect, seen, glide, style, children, ...rest }: { rect: Rect | null; seen: boolean; glide: Glide | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
   const box = useRef(keeper()).current(rect)
+  const element = useRef<HTMLDivElement>(null)
+  useBoxGlide(element, box, seen, glide)
   return (
-    <div {...rest} style={{ ...boxStyle(box), ...style }}>
+    <div {...rest} ref={element} style={{ ...boxStyle(box), ...style }}>
       {children}
     </div>
   )

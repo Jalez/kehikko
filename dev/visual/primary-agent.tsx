@@ -12,7 +12,8 @@ import type { AgentChoice, KehikkoSettingsAnswer } from '@/shared/kehikkoSetting
  * (`dev/visual/primary-agent.shots.mjs`, `.github/workflows/visual.yml`): `?state=menu|zero|choose|question`, and
  * `&theme=light` for the light theme.
  *
- *  - `menu`: the kehikko menu in the header, opened, with "kehikko settings…" under the rows.
+ *  - `menu`: the kehikko menu in the header, opened: the open kehikko's row with its gear always shown (no separate
+ *    "kehikko settings…" item; it only opened that same gear's settings).
  *  - `zero`: Kehikko settings › Agents with no agent module on the kehikko.
  *  - `choose`: Kehikko settings › Agents with three and none primary.
  *  - `question`: the question that asks by itself (`PrimaryAgentDialog`).

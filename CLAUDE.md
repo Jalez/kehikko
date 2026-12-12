@@ -1922,6 +1922,13 @@
   records each switch and fails on a dark flash or a page left unsharp.
 - An epic switch (`changeSubject` with `movesEpic`) goes through the same
   switch, and the pages being left keep their context while they fade.
+- A switch between two kehikot of one project and space that share modules GLIDES
+  (`host/glide.ts`): a page on both stays drawn and moves to its new box, its chrome
+  moves in the still copy over the incoming container (the incoming grid is never
+  animated: `useRects` must read where it is), and only what comes or goes fades.
+  Never fade a page that is on both, and never animate the incoming grid's items.
+  While pages are held they keep what they were told (`toldAt`): one context each.
+  `dev/keep-frames.drive.mjs` (`test/keep-frames.test.ts`, on bee) is the gate.
 - A switch must not fidget: `host/switching.ts` holds the rule and the
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per

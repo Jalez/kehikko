@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 
 import type { Framing, Rect } from './framing.ts'
+import type { Told } from './glide.ts'
 
 /**
  * Switching kehikko, or project, without the fidget.
@@ -95,6 +96,13 @@ export interface Timing {
   blurOutPx: number
   /** How blurred the incoming chrome starts as it fades in, in pixels. 0: no blur. */
   blurInPx: number
+  /**
+   * How long a glide takes (`host/glide.ts`): a switch within one project and space where modules are
+   * on both kehikot. Their pages and containers move to their new places; the rest fade out or in.
+   */
+  glideMs: number
+  /** Whether the pages and containers of a glide MOVE, or are put in their new places at once (reduced motion). */
+  glideMoves: boolean
 }
 
 /**
@@ -109,14 +117,15 @@ export interface Timing {
  * arriving are never blurred — they take input the moment they are shown,
  * and a person about to click one sees it sharp.
  */
-export const TIMING: Timing = { settledFrames: 2, capMs: 300, leaveMs: 90, arriveMs: 110, slowMs: 400, blurOutPx: 6, blurInPx: 4 }
+export const TIMING: Timing = { settledFrames: 2, capMs: 300, leaveMs: 90, arriveMs: 110, slowMs: 400, blurOutPx: 6, blurInPx: 4, glideMs: 180, glideMoves: true }
 
 /**
  * `prefers-reduced-motion`: the same waiting — nothing is shown before it has
  * settled — and a plain, short crossfade: opacity only, no blur, nothing that
- * moves or comes into focus.
+ * moves or comes into focus. A glide puts what is on both kehikot in its new
+ * place at once, and fades only what comes and goes.
  */
-export const STILL: Timing = { ...TIMING, leaveMs: 50, arriveMs: 70, blurOutPx: 0, blurInPx: 0 }
+export const STILL: Timing = { ...TIMING, leaveMs: 50, arriveMs: 70, blurOutPx: 0, blurInPx: 0, glideMs: 70, glideMoves: false }
 
 /** One painted frame, roughly, at 60 Hz. */
 const FRAME_MS = 20
@@ -140,6 +149,11 @@ export interface Switch {
   still: number
   /** Whether a kehikko is on screen to be left — false for the first one a page draws. */
   outgoing: boolean
+  /**
+   * Whether this switch glides (`host/glide.ts`): decided as it stops preparing, when the pages on
+   * both kehikot are known. It then skips `leaving`, and `arriving` is the glide.
+   */
+  glide?: boolean
 }
 
 /** Nothing happening: the state a page has once it has shown a kehikko. */
@@ -164,7 +178,7 @@ export function ask(state: Switch, now: number, outgoing: boolean): Switch {
  * width), which does not settle it. Nothing stops the cap: `capMs` after the
  * newest press the kehikko moves on, read or not.
  */
-export function step(state: Switch, now: number, layout: string | null, timing: Timing = TIMING): Switch {
+export function step(state: Switch, now: number, layout: string | null, timing: Timing = TIMING, glide: () => boolean = () => false): Switch {
   switch (state.phase) {
     case 'shown':
       return state
@@ -175,13 +189,23 @@ export function step(state: Switch, now: number, layout: string | null, timing: 
       else if (layout === state.last) next = { ...state, still: state.still + 1 }
       else next = { ...state, last: layout, still: 0 }
       const settled = next.still >= timing.settledFrames || now - next.pressed >= preparingMs(next, timing)
-      return settled ? after(next, 'preparing', now, timing) : next
+      return settled ? after(glided(next, glide), 'preparing', now, timing) : next
     }
     case 'leaving':
       return now - state.since >= timing.leaveMs ? after(state, 'leaving', now, timing) : state
     case 'arriving':
-      return now - state.since >= timing.arriveMs ? after(state, 'arriving', now, timing) : state
+      return now - state.since >= arrivalMs(state, timing) ? after(state, 'arriving', now, timing) : state
   }
+}
+
+/** The switch as it stops preparing: gliding when there is a kehikko to leave and `glide` says pages are on both. */
+function glided(state: Switch, glide: () => boolean): Switch {
+  return state.outgoing && glide() ? { ...state, glide: true } : state
+}
+
+/** How long `arriving` lasts: the glide, or the pages' fade in. */
+export function arrivalMs(state: Pick<Switch, 'glide'>, timing: Timing = TIMING): number {
+  return state.glide ? timing.glideMs : timing.arriveMs
 }
 
 /** The phase after `from`, skipping one that has nothing to do (nothing to leave, no time to fade). */
@@ -189,8 +213,8 @@ function after(state: Switch, from: Phase, now: number, timing: Timing): Switch 
   const order: Phase[] = ['preparing', 'leaving', 'arriving', 'shown']
   for (let at = order.indexOf(from) + 1; at < order.length; at += 1) {
     const phase = order[at]!
-    if (phase === 'leaving' && (!state.outgoing || timing.leaveMs <= 0)) continue
-    if (phase === 'arriving' && timing.arriveMs <= 0) continue
+    if (phase === 'leaving' && (!state.outgoing || timing.leaveMs <= 0 || state.glide)) continue
+    if (phase === 'arriving' && arrivalMs(state, timing) <= 0) continue
     return { ...state, phase, since: now }
   }
   return state
@@ -210,7 +234,7 @@ export function due(state: Switch, now: number, timing: Timing = TIMING): number
     case 'leaving':
       return Math.max(0, state.since + timing.leaveMs - now)
     case 'arriving':
-      return Math.max(0, state.since + timing.arriveMs - now)
+      return Math.max(0, state.since + arrivalMs(state, timing) - now)
   }
 }
 
@@ -245,7 +269,7 @@ export function interactive(phase: Phase): boolean {
  * and none skips the fade in.
  */
 export function deadline(state: Switch, timing: Timing = TIMING): number {
-  return state.phase === 'arriving' ? Math.max(state.pressed + timing.capMs, state.since) + timing.arriveMs : state.pressed + timing.capMs
+  return state.phase === 'arriving' ? Math.max(state.pressed + timing.capMs, state.since) + arrivalMs(state, timing) : state.pressed + timing.capMs
 }
 
 /**
@@ -267,9 +291,11 @@ export function preparingMs(state: Pick<Switch, 'outgoing'>, timing: Timing = TI
  * slower than the fades (a busy machine; bee's WebKit, painting every 100–160 ms, where the drives saw it). The same
  * on every machine.
  */
-export function finish(state: Switch, now: number, timing: Timing = TIMING): Switch {
+export function finish(state: Switch, now: number, timing: Timing = TIMING, glide: () => boolean = () => false): Switch {
   if (state.phase === 'shown') return state
-  if (state.phase !== 'arriving' && timing.arriveMs > 0) return { ...state, phase: 'arriving', since: now }
+  /* From preparing, the cap decides as settling would have whether it glides. */
+  const going = state.phase === 'preparing' ? glided(state, glide) : state
+  if (state.phase !== 'arriving' && arrivalMs(going, timing) > 0) return { ...going, phase: 'arriving', since: now }
   return { ...state, phase: 'shown', since: now }
 }
 
@@ -345,6 +371,7 @@ export function looks(
         underlay: { from: { opacity: 1, ms: 0 }, to: { opacity: 1, ms: timing.leaveMs, easing: 'ease-out' } },
       }
     case 'arriving':
+      if (state.glide) return glideLooks(timing)
       /* The pages are live from here: never a filter on them. And from nothing: the fade out is ended by the
          clock, and on a busy machine it has not all been painted by then — measured, at 0.43 and at 1.00 —
          so what is left of it is cut rather than carried to their new places in full sight. */
@@ -361,6 +388,21 @@ export function looks(
         pages: { opacity: 1, ms: 0 },
         underlay: { from: { opacity: 0, ms: 0 }, to: { opacity: 0, ms: 0 } },
       }
+  }
+}
+
+/**
+ * A glide's layers, all drawn as they are, at once: what is on both kehikot moves and what comes or
+ * goes fades, each on its own (`host/glide.ts`, `canvas/useGlide.ts`) — the pages, the incoming
+ * chrome, and the still copy, whose containers carry the chrome of the ones on both to their new
+ * places. No underlay: no page is faded through.
+ */
+function glideLooks(timing: Timing): { incoming: Look; outgoing: Look; pages: Look; underlay: { from: Look; to: Look } } {
+  return {
+    incoming: { opacity: 1, ms: 0 },
+    outgoing: { opacity: 1, ms: 0 },
+    pages: { opacity: 1, ms: 0 },
+    underlay: { from: { opacity: 0, ms: 0 }, to: { opacity: 0, ms: 0 } },
   }
 }
 
@@ -405,11 +447,16 @@ export function seenAt(framings: readonly Framing[]): Map<string, Rect> {
  * context, its filters, whether it is away) is the live one: only where it is
  * drawn waits.
  */
-export function held(framings: readonly Framing[], seen: ReadonlyMap<string, Rect> | null): readonly Framing[] {
+export function held(framings: readonly Framing[], seen: ReadonlyMap<string, Rect> | null, told: ReadonlyMap<string, Told> | null = null): readonly Framing[] {
   if (!seen) return framings
   return framings.map((one) => {
     const was = seen.get(one.module.id)
-    return was ? { ...one, rect: was, shown: true } : { ...one, shown: false }
+    /* And what it is told beside the context, as it was when the switch began (`toldAt`, `host/glide.ts`):
+       the context is held with the pages, and a page told the kehikko arriving's prompt or filters with
+       the kehikko left's context was told twice, the first time something that was never so. */
+    const kept = told?.get(one.module.id)
+    const now = kept ? { ...one, ...kept } : one
+    return was ? { ...now, rect: was, shown: true } : { ...now, shown: false }
   })
 }
 
@@ -427,6 +474,9 @@ export function layoutOf(root: ParentNode | null): string | null {
   }
   return parts.join(' ')
 }
+
+/** Where a still copy keeps which container each copied one was. */
+export const LEFT_MODULE = 'data-left-module'
 
 /** The attributes a still copy must not carry: ids, and every hook something else finds a container by. */
 const NOT_COPIED = ['id', 'data-module', 'data-body', 'data-tour', 'data-frame', 'data-activity-flash', 'data-start-layout']
@@ -446,6 +496,9 @@ const NOT_COPIED = ['id', 'data-module', 'data-body', 'data-tour', 'data-frame',
 export function stillCopy(grid: Element): HTMLElement {
   const copy = grid.cloneNode(true) as HTMLElement
   for (const element of [copy, ...copy.querySelectorAll('*')]) {
+    /* Under a name nothing else looks for: which container this was, for a glide to take it out (`host/glide.ts`). */
+    const module = element.getAttribute('data-module')
+    if (module !== null) element.setAttribute(LEFT_MODULE, module)
     for (const name of NOT_COPIED) element.removeAttribute(name)
   }
   copy.setAttribute('data-outgoing', '')
