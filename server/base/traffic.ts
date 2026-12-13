@@ -328,6 +328,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/agent-views': 'the page reads which agents’ conversations it can show',
   '/host/step-record': 'the page reads a step’s record',
   '/host/orchestrator': 'the page reads the spaces that run their sub-spaces',
+  '/host/sessions/movable': 'the page reads which sessions the person may move to another space',
+  '/host/sessions/move': 'the person moves a session to another space',
   '/host/orchestrator/settings': 'the person sets the limits for spaces that run their sub-spaces',
   '/host/orchestrator/switch': 'the person switches a space’s running of its sub-spaces',
   '/host/orchestrator/stop': 'the person stops a space’s running of its sub-spaces',

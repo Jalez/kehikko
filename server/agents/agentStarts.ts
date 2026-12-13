@@ -222,7 +222,7 @@ const ISSUED_WHILE = `case when s.outcome in ('started', 'failed') then coalesce
   else (s.at > $hourAgo or t.made - s.at < ${RIGHT_AFTER_MS}) end`
 /** A start whose conversation is not known by a token. One that failed before any was accepted became none. */
 const NOT_KNOWN = "s.asker_session is not null and s.token is null and not (s.outcome = 'failed' and s.handle is null)"
-const nameOfId = (module: string, id: string): string => `${module}\n${id}`
+export const nameOfId = (module: string, id: string): string => `${module}\n${id}`
 
 /** What says two starts are the same one: the title and the brief, as they are sent, and the step they are for when there is one. */
 export const sameKey = (title: string, brief: string, step?: TaskStep | null, prepared?: string | null): string =>

@@ -269,6 +269,11 @@ export interface ContainerProps {
    */
   messagesUse?: { on: boolean; onChange(on: boolean): void }
   /**
+   * "Move to space…" (#817): the project whose sessions of this module may be filed under another space, when the
+   * module has any open in its Inbox. A row of the Container menu that opens `SessionMove`. Absent: no row.
+   */
+  moveSessions?: { project: number }
+  /**
    * "Expand" (`host/expand.ts`): whether this container is shown large over the canvas now, and the
    * person's change. A row of the Container menu while its page is showing and it is not folded.
    */

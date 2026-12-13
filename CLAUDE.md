@@ -1809,6 +1809,16 @@
   (`RECORDED_PLACE_PATH`, `server/agents/placeRoutes.ts`). An MCP session with no token
   is recorded by the host (`door_sessions`) only by `set_my_place` or the
   person's press on the Inbox ask. Never add a third place that keeps a place.
+- A session its module placed is MOVED by that module, asked by the host with
+  `conversations.finder`'s `bring` (compare-and-set; `server/agents/refile.ts`,
+  rules and words in `src/shared/refile.ts`, #817). Three may ask: the session
+  itself (`set_my_place`, anywhere in its project), a parent space's conversation
+  (`move_session`, from and to strictly below its space) and the person ("Move to
+  space…" in the Container menu, `POST /host/sessions/move`, `PAGE_ONLY`). Never
+  into another project, only under a space the project has. The host's own
+  `agent_starts.space` follows (`refiledStarts`); Inbox items and parent
+  wakes follow the module's re-report. Every refusal says the three ways
+  (`REFILE_WAYS`).
 - The token travels as `?kehikot-place=` on every Kehikot door URL, in a 0600
   per-session `--mcp-config` the Claude module writes. It is a pointer, not a
   credential.

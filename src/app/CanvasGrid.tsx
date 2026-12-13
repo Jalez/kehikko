@@ -92,7 +92,7 @@ export interface CanvasWiring {
   setGenerations: Dispatch<SetStateAction<Record<string, number>>>
   /** A sweep; `true` asks every manifest again. */
   look: (fresh: boolean) => unknown
-  open: { id: number; name: string } | null
+  open: { id: number; name: string; project?: number | null } | null
   openId: number | null
   about: ReturnType<typeof subjectOf>
   drawn: ReturnType<typeof useAppearance>
@@ -364,6 +364,8 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
           ? { on: !messagesMuted.has(presence.id), onChange: (on) => muteMessages(presence.id, !on) }
           : undefined
       }
+      /* "Move to space…" (#817): one of its sessions open in this project's Inbox filed under another space. */
+      moveSessions={open?.project != null && inbox.open.some((one) => one.module === presence.id && one.session) ? { project: open.project } : undefined}
       /* "Expand": shown large over the canvas for a while, and put back (`host/expand.ts`). */
       expand={
         open

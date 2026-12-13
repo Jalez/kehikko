@@ -330,6 +330,7 @@ describe('the host’s server, running', () => {
         'mark_disposition',
         'module_settings',
         'module_versions',
+        'move_session',
         'move_to_tree',
         'my_place',
         'my_worktree',

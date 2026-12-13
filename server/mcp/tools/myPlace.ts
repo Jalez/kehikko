@@ -21,6 +21,7 @@ import { chainWords } from '../chainWords.ts'
 import { missingSummaryWords } from './describeSpace.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import { linkWords } from './linkWords.ts'
+import { REFILE_WAYS } from '../../../src/shared/refile.ts'
 
 export const myPlaceTool = doorTool({
   name: 'my_place',
@@ -59,7 +60,9 @@ export const setMyPlaceTool = doorTool({
       + 'read_canvas prints, and the project is the one that kehikko stands in. It changes nothing on screen. The '
       + 'record is of this connection: an agent that restarts or reconnects is a new connection, and is placed '
       + 'again. It is also enough to message: a conversation Kehikot does not know as a session, in any folder, '
-      + 'can send_message from the place it records here, as a conversation outside Kehikot.',
+      + 'can send_message from the place it records here, as a conversation outside Kehikot. A session its agent module '
+      + 'placed is moved by that module, asked here: to any space of its own project, never into another project; its runs, '
+      + 'Inbox items and parent’s news follow it.',
     annotations: { title: 'Record this conversation’s space', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -201,20 +204,54 @@ function letGo(door: Door): void {
   if (door.unrecorded?.token) door.orchestration?.released?.(door.unrecorded.token)
 }
 
+/**
+ * `set_my_place` for a conversation its agent module placed (`via: 'token'`, Jalez/kehikko#817): the record is the
+ * module's, so the host ASKS the module to re-file it (`Refiles.move`, `conversations.finder`'s `bring`), in its own
+ * project only and only under a space the project has. Its runs follow it; its Inbox items and its parent's news follow
+ * its module's record.
+ */
+async function refileSelf(args: Record<string, unknown>, door: Door, here: Here): Promise<{ text: string; failed: boolean }> {
+  const refuse = (why: string) => ({ text: `${why} Nothing was moved.`, failed: true })
+  if (!door.refile || !here.module || !here.conversation) {
+    return refuse(`${belongsWords(here)} That record is ${here.module ?? 'its module'}'s, and this host cannot ask it to move it. ${REFILE_WAYS}`)
+  }
+  const project = here.project
+  if (project.missing) return { text: missingSaid(project), failed: true }
+  /* A session's record is kept inside its project: it is never filed into another one. */
+  if (args.project !== undefined || (args.kehikko !== undefined && args.kehikko !== null)) {
+    const where = decide({ ...door, here: null }, args)
+    if (where.ok && where.canvas.project !== project.id) {
+      return refuse(`This session is ${project.name}'s, and its record is kept in that project: it cannot be filed in another project. Start a session there instead.`)
+    }
+  }
+  const tree = spaceTreeView(project.path)
+  const askedSpace = spaceArgOf(args)
+  if (askedSpace === null) return refuse('space is a path of ids ("auth/login" or ["auth", "login"]), one id, or [] or "/" for Root, as read_canvas prints them.')
+  let ids: string[]
+  if (askedSpace) {
+    const found = spaceNamed(tree, askedSpace)
+    if (!found.ok) return refuse(`${found.why} read_canvas prints the spaces.`)
+    ids = found.ids
+  } else if (args.epic === null) ids = []
+  else if (typeof args.epic === 'string') {
+    const parts = Array.isArray(args.parts) ? args.parts.filter((one): one is string => typeof one === 'string') : []
+    ids = parts.length === 1 ? [args.epic, parts[0]!] : [args.epic]
+  } else return refuse('set_my_place needs space (a path of ids, or one id, as read_canvas prints them).')
+  const from = { epic: here.epic, parts: [...here.parts], kehikko: null, ...(here.space && here.space.length > 1 ? { space: [...here.space] } : {}) }
+  const moved = await door.refile.move({ project, module: here.module, session: here.conversation, to: ids, who: { by: 'self' }, from })
+  if (!moved.ok) return refuse(moved.why)
+  return { text: `Moved. ${moved.said}\nEvery tool here answers about the new place from your next call. Nothing on screen changed.`, failed: false }
+}
+
 /** `set_my_place`: record this MCP session's place — an existing epic of the project, or none. */
-function setMyPlace(args: Record<string, unknown>, door: Door): { text: string; failed: boolean } {
+async function setMyPlace(args: Record<string, unknown>, door: Door): Promise<{ text: string; failed: boolean }> {
   if (!door.places || !door.session) {
     return {
       text: 'This call carried no session of this door (Mcp-Session-Id), so there is nothing to record a place for. A client that keeps the session it is given at initialize can be recorded.',
       failed: true,
     }
   }
-  if (door.here?.via === 'token') {
-    return {
-      text: `${belongsWords(door.here)} That record is ${door.here.module ?? 'the module'}'s, and stays as it is: to move the conversation, the person makes it another place's own there. Name the kehikko or space in a call to act elsewhere once.`,
-      failed: true,
-    }
-  }
+  if (door.here?.via === 'token') return refileSelf(args, door, door.here)
   const where = decide({ ...door, here: null }, args)
   if (!where.ok) return { text: where.why, failed: true }
   const project = where.canvas.project === null ? null : projectById(door.db, where.canvas.project)

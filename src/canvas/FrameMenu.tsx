@@ -1,6 +1,7 @@
 import {
   AppWindow,
   Ellipsis,
+  FolderInput,
   Maximize2,
   MessageSquareText,
   Minimize2,
@@ -97,6 +98,7 @@ export function frameEntriesOf(parts: FrameParts): FrameEntry[] {
   if (parts.onSkills && skillsSaying(parts.skills, parts.name)) out.push('skills')
   if (parts.inbox) out.push('inbox')
   if (parts.messages) out.push('messages')
+  if (parts.move) out.push('move')
   out.push('prompts')
   if (parts.reload) out.push('reload')
   if (parts.restart) out.push('restart')
@@ -194,6 +196,12 @@ export function FrameRows({ parts, entries }: { parts: FrameParts; entries: read
           <span className="flex-1">{MESSAGES_USE}</span>
           {parts.messages.on ? null : <span className="text-muted-foreground text-[10px]">muted</span>}
         </DropdownMenuCheckboxItem>
+      ) : null}
+      {has('move') && parts.move ? (
+        <DropdownMenuItem className={ROW} title={`file one of ${name}'s sessions under another space of this project`} data-frame="move" onSelect={parts.move.onMove}>
+          <FolderInput className="text-muted-foreground size-3.5" />
+          <span className="flex-1">Move to space…</span>
+        </DropdownMenuItem>
       ) : null}
       {has('prompts') ? (
         <DropdownMenuItem

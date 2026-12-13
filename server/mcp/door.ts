@@ -31,6 +31,8 @@ import type { ParentCaller } from '../../src/shared/orchestrator.ts'
 import type { WorktreeHad } from '../../src/shared/worktreeOnDemand.ts'
 
 import type { SpacePreview } from '../../src/shared/spaceLifecycle.ts'
+import type { Refiler } from '../../src/shared/refile.ts'
+import type { ConversationPlace } from 'kehikot-module-protocol'
 /**
  * What the host's own door is handed, and what a tool answers.
  *
@@ -397,6 +399,13 @@ export interface Door {
   late?: Pick<LateDoors, 'kick' | 'refresh' | 'toolsFor' | 'find' | 'call'>
   /** The calling session's own place token, when it has one: what a relayed call carries, as its direct call would. */
   placeToken?: string | null
+  /**
+   * Re-filing a session under another space through the module that keeps its record (`server/agents/refile.ts`,
+   * Jalez/kehikko#817): `set_my_place` for a session's own, `move_session` for a parent's. Absent: neither can.
+   */
+  refile?: {
+    move(ask: { project: Project; module: string; session: string; to: readonly string[]; who: Refiler; from?: ConversationPlace | null }): Promise<{ ok: true; said: string; to: string[] } | { ok: false; why: string }>
+  }
   /** Sessions and places: what `my_place` and `set_my_place` need. See `doorPlaces.ts`. */
   places?: {
     /** A new MCP session, for `initialize`. `client` is what the client calls itself. */

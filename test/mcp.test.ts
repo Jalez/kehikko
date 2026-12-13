@@ -129,6 +129,7 @@ describe('the door says what it is and what it offers', () => {
       'mark_disposition',
       'module_settings',
       'module_versions',
+      'move_session',
       'move_to_tree',
       'my_place',
       'my_worktree',

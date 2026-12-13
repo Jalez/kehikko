@@ -15,6 +15,7 @@ import { call, mcp, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { ASK_PREFIX, absentFrom, doorsFor, guardsOn, modulesOn, nameFor, placeDesk, withToken, type ModuleAbout } from '../server/agents/placeRoutes.ts'
 import { addProject, projectById, relinkProject, type Project } from '../server/projects/projects.ts'
+import { REFILE_WAYS } from '../src/shared/refile.ts'
 
 /**
  * Each conversation knows its OWN place (protocol 2.4.0): what a record says,
@@ -425,11 +426,12 @@ describe('a conversation nobody started from a place', () => {
     expect((await doorFor(null, session)).here?.epic).toBe('methods')
   })
 
-  test('a conversation with a token cannot be re-recorded by set_my_place: the module’s record stays', async () => {
+  test('a conversation with a token is never re-recorded by the host: with no way to ask its module, set_my_place says the ways', async () => {
     await issue(TOKEN_A, canvas.key)
     const refused = await text('set_my_place', await doorFor(TOKEN_A, openSession(db, 'x')), { epic: 'results' })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]!.text).toContain('That record is kehikot.claude')
+    expect(refused.content[0]!.text).toContain(REFILE_WAYS)
   })
 
   test('a tool that fell back to the person’s view says so', async () => {
