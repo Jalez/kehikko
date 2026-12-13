@@ -1563,7 +1563,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
  * one, adopting tracker items, a module's call of another module's service, and parent spaces running
  * their sub-spaces. What is made further down is reached through functions.
  */
-const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes } = agentsWiring({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes } = agentsWiring({
   db,
   book,
   inbox,
@@ -2381,6 +2381,7 @@ const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
 /* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
 const lifecycleRoutes = { route: async (request: Request, url: URL) => (await checkoutCare.route(request, url)) ?? spaceLifeRoutes.route(request, url) }
+const parentRoutes = { route: async (request: Request, url: URL) => (await orchestratorRoutes.route(request, url)) ?? refileRoutes.route(request, url) }
 /* Which agent modules' conversation view the page can frame (a draft's conversation, `DraftConversation.tsx`). */
 const agentViewRoutes = agentViewsDesk(() => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))))
 /* What the spaces' states are worked out from (protocol 2.121.0): on each read, from what the host holds. `spaceStates.ts`. */
@@ -2699,6 +2700,8 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
+    /* A session re-filed under another space by its module, asked here: set_my_place's own, move_session's for a parent (#817). `refile.ts`. */
+    refile: refiles,
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -2944,7 +2947,8 @@ async function answerRequest(request: Request): Promise<Response> {
     if (stepPageAnswer) return stepPageAnswer
 
     /* Parent spaces' limits, switches, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
-    const orchestratorAnswer = await orchestratorRoutes.route(request, url)
+    /* And the person's "Move to space…" for a session (#817): its module asked to re-file it. `agents/refile.ts`. */
+    const orchestratorAnswer = await parentRoutes.route(request, url)
     if (orchestratorAnswer) return orchestratorAnswer
 
     /* A space's own worktree, made. `projects/spaceCheckout.ts`. */

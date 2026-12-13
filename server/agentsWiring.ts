@@ -14,6 +14,8 @@ import { Adoption, kehikkoOf } from './agents/adoption.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
+import { callModule } from './agents/agentSession.ts'
+import { Refiles, refileDesk, refiledStarts } from './agents/refile.ts'
 import { survivedRestart, type RestartDeps } from './agents/restartRuns.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { atWork } from './agents/atWork.ts'
@@ -351,6 +353,21 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     changed: (project) => wakes.mapChanged(project),
   })
   const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
+  /* A session re-filed under another space through the module that keeps its record (#817): itself, its parent, the person. `refile.ts`. */
+  const refiles = new Refiles({
+    providers: (service, root) => servicesHere(service, root, null),
+    post: (module, path, body, ms) => callModule({ originOf: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id)?.url ?? null }, module, path, body, ms),
+    tree: (root) => spaceTreeView(root),
+    entries: (project) => inbox.open(project),
+    kehikkoOf: (project, space) => kehikkoOf(listCanvases(db), project, null, keyOf(space), spaceKehikot.all())?.key ?? null,
+    refiled: (project, module, session, space) => refiledStarts(db, project, module, session, space),
+    nameOf: spokenName,
+    changed: (project) => {
+      wakes.inboxChanged(project, inbox.rev(project))
+      wakes.mapChanged(project)
+    },
+  })
+  const refileRoutes = refileDesk({ db, refiles, tree: (root) => spaceTreeView(root) })
 
-  return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes }
+  return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes }
 }

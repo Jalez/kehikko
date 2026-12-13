@@ -122,6 +122,8 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   close_run: { kind: 'allowed', acts: true },
   /* A parent's own act on a start it queued (#744); refused while the person has stopped the space above it. */
   cancel_start: { kind: 'allowed', acts: true },
+  /* A parent's own act on a session of its subtree (#817): the tool holds it to that subtree and its own project. */
+  move_session: { kind: 'allowed', acts: true },
 }
 
 /** Whether an argument names a project other than this one: by `project`, or by a kehikko of another project. */

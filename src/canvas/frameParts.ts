@@ -35,6 +35,11 @@ export interface FrameParts {
    */
   messages?: { on: boolean; onChange(on: boolean): void }
   /**
+   * "Move to space…" (`SessionMove.tsx`, #817): for a module with sessions open in the project's Inbox, the dialog
+   * that files one of them under another space. Absent: no row.
+   */
+  move?: { onMove(): void }
+  /**
    * "Expand" / "Shrink back" (`host/expand.ts`): the container shown large over the canvas for a
    * while, and put back. Nothing in the arrangement changes. Absent: no row.
    */

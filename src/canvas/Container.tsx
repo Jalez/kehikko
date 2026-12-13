@@ -17,7 +17,7 @@ import { useFeedback } from './Feedback.tsx'
 import { layoutOf, modeFor, pinsFor } from '@/host/headerOffer.ts'
 import { noticeOf } from '@/host/standing.ts'
 import { foldDrawn, rowsHide, type ShowRows } from '@/shared/rows.ts'
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { releaseShown } from '@/shared/source.ts'
 import { versionLabel } from '@/host/versions.ts'
 import { drawsOwnTile } from '@/host/tile.ts'
@@ -25,6 +25,7 @@ import { headerContent } from '@/host/containerView.ts'
 import { ContainerBody } from './ContainerBody.tsx'
 import type { ContainerProps } from './containerProps.ts'
 import { ContainerHeader } from './ContainerHeader.tsx'
+import { SessionMove } from './SessionMove.tsx'
 import { useContainerResize } from './useContainerResize.ts'
 
 /**
@@ -125,6 +126,7 @@ export function Container({
   onActivitySeen,
   inboxUse,
   messagesUse,
+  moveSessions,
   expand,
   find = null,
   beneath,
@@ -167,6 +169,7 @@ export function Container({
      (`host/headerOffer.ts`): the module's menus, the gear and the Container rows all come from it, so
      the same things are reachable at every width and folded, and each in one place. */
   const feedback = useFeedback(presence.id)
+  const [moving, setMoving] = useState(false)
   /* The module's own row controls: buttons while there is room, rows of the "⋯" under 220 px. */
   const controlParts: ControlParts = {
     name,
@@ -195,6 +198,7 @@ export function Container({
     onPrompts,
     inbox: inboxUse,
     messages: messagesUse,
+    move: moveSessions ? { onMove: () => setMoving(true) } : undefined,
     expand: expand && showing.kind === 'page' && !collapsed && !oneEpic ? expand : undefined,
     standing: collapsed && standing ? standingRows(standing, pressing, () => onCollapse(false)) : undefined,
     controls: controlParts,
@@ -386,6 +390,7 @@ export function Container({
         onRestart={onRestart}
         onReload={onReload}
       />
+      {moveSessions ? <SessionMove project={moveSessions.project} module={presence.id} name={name} open={moving} onClose={() => setMoving(false)} /> : null}
     </div>
   )
 }

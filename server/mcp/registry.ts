@@ -14,6 +14,7 @@ import { messageTools } from './tools/messages.ts'
 import { moduleSettings } from './tools/moduleSettings.ts'
 import { noticeBoardTools } from './tools/notices.ts'
 import { orchestratorTools } from './tools/orchestrator.ts'
+import { moveSessionTool } from './tools/moveSession.ts'
 import { myPlaceTool, setMyPlaceTool } from './tools/myPlace.ts'
 import { openAddress } from './tools/openAddress.ts'
 import { placeModules } from './tools/placeModules.ts'
@@ -94,6 +95,7 @@ const REGISTERED: readonly Tool[] = [
   ...noticeBoardTools,
   /* The project orchestrator's own (protocol 2.122.0): listed to all, answered for it alone. `tools/orchestrator.ts`. */
   ...orchestratorTools,
+  moveSessionTool,
 ]
 
 const BY_NAME: ReadonlyMap<string, Tool> = new Map(REGISTERED.map((tool) => [tool.name, tool]))

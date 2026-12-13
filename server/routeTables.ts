@@ -23,6 +23,7 @@ import { PERF_ROUTES } from './page/perfRoutes.ts'
 import { PERSON_ROUTES } from './settings/personRoutes.ts'
 import { NOTICE_ROUTES } from './notices/noticeRoutes.ts'
 import { ORCHESTRATOR_ROUTES } from './agents/orchestrator/routes.ts'
+import { REFILE_ROUTES } from './agents/refile.ts'
 import { VISIT_ROUTES } from './projects/pickerOrder.ts'
 import { PROJECT_ROUTES } from './projects/projectRoutes.ts'
 import { RESTART_MODULE_ROUTES } from './modules/restartModule.ts'
@@ -53,6 +54,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   AGENT_RELOAD_ROUTES,
   AGENT_RESTART_ROUTES,
   AGENT_ROUTES,
+  REFILE_ROUTES,
   AGENT_SETTINGS_ROUTES,
   ANYWAY_ROUTES,
   ARRANGING_ROUTES,
