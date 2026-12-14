@@ -66,6 +66,10 @@ describe('the news that a module came up', () => {
     wakes.listen((news) => heard.push(news))
     wakes.registryChanged()
     wakes.registryChanged({ swept: 7, presences: [] })
-    expect(heard).toEqual([{ registry: true }, { registry: true, modules: { swept: 7, presences: [] } }])
+    /* `topics` (protocol 2.179.0): the registry topic's revision, moved by each. */
+    expect(heard).toEqual([
+      { registry: true, topics: { registry: expect.stringMatching(/^[A-Za-z0-9_-]+\.\d+$/) } },
+      { registry: true, modules: { swept: 7, presences: [] }, topics: { registry: expect.stringMatching(/^[A-Za-z0-9_-]+\.\d+$/) } },
+    ])
   })
 })

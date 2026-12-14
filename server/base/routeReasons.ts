@@ -12,6 +12,8 @@
 export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/call': 'a module asks',
   '/host/watch': 'the page waits for news',
+  '/host/news': 'a module’s server follows news',
+  '/host/news/feeds': 'how the modules’ news feeds stand',
   '/host/modules': 'the page reads the modules',
   '/host/frame-code': 'the page asks a fresh code to open a module’s frame with',
   '/host/session': 'the page asks the nonce for its writes',

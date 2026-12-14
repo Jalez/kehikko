@@ -2,7 +2,8 @@ import type { ArrangeNote } from '../../src/shared/arrange.ts'
 import type { PageRead } from '../../src/shared/pageRead.ts'
 import type { SettingsOrder } from '../../src/shared/settingsJump.ts'
 import type { InboxOrder } from '../../src/shared/inboxLine.ts'
-import type { ContentChange } from 'kehikot-module-protocol'
+import { NEWS_INBOX, NEWS_NOTICES, NEWS_ORCHESTRATION, NEWS_PROJECTS, NEWS_REGISTRY, NEWS_TRACKER, CONTENT_HOST, CONTENT_MESSAGES, type ContentChange } from 'kehikot-module-protocol'
+import { NewsLedger } from './newsLedger.ts'
 import { HeldOrders, type OrderKind } from './heldOrders.ts'
 
 /**
@@ -95,7 +96,10 @@ import { HeldOrders, type OrderKind } from './heldOrders.ts'
  * has said why a ref closed. Still not the marks themselves, for the reason
  * above.
  */
-export type News =
+export type News = NewsKind & { topics?: Topics }
+
+/** One piece of news, before the revisions of what it moved ride on it (`#tell`). */
+type NewsKind =
   /* `folded` rides on the first kind and is the one thing here that says WHO:
      see `FoldNote`. A page that does not know the field re-reads the kehikko,
      which is all the first kind ever asked of it. */
@@ -158,6 +162,15 @@ export type News =
   /* The marks of agents' restarts on containers changed (`agentRestarts.ts`): one was made, or the person took
      one off. Carries nothing; the page re-reads `/host/agent-restarts`. */
   | { agentRestarts: true }
+  /* Protocol 2.179.0: a project's notice board moved (a notice posted, kept, declined or ended). The page reads
+     `/host/notices` again, and only then. Before this, every Inbox revision read it again. */
+  | { notices: number }
+
+/**
+ * Protocol 2.179.0: what rides on every piece of news that moved a topic — the topics it moved and each one's revision
+ * now (`NewsLedger`). A reader of one topic reads again only when ITS revision moved; a page before it ignores the field.
+ */
+export type Topics = Record<string, string>
 
 /**
  * One item of a module's header to press, handed to the page that has the
@@ -288,6 +301,8 @@ export type { ArrangeNote } from '../../src/shared/arrange.ts'
 type Woken = (news: News) => void
 
 export class Wakes {
+  /** Protocol 2.179.0: the revision of every topic, per project, and the module servers' feeds (`/host/news`). */
+  readonly news: NewsLedger
   #listeners = new Set<Woken>()
   /** Which page each stream said it is, for the one kind that is addressed. Absent for a stream that named none. */
   #pages = new Map<Woken, string>()
@@ -300,6 +315,10 @@ export class Wakes {
    * streams an order is written to, and nothing is trusted on the strength
    * of it.
    */
+  constructor(news: NewsLedger = new NewsLedger()) {
+    this.news = news
+  }
+
   listen(woken: Woken, page: string | null = null): () => void {
     this.#listeners.add(woken)
     if (page !== null) {
@@ -415,7 +434,7 @@ export class Wakes {
    * `modules`: the reading itself, when the host has just made it (see `News`).
    */
   registryChanged(modules?: unknown): void {
-    this.#tell(modules === undefined ? { registry: true } : { registry: true, modules })
+    this.#tell(modules === undefined ? { registry: true } : { registry: true, modules }, this.#moved(null, NEWS_REGISTRY))
   }
 
   /**
@@ -452,7 +471,7 @@ export class Wakes {
    * pointed at the folder it moved to. Sent by the route that did it.
    */
   projectsChanged(): void {
-    this.#tell({ projects: true })
+    this.#tell({ projects: true }, this.#moved(null, NEWS_PROJECTS))
   }
 
   /**
@@ -471,7 +490,7 @@ export class Wakes {
    * about the objection above.
    */
   epicsChanged(project: number): void {
-    this.#tell({ epics: project })
+    this.#tell({ epics: project }, this.#moved(project, CONTENT_HOST))
   }
 
   /**
@@ -491,7 +510,7 @@ export class Wakes {
    * the parent spaces). The wire keeps the older name, `map`.
    */
   mapChanged(project: number): void {
-    this.#tell({ map: project })
+    this.#tell({ map: project }, this.#moved(project, 'spaces'))
   }
 
   /**
@@ -499,7 +518,7 @@ export class Wakes {
    * kept, or a person saw, dismissed or forgot something. See `server/inbox/inbox.ts`.
    */
   inboxChanged(project: number, rev: number): void {
-    this.#tell({ inbox: project, rev })
+    this.#tell({ inbox: project, rev }, this.#moved(project, NEWS_INBOX))
   }
 
   /**
@@ -507,7 +526,8 @@ export class Wakes {
    * may have moved nothing, so an agent's words in the Inbox wake no page to read these again.
    */
   readsChanged(project: number, read: PageRead): void {
-    this.#tell({ reads: project, read })
+    /* The parents' view is the project's orchestration: its runs, queue, budget and switches. */
+    this.#tell({ reads: project, read }, read === 'parents' ? this.#moved(project, NEWS_ORCHESTRATION) : undefined)
   }
 
   /**
@@ -516,7 +536,7 @@ export class Wakes {
    * something to re-read: never what a message says.
    */
   messagesChanged(project: number): void {
-    this.#tell({ messages: project })
+    this.#tell({ messages: project }, this.#moved(project, CONTENT_MESSAGES))
   }
 
   /**
@@ -528,7 +548,8 @@ export class Wakes {
    * in `context.tracker`, and every module that `reacts` to `tracker` re-asks.
    */
   trackerChanged(project: number, signal: { at: string | null; refreshing: boolean }): void {
-    this.#tell({ tracker: project, at: signal.at, refreshing: signal.refreshing })
+    /* Only a reading that landed moves the topic: a read that started has nothing new to read yet. */
+    this.#tell({ tracker: project, at: signal.at, refreshing: signal.refreshing }, signal.refreshing ? undefined : this.#moved(project, NEWS_TRACKER))
   }
 
   /**
@@ -539,13 +560,28 @@ export class Wakes {
    * to `content` re-reads what it shows.
    */
   contentChanged(project: number, changes: ContentChange[]): void {
-    this.#tell({ content: project, changes })
+    const moved = this.news.contentMoved(project, changes)
+    this.#tell({ content: project, changes }, moved.length ? Object.fromEntries(moved.map((one) => [one.topic, one.rev])) : undefined)
   }
 
-  #tell(news: News): void {
+  /**
+   * Protocol 2.179.0: say that a project's notice board moved — a notice posted, kept, declined, ended or out of date.
+   * Sent by the board's one writer (`noticesChanged` in `server.ts`).
+   */
+  noticesChanged(project: number): void {
+    this.#tell({ notices: project }, this.#moved(project, NEWS_NOTICES))
+  }
+
+  /** Move one topic, and answer what rides on the page's news for it. */
+  #moved(project: number | null, topic: string): Topics {
+    return { [topic]: this.news.move(project, topic) }
+  }
+
+  #tell(news: NewsKind, topics?: Topics): void {
+    const told = topics ? { ...news, topics } : news
     for (const listener of [...this.#listeners]) {
       try {
-        listener(news)
+        listener(told)
       } catch {
         /* A closed stream. It will be removed when its own cleanup runs. */
       }
