@@ -4,7 +4,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { DEFAULT_FRAME_ORIGINS, HOST_ENV } from 'kehikot-module-protocol/serve'
 import { START_TOKEN_ENV } from 'kehikot-module-protocol'
 import { secretEnv } from '../base/launchSecret.ts'
-
+import { idleGcEnv } from './idleGc.ts'
 import type { Registration } from './registrations.ts'
 
 /**
@@ -443,7 +443,7 @@ export function start(run: Runnable, exited?: (code: number | null) => void): St
       cwd: run.dir,
       env: {
         ...process.env,
-        ...originEnv(process.env),
+        ...originEnv(process.env), ...idleGcEnv(),
         ...(run.port === null ? {} : { PORT: String(run.port) }),
         ...(run.env ?? {}),
         /* Why it is being started again, when the host knows (protocol 2.110.0, `restartHold.ts`). */

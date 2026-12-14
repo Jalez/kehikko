@@ -11,6 +11,7 @@ export interface CheckOptions {
 export const RULES: string[]
 export function mask(text: string): string
 export function where(el: Element): string
+export function axeSaid(target: unknown): string
 export function accessibleName(el: Element): string
 export function checkUi(doc: Document, options?: CheckOptions): Violation[]
 export function watchUi(win: Window, send: (found: Violation[]) => void): { flush(): Promise<Violation[]>; found(): Violation[] }
