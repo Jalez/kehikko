@@ -23,7 +23,7 @@ import type { FactsSaid } from './stepStatus.ts'
  */
 
 /** How long an answer stands when no report says its conversation moved. */
-export const KEEP_MS = 60_000
+export const KEEP_MS = 5 * 60_000
 
 /** One ask's answer, and the conversation its module says the token is (`sessionIdOf`), when it says. */
 export interface FactsAnswer {
