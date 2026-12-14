@@ -31,6 +31,7 @@ import { RESTART_ROUTES } from './modules/restartRoutes.ts'
 import type { RouteTable } from './base/routes.ts'
 import { AGENT_VIEW_ROUTES } from './agents/agentViews.ts'
 import { SERVER_ASK_ROUTES } from './answers/serverAsk.ts'
+import { NEWS_ROUTES } from './page/newsRoute.ts'
 import { SERVICE_CALL_ROUTES } from './agents/serviceCallRoutes.ts'
 import { SETTINGS_ROUTES } from './settings/settingsRoutes.ts'
 import { SKILL_ROUTES } from './agents/skills.ts'
@@ -82,6 +83,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   RESTART_MODULE_ROUTES,
   RESTART_ROUTES,
   SERVER_ASK_ROUTES,
+  NEWS_ROUTES,
   SERVICE_CALL_ROUTES,
   SETTINGS_ROUTES,
   SKILL_ROUTES,

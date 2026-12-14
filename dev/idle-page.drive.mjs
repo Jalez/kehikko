@@ -49,7 +49,8 @@ try {
       if (got.data.calls.length < 5000) return
     }
   }
-  browser = await pw.chromium.launch()
+  /* `CHROME_PATH`: a browser of this machine's own, where Playwright's is not the version it wants. */
+  browser = await pw.chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true } : {})
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   /* Nothing is asked of GitHub's release list for the What's new notice: it would go nowhere anyway. */
   await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
@@ -95,6 +96,11 @@ try {
     const items = [{ id: 'conversation-1', state, label: state === 'working' ? 'At work' : 'Finished', session: 'session-1' }]
     const said = await fetch(`${api}/host/inbox/report`, { method: 'POST', headers: asPage, body: JSON.stringify({ project, module: 'kehikot.alpha', name: 'Alpha', items }) })
     if (!said.ok) throw new Error(`reporting a turn: ${said.status} ${await said.text()}`)
+    /* SPACES=1: a parent space switched off and on again each turn, as the orchestrator's starts and stops move the spaces. */
+    if (process.env.SPACES === '1') {
+      const switched = await fetch(`${api}/host/orchestrator/switch`, { method: 'POST', headers: asPage, body: JSON.stringify({ project, space: [], off: turns % 2 === 0 }) })
+      if (!switched.ok) throw new Error(`switching the root space: ${switched.status} ${await switched.text()}`)
+    }
     turns += 1
     await sleep(TURN_MS)
   }
@@ -110,6 +116,12 @@ try {
   const busy = rows.filter((row) => row.at >= busyFrom && row.at <= busyUntil && row.side === 'in' && row.caller?.kind === 'host' && path(row).startsWith('/host/') && path(row) !== '/host/watch')
   const busyBy = new Map()
   for (const row of busy) busyBy.set(`${row.kind} ${path(row)}`, (busyBy.get(`${row.kind} ${path(row)}`) ?? 0) + 1)
+  /* Protocol 2.179.0: the page's own readers, per minute during the burst — each should read only when its topic moved. */
+  const minutes = (busyUntil - busyFrom) / 60_000
+  for (const read of ['/host/inbox', '/host/notices', '/host/epics', '/host/orchestrator']) {
+    const n = busy.filter((row) => path(row) === read).length
+    console.log(`  READERS ${read}: ${n} in the burst, ${(n / minutes).toFixed(1)} a minute`)
+  }
   console.log(`  everything the page (and this drive's reports) asked meanwhile: ${busy.length}`)
   for (const [key, n] of [...busyBy].sort((a, b) => b[1] - a[1])) console.log(`      ${String(n).padStart(3)}  ${key}`)
   if (process.env.CHECK === '1' && reread.length > MOST_REREADS) {
