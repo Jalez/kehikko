@@ -8,9 +8,10 @@ import {
   exeName,
   GONE_SAID,
   owners,
+  FOUND_MS,
   parseLsofPeers,
-  parseNetstat,
   PeerLookup,
+  PEERS_MS,
   remoteCaller,
   type Found,
 } from '../server/base/callers.ts'
@@ -19,28 +20,30 @@ import { receivedRow, tag } from '../server/base/traffic.ts'
 
 /*
  * Who sent a request the host received (protocol 2.25.0): the client's port → the pid at that end
- * (netstat, else lsof) → its parents (ps) → the nearest owner this host knows, named in a person's
+ * (lsof of the host's port) → its parents (ps) → the nearest owner this host knows, named in a person's
  * words. Every program here is stubbed: nothing runs.
  */
 
 const HOST_PORT = 4180
 const SELF = 500
 
-/* macOS 15's `netstat -anv -p tcp`: the client end of each connection to the host, and the host's own ends. */
-const NETSTAT = [
-  'Active Internet connections (including servers)',
-  'Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options           gencnt    flags   flags1 usecnt rtncnt fltrs',
-  'tcp4       0      0  127.0.0.1.4180         127.0.0.1.51001        ESTABLISHED         1678          244  407552  146988              bun:500  00102 00000004 0000000003756a25 00000081 01000800      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51001        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988              bun:601  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51002        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988             curl:902  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51003        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988          2.1.310:950  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51004        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988           claude:611  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51005        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988 Google Chrome He:700  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp6       0      0  ::1.51006              ::1.4180               ESTABLISHED          540          787  408128  146988              bun:801  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp4       0      0  127.0.0.1.51007        127.0.0.1.4180         ESTABLISHED          540          787  408128  146988           Kehikot:400  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000',
-  'tcp46      0      0  *.8021                 *.*                    LISTEN                 0            0  131072  131072              bun:801  00000 00000006 0000000003756e3e 00000000 00000800      1      0 000000',
-  'tcp4       0      0  127.0.0.1.4180         *.*                    LISTEN                 0            0  131072  131072              bun:500  00000 00000006 0000000003756e3e 00000000 00000800      1      0 000000',
-].join('\n')
+/* `lsof -nP -iTCP:4180 -sTCP:ESTABLISHED -F pn`: both ends of each connection to the host, the pid at each. */
+const LSOF = [
+  ['500', '127.0.0.1:4180->127.0.0.1:51001'],
+  ['601', '127.0.0.1:51001->127.0.0.1:4180'],
+  ['902', '127.0.0.1:51002->127.0.0.1:4180'],
+  ['950', '127.0.0.1:51003->127.0.0.1:4180'],
+  ['611', '127.0.0.1:51004->127.0.0.1:4180'],
+  ['700', '127.0.0.1:51005->127.0.0.1:4180'],
+  ['801', '[::1]:51006->[::1]:4180'],
+  ['400', '127.0.0.1:51007->127.0.0.1:4180'],
+  ['603', '127.0.0.1:51008->127.0.0.1:4180'],
+]
+  .map(([pid, name]) => `p${pid}\nf12\nn${name}`)
+  .join('\n')
+
+/* `lsof -nP -iTCP -sTCP:LISTEN -F pn`: Notes, started by hand, listens on 8021. */
+const LISTEN = 'p801\nf7\nn*:8021\np500\nf9\nn127.0.0.1:4180\n'
 
 /*
  * 400 Kehikot (the desktop app) → 500 the host. 600 a module the host started (Paper, its group
@@ -55,6 +58,7 @@ const PS = [
   '  500   400   500 bun',
   '  600   500   600 sh',
   '  601   600   600 bun',
+  '  603   600   600 git',
   '  610   500   610 sh',
   '  611   610   610 claude',
   '  700     1   700 Google Chrome He',
@@ -70,12 +74,14 @@ const PS = [
 
 function stubbed(over: Partial<Record<string, string | null>> = {}) {
   const ran: string[][] = []
+  const clock = { now: 1_000_000 }
   const run = async (argv: string[]) => {
     ran.push(argv)
     const key = argv[0]!
     if (key === 'lsof' && argv.includes('txt')) return over.txt ?? (argv.includes('950') ? 'p950\nftxt\nn/Users/me/.local/share/claude/versions/2.1.310\n' : null)
     if (key in over) return over[key] ?? null
-    if (key === 'netstat') return NETSTAT
+    if (key === 'lsof' && argv.includes('-sTCP:LISTEN')) return LISTEN
+    if (key === 'lsof' && argv.includes('-sTCP:ESTABLISHED')) return LSOF
     if (key === 'ps') return PS
     return null
   }
@@ -83,35 +89,23 @@ function stubbed(over: Partial<Record<string, string | null>> = {}) {
     run,
     port: HOST_PORT,
     self: SELF,
-    netstat: true,
+    now: () => clock.now,
     started: () => [
       { module: 'kehikot.paper', pid: 600, group: true },
       { module: 'kehikot.claude', pid: 610, group: true },
     ],
     unstarted: () => [{ module: 'kehikot.notes', port: 8021 }],
   })
-  return { lookup, ran }
+  return { lookup, ran, clock }
 }
 
 const NAMES = { paper: 'Paper', claude: 'Claude', notes: 'Notes' } as Record<string, string>
 const names = { module: (id: string) => NAMES[id.replace('kehikot.', '')] ?? id }
 
 describe('reading who holds a connection', () => {
-  test('netstat: each connection to the host by the client’s port, with its pid; names with spaces; listeners', () => {
-    const rows = parseNetstat(NETSTAT)
-    expect(rows.find((row) => row.localPort === 51002)).toMatchObject({ remotePort: HOST_PORT, pid: 902, state: 'ESTABLISHED' })
-    expect(rows.find((row) => row.localPort === 51005)!.pid).toBe(700)
-    expect(rows.find((row) => row.localPort === 51006)).toMatchObject({ localHost: '::1', pid: 801 })
-    expect(rows.find((row) => row.localPort === 8021)).toMatchObject({ state: 'LISTEN', pid: 801 })
-  })
-
-  test('an older netstat, with the pid as a number after the windows', () => {
-    const old = 'tcp4       0      0  127.0.0.1.51002        127.0.0.1.4180         ESTABLISHED 408128  146988    902      0 00102 00000000'
-    expect(parseNetstat(old)[0]).toMatchObject({ localPort: 51002, pid: 902 })
-  })
-
-  test('lsof, where netstat says no pids', () => {
+  test('lsof: each connection to the host by the client’s port, with its pid; IPv6 in brackets', () => {
     expect(parseLsofPeers('p902\nn127.0.0.1:51002->127.0.0.1:4180\np500\nn127.0.0.1:4180->127.0.0.1:51002\n')[0]).toMatchObject({ localPort: 51002, remotePort: 4180, pid: 902 })
+    expect(parseLsofPeers(LSOF).find((row) => row.localPort === 51006)).toMatchObject({ localHost: '::1', remotePort: 4180, pid: 801 })
   })
 })
 
@@ -189,15 +183,75 @@ describe('peer port → pid → owner', () => {
     expect(await lookup.find(51002)).toBeNull()
   })
 
-  test('cheap: one netstat for lookups asked together, none for a connection already known, ps kept', async () => {
+  const count = (ran: string[][], what: 'connections' | 'ps') =>
+    ran.filter((argv) => (what === 'ps' ? argv[0] === 'ps' : argv[0] === 'lsof' && argv.includes('-sTCP:ESTABLISHED'))).length
+
+  test('cheap: one listing for lookups asked together, of the host’s port alone; none for a connection already known', async () => {
     const { lookup, ran } = stubbed()
     await Promise.all([lookup.find(51001), lookup.find(51002), lookup.find(51006)])
-    await lookup.find(51001)
-    expect(ran.filter((argv) => argv[0] === 'netstat').length).toBeLessThanOrEqual(2)
-    const before = ran.filter((argv) => argv[0] === 'netstat').length
+    expect(count(ran, 'connections')).toBe(1)
+    expect(ran.find((argv) => argv.includes('-sTCP:ESTABLISHED'))).toEqual(['lsof', '-nP', `-iTCP:${HOST_PORT}`, '-sTCP:ESTABLISHED', '-F', 'pn'])
+    expect(ran.some((argv) => argv[0] === 'netstat')).toBe(false)
+    const listings = ran.length
     expect(lookup.known(51001)).toBe(true)
-    await lookup.find(51001)
-    expect(ran.filter((argv) => argv[0] === 'netstat').length).toBe(before)
+    expect(await lookup.find(51001)).toMatchObject({ pid: 601, owner: 'kehikot.paper' })
+    /* A keep-alive connection's next request asks nothing at all: no listing, no table. */
+    expect(ran.length).toBe(listings)
+  })
+
+  test('a connection in use stays known: each request keeps it, one left idle is looked up again', async () => {
+    const { lookup, ran, clock } = stubbed()
+    await lookup.find(51002)
+    const first = count(ran, 'connections')
+    for (let i = 0; i < 5; i++) {
+      clock.now += PEERS_MS / 2
+      expect((await lookup.find(51002))?.exe).toBe('curl')
+    }
+    expect(count(ran, 'connections')).toBe(first)
+    clock.now += PEERS_MS + 1
+    await lookup.find(51002)
+    expect(count(ran, 'connections')).toBe(first + 1)
+  })
+
+  test('a process named once is known by its pid: its new connection asks for the pid and no process table', async () => {
+    const { lookup, ran, clock } = stubbed({ txt: null })
+    await lookup.find(51002)
+    const tables = count(ran, 'ps')
+    expect(tables).toBeGreaterThan(0)
+    clock.now += PEERS_MS + 1
+    /* The same curl, on a connection the lookup has not seen. */
+    expect(await lookup.find(51002)).toMatchObject({ pid: 902, exe: 'curl', parent: 'zsh' })
+    expect(count(ran, 'ps')).toBe(tables)
+    clock.now += FOUND_MS
+    await lookup.find(51002)
+    expect(count(ran, 'ps')).toBe(tables + 1)
+  })
+
+  test('a module the host started, calling by the pid it was started as: named from what the host knows, no process table', async () => {
+    const ran: string[][] = []
+    const lookup = new PeerLookup({
+      run: async (argv) => {
+        ran.push(argv)
+        return argv[0] === 'lsof' ? 'p600\nn127.0.0.1:51010->127.0.0.1:4180\n' : null
+      },
+      port: HOST_PORT,
+      self: SELF,
+      started: () => [{ module: 'kehikot.paper', pid: 600, group: true }],
+      unstarted: () => [],
+    })
+    expect(callerOf(await lookup.find(51010), names)).toMatchObject({ kind: 'module', name: 'Paper', how: 'process', pid: 600 })
+    expect(ran.some((argv) => argv[0] === 'ps')).toBe(false)
+  })
+
+  test('peek: what is known of a connection, asking nothing', async () => {
+    const { lookup, ran } = stubbed()
+    expect(lookup.peek(51004)).toBeUndefined()
+    expect(ran).toHaveLength(0)
+    await lookup.find(51004)
+    const asked = ran.length
+    expect(lookup.peek(51004)).toMatchObject({ pid: 611, exe: 'claude', owner: 'kehikot.claude' })
+    expect(lookup.peek(59999)).toBeUndefined()
+    expect(ran).toHaveLength(asked)
   })
 
   test('a connection no listing holds is not looked for again on its every request (Jalez/kehikko#384)', async () => {
@@ -205,36 +259,12 @@ describe('peer port → pid → owner', () => {
     expect(await lookup.find(59999)).toBeNull()
     expect(await lookup.find(59999)).toBeNull()
     expect(await lookup.find(59999)).toBeNull()
-    expect(ran.filter((argv) => argv[0] === 'netstat')).toHaveLength(1)
+    expect(count(ran, 'connections')).toBe(1)
   })
 
-  test('a netstat that did not answer once is tried again at the next look, not traded for lsof for good (Jalez/kehikko#384)', async () => {
-    const ran: string[][] = []
-    let netstatAnswers = false
-    const lookup = new PeerLookup({
-      run: async (argv) => {
-        ran.push(argv)
-        if (argv[0] === 'netstat') return netstatAnswers ? NETSTAT : null
-        if (argv[0] === 'ps') return PS
-        if (argv[0] === 'lsof' && argv.includes('-sTCP:ESTABLISHED')) return 'p902\nn127.0.0.1:51002->127.0.0.1:4180\n'
-        return null
-      },
-      port: HOST_PORT,
-      self: SELF,
-      netstat: true,
-      started: () => [],
-      unstarted: () => [],
-    })
-    expect((await lookup.find(51002))?.exe).toBe('curl')
-    netstatAnswers = true
-    expect((await lookup.find(51004))?.exe).toBe('claude')
-    expect(ran.filter((argv) => argv[0] === 'netstat')).toHaveLength(2)
-  })
-
-  test('without netstat, lsof for the host’s port', async () => {
-    const { lookup, ran } = stubbed({ netstat: null, lsof: 'p902\nn127.0.0.1:51002->127.0.0.1:4180\n' })
-    expect((await lookup.find(51002))?.exe).toBe('curl')
-    expect(ran.some((argv) => argv[0] === 'lsof' && argv.includes(`-iTCP:${HOST_PORT}`))).toBe(true)
+  test('a child of a module the host started is that module’s, by its table', async () => {
+    const { lookup } = stubbed()
+    expect(await lookup.find(51008)).toMatchObject({ pid: 603, exe: 'git', owner: 'kehikot.paper' })
   })
 
   test('never a command line: ps is asked for the accounting name only, lsof only for the executable', async () => {
@@ -244,7 +274,8 @@ describe('peer port → pid → owner', () => {
     expect(ps.length).toBeGreaterThan(0)
     for (const argv of ps) expect(argv).toEqual(['ps', '-A', '-o', 'pid=,ppid=,pgid=,ucomm='])
     for (const argv of ran) expect(argv.join(' ')).not.toMatch(/\bcomm=|\bargs\b|\bcommand\b/)
-    for (const argv of ran.filter((one) => one[0] === 'lsof')) expect(argv).toEqual(['lsof', '-a', '-p', '950', '-d', 'txt', '-F', 'n'])
+    for (const argv of ran.filter((one) => one[0] === 'lsof' && one.includes('-p'))) expect(argv).toEqual(['lsof', '-a', '-p', '950', '-d', 'txt', '-F', 'n'])
+    for (const argv of ran.filter((one) => one[0] === 'lsof' && !one.includes('-p'))) expect(argv.join(' ')).toMatch(/^lsof -nP -iTCP(:\d+)? -sTCP:(ESTABLISHED|LISTEN) -F pn$/)
     expect(exeName('/usr/bin/curl')).toBe('curl')
     expect(exeName('-zsh')).toBe('zsh')
     expect(exeName('x'.repeat(80)).length).toBe(LIMITS.TRAFFIC_KIND)
