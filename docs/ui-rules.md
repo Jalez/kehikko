@@ -1,0 +1,53 @@
+# UI rules, as checks
+
+Each rule the host's page keeps, and the check that holds it. A rule here is a check, not advice: when a
+rule changes, its check changes with it. A rule the machines cannot see yet says so.
+
+## Where the checks run
+
+| Check | What it reads | Where it runs |
+| --- | --- | --- |
+| `checkUi` in `test/ui/invariants.js` | the DOM as it stands; with layout in a real browser | every page every browser test opens, after it settles and after every press (`watchUi`, injected by `dev/ui-guard.mjs`); the state matrix in happy-dom |
+| `watchUi` in `test/ui/invariants.js` | what one press did: focus, what moved | every press on every page of a browser test, and of the behaviour suite's screens tier |
+| axe-core | serious and critical violations only | each page once it has settled, and again whenever a menu opens (what an open modal hides, `data-aria-hidden`, is read when it is not hidden) |
+| the state matrix (`dev/visual/uiStatesStandIn.tsx`) | every component with a lifecycle, in every state | happy-dom on every pull request (`test/ui/state-matrix.test.tsx`); Chromium and WebKit at 380, 280 and 200 px, light and dark (`dev/visual/ui-states.shots.mjs`) |
+| `test/ui/lint.test.ts` | the source | every pull request |
+
+Every violation fails the run that found it, unless `test/ui/allowlist.json` lists it. That list holds what
+was already there when the gate went up, says why for each, and only shrinks
+(`test/ui/allowlist.test.ts`): fix a new violation, do not list it.
+
+`KEHIKOT_UI_INVARIANTS=report` makes a browser run say every violation and fail on none; `off` turns the
+guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
+
+## The host's own promises
+
+| Rule | Check | What it holds |
+| --- | --- | --- |
+| A module's strings are text | `module-text-is-text`, `lint:no-inner-html` | No `dangerouslySetInnerHTML` or `innerHTML =` in the page. An element marked `data-module-text` holds text, never elements. |
+| The header is one row | `header-one-row` | The controls of every `<header>` lie in one row (their span is no more than 1.6 rows). At 380, 280 and 200 px, folded too, in the state matrix and `dev/header-fit.drive.mjs`. |
+| The header fits | `header-not-clipped`, `header-no-overlap` | No control of a header lies outside it, and no two lie on each other. |
+| Focus goes somewhere (`focusAfter`) | `focus-not-lost` | After a key press on a control, or a press on a control that then goes away (a menu item), focus is not on the body. |
+| Never colour alone | `not-colour-alone`, `lint:not-colour-alone` | An empty mark in a state's colour (a dot) is named (`aria-label`, `title`, `role="img"`), or is `aria-hidden` beside words. In the source, a self-closing coloured `span`/`div`/`i` has one of those. |
+| An update says its step, time and bar | `step-says-step-time-bar` | Every `StepProgress` that runs has a step line with a clock (`0:12`) and a progress bar; a failed one says why. |
+
+## The standard ones
+
+| Rule | Check | What it holds |
+| --- | --- | --- |
+| One progress indicator per running job | `one-progress-per-job`, `lint:progress-only-in-step-progress` | One visible `role="progressbar"` per job (by its `StepProgress`'s module, else by the row it is in). In the source, a bar is `<Progress>`, a job's bar is `<StepProgress>`, and `role="progressbar"` is written only in `src/components/ui/progress.tsx`. |
+| No duplicate ids | `unique-ids` | An `id` names one element. |
+| Every control has an accessible name | `accessible-name` | Buttons, links, fields and every ARIA control role, when shown, have a name (labelledby, `aria-label`, a label, words, `alt`, `title`, a placeholder). |
+| axe has no serious or critical violations | `axe` (reported as `axe:<rule id>`) | axe-core's own rules, at serious and critical impact. |
+| No horizontal overflow at 200/280/380 px | `no-horizontal-overflow` | The document is never wider than the window. |
+| Nothing clipped or overlapped in the header | `header-not-clipped`, `header-no-overlap` | As above. |
+| No layout shift when a menu opens | `menu-no-layout-shift` | When a press opens a menu or listbox, no button, link or header outside it moves or resizes by more than 1 px. |
+| Focus never lost to body after an action | `focus-not-lost` | As above. |
+| No text in two places at once for one fact | `text-once` | Within one module row (the update drawn inside it included) or update row, one sentence (12 characters or more, digits ignored) is said once. A dialog or menu is a list of rows: the same words in two rows are two facts. |
+
+## Not yet a check
+
+- A module's strings never become a link or a URL that is opened: held by review and `src/host/header.ts`.
+- The module pages (each module's own frame) are not checked by the host's run: `watchUi` arms only the
+  window's top frame. The checker is one file with no imports, so a module can run it through the protocol
+  package's test kit the same way (see the proposal in the pull request that brought this file).
