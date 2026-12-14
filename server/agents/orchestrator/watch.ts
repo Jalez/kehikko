@@ -1,8 +1,7 @@
-import { RepeatTurns, ridesAlong } from './repeatTurns.ts'
+import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
   ORCHESTRATION,
-  concernsOf,
   heartbeatAfterMs,
   linkKey,
   nextUpLine,
@@ -37,6 +36,7 @@ import { budgetOf } from './budget.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
+import { QUIET_MS, WakeFold, judged, ofItsBudget, type MessageKind } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
 import type { ReportSeen } from './subSpaceReports.ts'
 export type { ReportSeen }
@@ -138,6 +138,7 @@ export interface ThreadNews {
   id: number
   thread: number
   from: string
+  kind?: MessageKind // a report or a question wakes its parent, a note rides along (`wakeRules.ts`)
 }
 
 export interface WatchDeps {
@@ -177,6 +178,10 @@ export interface WatchDeps {
   also?(project: Project): Promise<unknown>
   /** Questions its sub-spaces meant for the person, handed to it and answered by it while the person lets it (`questions.ts`). */
   questions?: Pick<OrchestratorQuestions, 'look' | 'answers'>
+  /** The runs their parents closed (`run_closes`): never news again (`wakeRules.ts`, rule 1). */
+  closed?(): ReadonlySet<number>
+  /** How long news waits with nothing new before it wakes (`QUIET_MS`); tests pass 0. */
+  quietMs?: number
   now?(): number
   /** Injected by tests: timers on the fake clock. */
   timers?: { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
@@ -233,33 +238,6 @@ function namedPath(tree: readonly SpaceNode[], ids: readonly string[]): { id: st
   return out
 }
 
-/**
- * Each event held up to THE rule (`concernsOf`): what concerns it becomes a fact of the next digest (a watch's with
- * its id and condition), what does not is kept as seen (`quiet`) — an echo, or not its business. A thread reply is a
- * fact, but never a wake by itself.
- */
-function judged(events: readonly { event: OrchestrationEvent; fact: DigestFact }[], business: OrchestratorBusiness, watches: readonly { id: string; when: OrchestratorWatch['when'] }[]) {
-  const said: Looked['events'] = []
-  const facts: DigestFact[] = []
-  const wakeKeys: string[] = []
-  const quiet: string[] = []
-  const firing: string[] = []
-  let wakes = 0
-  for (const { event, fact } of events) {
-    const one = concernsOf(event, business)
-    said.push({ key: event.key, kind: event.kind, concerns: one.concerns, why: one.why })
-    if (!one.concerns) {
-      if (one.why !== 'it was told already' && one.why !== 'it is stopped') quiet.push(event.key)
-      continue
-    }
-    if (one.because === 'watch' && one.watch) firing.push(one.watch)
-    facts.push(one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact)
-    wakeKeys.push(event.key)
-    if (event.kind !== 'thread-reply' && !ridesAlong(event.key)) wakes += 1
-  }
-  return { said, facts, wakeKeys, quiet, firing, wakes }
-}
-
 export class OrchestratorWatcher {
   readonly repeats = new RepeatTurns()
   readonly #timers = new Map<string, unknown>()
@@ -279,8 +257,13 @@ export class OrchestratorWatcher {
   /** The list last said for each project: said again only when it changed, so an Inbox report never loops back into a look. */
   readonly #said = new Map<number, string>()
   #closed = false
+  readonly #fold: WakeFold // what waits for quiet, and the lines said lately, by parent (`wakeRules.ts`, rule 3)
+  /** Turns' ends that ride along, not told yet, by parent: the same turn looked at again is not a repeat of it (#794). */
+  readonly #riding = new Map<number, Set<string>>()
 
-  constructor(private readonly deps: WatchDeps) {}
+  constructor(private readonly deps: WatchDeps) {
+    this.#fold = new WakeFold(deps.quietMs ?? QUIET_MS)
+  }
 
   #now(): number {
     return this.deps.now?.() ?? Date.now()
@@ -470,11 +453,14 @@ export class OrchestratorWatcher {
     if (keptLooks(seen, row.id, { rows, looks })) this.deps.changed(project.id) // a run began or stopped counting at work: `spaces.runs` (2.161.0)
     this.#runs.set(project.id, seen)
 
-    const events: { event: OrchestrationEvent; fact: DigestFact }[] = []
-    const add = (event: OrchestrationEvent, fact: Omit<DigestFact, 'kind'> = {}) => events.push({ event, fact: { kind: event.kind, ...fact } })
+    const events: { event: OrchestrationEvent; fact: DigestFact; kind?: MessageKind }[] = []
+    const add = (event: OrchestrationEvent, fact: Omit<DigestFact, 'kind'> = {}, kind?: MessageKind) => events.push({ event, fact: { kind: event.kind, ...fact }, ...(kind ? { kind } : {}) })
     const untell: string[] = []
 
-    for (const one of rows) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
+    /* Rule 1: only the runs it started and has not closed are its news; the rest are looked at (stacked starts, the budget) and never told. */
+    const closed = this.deps.closed?.() ?? new Set<number>()
+    const mine = rows.filter((one) => ofItsBudget(one, closed))
+    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
     const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...child.ids]) ?? [] // by home path; listed ones too (#675)
@@ -496,7 +482,7 @@ export class OrchestratorWatcher {
     const business: OrchestratorBusiness = {
       on: true,
       self: self ?? { module: '', session: '' },
-      starts: rows.map((one) => String(one.id)),
+      starts: mine.map((one) => String(one.id)),
       threads,
       acts: acts.map((one) => String(one.id)),
       watches: watches.map((one): OrchestratorWatch => ({ id: one.id, about: one.about, when: one.when, until: one.until, fired: one.fired })),
@@ -507,10 +493,10 @@ export class OrchestratorWatcher {
       children,
     }
 
-    const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches)
+    const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => this.#fold.saidLately(row.id, fact, now))
     store.tell(row.id, quiet)
 
-    const open = this.#open(rows, looks, watches.length, store.queued(row.id).length)
+    const open = this.#open(mine, looks, watches.length, store.queued(row.id).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, heart: false, facts, events: said, open, drained }
 
     if (!self) {
@@ -518,10 +504,16 @@ export class OrchestratorWatcher {
       store.tell(row.id, wakeKeys)
       for (const id of [...new Set(firing)]) store.fired(row.id, id)
       for (const one of [...takenBack, ...freed]) store.dropEvent(row.id, one.id)
-      for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
+      for (const kind of ['pace', 'heart', 'quiet']) this.#clear(`${kind}:${row.id}`)
+      this.#fold.clear(row.id)
     } else if (wakes > 0) {
-      const sent = await this.#paced(project, row, self, facts, false, now)
+      /* Rule 3: news waits for a quiet moment, so what comes together goes as one wake. */
+      const gate = this.#fold.gate(row.id, wakeKeys, now)
+      if (gate.act === 'hold') this.#set(`quiet:${row.id}`, () => this.poke(project.id, 'quiet'), gate.at - now)
+      const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, false, now) : null
       if (sent !== null) {
+        this.#clear(`quiet:${row.id}`)
+        this.#fold.sent(row.id, facts, now)
         looked.woke = sent
         store.tell(row.id, wakeKeys)
         for (const id of [...new Set(firing)]) store.fired(row.id, id)
@@ -529,11 +521,14 @@ export class OrchestratorWatcher {
         for (const one of freed) store.dropEvent(row.id, one.id)
       }
     } else {
+      this.#fold.clear(row.id)
+      this.#clear(`quiet:${row.id}`)
       /* Role events that concern it not (an act not its, nothing waiting) are let go. */
       for (const one of [...takenBack, ...freed]) store.dropEvent(row.id, one.id)
-      /* A heartbeat carries the replies counted since, if any. */
+      /* A heartbeat carries what rode along since — turns that ended, notes in its threads — if any. */
       const heart = await this.#heartbeat(project, row, self, open, now, facts)
       if (heart !== null) {
+        this.#fold.sent(row.id, facts, now)
         looked.woke = heart
         looked.heart = true
         store.tell(row.id, wakeKeys)
@@ -558,6 +553,8 @@ export class OrchestratorWatcher {
        time its module says it began (a module that says a new `since` on each report would make each look a new
        fact). The key is let go once the entry is seen in another state or is gone, so the next end or wait is told. */
     const standing = new Set<string>()
+    const riding = this.#riding.get(row.id) ?? new Set<string>()
+    this.#riding.set(row.id, riding)
     for (const entry of this.deps.entries(project.id)) {
       if (!isLive(entry) || !entry.session || (entry.state !== 'done' && entry.state !== 'attention')) continue
       const session = entry.session.slice(0, LIMITS.SHOW_ID)
@@ -566,10 +563,11 @@ export class OrchestratorWatcher {
       if (!child) continue
       const space = namedPath(tree, child), from = this.deps.nameOf(entry.module)
       if (entry.state === 'done') {
-        const key = `child-finished:${entry.module}:${entry.id}`, seen = this.repeats.seen(row.id, entry, now, first || store.told(row.id, key))
+        const key = `child-finished:${entry.module}:${entry.id}`, seen = this.repeats.seen(row.id, entry, now, first || store.told(row.id, key) || riding.has(key))
         standing.add(key)
         if (first || seen.repeat) quiet.push(key) // a repeat is no news; its streak is said once (#794, `repeatTurns.ts`)
-        else add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
+        else if (!store.told(row.id, key)) riding.add(key) // the same turn, riding along until a wake tells it (`wakeRules.ts`)
+        if (!first && !seen.repeat) add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
         if (seen.streak) add({ kind: 'child-finished', key: seen.streak.key, space: child, session }, { space, from, session, turns: seen.streak.turns, since: seen.streak.since })
       } else {
         const key = `child-waits:${entry.module}:${entry.id}`
@@ -577,6 +575,7 @@ export class OrchestratorWatcher {
         add({ kind: 'child-waits', key, space: child, session }, { space })
       }
     }
+    for (const key of riding) if (!standing.has(key) || store.told(row.id, key)) riding.delete(key)
     const over = [...store.toldKeys(row.id, 'child-finished:'), ...store.toldKeys(row.id, 'child-waits:')].filter((key) => !standing.has(key))
     if (over.length) store.untell(row.id, over)
     /* Named only to a live conversation that may read it and was not handed it (#688, #666); with none, kept as told. */
@@ -615,13 +614,13 @@ export class OrchestratorWatcher {
   }
 
   /** Replies to it and in its threads from its sub-spaces' conversations, never waking it alone; the first look tells no history. */
-  #threadEvents(projectId: number, row: ParentRow, self: { module: string; session: string }, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): number[] {
+  #threadEvents(projectId: number, row: ParentRow, self: { module: string; session: string }, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>, kind?: MessageKind) => void): number[] {
     const threads: number[] = [], { store } = this.deps, seeded = store.told(row.id, 'threads:seeded'), told = store.toldKeys(row.id, 'thread-reply:')
     const all = this.deps.threadNews(projectId, self, row.space, Math.max(0, ...told.map((key) => Number(key.slice('thread-reply:'.length)) || 0)), row.at)
     if (!seeded) store.tell(row.id, [...(told.length || !all.length ? [] : [`thread-reply:${Math.max(...all.map((one) => one.id))}`]), 'threads:seeded'])
     for (const news of seeded || told.length ? all : []) {
       threads.push(news.thread)
-      add({ kind: 'thread-reply', key: `thread-reply:${news.id}`, thread: news.thread, to: self }, { from: news.from, thread: news.thread, message: news.id })
+      add({ kind: 'thread-reply', key: `thread-reply:${news.id}`, thread: news.thread, to: self }, { from: news.from, thread: news.thread, message: news.id }, news.kind)
     }
     return threads
   }

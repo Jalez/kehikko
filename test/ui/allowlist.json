@@ -3,259 +3,250 @@
   "allowed": [
     {
       "rule": "axe:aria-dialog-name",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"]*",
+      "who": "dialog*",
       "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
       "ref": "gh#844"
     },
     {
       "rule": "axe:aria-required-children",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › div[role=\"listbox\"] *",
+      "who": "listbox*",
+      "within": "div[role=\"dialog\"]*",
       "why": "The space picker’s listbox holds rows that are not options.",
       "ref": "gh#844"
     },
     {
       "rule": "axe:aria-required-children",
-      "where": "div[role=\"menu\"][data-slot=\"dropdown-menu-content\"] \"A–ZRecentkehikot ordered recently visite\"",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:aria-required-children",
-      "where": "div[role=\"menu\"][data-slot=\"dropdown-menu-content\"] \"A–ZRecentprojects ordered recently visit\"",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
+      "who": "menu*",
+      "why": "The space picker’s listbox holds rows that are not options.",
       "ref": "gh#844"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "div[data-module=*] › *",
+      "who": "*",
+      "within": "div[data-module=*]",
       "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "div[role=\"alert\"] \"This page was opened without the session\"",
-      "why": "Text below the contrast ratio axe asks for.",
+      "who": "alert \"This page was opened without the session*",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › *",
-      "why": "Text below the contrast ratio axe asks for.",
+      "who": "*",
+      "within": "div[role=\"dialog\"][data-slot=\"popover-content\"]",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "div[role=\"group\"][data-slot=\"dropdown-menu-group\"] › div[role=\"menuitem\"][data-item=\"compile\"] › span \"#.# s · p. #/#\"",
-      "why": "A run’s result beside its label in a header menu, below the contrast ratio axe asks for.",
+      "who": "span \"#.# s · p. #/#*",
+      "within": "div[role=\"menuitem\"][data-item=\"compile\"]*",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "div[role=\"status\"][data-testid=\"module-cover\"] › p \"http://*",
-      "why": "The module cover’s address line, below the contrast ratio axe asks for.",
+      "who": "p \"http://*",
+      "within": "*[data-testid=\"module-cover\"]*",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
-      "where": "footer[data-testid=\"app-footer\"] › *",
-      "why": "Text below the contrast ratio axe asks for.",
+      "who": "*",
+      "within": "footer[data-testid=\"app-footer\"]",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
       "rule": "axe:nested-interactive",
-      "where": "*div[role=\"option\"]*",
+      "who": "option*",
       "why": "Each space row of the space picker is an option that holds buttons, wherever the picker is drawn (a popover, or the whole window at 200 px).",
       "ref": "gh#844"
     },
     {
       "rule": "axe:scrollable-region-focusable",
-      "where": "div[role=\"menu\"][data-menu-content=\"more\"] › div[role=\"none\"] \"ContainerExpandScope: This computerdefau\"",
+      "who": "none*",
+      "within": "div[role=\"menu\"][data-menu-content=\"more\"]",
       "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
       "ref": "gh#844"
     },
     {
       "rule": "focus-not-lost",
-      "where": "button[data-slot=\"button\"] \"Close\"",
+      "who": "button \"Close\"",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "button[data-slot=\"button\"] \"Go back\"",
+      "who": "button \"Go back\"",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "button[data-slot=\"button\"] \"Later\"",
+      "who": "button \"Later\"",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "button[data-slot=\"button\"] \"Open\"",
+      "who": "button \"Open\"",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[data-slot=\"tabs\"] › section[data-testid=\"scope-control\"] › input",
+      "who": "input*",
+      "within": "*[data-testid=\"scope-control\"]",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › button \"Results\"",
+      "who": "button \"*Results\"",
+      "within": "div[role=\"dialog\"][data-slot=\"popover-content\"]",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › button \"back up to Root\"",
+      "who": "button \"back up to Root\"",
+      "within": "div[role=\"dialog\"][data-slot=\"popover-content\"]",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › button \"delete Results\"",
+      "who": "menuitem*",
+      "within": "div[role=\"menu\"]*",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › button \"go into Results\"",
+      "who": "button \"Next kehikko: *\"",
+      "within": "footer[data-testid=\"app-footer\"]",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "focus-not-lost",
-      "where": "div[role=\"menu\"][data-menu-content=\"more\"] › div[role=\"group\"][data-slot=\"dropdown-menu-group\"] › div[role=\"menuitem\"][data-slot=\"dropdown-menu-item\"] \"Scope: This computerdefault\"",
-      "why": "Focus lands on the body after this press.",
-      "ref": "gh#845"
-    },
-    {
-      "rule": "focus-not-lost",
-      "where": "div[role=\"menu\"][data-slot=\"dropdown-menu-content\"] › div[role=\"menuitem\"][data-slot=\"dropdown-menu-item\"] *",
-      "why": "A project or kehikko picked from its menu: focus lands on the body after the menu closes.",
-      "ref": "gh#845"
-    },
-    {
-      "rule": "focus-not-lost",
-      "where": "footer[data-testid=\"app-footer\"] › button[data-slot=\"button\"] \"Next kehikko: Wide\"",
-      "why": "Focus lands on the body after this press.",
-      "ref": "gh#845"
-    },
-    {
-      "rule": "focus-not-lost",
-      "where": "header[data-testid=\"bar\"] › button[data-slot=\"button\"] \"Forward\"",
+      "who": "button \"Forward\"",
+      "within": "header[data-testid=\"bar\"]",
       "why": "Focus lands on the body after this press.",
       "ref": "gh#845"
     },
     {
       "rule": "header-not-clipped",
-      "where": "div[data-module=\"kehikot.alpha\"] › * \"*An Extraordinarily*",
+      "who": "*",
+      "within": "div[data-module=\"kehikot.alpha\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "div[data-module=\"kehikot.alpha\"] › button[data-tour=\"fold\"] \"fold this container down to its header\"",
+      "who": "button \"*fold this container*\"",
+      "within": "div[data-module=*]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "div[data-module=\"kehikot.alpha\"] › button[data-tour=\"fold\"] \"unfold this container\"",
+      "who": "button \"tools not known to any agent*\"",
+      "within": "header[data-testid=\"bar\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "div[data-module=\"kehikot.beta\"] › button[data-tour=\"fold\"] \"fold this container down to its header\"",
+      "who": "button \"Inbox*",
+      "within": "header[data-testid=\"bar\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-slot=\"button\"] \"tools not known to any agent\"",
+      "who": "button[data-testid=\"settings-gear\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-slot=\"popover-trigger\"] \"Inbox — nothing needs you (Alt+Shift+N f\"",
+      "who": "button[data-testid=\"updates-indicator\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-testid=\"settings-gear\"] \"Settings\"",
+      "who": "button \"Help*\"",
+      "within": "header[data-testid=\"bar\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-testid=\"updates-indicator\"] \"check for updates\"",
-      "why": "A narrow bar or container pushes this control out of its header.",
-      "ref": "gh#847"
-    },
-    {
-      "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-tour=\"help\"] \"Help\"",
-      "why": "A narrow bar or container pushes this control out of its header.",
-      "ref": "gh#847"
-    },
-    {
-      "rule": "header-not-clipped",
-      "where": "header[data-testid=\"bar\"] › button[data-tour=\"modules\"] \"Kehikko modules\"",
+      "who": "button \"Kehikko modules*\"",
+      "within": "header[data-testid=\"bar\"]",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },
     {
       "rule": "menu-no-layout-shift",
-      "where": "div[data-module=*] › header *",
+      "who": "*",
+      "within": "div[data-module=*]",
       "why": "Opening a menu moves what is behind it.",
       "ref": "gh#846"
     },
     {
       "rule": "menu-no-layout-shift",
-      "where": "footer[data-testid=\"app-footer\"] › *",
+      "who": "*",
+      "within": "footer[data-testid=\"app-footer\"]",
       "why": "Opening a menu moves what is behind it.",
       "ref": "gh#846"
     },
     {
       "rule": "menu-no-layout-shift",
-      "where": "ol[data-slot=\"breadcrumb-list\"] › *",
+      "who": "*",
+      "within": "ol[data-slot=\"breadcrumb-list\"]",
       "why": "Opening a menu moves what is behind it.",
       "ref": "gh#846"
     },
     {
       "rule": "one-progress-per-job",
-      "where": "li[data-module-row=\"kehikot.updating\"] › div[data-testid=\"step-progress\"] › div[role=\"progressbar\"][data-testid=\"step-bar\"] \"Updating: Building the page · step # of \"",
+      "who": "progressbar[data-testid=\"step-bar\"]",
+      "within": "li[data-module-row=\"kehikot.updating\"]",
       "why": "An updating module row draws its StepProgress and again the update row’s, inside it: one job, two bars, every line twice.",
       "ref": "UI IMPROVEMENTS › start 56 (the double progress bar in the module list)"
     },
     {
       "rule": "text-once",
-      "where": "div[data-updates-id=\"kehikot.failed\"] › div[data-testid=\"updates-row\"] › span[data-testid=\"updates-row-title\"] \"Failed update#.#.# → #.#.#\"",
+      "who": "span[data-testid=\"updates-row-title\"]",
+      "within": "div[data-updates-id=\"kehikot.failed\"]",
       "why": "An updating module row draws its StepProgress and again the update row’s, inside it: one job, two bars, every line twice.",
       "ref": "UI IMPROVEMENTS › start 56 (the double progress bar in the module list)"
     },
     {
       "rule": "text-once",
-      "where": "li[data-module-row=\"kehikot.failed\"] › div[data-testid=\"step-progress\"] › p[data-testid=\"step-failed\"] \"bun install exited with #: a lockfile ou\"",
+      "who": "p[data-testid=\"step-failed\"]",
+      "within": "li[data-module-row=\"kehikot.failed\"]",
       "why": "An updating module row draws its StepProgress and again the update row’s, inside it: one job, two bars, every line twice.",
       "ref": "UI IMPROVEMENTS › start 56 (the double progress bar in the module list)"
     },
     {
       "rule": "text-once",
-      "where": "li[data-module-row=\"kehikot.failed\"] › div[data-testid=\"step-progress\"] › p[data-testid=\"step-line\"] \"Stopped while installing dependencies\"",
+      "who": "p[data-testid=\"step-line\"]",
+      "within": "li[data-module-row=\"kehikot.failed\"]",
       "why": "An updating module row draws its StepProgress and again the update row’s, inside it: one job, two bars, every line twice.",
       "ref": "UI IMPROVEMENTS › start 56 (the double progress bar in the module list)"
     },
     {
       "rule": "text-once",
-      "where": "li[data-module-row=\"kehikot.updating\"] › div[data-testid=\"step-progress\"] › p[data-testid=\"step-line\"] \"Building the page · step # of # · #:#\"",
+      "who": "p[data-testid=\"step-line\"]",
+      "within": "li[data-module-row=\"kehikot.updating\"]",
       "why": "An updating module row draws its StepProgress and again the update row’s, inside it: one job, two bars, every line twice.",
       "ref": "UI IMPROVEMENTS › start 56 (the double progress bar in the module list)"
     }

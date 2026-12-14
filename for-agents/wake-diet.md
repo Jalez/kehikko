@@ -1,0 +1,2 @@
+- A parent space is woken only for something for it: a report or question to it, someone needed, a stall, a merge, a failed start, a freed limit, its watch. A finished turn or a plain reply waits for the next wake; a run it closed or did not start is never news.
+- A wake waits about 20 seconds for quiet, says each thing once on its own line, and never repeats a line said in the last ten minutes.

@@ -50,7 +50,7 @@ export interface UpdateDeps {
   updatePreviews(checkouts: readonly Reading[]): Promise<Record<string, UpdatePreview>>
   /** Which modules have containers pinned to a version. */
   pinned(): unknown
-  keptAndRunning(): Promise<string[]>
+  keptAndRunning(): Promise<{ kept: string[]; outside: string[] }>
   /** Which modules a restart ends live sessions in. */
   holds(): string[]
   builds: { said(): unknown }
@@ -190,6 +190,9 @@ export function updateDesk(deps: UpdateDeps): Desk {
          Queued before the answer, so the answer already says what waits. Never awaited. */
       if (fetch) void auto.found(checkouts, before)
       await judgeStaleness(fetch && !quiet)
+      /* Asked before `stale` is read: it records a kept module found running from the generation an
+         update moved aside, which a restart of the host would otherwise have forgotten. */
+      const { kept, outside } = await keptAndRunning()
       return json({
         checked: new Date().toISOString(),
         checkouts: [...checkouts, ...unreadable],
@@ -210,7 +213,10 @@ export function updateDesk(deps: UpdateDeps): Desk {
         pins: deps.pinned(),
         /* Which running modules are kept: the ones whose row offers "Restart
            anyway" where an ordinary restart would only be refused. */
-        kept: await keptAndRunning(),
+        kept,
+        /* Kept modules answered by a copy this host can neither hold nor prove: somebody's own. Their
+           row says so and offers no restart, which would only be refused. */
+        outside,
         /* Which modules a restart ends live sessions in (`holdsShells`): their row's restart says so. */
         holds: deps.holds(),
         /* The protocol package this host has: what "you have" is compared

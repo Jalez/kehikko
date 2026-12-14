@@ -182,6 +182,7 @@ function boot(): void {
 
 function makeWatcher(say: (project: number, to: { module: string; session: string }, body: string) => { ok: true; id: number } | { ok: false; why: string }): OrchestratorWatcher {
   return new OrchestratorWatcher({
+    quietMs: 0, // the quiet period (`wakeRules.ts`) has its own tests
     store,
     starts,
     orchestration,
@@ -416,9 +417,12 @@ describe('a space left alone runs its plan to the end', () => {
     await look()
     finish('a')
     minute()
+    /* A finished turn alone wakes nobody (`wakeRules.ts`): A's run reports to Work, and that wakes it. */
+    expect((await look()).woke).toBeNull()
+    messages.send(project.id, { module: AGENT, session: 'c-run-a', name: 'One', epic: 'work', parts: ['a'], space: ['work', 'a'], kehikko: null }, 'A is done; its change is open.', { session: { module: AGENT, session: 'c-work' } }, null, { kind: 'report' })
     const woke = await look()
     expect(woke.woke).toBe(1)
-    expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished'])
+    expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished', 'thread-reply'])
     const said = await orchestratorTurn()
     expect(said).toHaveLength(2)
     await askAll()
@@ -437,7 +441,8 @@ describe('a space left alone runs its plan to the end', () => {
     world.set('a', { state: 'finished', change: 'closed', ended: false })
     minute()
     const closed = await look()
-    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed'])
+    /* B's finished turn woke nobody (`wakeRules.ts`): it rides along with this wake. */
+    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed', 'run-finished'])
     const notes = wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-work')
     expect(notes.map((one) => one.to.session).sort()).toEqual(['c-run-2', 'c-run-3'])
     minute()

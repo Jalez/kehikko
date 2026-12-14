@@ -74,6 +74,7 @@ beforeEach(() => {
   const liveIn = (_p: number, space: readonly string[]) => live.get(space.join('/')) ?? []
   const reads = { spaceLinks: { links: () => ({ edges, off: null }) }, spaceStates: { states: async () => ({ states: [] }) as never } }
   watcher = new OrchestratorWatcher({
+    quietMs: 0, // the quiet period (`wakeRules.ts`) has its own tests
     store,
     starts,
     orchestration: { drain: async () => 0, liveIn, conversationOf: (row) => parentConversationOf(row, liveIn(row.project, row.space)), of: () => null },

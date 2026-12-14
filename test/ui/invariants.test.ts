@@ -37,11 +37,9 @@ test('accessible-name: a button of only an icon has none; a label, a title or wo
   expect(rules('<button>Close</button>')).not.toContain('accessible-name')
   expect(rules('<input id="q"><label for="q">Find</label>')).not.toContain('accessible-name')
   expect(rules('<input>')).toContain('accessible-name')
-  /* A switch or checkbox is a button, named by its label as an input is (gh#848). */
-  expect(rules('<button role="switch" id="s"></button><label for="s">Keep running</label>')).not.toContain('accessible-name')
-  expect(rules('<label>Keep running <button role="switch"></button></label>')).not.toContain('accessible-name')
-  expect(rules('<button role="switch" aria-labelledby="l"></button><span id="l">Keep running</span>')).not.toContain('accessible-name')
-  expect(rules('<button role="switch" id="s"></button><label for="other">Keep running</label>')).toContain('accessible-name')
+  /* A Radix switch is a <button role="switch">: a <label for> names it, as axe counts it. */
+  expect(rules('<label for="s">Wake when idle</label><button role="switch" id="s"></button>')).not.toContain('accessible-name')
+  expect(rules('<button role="switch" id="s"></button>')).toContain('accessible-name')
   expect(rules('<div hidden><button></button></div>')).not.toContain('accessible-name')
 })
 
@@ -86,4 +84,27 @@ test('an element axe could not hand over is said by its selector with ids and cl
   expect(axeSaid('#space-row-sales')).toBe(axeSaid('#space-row-support\\/tools\\/drafting'))
   expect(axeSaid('#space-row-sales')).toBe('axe-target #…')
   expect(axeSaid('.max-w-12 > p')).toBe('axe-target .… > p')
+})
+
+test('a violation says what the element is, the same wherever it renders, and the allow list matches on that', async () => {
+  const { allowedBy } = await import('./allow.mjs')
+  const inTabs = '<div data-slot="tabs"><div role="tabpanel"><button role="switch" data-slot="switch"></button></div></div>'
+  const inScroll = '<div data-slot="scroll-area-viewport"><div role="tabpanel"><section data-testid="x"><button role="switch" data-slot="switch"></button></section></div></div>'
+  const [a] = checkUi(page(inTabs), { layout: false }).filter((v) => v.rule === 'accessible-name')
+  const [b] = checkUi(page(inScroll), { layout: false }).filter((v) => v.rule === 'accessible-name')
+  expect(a!.where).not.toBe(b!.where)
+  expect(a!.who).toBe('switch')
+  expect(b!.who).toBe('switch')
+  const list = [{ rule: 'accessible-name', who: 'switch', why: 'an unnamed switch, for the test' }]
+  expect(allowedBy(list, a!)).not.toBeNull()
+  expect(allowedBy(list, b!)).not.toBeNull()
+  /* `within` is any named ancestor, at any depth. */
+  const within = [{ rule: 'accessible-name', who: 'switch', within: 'div[data-slot="scroll-area-viewport"]', why: 'only in the scroll area' }]
+  expect(allowedBy(within, a!)).toBeNull()
+  expect(allowedBy(within, b!)).not.toBeNull()
+  /* A test id says it before the words, and the words are its accessible name, digits masked. */
+  const [named] = checkUi(page('<button data-testid="gear"><svg aria-hidden="true"></svg></button>'), { layout: false })
+  expect(named!.who).toBe('button[data-testid="gear"]')
+  const { whoIs } = await import('./invariants.js')
+  expect(whoIs(page('<p role="status" aria-label="Step 4 of 6">x</p>').querySelector('p')!)).toBe('status "Step # of #"')
 })

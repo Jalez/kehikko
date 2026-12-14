@@ -54,6 +54,7 @@ import { checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
+import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
@@ -107,7 +108,7 @@ import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type U
 import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
-import { systemProcesses } from './modules/takeover.ts'
+import { generationsOf, proveListener, systemProcesses, within } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
@@ -1523,9 +1524,41 @@ function tellInboxes(sentence: string): void {
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
-async function keptAndRunning(): Promise<string[]> {
+/**
+ * The running modules set to keep running that this host can restart: the ones whose row offers
+ * "Restart now". Held by this host, or proven to be the module (`proveListener`, its folder or the
+ * generation before it) — a copy somebody runs from their own folder is not, and "Restart now" would
+ * only be refused there: that one is `outside`. Asks the system only about kept modules this host does not hold.
+ */
+async function keptAndRunning(): Promise<{ kept: string[]; outside: string[] }> {
   const presences = sweeper.seen ? ((await sweeper.seen.catch(() => null))?.presences ?? []) : []
-  return presences.filter((presence) => presence.reached && registered.get(presence.id)?.keep === true).map((presence) => presence.id)
+  const out: string[] = []
+  const outside: string[] = []
+  for (const presence of presences) {
+    const registration = registered.get(presence.id)
+    if (!presence.reached || registration?.keep !== true) continue
+    if (nursery.holds(presence.id)) {
+      out.push(presence.id)
+      continue
+    }
+    const can = startable(registration)
+    const proof = can.ok ? await proveListener(can.run, systemProcesses) : null
+    if (!can.ok || proof?.kind !== 'proven') {
+      /* Answering as the module, from somewhere this host cannot prove: somebody's own copy. */
+      if (presence.module && proof?.kind === 'unproven') outside.push(presence.id)
+      continue
+    }
+    out.push(presence.id)
+    /* Proven, and running from the folder an update moved aside: the version before, said as stale
+       (`Staleness.leftBehind`), which the row shows with "Restart now". Forgotten at its next start. */
+    const pid = can.run.port === null ? null : await systemProcesses.listenerOf(can.run.port).catch(() => null)
+    const cwd = pid === null ? null : await systemProcesses.cwdOf(pid)
+    const before = generationsOf(can.run.dir)[1]
+    if (cwd !== null && before !== undefined && within(cwd, before) && staleness.staleness(presence.id) === null) {
+      staleness.leftBehind(presence.id, `${spokenName(presence.id)} still runs the version from before its last update, from ${before}.`)
+    }
+  }
+  return { kept: out, outside }
 }
 
 /*
@@ -1937,8 +1970,11 @@ watching.watcher.start()
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
  */
+/* Protocol 2.179.0: what modules pushed of their sessions' moves, read by the board and the checkouts list alike. */
+const factsPushes = new FactsPushes()
 const noticeRoutes = noticeDesk({
   db,
+  pushes: factsPushes,
   notices: noticeBoard,
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
@@ -2012,6 +2048,7 @@ for (const [list, say] of [
   }
 }
 noticesOnRead = (project) => noticeRoutes.trackersRead(project)
+/* kehikot-polling: allow notices that end by themselves (a ref closed, a branch gone) are settled on the minute; module facts are pushed (protocol 2.179.0), and asked here only of a session that has not pushed, the 10-min safety net, and a WORKING session while a notice names paths, a branch or refs — its module tells a turn's ends, not each file it changes mid-turn, and tellMet tells it the notices its work meets as it works. Bounded to a working session plus such a notice. */
 setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
@@ -2597,6 +2634,7 @@ setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
+  pushes: factsPushes,
   projectOf: (project) => {
     const at = projectById(db, project)
     return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null

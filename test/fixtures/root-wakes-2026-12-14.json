@@ -1,0 +1,845 @@
+{
+ "about": "Root's (session baea1027) wakes #100 to #136 on 2026-12-14, as the host's database kept them: each wake's lines parsed back into the digest facts they were made of, the kind of each message they name, and when Root closed the runs they name.",
+ "wakes": [
+  {
+   "n": 100,
+   "at": 1797233100036,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "8da915bf-737f-4fc8-8fa0-ba05541cc21f",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ],
+     "message": 1723,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1723,
+     "message": 1723,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 101,
+   "at": 1797233160156,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 102,
+   "at": 1797233691344,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "8da915bf-737f-4fc8-8fa0-ba05541cc21f",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ],
+     "message": 1735,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1735,
+     "message": 1735,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 103,
+   "at": 1797233752457,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 104,
+   "at": 1797234018983,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "8da915bf-737f-4fc8-8fa0-ba05541cc21f",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ],
+     "message": 1740,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1740,
+     "message": 1740,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 105,
+   "at": 1797234080086,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 106,
+   "at": 1797235670819,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 107,
+   "at": 1797235730880,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 108,
+   "at": 1797235799094,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 109,
+   "at": 1797235859167,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 110,
+   "at": 1797236486748,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "8da915bf-737f-4fc8-8fa0-ba05541cc21f",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ],
+     "message": 1762,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1762,
+     "message": 1762,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 111,
+   "at": 1797236546806,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 112,
+   "at": 1797238427516,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "743d1e0f-20ab-41e4-b605-2f32b3589eeb",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ],
+     "message": 1767,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1767,
+     "message": 1767,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 113,
+   "at": 1797238487600,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "48",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 114,
+   "at": 1797238699323,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "743d1e0f-20ab-41e4-b605-2f32b3589eeb",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ],
+     "message": 1775,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1772,
+     "message": 1775,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 115,
+   "at": 1797239329864,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "f993d4c6-3ac9-4781-86e8-47461c4d450a",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ],
+     "message": 1777,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1777,
+     "message": 1777,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 116,
+   "at": 1797240079019,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "f993d4c6-3ac9-4781-86e8-47461c4d450a",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ],
+     "message": 1784,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1781,
+     "message": 1784,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 117,
+   "at": 1797240139045,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "49",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 118,
+   "at": 1797240508375,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "49",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 119,
+   "at": 1797241051114,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "8360de71-9313-4db2-8db0-e0f664d5d852",
+     "space": [
+      {
+       "id": "100x-context-diet",
+       "name": "100x CONTEXT DIET"
+      }
+     ],
+     "message": 1796,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1796,
+     "message": 1796,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 120,
+   "at": 1797241111134,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "53",
+     "space": [
+      {
+       "id": "100x-context-diet",
+       "name": "100x CONTEXT DIET"
+      }
+     ]
+    },
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "f993d4c6-3ac9-4781-86e8-47461c4d450a",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ],
+     "message": 1800,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1800,
+     "message": 1800,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 121,
+   "at": 1797241554653,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "51",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "issue-intake",
+       "name": "Issue intake"
+      }
+     ]
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1806,
+     "message": 1806,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 122,
+   "at": 1797242376854,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "51",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "issue-intake",
+       "name": "Issue intake"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 123,
+   "at": 1797243909549,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "51",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "issue-intake",
+       "name": "Issue intake"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 124,
+   "at": 1797244232351,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "54",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "host",
+       "name": "Host"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 125,
+   "at": 1797244957573,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "51",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "issue-intake",
+       "name": "Issue intake"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 126,
+   "at": 1797245262292,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "36",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ]
+    },
+    {
+     "kind": "run-finished",
+     "start": "48",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ]
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1828,
+     "message": 1862,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1827,
+     "message": 1863,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1864,
+     "message": 1864,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1865,
+     "message": 1865,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1866,
+     "message": 1866,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 127,
+   "at": 1797245421163,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "49",
+     "space": [
+      {
+       "id": "one-process",
+       "name": "ONE PROCESS"
+      }
+     ]
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1848,
+     "message": 1872,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 128,
+   "at": 1797245481187,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "54",
+     "space": [
+      {
+       "id": "developing",
+       "name": "DEVELOPING"
+      },
+      {
+       "id": "host",
+       "name": "Host"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 129,
+   "at": 1797246840615,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "90aaf1ff-5244-4bc8-89ba-d61200509dd0",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ],
+     "message": 1893,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1871,
+     "message": 1893,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 130,
+   "at": 1797247037209,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "90aaf1ff-5244-4bc8-89ba-d61200509dd0",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ],
+     "message": 1905,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1896,
+     "message": 1905,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 131,
+   "at": 1797247176580,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "adaefe53-3ca9-4667-a896-a48bb2a814c2",
+     "space": [
+      {
+       "id": "code-health",
+       "name": "CODE HEALTH"
+      }
+     ],
+     "message": 1914,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1914,
+     "message": 1914,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 132,
+   "at": 1797247236964,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "48",
+     "space": [
+      {
+       "id": "polling-to-push",
+       "name": "POLLING TO PUSH"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 133,
+   "at": 1797247369424,
+   "facts": [
+    {
+     "kind": "child-report",
+     "from": "Claude",
+     "session": "9e424b9c-c8b7-4d64-8df6-d06be3db3235",
+     "space": [
+      {
+       "id": "ui-improvements",
+       "name": "UI IMPROVEMENTS"
+      }
+     ],
+     "message": 1919,
+     "messageKind": "report"
+    },
+    {
+     "kind": "thread-reply",
+     "from": "Claude",
+     "thread": 1919,
+     "message": 1919,
+     "messageKind": "report"
+    }
+   ]
+  },
+  {
+   "n": 134,
+   "at": 1797247429446,
+   "facts": [
+    {
+     "kind": "limit-freed",
+     "queued": 1
+    }
+   ]
+  },
+  {
+   "n": 135,
+   "at": 1797247655144,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "35",
+     "space": [
+      {
+       "id": "performance",
+       "name": "PERFORMANCE"
+      },
+      {
+       "id": "startup-and-memory",
+       "name": "Startup and memory"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 136,
+   "at": 1797247715166,
+   "facts": [
+    {
+     "kind": "run-finished",
+     "start": "35",
+     "space": [
+      {
+       "id": "performance",
+       "name": "PERFORMANCE"
+      },
+      {
+       "id": "startup-and-memory",
+       "name": "Startup and memory"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "closed": {
+  "35": 1797227305204,
+  "54": 1797248752137
+ },
+ "depth": {
+  "35": 1,
+  "36": 1,
+  "48": 1,
+  "49": 1,
+  "51": 1,
+  "53": 1,
+  "54": 1
+ }
+}

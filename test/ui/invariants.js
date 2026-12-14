@@ -10,16 +10,18 @@
  *    the layout rules skip themselves;
  *  - anywhere else a test wants it: `checkUi(document)`.
  *
- * Each violation is `{ rule, where, detail }`. `rule` is a rule's id in `docs/ui-rules.md`. `where` is a
- * stable description of the element (its identifying `data-*` attributes and its own role and words, with
- * digits masked), so it can be listed in `test/ui/allowlist.json` and recognised next run. `detail` says
- * what was seen.
+ * Each violation is `{ rule, where, who, inside, detail }`. `rule` is a rule's id in `docs/ui-rules.md`.
+ * `where` is a description of the element for a person to read (up to two named ancestors, then its own role
+ * and words, digits masked). `who` is what the element IS, wherever it renders: its role (or tag), then its
+ * `data-testid` or else its accessible name (`whoIs`). `inside` lists every named ancestor, outermost first.
+ * `test/ui/allowlist.json` matches on `who` and, optionally, one of `inside` — never on the path, which
+ * changes when the same element renders in another place. `detail` says what was seen.
  *
  * Kept plain JavaScript (checked by `// @ts-check`) because the browser side reads this file's text and
  * evaluates it in the page: no TypeScript, no imports, nothing outside these functions.
  */
 
-/** @typedef {{ rule: string, where: string, detail: string }} Violation */
+/** @typedef {{ rule: string, where: string, who: string, inside: string[], detail: string }} Violation */
 /** @typedef {{ layout?: boolean, scope?: ParentNode }} CheckOptions */
 
 export const RULES = [
@@ -129,6 +131,41 @@ export function where(el) {
   return parts.join(' › ')
 }
 
+/**
+ * What the element is, wherever it renders: its role (or, with none, its tag), then its `data-testid`, or
+ * else its accessible name — masked and cut as `where` cuts words. A switch is `switch "Wake when idle"`, the
+ * settings gear `button[data-testid="settings-gear"]`.
+ */
+export function whoIs(el) {
+  if (!el || el.nodeType !== 1) return String(el)
+  const kind = el.getAttribute('role') || el.tagName.toLowerCase()
+  const testid = el.getAttribute('data-testid')
+  if (testid) return `${kind}[data-testid="${mask(testid)}"]`
+  let name = ''
+  try {
+    name = mask(accessibleName(el).replace(/\s+/g, ' ').trim()).slice(0, 40)
+  } catch {
+    /* No name read; the kind alone. */
+  }
+  return name ? `${kind} "${name}"` : kind
+}
+
+/** Every named ancestor (as `where` says each), outermost first. */
+export function insideOf(el) {
+  const out = []
+  for (let up = el?.parentElement; up && up.nodeType === 1; up = up.parentElement) {
+    const said = selfSaid(up, false)
+    if (said) out.unshift(said)
+  }
+  return out
+}
+
+/** A violation of `rule` on `el` (an element, or a description where there is none), with what was seen. */
+export function violation(rule, el, detail) {
+  if (!el || typeof el === 'string') return { rule, where: String(el ?? ''), who: String(el ?? ''), inside: [], detail }
+  return { rule, where: where(el), who: whoIs(el), inside: insideOf(el), detail }
+}
+
 /** axe's selector for an element it could not hand over, with its ids and classes masked: stable between runs. */
 export function axeSaid(target) {
   return `axe-target ${mask(String(target ?? '').replace(/#(?:\\.|[^\s>.:[\]])+/g, '#…').replace(/\.(?:\\.|[^\s>.:[\]#])+/g, '.…'))}`
@@ -175,10 +212,9 @@ function contentText(el) {
   return out
 }
 
-/** The accessible name, as far as a test needs it: labelledby, label, the label element, title, contents. */
-/** The elements HTML lets a <label> name. */
 const LABELABLE = new Set(['BUTTON', 'INPUT', 'METER', 'OUTPUT', 'PROGRESS', 'SELECT', 'TEXTAREA'])
 
+/** The accessible name, as far as a test needs it: labelledby, label, the label element, title, contents. */
 export function accessibleName(el) {
   const doc = el.ownerDocument
   const by = el.getAttribute('aria-labelledby')
@@ -193,8 +229,7 @@ export function accessibleName(el) {
   const label = el.getAttribute('aria-label')?.trim()
   if (label) return label
   const tag = el.tagName
-  /* A labelable element (HTML's list) is named by its <label for> and by a <label> around it — a button
-     too, which is what a switch and a checkbox are (gh#848). */
+  /* A <label for> or a wrapping <label> names every labelable element — a Radix switch or checkbox is a <button> — as axe counts it. */
   if (LABELABLE.has(tag)) {
     const id = el.getAttribute('id')
     if (id) {
@@ -245,7 +280,7 @@ export function checkUi(doc, options = {}) {
   const scope = options.scope ?? doc
   /** @type {Violation[]} */
   const out = []
-  const said = (rule, el, detail) => out.push({ rule, where: typeof el === 'string' ? el : where(el), detail })
+  const said = (rule, el, detail) => out.push(violation(rule, el, detail))
   const each = (selector) => /** @type {Element[]} */ ([...scope.querySelectorAll(selector)])
   const shown = (el) => !hidden(el, layout)
 
@@ -466,7 +501,7 @@ export function watchUi(win, send) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
           const el = node.element ?? null
-          found.push({ rule: `axe:${one.id}`, where: el ? where(el) : axeSaid(node.target?.[0]), detail: `${one.impact}: ${one.help}` })
+          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}`))
         }
       }
       tell(found)
@@ -479,11 +514,11 @@ export function watchUi(win, send) {
     try {
       tell(checkUi(doc, { layout: true }))
     } catch (error) {
-      tell([{ rule: 'checker', where: 'document', detail: String(error) }])
+      tell([violation('checker', 'document', String(error))])
     }
   }
 
-  /** @type {null | { control: Element | null, controlSaid: string, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
+  /** @type {null | { control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
   let pressed = null
   let queue = Promise.resolve()
 
@@ -501,7 +536,7 @@ export function watchUi(win, send) {
       rects.set(el, r)
       n += 1
     }
-    pressed = { control, controlSaid: control ? where(control) : '', keyboard, menus: doc.querySelectorAll(MENUS).length, rects }
+    pressed = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus: doc.querySelectorAll(MENUS).length, rects }
   }
 
   const after = (event) => {
@@ -512,11 +547,19 @@ export function watchUi(win, send) {
       await settle()
       check()
       const found = []
-      /* focus-not-lost: after pressing a control, focus is somewhere, not on the body. */
-      const active = doc.activeElement
-      const onBody = !active || active === doc.body || active === doc.documentElement
-      if (was.control && onBody && (was.keyboard || !was.control.isConnected)) {
-        found.push({ rule: 'focus-not-lost', where: was.controlSaid, detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
+      /* focus-not-lost: after pressing a control, focus is somewhere, not on the body. Focus handed to a module's frame
+         lands there later than the DOM settles (the frame's window is focused across processes, and a menu's close
+         moves focus after its exit animation), so the body is waited out for up to 2 s before it counts: what is
+         judged is where focus comes to rest, never a moment on the way. */
+      const onBody = () => {
+        const active = doc.activeElement
+        return !active || active === doc.body || active === doc.documentElement
+      }
+      if (was.control && (was.keyboard || !was.control.isConnected)) {
+        for (let waited = 0; waited < 2000 && onBody(); waited += 50) await new Promise((done) => setTimeout(done, 50))
+      }
+      if (was.control && onBody() && (was.keyboard || !was.control.isConnected)) {
+        found.push({ ...(/** @type {Violation} */ (was.controlIs)), detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
       }
       /* menu-no-layout-shift: a menu that opened moved nothing behind it. */
       const menus = doc.querySelectorAll(MENUS)
@@ -527,7 +570,7 @@ export function watchUi(win, send) {
           if (now.width === 0 && now.height === 0) continue
           const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
           if (moved > 1) {
-            found.push({ rule: 'menu-no-layout-shift', where: where(el), detail: `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}` })
+            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}`))
             break
           }
         }

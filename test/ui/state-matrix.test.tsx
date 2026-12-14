@@ -79,7 +79,7 @@ if (inChild) {
     const done = await draw()
     const found = checkUi(document, { layout: false })
     const fresh = found.filter((one) => !allowed(one))
-    for (const one of found) console.log(`ui-invariants: ${allowed(one) ? 'allowed' : 'NEW'} ${one.rule} — ${one.where} — ${one.detail}`)
+    for (const one of found) console.log(`ui-invariants: ${allowed(one) ? "allowed" : "NEW"} ${one.rule} — who ${one.who} — at ${one.where} — ${one.detail}`)
     done()
     expect(fresh.map((one) => `${one.rule} — ${one.where} — ${one.detail}`)).toEqual([])
   })
