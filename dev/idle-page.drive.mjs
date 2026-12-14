@@ -26,8 +26,8 @@ const IDLE_MS = Number(process.env.IDLE_MS ?? 60_000)
 /** Then a module whose conversation turns every `TURN_MS` for `BUSY_MS`, as an agent at work does. */
 const BUSY_MS = Number(process.env.BUSY_MS ?? 30_000)
 const TURN_MS = 3_000
-/** What a turn of the Inbox that moved no space, no parent and no tree may have the page read again, in all. */
-export const MOST_REREADS = Number(process.env.MOST_REREADS ?? 2)
+/** What turns of the Inbox that moved no space, no parent and no tree may have the page read again, in all: the first news of each kind heard is read once (about 3 for any number of turns; 33 for 11 turns before). */
+export const MOST_REREADS = Number(process.env.MOST_REREADS ?? 3)
 /** Requests a minute an idle page may make of its host: a log line batched, a header a module redrew. */
 export const MOST_PER_MINUTE = Number(process.env.MOST_PER_MINUTE ?? 4)
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
