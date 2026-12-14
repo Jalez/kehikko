@@ -54,6 +54,7 @@ import { checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
+import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
@@ -1969,8 +1970,11 @@ watching.watcher.start()
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
  */
+/* Protocol 2.179.0: what modules pushed of their sessions' moves, read by the board and the checkouts list alike. */
+const factsPushes = new FactsPushes()
 const noticeRoutes = noticeDesk({
   db,
+  pushes: factsPushes,
   notices: noticeBoard,
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
@@ -2044,6 +2048,7 @@ for (const [list, say] of [
   }
 }
 noticesOnRead = (project) => noticeRoutes.trackersRead(project)
+/* kehikot-polling: allow notices that end by themselves (a ref closed, a branch gone) are settled on the minute; module facts are pushed (protocol 2.179.0), and asked here only of a session that has not pushed, the 10-min safety net, and a WORKING session while a notice names paths, a branch or refs — its module tells a turn's ends, not each file it changes mid-turn, and tellMet tells it the notices its work meets as it works. Bounded to a working session plus such a notice. */
 setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
@@ -2629,6 +2634,7 @@ setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
+  pushes: factsPushes,
   projectOf: (project) => {
     const at = projectById(db, project)
     return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
