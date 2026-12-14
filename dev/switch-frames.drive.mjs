@@ -102,7 +102,7 @@ async function pressAt(page, locator) {
 }
 
 /*
- * Every painted frame for 1.5 s from the press, read in the page itself (no video, so on any machine and in
+ * Every painted frame from the press until the switch has been shown for 300 ms (4 s at most), read in the page itself (no video, so on any machine and in
  * every engine):
  *
  *   - once the switch is shown (`data-switch`), the largest distance in pixels between a page that can be seen
@@ -168,14 +168,21 @@ const AT_PLACE = () => {
     } catch {
       seen.errors += 1
     }
-    if (performance.now() - begun < 1500) requestAnimationFrame(frame)
+    /* Until the switch has been shown for 300 ms after it began, or 4 s. */
+    const began = seen.phases.find((p) => p.phase !== 'shown')
+    const ended = began && seen.phases.at(-1).phase === 'shown' && performance.now() - begun - seen.phases.at(-1).at > 300
+    if (!ended && performance.now() - begun < 4000) requestAnimationFrame(frame)
     else finish()
   }
-  /* The points: the centres of where pages were seen before the press that a page is seen over after it. */
+  /* The points: a grid every 24 px over the window, each inside a page seen before the press and one seen after it. */
   const finish = () => {
     const after = seenPages()
     const inside = (p, r) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom
-    const points = before.map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })).filter((p) => after.some((r) => inside(p, r)))
+    const points = []
+    for (let x = 12; x < innerWidth; x += 24) for (let y = 12; y < innerHeight; y += 24) {
+      const p = { x, y }
+      if (before.some((r) => inside(p, r)) && after.some((r) => inside(p, r))) points.push(p)
+    }
     for (const { at, layers: drawn } of taken) {
       for (const p of points) {
         let through = 1
