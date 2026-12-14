@@ -57,7 +57,7 @@ import { workOf } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
-import { MODULE_HOST_ID } from './supervisor/shared.ts'
+import { MODULE_HOST_ID, trafficWorkers } from './supervisor/shared.ts'
 import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
@@ -1142,6 +1142,8 @@ const { portListeners, peers, receivedFrom, trafficReading } = trafficWiring({
   knownName: (id) => knownName(id),
   account,
   github,
+  /* Bound below, once the supervisor holds the module host. */
+  workers: () => trafficWorkers(workersNow()),
 })
 
 /* A container pinned to a tag runs that tag beside the module's checkout, as `versionHosting.ts` runs it. */
@@ -1381,6 +1383,7 @@ const {
   copiesPass,
   halt,
   workerStats,
+  workersNow,
 } = supervisorWiring({
   db,
   book,

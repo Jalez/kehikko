@@ -221,6 +221,9 @@ describe('the module host under the host', () => {
     /* Each under the module host's pid, from its beat (sampled every 0.2 s here). */
     const stats = await until(async () => ((await runtime.stats()).length === 2 ? runtime.stats() : null))
     expect(stats.map((one) => [one.id, one.pid]).sort()).toEqual([[a.id, first], [b.id, first]])
+    /* Without waiting, for traffic.read: what was last read, read again in the background once it is old. */
+    const now = await until(() => (runtime.latest().length === 2 ? runtime.latest() : null))
+    expect(now.map((one) => one.id).sort()).toEqual([a.id, b.id])
 
     /* One module's own exit is its own. */
     expect(await get(a.port!, '/exit')).toBe(200)

@@ -22,6 +22,7 @@ import {
 import { EVERY_MS, parseLsof, ProcessSampler, QUIET_MS, TREE_MS } from '../server/base/trafficProcesses.ts'
 import { parseListeners, parsePs, runQuiet } from '../server/base/processTable.ts'
 import { owners } from '../server/base/callers.ts'
+import { trafficWorkers } from '../server/supervisor/shared.ts'
 import { trackerReason } from '../server/trackers/reading.ts'
 
 const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
@@ -265,6 +266,24 @@ describe('traffic.read and traffic.note, held to the manifest', () => {
     const said = ask('kehikot.kanban', 'traffic.note', { calls }, ['traffic:report'])
     expect(said.ok && said.data).toEqual({ outcome: 'taken', taken: 1, why: '' })
     expect(record.read(1, 10).calls[0]).toMatchObject({ by: 'kehikot.kanban', via: 'page', reported: 'module' })
+  })
+})
+
+describe('traffic.read’s workers (protocol 2.180.0)', () => {
+  const stat = (id: string) => ({ id, pid: 501, heapBytes: 30e6, cpuMs: 1200, elu: 0.1, eluFrom: 'cpu' as const, uptimeS: 60, at: '2026-12-14T12:00:00.000Z' })
+
+  test('each module run as a Worker, under the module host’s pid, as the protocol reads it; none while none runs', () => {
+    const record = new TrafficRecord()
+    let running = [stat('kehikot.inbox'), stat('kehikot.map')]
+    const door = trafficDoor({ record, budgets: () => [], processes: () => null, workers: () => trafficWorkers(running) })
+    const read = trafficReadResult.parse(door.read({ since: 0, limit: 10, sample: false }))
+    expect(read.workers).toEqual([
+      { id: 'kehikot.inbox', pid: 501, heapBytes: 30e6, cpuMs: 1200, elu: 0.1, eluFrom: 'cpu', uptimeS: 60, at: Date.parse('2026-12-14T12:00:00.000Z') },
+      { id: 'kehikot.map', pid: 501, heapBytes: 30e6, cpuMs: 1200, elu: 0.1, eluFrom: 'cpu', uptimeS: 60, at: Date.parse('2026-12-14T12:00:00.000Z') },
+    ])
+    running = []
+    expect('workers' in door.read({ since: 0, limit: 10, sample: false })).toBe(false)
+    expect('workers' in trafficDoor({ record, budgets: () => [], processes: () => null }).read({ since: 0, limit: 10, sample: false })).toBe(false)
   })
 })
 
