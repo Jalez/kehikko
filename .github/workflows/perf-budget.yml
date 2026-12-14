@@ -41,6 +41,9 @@ jobs:
           ENGINES: http
           RUNS: '5'
           ANATOMY: '0'
+          # The budgets hold the start; the idle numbers are the scoreboard gate's (scoreboard-gate.yml).
+          IDLE_HTTP_MS: '0'
+          IDLE_AFTER_MS: '0'
           OUT: ${{ runner.temp }}/perf-budget
 
       - name: Budgets
