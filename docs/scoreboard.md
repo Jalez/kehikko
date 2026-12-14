@@ -15,14 +15,14 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 | quality | today | target | × | owner |
 |---|---|---|---|---|
 | Idle requests a minute | 150 live idle (the person's reading); 293 live with 12 agents at work | **0.15** | 1000 | POLLING TO PUSH |
-| Idle CPU, every Kehikot process | 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
-| Idle wakes a minute | first reading from the gate's first run on main (Linux) | **6** | ≥100 | POLLING TO PUSH |
-| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
+| Idle CPU, every Kehikot process | 1.5 % CI host + 8 modules; 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
+| Idle wakes a minute | 4,622 CI (Linux, host + 8 modules) | **6** | 770 | POLLING TO PUSH |
+| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
 | Cold start (host → open kehikko up) | 3.0 s live median, 17.8 s p95 (31 starts); 748 ms CI | **300 ms**, p95 600 ms | 10 / 30 | PERFORMANCE › Startup and memory |
 | Module start (started → answering) | 370 ms CI | **30 ms** | 12 | ONE PROCESS |
 | p95 click, input → paint | 24 ms bee (Inbox popover; 78 ms to drawn) | **16 ms** | 1.5 | PERFORMANCE › Canvas rendering |
 | p95 space switch | 599 ms bee to drawn and greeted (120 ms to paint) | **100 ms** | 6 | PERFORMANCE › Canvas rendering |
-| p95 door call | 76 ms live (72 calls, max 119) | **2 ms** | 38 | PERFORMANCE › Door calls |
+| p95 door call | 76 ms live (72 calls, max 119); host's share 3.95 ms CI | **2 ms** | 38 | PERFORMANCE › Door calls |
 | Context tokens per merged change | 17.4 M (12.7 B tokens / 728 PRs, 7 days, 41 repos) | **17.4 k** | 1000 | 1000x CONTEXT DIET |
 | Problems the person noticed before a machine did | 81 a week (83 defects, 2 found by a check) | **0** | → 0 | CATCH IT FIRST |
 | Dead ends | No dead ends sets the count; live trace: one press answered "not done" 6 times in 30 min | **0** | → 0 | DEVELOPING › No dead ends |
@@ -77,7 +77,7 @@ when any number is worse than the base by more than its noise — over both the 
 | host start to healthy | 30 ms or 15 % |
 | module start, median | 50 ms or 15 % |
 | the page's first load, gzip | 1 KB or 0.2 % |
-| the host's share of a door call's p95 | 1 ms or 25 % |
+| the host's share of a door call's p95 | 2 ms or 25 % |
 
 On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
 the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily

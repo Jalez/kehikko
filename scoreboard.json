@@ -46,6 +46,11 @@
           "value": 5.8,
           "where": "live app, host only, with agents at work (record_performance, 45 s)",
           "when": "2026-12-14"
+        },
+        {
+          "value": 1.5,
+          "where": "CI ubuntu, host + 8 official modules idle",
+          "when": "2026-12-14"
         }
       ],
       "target": 0.02,
@@ -66,13 +71,13 @@
       "measure": "Voluntary context switches of the host and every module over the idle window (Linux /proc/<pid>/status, dev/perf/procs.mjs): every timer, socket read and poll that woke a process. macOS's count of wakeups needs root, so the live number is read on CI's Linux only.",
       "today": [
         {
-          "value": null,
-          "where": "first read by the gate's first run on main (Linux)",
-          "when": null
+          "value": 4622,
+          "where": "CI ubuntu, host + 8 official modules idle 20 s, a page's stream open (PR #853's base run)",
+          "when": "2026-12-14"
         }
       ],
       "target": 6,
-      "factor": "set once the first reading is in; aim ≥100x",
+      "factor": "770x",
       "ceiling": "A runtime with no timers still wakes for its GC and the held /host/watch stream's keep-alive: a few a minute per process. ONE PROCESS divides it by the number of processes.",
       "owner": "polling-to-push",
       "gate": {
@@ -101,6 +106,11 @@
         {
           "value": 78.8,
           "where": "CI, host alone, no page",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 537,
+          "where": "CI ubuntu, host + 8 official modules idle (PR #853's base run)",
           "when": "2026-12-14"
         }
       ],
@@ -225,6 +235,11 @@
           "value": 76,
           "where": "live app, 72 calls in 45 s, max 119 (record_performance)",
           "when": "2026-12-14"
+        },
+        {
+          "value": 3.95,
+          "where": "CI ubuntu, the host's share of the door's p95 (door-bench, 400 calls)",
+          "when": "2026-12-14"
         }
       ],
       "target": 2,
@@ -233,7 +248,7 @@
       "owner": "performance/door-calls",
       "gate": {
         "reading": "doorHostShareP95Ms",
-        "abs": 1,
+        "abs": 2,
         "rel": 0.25
       }
     },

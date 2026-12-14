@@ -220,8 +220,20 @@ const day = { when: iso(now), today }
 appendFileSync(history, `${JSON.stringify(day)}\n`)
 writeFileSync(join(dir, 'latest.json'), JSON.stringify(day, null, 2))
 
+/** Two significant figures at most, so a target of 0.02 % or 0.15/min is not said as 0. */
+const figure = (value: number) => (value === 0 ? '0' : Math.abs(value) >= 100 ? String(Math.round(value)) : String(Number(value.toPrecision(2))))
 const short = (value: number | null, unit: string) =>
-  value === null ? '—' : unit === 'ms' && value >= 1000 ? `${(value / 1000).toFixed(1)} s` : unit === 'tokens' ? `${(value / 1e6).toFixed(1)}M` : unit === 'MB' && value >= 1000 ? `${(value / 1000).toFixed(1)} GB` : `${Math.round(value * 10) / 10}${unit.startsWith('%') ? '%' : unit.startsWith('/') ? unit : ` ${unit}`}`
+  value === null
+    ? '—'
+    : unit === 'ms' && value >= 1000
+      ? `${figure(value / 1000)} s`
+      : unit === 'tokens'
+        ? value >= 1e6
+          ? `${figure(value / 1e6)}M`
+          : `${figure(value / 1e3)}k`
+        : unit === 'MB' && value >= 1000
+          ? `${figure(value / 1000)} GB`
+          : `${figure(value)}${unit.startsWith('%') ? '%' : unit.startsWith('/') ? unit : ` ${unit}`}`
 let worse = 0
 const parts = scoreboard.qualities
   .filter((quality) => today[quality.id])
