@@ -53,7 +53,7 @@ export function ModuleUpdateDetail({ engine, id }: { engine: UpdatesEngine; id: 
 
 /**
  * How a module's update shows on its row: `plain` is only an Update (one press, and the version change
- * said beside it); `updated` was just updated, said by the row's "Updated" badge (`ModuleUpdateUnder.tsx`);
+ * said beside it); `updated` was just updated, said by the row's green border and "What's new" badge (`ModuleUpdateUnder.tsx`);
  * `detail` has more to read or decide — a failure, a kept module, a pin, a release that needs a newer
  * Kehikot, what is running — and gets the whole update row (`ModuleUpdateDetail`).
  */
@@ -78,11 +78,15 @@ export function changeSaid(engine: UpdatesEngine, id: string): string | null {
   return one.behind ? `${one.behind} new commit${one.behind === 1 ? '' : 's'} on ${one.upstream}` : null
 }
 
-/** What a module that is up to date runs, and its pins: one quiet line in its open row, with "What's new". */
+/**
+ * What a module that is up to date runs, and its pins: one quiet line in its OPEN row only (`runs`, in
+ * `Modules.tsx`), with "What's new" — a folded row spends no line on its version. Not while it was just
+ * updated: its "What's new" badge says that, and nothing else does.
+ */
 export function ModuleVersionLine({ engine, id }: { engine: UpdatesEngine; id: string }) {
   const { pins, asked, showModuleNotes } = engine
   const one = engine.level.find((it) => it.id === id)
-  if (!one) return null
+  if (!one || updateKindOf(engine, id) === 'updated') return null
   return (
     <p
       className={cn('text-muted-foreground flex flex-wrap items-center gap-x-2 text-[11px]', asked === id && 'ring-ring rounded-sm ring-2 outline-none')}
