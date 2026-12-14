@@ -115,7 +115,8 @@ import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
-import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
+import { StepNews, StepStatus, askFactsAnswer, hasStepRuns } from './agents/stepStatus.ts'
+import { FactsCache } from './agents/factsCache.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
@@ -592,13 +593,19 @@ const stepRecords = new StepRecords({
     return space ? { space, session: here.conversation ?? null, project: here.project.id } : null
   },
 })
+/**
+ * What the agent modules say of their conversations, asked through one cache that holds an answer until the module's
+ * own Inbox report says that conversation moved (`factsCache.ts`): whose turn a step is and the parents' watcher both
+ * read through it, so a reread on news that moved nothing asks no module.
+ */
+const factsCache = new FactsCache((one, ms) => askFactsAnswer({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms))
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
   /* Protocol 2.138.0: the loose steps of a space's plans, at any depth. */
   stepsOf: (root, space) => spaceStepsOf(root, space),
   refStates: (root, refs) => trackers.statesAmong(root, refs),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
   /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
@@ -1540,6 +1547,7 @@ const headerDesk = headersDesk({
  */
 const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   db,
+  reported: (module, items) => factsCache.reported(module, items as unknown as Record<string, unknown>[]),
   book,
   inbox,
   wakes,
@@ -1822,7 +1830,7 @@ const reorganizations = new Reorganizations({
 const askConversation = conversationAsker({
   tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
   resolve: (token) => placeRoutes.resolve(token, null),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
 })
 const steer = new Steer({
   projectById: (id) => projectById(db, id),
@@ -1855,7 +1863,7 @@ watching = orchestratorWatching({
   starts: agentStarts,
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
