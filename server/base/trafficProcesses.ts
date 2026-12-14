@@ -151,6 +151,24 @@ async function nameOf(address: string): Promise<string | null> {
   }
 }
 
+/**
+ * The sockets a look reports: a call a module's (or this host's) process made, to an address it names.
+ * Not a listener, not a connection somebody made TO a process (its own server's port: the other
+ * side's call), and not this host's own calls on this computer, which the record has from `fetch`.
+ */
+function outgoing(sockets: readonly Socket[], owner: ReadonlyMap<number, string>, self: number): { socket: Socket; by: string; local: boolean }[] {
+  const listening = new Set(sockets.filter((s) => UNKNOWN(s.remoteHost) && s.proto === 'tcp').map((s) => `${s.pid}:${s.localPort}`))
+  const out: { socket: Socket; by: string; local: boolean }[] = []
+  for (const socket of sockets) {
+    const by = owner.get(socket.pid)
+    if (by === undefined || UNKNOWN(socket.remoteHost) || listening.has(`${socket.pid}:${socket.localPort}`)) continue
+    const local = LOOPBACK(socket.remoteHost)
+    if (local && socket.pid === self) continue
+    out.push({ socket, by, local })
+  }
+  return out
+}
+
 /** What a look says about bytes, since it never counts them (see the top of this file). */
 export const NO_BYTES = 'Connections are listed without the bytes they carried: counting them costs too much CPU to do every few seconds.'
 
@@ -251,23 +269,13 @@ export class ProcessSampler {
       const pids = [...owner.keys()].slice(0, PIDS_MAX)
       /* Exits 1 when any of the pids has no socket, which always one has: what it printed is the answer. */
       const lsof = await run(['lsof', '-nP', '-i', '-a', '-p', pids.join(','), '-F', 'pcPn'], { printed: true })
-      const sockets = lsof === null ? [] : parseLsof(lsof)
-      const listening = new Set(sockets.filter((s) => UNKNOWN(s.remoteHost) && s.proto === 'tcp').map((s) => `${s.pid}:${s.localPort}`))
       const now = this.#now()
       const connections: TrafficConnection[] = []
       const still = new Set<string>()
       /* The connections to other computers, which are what decides how soon to look again. */
       const outside: string[] = []
       let lookups = 0
-      for (const socket of sockets) {
-        const by = owner.get(socket.pid)
-        if (by === undefined) continue
-        if (UNKNOWN(socket.remoteHost)) continue
-        /* A connection somebody made TO this process (its own server's port) is the other side's call, not this one's. */
-        if (listening.has(`${socket.pid}:${socket.localPort}`)) continue
-        const local = LOOPBACK(socket.remoteHost)
-        /* This host's own process on this computer: every such call is already in the record, from `fetch`. */
-        if (local && socket.pid === (this.#deps.self ?? process.pid)) continue
+      for (const { socket, by, local } of outgoing(lsof === null ? [] : parseLsof(lsof), owner, this.#deps.self ?? process.pid)) {
         const key = `${socket.pid}|${socket.proto}|${socket.localHost}:${socket.localPort}|${socket.remoteHost}:${socket.remotePort}`
         still.add(key)
         if (!local) outside.push(key)
