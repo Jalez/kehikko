@@ -44,8 +44,11 @@ export function useCalmSwitch({
   ready,
   waits,
   framings,
+  instant = false,
 }: {
   ready: boolean
+  /** Settings › Appearance › "Switch instantly": a cut once settled, instead of a crossfade or a glide (`INSTANT`, `host/switching.ts`). */
+  instant?: boolean
   /**
    * Whether the kehikko arriving is still being decided: a move into another project whose space there
    * is picked once that project's epics are read. Asked on every frame; while it says so nothing
@@ -92,7 +95,7 @@ export function useCalmSwitch({
   whenShown: (then: () => void) => void
 } {
   const reduced = useReducedMotion()
-  const timing = timingFor(reduced)
+  const timing = timingFor(reduced, instant)
   /*
    * The switch itself lives in a ref, and moves on every frame; the page is
    * re-rendered only when what it draws changes — the phase, or what is being
@@ -109,6 +112,7 @@ export function useCalmSwitch({
   const move = useCallback((next: Switch) => {
     const was = stateRef.current
     stateRef.current = next
+    if (next.phase !== was.phase) said(was, next)
     if (next.phase !== was.phase || next.asked !== was.asked || next.pressed !== was.pressed || next.outgoing !== was.outgoing) setState(next)
   }, [stateRef])
   const [slow, setSlow] = useState(false)
@@ -302,6 +306,20 @@ function deadlineTimer(
   }
   arm(stateRef.current)
   return () => clearTimeout(timer)
+}
+
+/**
+ * Each move of phase, as a User Timing mark (`calm:<phase>`), for the drives that time a switch
+ * (`dev/perf/renders.mjs`): when it was pressed, when the incoming layout was first read, and whether
+ * preparing ended settled or at the cap. Nothing reads them on the page.
+ */
+function said(was: Switch, next: Switch): void {
+  if (typeof performance === 'undefined' || typeof performance.mark !== 'function') return
+  try {
+    performance.mark(`calm:${next.phase}`, {
+      detail: { from: was.phase, pressed: next.pressed, drawn: next.drawn, still: next.still, glide: next.glide === true, outgoing: next.outgoing },
+    })
+  } catch {}
 }
 
 function now(): number {
