@@ -208,3 +208,62 @@ describe('runs a restart of their module ended are no load (#790)', () => {
     expect(asked).toBe(1)
   })
 })
+
+/*
+ * Jalez/kehikko#835, the other side of #790. After the Claude module updated, Root's read_orchestration said "Runs you
+ * started (0)" while six of its runs worked on: that module runs each conversation as Claude Code's own background
+ * session, which outlives a restart of the module, and the list the restarted module reported of them kept the state
+ * each entered before the restart (a turn that began then, a turn that ended then). Nothing had entered `working` since,
+ * so every one was taken for ended. The module's own list, heard since its process started, is its word that the
+ * session is alive now: a run whose entry that list still holds survives the restart. One that list no longer holds, one
+ * held only from before the restart, and one of a module that is not answering still drop out, as #790 has it.
+ */
+describe('runs whose sessions outlived their module’s restart are still listed (#835)', () => {
+  test('a run the restarted module still lists is kept, in whatever state it entered before; a run it does not list drops out', async () => {
+    orchestration.configure(project, { atWork: 6 })
+    for (const title of ['works on', 'turn ended', 'asks', 'unlisted', 'stale', 'quiet']) expect((await startIn(title)).failed).toBe(false)
+    const parent = store.of(project.id, ['auth']).id
+    const rows = Object.fromEntries(starts.treeRows(project.id, parent, 0).map((row) => [row.title, row])) as Record<string, StartRow>
+    const session = (title: string) => rows[title]!.conversation!
+
+    /* The module updates: the host starts its process again, after every run above began. */
+    now += 60_000
+    startedAt = now
+    now += 1000
+    const heard = now
+    entries = [
+      /* Its list since the restart still holds these, each in the state it entered before it. */
+      { ...entryOf(session('works on'), 'working', rows['works on']!.at), heard },
+      { ...entryOf(session('turn ended'), 'done', rows['turn ended']!.at), heard },
+      { ...entryOf(session('asks'), 'attention', rows.asks!.at), heard },
+      /* Held from before the restart: the module has not said its list since. */
+      { ...entryOf(session('stale'), 'working', rows.stale!.at), heard: startedAt - 30_000 },
+      /* Its module is not answering: what it said is not its word now. */
+      { ...entryOf(session('quiet'), 'working', rows.quiet!.at), heard, quiet: true },
+    ]
+
+    const listed = starts.maybeAtWork(project.id, parent).map((row) => row.title)
+    expect(listed).toEqual(['works on', 'turn ended', 'asks'])
+    const read = await orchestration.readOrchestration(authHere(), orchestration.who(authHere()))
+    expect(read.text).toContain('Runs you started (3)')
+    for (const title of ['works on', 'turn ended', 'asks']) expect(read.text).toContain(`start ${rows[title]!.id}: “${title}”`)
+    for (const title of ['unlisted', 'stale', 'quiet']) expect(read.text).not.toContain(`“${title}” with One`)
+    /* Root can still close the one whose turn ended: it is its run, and listed. */
+    expect(closedOrRefused(rows['turn ended']!.id)).not.toContain('not one you started')
+  })
+
+  test('the #790 rule stands for a module that has not said its list since its restart', async () => {
+    expect((await startIn('before')).failed).toBe(false)
+    const row = starts.treeRows(project.id, store.of(project.id, ['auth']).id, 0)[0]!
+    now += 60_000
+    startedAt = now
+    entries = [entryOf(row.conversation!, 'working', row.at)]
+    expect(counted()).toEqual([])
+    entries = [{ ...entryOf(row.conversation!, 'working', row.at), heard: now }]
+    expect(counted()).toEqual(['before'])
+  })
+})
+
+function closedOrRefused(start: number): string {
+  return orchestration.closeRun(authHere(), orchestration.who(authHere()), { start }).text
+}
