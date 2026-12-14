@@ -293,11 +293,16 @@
       "name": "Dead ends",
       "unit": "count",
       "better": "lower",
-      "measure": "A reachable module state where the page shows a problem and no offered press gets out of it (or the offered press is refused). Counted by the No dead ends space's check: test/lifecycle-model.test.ts walks the lifecycle model (server/modules/lifecycleModel.ts) and counts findings by class. Live trace: a press answered 'not done' and pressed again (page.log).",
+      "measure": "A reachable module state where the page shows a problem and no offered press gets out of it (or the offered press is refused). Counted and enforced by test/lifecycle-model.test.ts, which walks the lifecycle model (server/modules/lifecycleModel.ts) and fails on any finding (No dead ends, #856). Live trace: a press answered 'not done' and pressed again (page.log).",
       "today": [
         {
-          "value": null,
-          "where": "baseline: No dead ends sets it (its check is being grouped into classes, 2026-12-14). Live trace today: 'start kehikot.terminal: not done' pressed 6 times in 30 min (page.log)",
+          "value": 2048,
+          "where": "origin/main: 2048 findings in 55 classes over 2080 reachable states (test/lifecycle-model.test.ts, No dead ends)",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 0,
+          "where": "with kehikko#856 (the No dead ends gate): 0 in 1440 reachable states",
           "when": "2026-12-14"
         }
       ],

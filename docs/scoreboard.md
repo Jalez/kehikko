@@ -25,7 +25,7 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 | p95 door call | 76 ms live (72 calls, max 119); host's share 3.95 ms CI | **2 ms** | 38 | PERFORMANCE › Door calls |
 | Context tokens per merged change | 17.4 M (12.7 B tokens / 728 PRs, 7 days, 41 repos) | **17.4 k** | 1000 | 1000x CONTEXT DIET |
 | Problems the person noticed before a machine did | 81 a week (83 defects, 2 found by a check) | **0** | → 0 | CATCH IT FIRST |
-| Dead ends | No dead ends sets the count; live trace: one press answered "not done" 6 times in 30 min | **0** | → 0 | DEVELOPING › No dead ends |
+| Dead ends | 2,048 findings in 55 classes over 2,080 states on main; 0 in 1,440 with #856 | **0** | → 0 | DEVELOPING › No dead ends |
 | UI rule violations (#841) | ≥ 26 (first run, visual jobs only) | **0** | → 0 | UI IMPROVEMENTS › UI invariants |
 | Releases that failed after merge | 4 desktop auto-releases of 196 (30 d); main red after merge 3 times (3 d) | **0** | → 0 | GREEN MAIN |
 | Flaky tests | 10 runs needed a re-run (3 d: browser 5, visual 4, test 1) | **0** | → 0 | GREEN MAIN |
@@ -84,7 +84,7 @@ the gate holds that floor, and the live app's 150/min is what real agent modules
 measurement reads.
 
 Click and space-switch latency, dead ends and UI violations are held by their own suites (the browser benchmark on
-bee, the UI checker's allow list that only shrinks, #841). A number only one side measured is "not measured" in the
+bee, `test/lifecycle-model.test.ts` for dead ends (#856), the UI checker's allow list that only shrinks, #841). A number only one side measured is "not measured" in the
 table and does not fail. The existing absolute budgets (`dev/perf/budgets.json`, `perf-budget.yml`) stay.
 
 ## The daily measurement
