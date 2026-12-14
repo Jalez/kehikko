@@ -87,8 +87,8 @@ describe('a module row', () => {
     const refused = moduleRow(checkout('a', 0), { kind: 'failed', why: 'a is running, and its registration says to keep it.', retry: true, kept: true }, null)
     expect(refused).toMatchObject({ state: 'failed', retry: true, anyway: true })
     /* Or the server said so on a check: left on old code, or behind by its own build. */
-    expect(moduleRow(checkout('a', 0), null, null, undefined, { stale: 'kept', kept: true })).toMatchObject({ retry: true, anyway: true })
-    expect(moduleRow(checkout('a', 0), null, null, undefined, { older: 'older code', kept: true })).toMatchObject({ retryWord: 'Restart', anyway: true })
+    expect(moduleRow(checkout('a', 0), null, null, undefined, { stale: 'kept', kept: true })).toMatchObject({ state: 'previous', anyway: true })
+    expect(moduleRow(checkout('a', 0), null, null, undefined, { older: 'older code', kept: true })).toMatchObject({ state: 'previous', anyway: true })
     /* A module that is not kept, a failure that is not a refusal, and a level row never get it. */
     expect(moduleRow(checkout('a', 0), { kind: 'failed', why: 'it stopped again', retry: true }, null).anyway).toBeUndefined()
     expect(moduleRow(checkout('a', 0), { kind: 'failed', why: 'cancelled', kept: true }, null).anyway).toBeUndefined()
@@ -101,12 +101,30 @@ describe('a module row', () => {
 
   test('a kept module is told plainly, and its button says what restarting costs', () => {
     const kept = moduleRow({ ...checkout('terminal', 0), name: 'Terminal' }, null, null, undefined, { stale: 'its registration says to keep it, and so on.', kept: true })
-    expect(kept.reason).toBe("Terminal was updated, but it's kept running so your open shells aren't cut off. Restart it when you're ready; restarting ends the shells running in it.")
+    expect(kept.reason).toBe('Terminal is running the previous version. Restart it to update.')
     expect(kept.holds).toBeUndefined()
     const holding = moduleRow({ ...checkout('terminal', 0), name: 'Terminal' }, null, null, undefined, { kept: true, holds: true })
     expect(holding.holds).toBe(true)
     expect(restartNowWord(holding)).toBe('Restart now (ends its shells)')
     expect(restartNowWord(kept)).toBe('Restart now')
+  })
+
+  test('a kept module updated while it ran is running the previous version: not a failure, and its one button is Restart now', () => {
+    const terminal = { ...checkout('kehikot.terminal', 0), name: 'Terminal' }
+    /* What a check says of it: the server's own build identity, or left on old code. */
+    for (const told of [{ older: 'Terminal is running older code than its checkout.' }, { stale: 'its registration says to keep it.' }]) {
+      const row = moduleRow(terminal, null, null, undefined, { ...told, kept: true, holds: true })
+      expect(row).toMatchObject({ state: 'previous', anyway: true, holds: true })
+      expect(row.retry).toBeUndefined()
+      expect(stateText(row)).toBe('Terminal is running the previous version. Restart it to update; restarting ends the shells running in it.')
+      expect(restartNowWord(row)).toBe('Restart now (ends its shells)')
+    }
+    /* What this page's own update came to. */
+    const updated = moduleRow(terminal, { kind: 'failed', why: 'kept', retry: true, kept: true, previous: true }, null, undefined, { holds: true })
+    expect(updated).toMatchObject({ state: 'previous', anyway: true, reason: 'Terminal is running the previous version. Restart it to update; restarting ends the shells running in it.' })
+    /* A refused "Restart now" is a failure, said in the server's words, with the same one button. */
+    const refused = moduleRow(terminal, { kind: 'failed', why: 'not restarted', retry: true, kept: true }, null)
+    expect(refused).toMatchObject({ state: 'failed', reason: 'not restarted', anyway: true })
   })
 
   test('what the server says is read when this page did nothing: an update still running, a module left on old code', () => {

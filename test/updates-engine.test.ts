@@ -184,6 +184,12 @@ describe('updating', () => {
     const was = { ...start(), check: checkOf([behind('a')], { stale: { a: 'old' } }) }
     const state = play(was, { type: 'updateDone', id: 'a', done: done(one('a'), { module: { ran: 'stale', why: 'busy' } }) })
     expect(state.check?.stale).toEqual({ a: 'old' })
+  })
+
+  test('a kept module left on the version before is marked previous, which its row draws as no failure', () => {
+    const was = { ...start(), check: checkOf([behind('a')]) }
+    const state = play(was, { type: 'updateDone', id: 'a', done: done(one('a'), { module: { ran: 'stale', why: 'kept', kept: true } }) })
+    expect(state.outcomes.a).toMatchObject({ kind: 'failed', kept: true, previous: true })
     expect(state.outcomes.a).toMatchObject({ kind: 'failed', retry: true })
   })
 
