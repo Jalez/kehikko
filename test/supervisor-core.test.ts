@@ -9,6 +9,8 @@ import {
   GRACE_MS,
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
+  WATCH_EVERY_MS,
+  WATCH_PUSHED_EVERY_MS,
 } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
 import type { Waited } from '../server/modules/manifests.ts'
@@ -430,5 +432,79 @@ describe("somebody else's module", () => {
     expect(w.wakes).toEqual([null])
     await w.advance(THEIRS_TO_RESTART_MS)
     expect(w.spawned).toHaveLength(0)
+  })
+})
+
+describe('the watch leaves a module be whose going is pushed', () => {
+  /** A world whose module names a health door, counting every time that door is asked. */
+  function counted(options: { live?: boolean; condition?: 'ready' | 'silent' } = {}) {
+    const asked: string[] = []
+    const last = new Map<string, Presence>([
+      [ID, { id: ID, name: 'A', at: URL_A, reached: true, condition: options.condition ?? 'ready', module: { health: `${URL_A}/healthz` } } as unknown as Presence],
+    ])
+    const w = world({
+      overrides: {
+        lastPresences: last,
+        probe: (url) => {
+          asked.push(url)
+          return Promise.resolve({ reached: true, stamp: null })
+        },
+        tethers: () => ({ sync: () => {}, live: () => options.live === true }),
+      },
+    })
+    const round = async () => {
+      const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence], w.now())
+      await w.supervisor.watch(standing)
+    }
+    return { w, asked, round }
+  }
+
+  test('a child of this host that answers: asked on the first round, then only every WATCH_PUSHED_EVERY_MS', async () => {
+    const { w, asked, round } = counted()
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    expect(w.nursery.holds(ID)).toBe(true)
+    await round()
+    expect(asked).toHaveLength(1)
+    for (let at = WATCH_EVERY_MS; at < WATCH_PUSHED_EVERY_MS; at += WATCH_EVERY_MS) {
+      await w.advance(WATCH_EVERY_MS)
+      await round()
+    }
+    expect(asked).toHaveLength(1)
+    await w.advance(WATCH_EVERY_MS)
+    await round()
+    expect(asked).toHaveLength(2)
+  })
+
+  test('somebody else’s module with a live tether is left be; without one it is asked every round', async () => {
+    const tethered = counted({ live: true })
+    await tethered.round()
+    await tethered.w.advance(WATCH_EVERY_MS)
+    await tethered.round()
+    expect(tethered.w.nursery.holds(ID)).toBe(false)
+    expect(tethered.asked).toHaveLength(1)
+
+    const loose = counted({ live: false })
+    await loose.round()
+    await loose.w.advance(WATCH_EVERY_MS)
+    await loose.round()
+    expect(loose.asked).toHaveLength(2)
+  })
+
+  test('a module believed busy is asked every round, pushed or not', async () => {
+    const { w, asked, round } = counted({ live: true, condition: 'silent' })
+    await round()
+    await w.advance(WATCH_EVERY_MS)
+    await round()
+    expect(asked).toHaveLength(2)
+  })
+
+  test('a tether’s drop asks at once, whatever the round', async () => {
+    const { w, asked, round } = counted({ live: true })
+    await round()
+    const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence], w.now())
+    await w.supervisor.watch(standing, new Set([ID]))
+    expect(asked).toHaveLength(2)
   })
 })

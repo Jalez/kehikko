@@ -28,12 +28,13 @@ import { probe, type ManifestCache } from '../modules/manifests.ts'
 import { answersNow } from './answersNow.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../modules/registrations.ts'
-import { Tethers } from '../modules/tether.ts'
+import { Tethers, type TetherHold } from '../modules/tether.ts'
 import { because } from '../base/traffic.ts'
 import type { Place } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
+import { WatchRounds } from './watchRound.ts'
 
 /** How long after the open kehikko is up the timeline is written, and when it is written anyway. */
 export const TIMELINE_AFTER_UP_MS = 15_000
@@ -134,7 +135,7 @@ export interface SupervisorDeps<V extends Seen = Seen> {
   /** A module's health door asked (`probe` in `manifests.ts`). */
   probe?: (url: string) => Promise<{ reached: boolean; stamp: string | null }>
   /** The held connections to the modules this host did not start (`tether.ts`). */
-  tethers?: (dropped: (id: string, quick: boolean) => void) => { sync(want: ReadonlyMap<string, string>): void }
+  tethers?: (dropped: (id: string, quick: boolean) => void) => TetherHold
 }
 
 /**
@@ -155,9 +156,10 @@ export class Supervisor<V extends Seen = Seen> {
   readonly #logs: NonNullable<SupervisorDeps['logs']>
   readonly #answersAt: (url: string) => Promise<boolean>
   readonly #probe: (url: string) => Promise<{ reached: boolean; stamp: string | null }>
-  readonly #tethers: { sync(want: ReadonlyMap<string, string>): void }
+  readonly #tethers: TetherHold
   /** One watch at a time. A slow port must not have two rounds asking about it. */
   #watching = false
+  readonly #rounds: WatchRounds
 
   constructor(deps: SupervisorDeps<V>) {
     this.#deps = deps
@@ -169,6 +171,7 @@ export class Supervisor<V extends Seen = Seen> {
     this.#answersAt = deps.answersAt ?? ((url) => fetchManifest(url).then((got) => (got.ok ? true : got.reached), () => false))
     this.#probe = deps.probe ?? ((url) => probe(url))
     this.#tethers = (deps.tethers ?? ((dropped) => new Tethers(dropped)))((id, quick) => this.#dropped(id, quick))
+    this.#rounds = new WatchRounds(this.#now, (id) => deps.nursery.holds(id) || this.#tethers.live?.(id) === true)
   }
 
   /**
@@ -638,17 +641,7 @@ export class Supervisor<V extends Seen = Seen> {
    * workspace's recurring failure shape. See `WATCH_EVERY_MS` in `lifecycle.ts`
    * for why this is a check and not a heartbeat, and for the numbers.
    *
-   * ## What it asks
-   *
-   * The module's health door (its manifest's `health`, `/healthz` on the
-   * protocol's doors), not its manifest: `probe` in `manifests.ts`. The two
-   * cases that matter are the same — a connection REFUSED is nothing running, a
-   * connection accepted and then silent is something running badly — and the
-   * health door's `x-module-build` header says which process answered, which is
-   * all the manifest was asked for here. A module that names no health door is
-   * asked for its manifest, through `manifests`, so the answer is kept. A module
-   * whose manifest was read within the last half tick is not asked at all on the
-   * timer's round: that read is the answer. A tether's drop (`only`) always asks.
+   * What a round asks, and whom it leaves be (a module whose going is pushed): `watchRound.ts`.
    *
    * What it finds goes to `manifests`: a module that went, came back or answers
    * from another build is forgotten there, so the sweep below reads it again.
@@ -668,6 +661,8 @@ export class Supervisor<V extends Seen = Seen> {
     const ids = toWatch(standing).filter((id) => !only || only.has(id))
     if (ids.length === 0) return
     const believed = new Map(standing.map((s) => [s.id, answersNow(s.answering, this.#deps.lastPresences.get(s.id))]))
+    const leaves = this.#rounds.begin(only, believed)
+    if (ids.every(leaves)) return
     /* And WHICH process answered, where the module says: another one at the same
        address is a restart nobody told this host about, and the page framed from
        the old one is older than its server. See `stampOf`. */
@@ -682,7 +677,7 @@ export class Supervisor<V extends Seen = Seen> {
         ids.map(async (id) => {
           const registration = registered.get(id)
           /* Unregistered since the standings were gathered: nothing to ask, and `standings` forgets it next tick. */
-          if (!registration) return null
+          if (!registration || leaves(id)) return null
           const read = manifests.readAt(id)
           if (!only && read !== null && this.#now() - read < WATCH_EVERY_MS / 2) return { id, reached: true, stamp: manifests.stampOf(id) }
           const health = this.#deps.lastPresences.get(id)?.module?.health ?? null
