@@ -583,16 +583,9 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    */
   'content.changed': ({ module, params, root, report }) => {
     if (!report) return notMineToSay('This host was not given anybody to tell. Nothing was announced.')
-    /* Protocol 2.179.0: the place or facts of one of the module's sessions moved, the token names which. Not material:
-       the host reads that session again at its next look, and no page is told. */
-    const facts = params as { topic?: string; token?: string }
-    if (facts.topic === 'facts' && typeof facts.token === 'string') {
-      report(module, root ?? '', null, facts.token)
-      return nothingToShow('content.changed', { announced: true })
-    }
-    if (!root) return notMineToSay('This call is standing in no project, so there is nobody to tell that anything changed.')
-    const { epic } = params as { epic?: string }
-    report(module, root, epic ?? null)
+    const { epic, topic, token } = params as { epic?: string; topic?: string; token?: string } /* 2.179.0: `facts`, a session's place moved; no page is told */
+    if (!root && topic !== 'facts') return notMineToSay('This call is standing in no project, so there is nobody to tell that anything changed.')
+    report(module, root ?? '', epic ?? null, topic === 'facts' ? token : undefined)
     return nothingToShow('content.changed', { announced: true })
   },
 

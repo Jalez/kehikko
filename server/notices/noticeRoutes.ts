@@ -151,6 +151,17 @@ function posterPlace(here: Here, into: { id: number } | null): Poster['place'] {
 /** The board a door call acts on: the project it named (#556), else the session's own. */
 const boardIdOf = (here: Here, into: { id: number } | null): number => (into ?? here.project).id
 
+/**
+ * Protocol 2.179.0: a module's server said the place or facts of one of its sessions moved (`content.changed`, topic
+ * `facts`). Only for a session of that module: the token has to name one of its own. Answers whether it was taken.
+ */
+async function factsMoved(deps: Pick<NoticeDeps, 'resolve'>, sessions: Sessions, module: string, token: string): Promise<boolean> {
+  const here = (await deps.resolve(token).catch(() => null))?.here ?? null
+  if (!here || here.via !== 'token' || !here.token || here.module !== module) return false
+  sessions.told(token)
+  return true
+}
+
 export function noticeDesk(deps: NoticeDeps) {
   const { db, notices } = deps
   const sessions = new Sessions({
@@ -485,16 +496,7 @@ export function noticeDesk(deps: NoticeDeps) {
     for (const project of notices.moduleGone(module)) deps.changed(project)
   }
 
-  /**
-   * Protocol 2.179.0: a module's server said the place or facts of one of its sessions moved (`content.changed`, topic
-   * `facts`). Only for a session of that module: the token has to name one of its own. Answers whether it was taken.
-   */
-  async function factsTold(module: string, token: string): Promise<boolean> {
-    const here = (await deps.resolve(token).catch(() => null))?.here ?? null
-    if (!isSession(here) || here.module !== module) return false
-    sessions.told(token)
-    return true
-  }
+  const factsTold = (module: string, token: string) => factsMoved(deps, sessions, module, token)
 
   return { door, boardFor, serverAnswer, proposals, route, tick, trackersRead, moduleGone, factsTold }
 }

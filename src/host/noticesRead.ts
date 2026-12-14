@@ -8,7 +8,7 @@ import { topicRevision, topicsGeneration } from './topicsNews.ts'
  * same answer. What was read is kept per project with the revision it was read at, and handed out again while that
  * revision stands, for at most `NEWS_SAFETY_MS`: push is never the only way, so an answer that old is read again anyway.
  */
-export function noticesReader<T>(read: (project: number) => Promise<T>, now: () => number = Date.now) {
+export function noticesReader<T>(read: (project: number) => Promise<T>, now: () => number = Date.now, keep: (answer: T) => boolean = () => true) {
   const kept = new Map<number, { rev: string | null; generation: number; at: number; answer: Promise<T> }>()
   return (project: number): Promise<T> => {
     const rev = topicRevision(project, NEWS_NOTICES)
@@ -17,8 +17,9 @@ export function noticesReader<T>(read: (project: number) => Promise<T>, now: () 
     if (had && had.rev === rev && had.generation === generation && now() - had.at < NEWS_SAFETY_MS) return had.answer
     const answer = read(project)
     kept.set(project, { rev, generation, at: now(), answer })
-    /* A read that failed is not kept: the next ask reads again. */
-    answer.catch(() => kept.delete(project))
+    /* A read that failed (or that `keep` refuses, as a board read as null) is not kept: the next ask reads again. */
+    const forget = () => kept.get(project)?.answer === answer && kept.delete(project)
+    answer.then((got) => keep(got) || forget(), forget)
     return answer
   }
 }

@@ -95,7 +95,10 @@ import { NewsLedger } from './newsLedger.ts'
  * has said why a ref closed. Still not the marks themselves, for the reason
  * above.
  */
-export type News =
+export type News = NewsKind & { topics?: Topics }
+
+/** One piece of news, before the revisions of what it moved ride on it (`#tell`). */
+type NewsKind =
   /* `folded` rides on the first kind and is the one thing here that says WHO:
      see `FoldNote`. A page that does not know the field re-reads the kehikko,
      which is all the first kind ever asked of it. */
@@ -558,7 +561,7 @@ export class Wakes {
     return { [topic]: this.news.move(project, topic) }
   }
 
-  #tell(news: News, topics?: Topics): void {
+  #tell(news: NewsKind, topics?: Topics): void {
     const told = topics ? { ...news, topics } : news
     for (const listener of [...this.#listeners]) {
       try {
