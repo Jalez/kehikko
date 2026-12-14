@@ -211,6 +211,21 @@ describe('#890: one notice per release a project was not told about', () => {
     expect(look()).toEqual([])
   })
 
+  test('the next release is still said, and only it (from #894)', () => {
+    host = old
+    look()
+    const told = { version: '12.0.0', changes: [...updated.changes, ...old.changes] }
+    host = told
+    expect(look()).toEqual([thesis, other])
+    host = old
+    look()
+    host = { version: '13.0.0', changes: [{ version: '13.0.0', lines: ['thirteen'] }, ...told.changes] }
+    expect(look()).toEqual([thesis, other])
+    const last = bodies(thesis, session('later')).at(-1)!
+    expect(last).toContain('thirteen')
+    expect(last).not.toContain('read_orchestration keeps')
+  })
+
   test('what was told survives a restart: it is kept in frame.sqlite', () => {
     host = old
     look()
