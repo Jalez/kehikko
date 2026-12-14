@@ -22,7 +22,10 @@ import { UPDATED_FROM } from '../messages/updateNews.ts'
  *
  * The versions last seen are kept in `frame.sqlite` (`agent_news_versions`), never in a project. A
  * source seen for the first time is recorded and says nothing: what it brought is the start's own. A
- * version that went back (a pin to an older release) says nothing either (`changesBetween`).
+ * version that went back (a pin to an older release) says nothing either (`changesBetween`). What each project
+ * was told is kept there too (`agent_news_told`: project, source, version), and a release a project was told is
+ * never told it again (#890): two hosts on one machine directory, each recording its own version under the one
+ * key, made every look an "update" and said the same lines over and over.
  *
  * The host names no module itself: a module is said by its registered name, as the rule says it.
  */
@@ -60,6 +63,13 @@ export function ensureAgentNews(db: Database): void {
       version text    not null,
       at      integer not null
     );
+    create table if not exists agent_news_told (
+      project integer not null,
+      source  text    not null,
+      version text    not null,
+      at      integer not null,
+      primary key (project, source, version)
+    );
   `)
 }
 
@@ -94,10 +104,14 @@ export function lookForNews(deps: NewsDeps): number[] {
     if (canvas.project === null) continue
     for (const placement of canvas.placements) placedIn.set(placement.i, (placedIn.get(placement.i) ?? new Set()).add(canvas.project))
   }
-  const own = updated.find((one) => one.source.host)
+  const wasTold = deps.db.query<{ n: number }, [number, string, string]>('select count(*) as n from agent_news_told where project = ? and source = ? and version = ?')
+  const markTold = deps.db.query('insert or ignore into agent_news_told (project, source, version, at) values (?, ?, ?, ?)')
+  const fresh = (project: number, one: (typeof updated)[number]) => !wasTold.get(project, one.source.id, one.source.version!)?.n
   const told: number[] = []
   for (const project of deps.projects()) {
-    const modules = updated.filter((one) => !one.source.host && placedIn.get(one.source.id)?.has(project))
+    const own = updated.find((one) => one.source.host && fresh(project, one))
+    const modules = updated.filter((one) => !one.source.host && placedIn.get(one.source.id)?.has(project) && fresh(project, one))
+    for (const one of [...(own ? [own] : []), ...modules]) markTold.run(project, one.source.id, one.source.version!, now)
     const text = changedSince(
       {
         place: null,
