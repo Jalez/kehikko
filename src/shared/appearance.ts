@@ -222,7 +222,7 @@ export const SWITCHES = ['calm', 'instant'] as const
 export type SwitchChoice = (typeof SWITCHES)[number]
 export const SWITCH_SAID: Readonly<Record<SwitchChoice, { label: string; line: string }>> = {
   calm: { label: 'Fade and glide', line: 'The place you leave fades out and the one you go to fades in; containers on both glide to their new places.' },
-  instant: { label: 'Switch instantly', line: 'The place you go to replaces the one you leave as soon as it is drawn, with no fade. About a fifth of a second sooner.' },
+  instant: { label: 'Switch instantly', line: 'The place you go to replaces the one you leave as soon as it is drawn, with no fade. About a quarter of a second sooner.' },
 }
 
 /** The background, as the two answers to "Container background:". `card` is `background: true`. */

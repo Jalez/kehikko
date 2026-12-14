@@ -6,7 +6,8 @@
  *
  *     node dev/switch-frames.drive.mjs [out dir]     # default /tmp/kehikko-switch-frames
  *
- * Needs `ffmpeg` and ImageMagick's `magick` on the PATH (evidence, not a
+ * The video needs `ffmpeg` and ImageMagick's `magick` on the PATH; without them only the page's own
+ * reading of each frame is made (below). Evidence, not a
  * gate: `dev/pages-take-input.drive.mjs` is the gate, run on bee).
  *
  * ## How a frame is put at a time
@@ -54,6 +55,8 @@ import { bootHost, scratch, stop } from './scratch-host.mjs'
 
 const OUT = process.argv[2] ?? process.env.OUT ?? '/tmp/kehikko-switch-frames'
 const INSTANT = process.env.SWITCH === 'instant'
+/* How covered a place where a page stands before and after must stay on every frame (of 1). */
+const COVERED = Number(process.env.COVERED ?? 0.9)
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const SCHEMES = (process.env.SCHEMES ?? 'light,dark').split(',').filter(Boolean)
 const DIP = Number(process.env.DIP ?? 0.06)
@@ -67,6 +70,16 @@ rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const problems = []
+/* The video's frames need ffmpeg and ImageMagick; without them (bee) only the page's own reading is made. */
+const has = (cmd) => {
+  try {
+    execFileSync('sh', ['-c', `command -v ${cmd}`], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+const VIDEO = has('ffmpeg') && has('magick')
 const report = []
 
 async function ready(page, url) {
@@ -89,9 +102,17 @@ async function pressAt(page, locator) {
 }
 
 /*
- * Every painted frame for a second from the press: the largest distance, in pixels, between a page that can
- * be seen and its container's body, while the switch is shown. A page is seen when it and every layer above it
- * are more than a twentieth opaque. Kept on `window.__atPlace` for the drive to read.
+ * Every painted frame for 1.5 s from the press, read in the page itself (no video, so on any machine and in
+ * every engine):
+ *
+ *   - once the switch is shown (`data-switch`), the largest distance in pixels between a page that can be seen
+ *     and its container's body: a page drawn at its old place, or a frame late to its new one, in full sight;
+ *   - on every frame, how covered the places are where a page was before the press and is after it: the pages
+ *     and the underlay's panels (`canvas/Underlay.tsx`) over each such point, by their opacity as drawn on that
+ *     frame (a transition's or an animation's current value). Below 1 is canvas showing through where a page
+ *     stands before and after: the black frame of a dark theme, a flash.
+ *
+ * A layer's opacity is its own times every ancestor's. Kept on `window.__atPlace` for the drive to read.
  */
 const AT_PLACE = () => {
   const opaque = (element) => {
@@ -99,13 +120,14 @@ const AT_PLACE = () => {
     for (let at = element; at && at !== document.documentElement; at = at.parentElement) alpha *= Number(getComputedStyle(at).opacity)
     return alpha
   }
+  const pages = () => [...document.querySelectorAll('[data-frame]')].filter((one) => one.tagName !== 'BUTTON' && one.querySelector('iframe'))
   const worst = () => {
     let far = 0
     let page = null
-    for (const frame of document.querySelectorAll('[data-frame]')) {
+    for (const frame of pages()) {
       const id = frame.getAttribute('data-frame')
       const body = document.querySelector(`[data-body="${CSS.escape(id)}"]`)
-      if (!body || frame.tagName === 'BUTTON' || opaque(frame) < 0.05) continue
+      if (!body || opaque(frame) < 0.05) continue
       const a = frame.getBoundingClientRect()
       const b = body.getBoundingClientRect()
       if (a.width === 0 || b.width === 0) continue
@@ -114,20 +136,61 @@ const AT_PLACE = () => {
     }
     return { far, page }
   }
-  const rest = worst()
-  const seen = { rest: rest.far, worst: 0, page: null, frames: 0 }
-  window.__atPlace = seen
-  const begun = performance.now()
-  const frame = () => {
-    const phase = document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown'
-    if (phase === 'shown') {
-      const now = worst()
-      seen.frames += 1
-      if (now.far > seen.worst) [seen.worst, seen.page] = [now.far, now.page]
+  /* What covers the canvas on this frame: each page and underlay panel, where it is and how opaque. */
+  const layers = () => {
+    const out = []
+    for (const one of [...pages(), ...document.querySelectorAll('[data-underlay] > div > div')]) {
+      const box = one.getBoundingClientRect()
+      const alpha = opaque(one)
+      if (box.width > 0 && alpha > 0) out.push({ x: box.left, y: box.top, w: box.width, h: box.height, alpha })
     }
-    if (performance.now() - begun < 1000) requestAnimationFrame(frame)
+    return out
   }
-  window.addEventListener('pointerdown', () => requestAnimationFrame(frame), { capture: true, once: true })
+  const seenPages = () => pages().filter((one) => opaque(one) > 0.95).map((one) => one.getBoundingClientRect())
+  const rest = worst()
+  const before = seenPages()
+  const seen = { rest: rest.far, worst: 0, page: null, frames: 0, shownFrames: 0, errors: 0, covered: 1, coveredAt: null, phases: [] }
+  window.__atPlace = seen
+  const taken = []
+  let begun = 0
+  const frame = () => {
+    try {
+      const phase = document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown'
+      const at = Math.round(performance.now() - begun)
+      if (seen.phases.at(-1)?.phase !== phase) seen.phases.push({ phase, at })
+      seen.frames += 1
+      taken.push({ at, layers: layers() })
+      if (phase === 'shown') {
+        const now = worst()
+        seen.shownFrames += 1
+        if (now.far > seen.worst) [seen.worst, seen.page] = [now.far, now.page]
+      }
+    } catch {
+      seen.errors += 1
+    }
+    if (performance.now() - begun < 1500) requestAnimationFrame(frame)
+    else finish()
+  }
+  /* The points: the centres of where pages were seen before the press that a page is seen over after it. */
+  const finish = () => {
+    const after = seenPages()
+    const inside = (p, r) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom
+    const points = before.map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })).filter((p) => after.some((r) => inside(p, r)))
+    for (const { at, layers: drawn } of taken) {
+      for (const p of points) {
+        let through = 1
+        for (const l of drawn) if (p.x >= l.x && p.x <= l.x + l.w && p.y >= l.y && p.y <= l.y + l.h) through *= 1 - l.alpha
+        const covered = 1 - through
+        if (covered < seen.covered) [seen.covered, seen.coveredAt] = [covered, at]
+      }
+    }
+    seen.points = points.length
+    seen.done = true
+  }
+  window.addEventListener('pointerdown', () => {
+    begun = performance.now()
+    requestAnimationFrame(frame)
+  }, { capture: true, once: true })
 }
 
 /* The marker: magenta until the press's own pointer-down, green from it. */
@@ -157,7 +220,7 @@ async function switches(page) {
     await page.evaluate(AT_PLACE)
     await page.waitForTimeout(300)
     await pressAt(page, item)
-    await page.waitForTimeout(1200)
+    await page.waitForFunction(() => window.__atPlace?.done, null, { timeout: 10000 }).catch(() => {})
     const placed = await page.evaluate(() => window.__atPlace)
     placing.push({ what, ...placed })
     done.push(what)
@@ -295,19 +358,26 @@ try {
       const names = await switches(page)
       for (const one of placing) {
         const off = one.worst - one.rest > 2
-        report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, framesShown: one.frames })
-        console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.frames} frames${off ? `, ${one.page}` : ''}`)
+        const bare = one.covered < COVERED
+        const phases = one.phases.map((p) => `${p.phase} +${p.at}`).join(', ')
+        report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, frames: one.frames, shownFrames: one.shownFrames, covered: +one.covered.toFixed(3), coveredAt: one.coveredAt, points: one.points, phases: one.phases, errors: one.errors })
+        console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.shownFrames} of ${one.frames} frames${off ? `, ${one.page}` : ''}`)
+        console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places; ${phases}`)
         if (off) problems.push(`${label} ${one.what}: once shown, ${one.page} was drawn ${Math.round(one.worst)} px from its container (at rest ${Math.round(one.rest)} px)`)
-        if (one.frames === 0) problems.push(`${label} ${one.what}: no frame was read once the switch was shown`)
+        if (bare) problems.push(`${label} ${one.what}: the canvas showed through where a page stands, covered ${one.covered.toFixed(3)} at +${one.coveredAt} ms`)
+        if (one.shownFrames === 0 || one.points === 0) problems.push(`${label} ${one.what}: nothing was read (${one.shownFrames} frames shown, ${one.points} places)`)
+        if (one.errors) problems.push(`${label} ${one.what}: the reading threw on ${one.errors} frames`)
       }
       const video = await page.video().path()
       await context.close()
       await browser.close()
+      if (!VIDEO) continue
       const rows = cut(video, label, names)
       report.push(...rows)
       for (const row of rows) console.log(`${row.flash ? 'FLASH' : 'ok   '} ${label} ${row.switch}: canvas ${row.before} → lowest ${row.lowest} → ${row.after}  ${row.sheet}`)
     }
-    await sharpness(kind, pw[kind], url)
+    if (VIDEO) await sharpness(kind, pw[kind], url)
+    else console.log(`-     ${kind}: no ffmpeg or magick here — the video's frames and the sharpness are not read; the page's own reading above is`)
     console.log(`${problems.some((p) => p.startsWith(kind + ':')) ? 'FAIL' : 'ok  '} ${kind} dpr2: ${JSON.stringify(report.at(-1))}`)
   }
 } catch (error) {

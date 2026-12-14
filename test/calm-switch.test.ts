@@ -13,6 +13,7 @@ import {
   finish,
   INSTANT,
   preparingMs,
+  released,
   foldsOnlyChanged,
   held,
   interactive,
@@ -200,7 +201,8 @@ describe('the switch, phase by phase', () => {
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
     /* Released pages go where the containers are now, measured before the paint, not a frame later — arriving, and
        shown, which a cut ("Switch instantly") goes to straight from preparing. */
-    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(calm\.phase === 'arriving' \|\| calm\.phase === 'shown'\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(released\(calm\.phase\)\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
+    expect((['preparing', 'leaving', 'arriving', 'shown'] as const).filter(released)).toEqual(['arriving', 'shown'])
     /* The layers themselves are drawn by `CanvasSurface`. */
     const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8')
     const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(surface)?.[0] ?? ''

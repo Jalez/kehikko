@@ -8,7 +8,7 @@ import { Bar } from './canvas/Bar.tsx'
 import { KehikkoFooter } from './canvas/KehikkoReel.tsx'
 import type { Framing } from './host/framing.ts'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
-import { held as heldPages } from './host/switching.ts'
+import { held as heldPages, released } from './host/switching.ts'
 import { Picking } from './canvas/Picking.tsx'
 import { Prompts } from './canvas/Prompts.tsx'
 import { setSettingsFileOpener } from './canvas/ModuleSettings.tsx'
@@ -1195,14 +1195,12 @@ export function App() {
   const expandedNow = useExpandedNow(expanded, setExpanded, open, framings)
 
   /*
-   * A switch of kehikko or project, without the fidget: the kehikko being left
-   * stays on screen, still, while the next is drawn out of sight at its final
-   * size, and the two cross once it has settled. See `host/switching.ts` for
-   * what moved before, and `canvas/useCalmSwitch.ts` for how. Ready once the
-   * canvas has a width — before that there is nothing to draw a grid in. A move
-   * into another project is one switch: it waits for what it goes to there (a
-   * module's `view.goto`, an agent's jump, an item of the Inbox), as long as
-   * the cap lets it.
+   * A switch of kehikko or project, without the fidget: the kehikko being left stays on screen, still, while
+   * the next is drawn out of sight at its final size, and the two cross (or cut, "Switch instantly") once it
+   * has settled. See `host/switching.ts` for what moved before, and `canvas/useCalmSwitch.ts` for how. Ready
+   * once the canvas has a width — before that there is nothing to draw a grid in. A move into another project
+   * is one switch: it waits for what it goes to there (a module's `view.goto`, an agent's jump, an item of
+   * the Inbox), as long as the cap lets it.
    */
   const calm = useCalmSwitch({
     ready: width !== null,
@@ -1220,10 +1218,9 @@ export function App() {
   /* Released: the pages go to where the incoming containers ARE, read now, before the browser paints. The rects
      are otherwise read on the frame after a change (`useRects`), and where frames come slower than the fade in —
      a busy machine, bee's WebKit — the pages arrived at the old rects and were put in their new places a frame
-     later, after the switch was shown, at full opacity, in sight. Shown too: a switch that cuts ("Switch
-     instantly") goes from preparing straight to shown, and its pages are released then. */
+     later, after the switch was shown, at full opacity, in sight. */
   useLayoutEffect(() => {
-    if (calm.phase === 'arriving' || calm.phase === 'shown') measure()
+    if (released(calm.phase)) measure()
   }, [calm.phase, measure])
   /* And what the pages being left are told, held with them: while they are on
      screen fading out, they go on showing what they showed. An epic switch is
