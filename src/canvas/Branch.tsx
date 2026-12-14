@@ -23,6 +23,8 @@ export function BranchMark({ source, text = true, quiet = true, tight = false }:
       <span
         data-testid="branch-mark"
         data-off-main={marked ? 'true' : 'false'}
+        /* A plain span may not carry a label (axe, docs/ui-rules.md): as an image, its label is what it says. */
+        role="img"
         aria-label={hint}
         data-text={text ? 'true' : 'false'}
         className={`inline-flex cursor-default items-center gap-0.5 overflow-hidden font-mono text-[10px] ${

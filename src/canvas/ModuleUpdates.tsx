@@ -48,7 +48,8 @@ export function ModuleUpdatesBar({ engine }: { engine: UpdatesEngine }) {
 
 /** One module's whole update row, every state and every button (`UpdateRows`), under that module's row in the list. */
 export function ModuleUpdateDetail({ engine, id }: { engine: UpdatesEngine; id: string }) {
-  return <UpdateRows engine={engine} only={(one) => one === id} />
+  /* The module's own row draws its job's step and bar (`ModuleRow`): one bar per running job, so not again here. */
+  return <UpdateRows engine={engine} only={(one) => one === id} stepsDrawn />
 }
 
 /**

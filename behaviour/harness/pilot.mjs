@@ -55,7 +55,11 @@ const ops = {
   shot: async ({ path }) => {
     await page.screenshot({ path })
   },
-  problems: async () => problems.splice(0),
+  /* What went wrong behind the step, and the UI rules it broke (`dev/ui-guard.mjs`, `docs/ui-rules.md`). */
+  problems: async () => {
+    const broken = globalThis.kehikotUi ? await globalThis.kehikotUi.take(page) : []
+    return [...problems.splice(0), ...broken.map((one) => `a UI rule broke: ${one.rule} — ${one.where} — ${one.detail}`)]
+  },
   close: async () => {
     await browser.close()
     setTimeout(() => process.exit(0), 10)
