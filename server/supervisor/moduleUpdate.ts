@@ -189,8 +189,9 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
             wakes.registryChanged()
             outcome = staleFrom(halted)
             /* A swap is not made under it: the release waits for its next restart (`updateBySwap`). */
-            held = how?.swap === true
-            return held ? holdRelease(id) : undefined
+            const holding = holdRelease(id, how)
+            held = holding === 'hold'
+            return holding
           }
           owed = true
           outcome = { ran: halted.was === 'running' ? 'restarted' : 'started' }
@@ -205,7 +206,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
       /* Refused, but look at what is true: a module whose server files changed
          usually ends by itself (a Vite config reload exits the process), and one
          that has is not running old code — it is not running, and is started. */
-      if (await endedByItself(outcome as ModuleOutcome, held, can.ok ? registration : null)) {
+      if (await endedByItself(outcome as ModuleOutcome, held, can, registration)) {
         owed = true
         outcome = { ran: 'restarted' }
         working.set(id, 'updating')
@@ -267,8 +268,8 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
 
   /** Whether nothing answers at a module's address any more, asked for a few seconds. */
   /** A refused stop of a module that went away by itself after all, its folder changed under it. */
-  async function endedByItself(outcome: ModuleOutcome, held: boolean, registration: Registration | null): Promise<boolean> {
-    return !held && outcome.ran === 'stale' && registration !== null && (await wentAway(registration))
+  async function endedByItself(outcome: ModuleOutcome, held: boolean, can: { ok: boolean }, registration: Registration | null): Promise<boolean> {
+    return !held && outcome.ran === 'stale' && can.ok && registration !== null && (await wentAway(registration))
   }
 
   /** A module whose stop was refused runs old code, said as stale; held, it runs what its folder holds, and its update waits (the row says so). */
@@ -277,7 +278,8 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
   }
 
   /** The release an update could not put in place waits for the module's next restart. */
-  function holdRelease(id: string): 'hold' {
+  function holdRelease(id: string, how: { swap: boolean } | undefined): 'hold' | undefined {
+    if (!how?.swap) return undefined
     deps.releases.hold(id, 'the update that was pressed')
     return 'hold'
   }
