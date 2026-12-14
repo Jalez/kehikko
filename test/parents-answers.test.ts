@@ -270,6 +270,7 @@ describe('the watcher wakes it for a question only through the protocol’s rule
     const starts = new AgentStarts(db, () => now)
     const wakes: string[] = []
     const watcher = new OrchestratorWatcher({
+      quietMs: 0, // the quiet period (`wakeRules.ts`) has its own tests
       store,
       starts,
       orchestration: { drain: async () => 0, liveIn: () => [], conversationOf: () => SELF, of: () => ({ on: true, atWork: 3, startsAnHour: 8, depth: 2, top: ['auth'], space: ['auth'] }) },
