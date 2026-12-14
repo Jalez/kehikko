@@ -116,6 +116,7 @@ import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
 import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
+import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
@@ -2447,10 +2448,18 @@ const spacesMoved = (root: string): void => {
 /* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
    page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
 const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
+/* The page's parents view (`reads` of `parents`): told only when what it reads moved (`ParentsNews`, `orchestrator/routes.ts`). */
+const parentsNews = new ParentsNews(
+  (project) => {
+    const at = projectById(db, project)
+    return at && !at.missing ? parentsViewOf(orchestration, planning, at) : null
+  },
+  (project) => wakes.readsChanged(project, 'parents'),
+)
 /* A turn of the Inbox, more than an agent's words: the parents' view, the spaces' map and, where a conversation was started for a
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
-  wakes.readsChanged(project, 'parents')
+  parentsNews.moved(project)
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesMoved(root)
@@ -2459,7 +2468,7 @@ inbox.onTurned = (project) => {
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; messages?: number }
   const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
-  if (typeof said.epics === 'number') wakes.readsChanged(said.epics, 'parents')
+  if (typeof said.epics === 'number') parentsNews.moved(said.epics)
   const root = rootOf(said.map ?? said.epics)
   if (root) spacesMoved(root)
   const messagesRoot = rootOf(said.messages)

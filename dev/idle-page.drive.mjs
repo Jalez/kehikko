@@ -107,6 +107,11 @@ try {
   console.log(`a module's conversation turned ${turns} times in ${Math.round((busyUntil - busyFrom) / 1000)} s`)
   console.log(`  the page read again what no turn moved ${reread.length} times (at most ${MOST_REREADS})`)
   for (const [key, n] of [...rereadBy].sort((a, b) => b[1] - a[1])) console.log(`      ${String(n).padStart(3)}  ${key}`)
+  const busy = rows.filter((row) => row.at >= busyFrom && row.at <= busyUntil && row.side === 'in' && row.caller?.kind === 'host' && path(row).startsWith('/host/') && path(row) !== '/host/watch')
+  const busyBy = new Map()
+  for (const row of busy) busyBy.set(`${row.kind} ${path(row)}`, (busyBy.get(`${row.kind} ${path(row)}`) ?? 0) + 1)
+  console.log(`  everything the page (and this drive's reports) asked meanwhile: ${busy.length}`)
+  for (const [key, n] of [...busyBy].sort((a, b) => b[1] - a[1])) console.log(`      ${String(n).padStart(3)}  ${key}`)
   if (process.env.CHECK === '1' && reread.length > MOST_REREADS) {
     failures.push(`${turns} turns of a module's conversation had the page read its holdings and parents ${reread.length} times; at most ${MOST_REREADS}`)
   }

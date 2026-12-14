@@ -234,6 +234,9 @@ function scopeName(scope: HostScope, project: SettingsProject | null, kehikko: K
 
 const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, kehikko: LayoutGrid }
 
+/** When the settings are read again after a change of them: what the sync finds lands within these. */
+export const SYNC_LANDS_MS = [1_500, 4_000, 10_000] as const
+
 export function SettingsDialog({
   open,
   onOpenChange,
@@ -306,11 +309,20 @@ export function SettingsDialog({
     }
   }, [open, target, answer, section, onTargetShown])
 
-  /* What the sync finds lands a moment after a change; read again while the window is open. */
+  /*
+   * What the sync finds lands a moment after a change: read again a few times after one, and when the window comes
+   * back to the front. Never on a clock while nothing was changed — an open window read every 4 s, answered as before.
+   */
+  useEffect(() => {
+    if (!open || scope === 'kehikko' || saved === 0) return
+    const after = SYNC_LANDS_MS.map((ms) => setTimeout(() => void read(), ms))
+    return () => after.forEach(clearTimeout)
+  }, [open, read, scope, saved])
   useEffect(() => {
     if (!open || scope === 'kehikko') return
-    const every = setInterval(() => void read(), 4000)
-    return () => clearInterval(every)
+    const back = () => void read()
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
   }, [open, read, scope])
 
   const name = scopeName(scope, project, kehikko)
