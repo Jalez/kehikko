@@ -49,7 +49,7 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 
 /* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
 const PROBE = () => {
-  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [] }
+  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [] }
   /* The page's regions: each render is also counted under the nearest of these above it. */
   const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App', 'PlaceCrumbs', 'SpacePicker', 'PinnedMenu', 'InboxCount', 'TrackerReading', 'Updates', 'HelpMenu', 'ModuleListPopover', 'ContainerHeader', 'HeaderMenus', 'FooterBar', 'FrameMenu', 'KehikkoReel'])
   window.__perf = counts
@@ -101,7 +101,24 @@ const PROBE = () => {
       for (const entry of list.getEntries()) counts.long.push(Math.round(entry.duration))
     }).observe({ type: 'longtask', buffered: true })
   } catch {}
+  /* Every frame's distance from the one before (what a person sees as smooth or not), and every interaction's
+     duration from input to the next paint (Event Timing: what INP is made of). */
+  let last = 0
+  const frame = (at) => {
+    if (last) counts.frames.push(at - last)
+    last = at
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (entry.interactionId) counts.events.push(Math.round(entry.duration))
+    }).observe({ type: 'event', durationThreshold: 16, buffered: true })
+  } catch {}
   window.__perfReset = () => {
+    counts.frames = []
+    counts.events = []
+    last = 0
     counts.renders = 0
     counts.commits = 0
     counts.by = {}
@@ -138,8 +155,12 @@ const results = []
 
 const read = (page) =>
   page.evaluate(() => {
-    const { renders, commits, by, under, long } = window.__perf
-    return { renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    const { renders, commits, by, under, long, frames, events } = window.__perf
+    const sorted = [...frames].sort((a, b) => a - b)
+    const p95 = sorted.length ? Math.round(sorted[Math.floor(sorted.length * 0.95)]) : 0
+    /* A frame later than 1.5 intervals of 60 Hz missed at least one. */
+    const dropped = frames.filter((ms) => ms > 25).length
+    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -151,7 +172,7 @@ const phase = async (page, name, run, results) => {
   await page.waitForTimeout(300)
   const counted = await read(page)
   results[name] = { ms, ...counted }
-  log(`  ${name}: ${ms} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
+  log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
 }
 
 for (let run = 0; run < RUNS; run += 1) {
@@ -260,6 +281,10 @@ const rows = phases.map((name) => {
     longCount: median(all.map((one) => one.long.count)),
     longTotal: median(all.map((one) => one.long.total)),
     longMax: median(all.map((one) => one.long.max)),
+    frameP95: median(all.map((one) => one.frames.p95)),
+    dropped: median(all.map((one) => one.frames.dropped)),
+    frames: median(all.map((one) => one.frames.count)),
+    inp: median(all.map((one) => one.inp)),
     top: all.at(-1).top,
     under: all.at(-1).under,
     ...(name === 'load' ? { fcp: median(all.map((one) => one.fcp)), domContentLoaded: median(all.map((one) => one.domContentLoaded)) } : {}),
@@ -268,9 +293,9 @@ const rows = phases.map((name) => {
 const md = [
   `# Renders (${PREVIEW ? 'built page' : 'development page'}, Chromium, ${RUNS} runs, ${made} spaces)`,
   '',
-  '| phase | ms | renders | commits | long tasks | long ms | longest |',
-  '|---|---:|---:|---:|---:|---:|---:|',
-  ...rows.map((r) => `| ${r.phase} | ${r.ms} | ${r.renders} | ${r.commits} | ${r.longCount} | ${r.longTotal} | ${r.longMax} |`),
+  '| phase | ms | renders | commits | long tasks | long ms | longest | frames | dropped | p95 frame ms | input→paint ms |',
+  '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+  ...rows.map((r) => `| ${r.phase} | ${r.ms} | ${r.renders} | ${r.commits} | ${r.longCount} | ${r.longTotal} | ${r.longMax} | ${r.frames} | ${r.dropped} | ${r.frameP95} | ${r.inp} |`),
   '',
   rows[0].fcp !== undefined ? `First contentful paint ${rows[0].fcp} ms, DOMContentLoaded ${rows[0].domContentLoaded} ms.` : '',
   '',
