@@ -118,7 +118,7 @@ function summarize(events) {
       if (at < from || at > to) return
       const frame = nodes.get(`${one.id}:${id}`)
       if (!frame || /^\((idle|program|garbage collector|root)\)$/.test(frame.functionName)) return
-      const name = `${frame.functionName || '(anonymous)'} ${short(frame.url).replace(/\?.*/, '')}:${frame.lineNumber + 1}`
+      const name = `${frame.functionName || '(anonymous)'} ${short(frame.url).replace(/\?.*/, '')}:${frame.lineNumber + 1}:${frame.columnNumber + 1}`
       samples.set(name, (samples.get(name) ?? 0) + 1)
     })
     clock.set(one.id, at)

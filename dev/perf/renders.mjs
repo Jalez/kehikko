@@ -64,7 +64,7 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 
 /* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
 const PROBE = () => {
-  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [] }
+  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [], removed: [] }
   /* The page's regions: each render is also counted under the nearest of these above it. */
   const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App', 'PlaceCrumbs', 'SpacePicker', 'PinnedMenu', 'InboxCount', 'TrackerReading', 'Updates', 'HelpMenu', 'ModuleListPopover', 'ContainerHeader', 'HeaderMenus', 'FooterBar', 'FrameMenu', 'KehikkoReel'])
   window.__perf = counts
@@ -111,6 +111,22 @@ const PROBE = () => {
     onPostCommitFiberRoot() {},
     checkDCE() {},
   }
+  /* What leaves the page's document: each removed subtree, how big it is and how many module pages (iframes) went
+     with it. Read as `removed` per phase, the biggest first. */
+  const describe = (node) => {
+    if (!(node instanceof Element)) return null
+    const attrs = [...node.attributes].filter((one) => one.name.startsWith('data-') || one.name === 'role' || one.name === 'aria-label').map((one) => `${one.name}${one.value ? `=${one.value.slice(0, 30)}` : ''}`)
+    return { what: `${node.tagName.toLowerCase()}${attrs.length ? `[${attrs.slice(0, 3).join(' ')}]` : ''}`, nodes: node.getElementsByTagName('*').length + 1, iframes: node.tagName === 'IFRAME' ? 1 : node.getElementsByTagName('iframe').length, at: Math.round(performance.now()) }
+  }
+  const watchRemovals = () =>
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.removedNodes) {
+        const said = describe(node)
+        if (said) counts.removed.push(said)
+      }
+    }).observe(document, { childList: true, subtree: true })
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRemovals)
+  else watchRemovals()
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) counts.long.push(Math.round(entry.duration))
@@ -133,6 +149,7 @@ const PROBE = () => {
   window.__perfReset = () => {
     counts.frames = []
     counts.events = []
+    counts.removed = []
     last = 0
     counts.renders = 0
     counts.commits = 0
@@ -170,12 +187,12 @@ const results = []
 
 const read = (page) =>
   page.evaluate(() => {
-    const { renders, commits, by, under, long, frames, events } = window.__perf
+    const { renders, commits, by, under, long, frames, events, removed } = window.__perf
     const sorted = [...frames].sort((a, b) => a - b)
     const p95 = sorted.length ? Math.round(sorted[Math.floor(sorted.length * 0.95)]) : 0
     /* A frame later than 1.5 intervals of 60 Hz missed at least one. */
     const dropped = frames.filter((ms) => ms > 25).length
-    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -190,6 +207,7 @@ const phase = async (page, name, run, results) => {
   if (tracing) await browser.stopTracing()
   const counted = await read(page)
   results[name] = { ms, ...counted }
+  if (counted.removed.length) log(`    removed: ${counted.removed.map((one) => `${one.what} ${one.nodes} nodes${one.iframes ? `, ${one.iframes} iframes` : ''}`).join('; ')}`)
   log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
 }
 
