@@ -234,8 +234,8 @@ function scopeName(scope: HostScope, project: SettingsProject | null, kehikko: K
 
 const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, kehikko: LayoutGrid }
 
-/** When the settings are read again after a change of them: what the sync finds lands within these. */
-export const SYNC_LANDS_MS = [1_500, 4_000, 10_000] as const
+/** When the settings are read again after a change of them: what the sync finds is in by then. */
+export const SYNC_SETTLES_MS = [1_500, 4_000, 10_000] as const
 
 export function SettingsDialog({
   open,
@@ -315,7 +315,7 @@ export function SettingsDialog({
    */
   useEffect(() => {
     if (!open || scope === 'kehikko' || saved === 0) return
-    const after = SYNC_LANDS_MS.map((ms) => setTimeout(() => void read(), ms))
+    const after = SYNC_SETTLES_MS.map((ms) => setTimeout(() => void read(), ms))
     return () => after.forEach(clearTimeout)
   }, [open, read, scope, saved])
   useEffect(() => {
