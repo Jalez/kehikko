@@ -226,6 +226,12 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     return { releases: list, error: null }
   }
 
+  /** Whether a tag's need is known here, with nothing asked: in the feed, or read and kept (`needOf`). */
+  function knows(source: Source, tag: string): boolean {
+    if (deps.feed?.releasesOf(source.repo)?.some((one) => one.tag === tag)) return true
+    return needs.get(`${source.repo}\u0000${tag}`)?.ok === true
+  }
+
   /**
    * A tag's need known without asking: the installed release's, which its own `bundle.json` says
    * (`protocol`, the pin it was built with). Kept as a read answer, so it is never asked of GitHub.
@@ -234,7 +240,7 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     needs.set(`${source.repo}\u0000${tag}`, { need, at: now(), ok: true })
   }
 
-  return { needOf, releases, known }
+  return { needOf, releases, known, knows }
 }
 
 export function bundleDesk(deps: BundleDeps) {
@@ -242,7 +248,7 @@ export function bundleDesk(deps: BundleDeps) {
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases, known } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
+  const { needOf, releases, known, knows } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
@@ -413,9 +419,12 @@ export function bundleDesk(deps: BundleDeps) {
   /**
    * The newest release this host can run, with the newest it cannot, from
    * `releases` (newest first) down to `floor`: each need read only as far as
-   * the first release that runs.
+   * the first release that runs. With `ask` false nothing is asked: only the
+   * releases whose need is known here are weighed, and one whose need is not
+   * waits for the next check, which asks.
    */
-  async function pick(source: Source, releases: readonly string[], floor: string | null) {
+  async function pick(source: Source, listed: readonly string[], floor: string | null, ask = true) {
+    const releases = ask ? listed : listed.filter((tag) => knows(source, tag))
     const entry = deps.entryProtocol?.(source.id)
     const read = new Map<string, string | null>()
     if (meetsProtocol(entry, have)) {
@@ -461,7 +470,9 @@ export function bundleDesk(deps: BundleDeps) {
     known(source, installed, info.protocol)
     const listed = await releases(source, fetch !== false)
     const all = listed.releases.includes(installed) ? listed.releases : releasesNewestFirst([...listed.releases, installed])
-    const picked = await pick(source, all, installed)
+    /* Without a fetch (starting a module, the host's first look) nothing is asked of GitHub either: a newer tag whose
+       need is not known yet waits for the check, which runs beside the start, never before it. */
+    const picked = await pick(source, all, installed, fetch !== false)
     const newest = picked.newest ?? installed
     const target = compareReleases(newest, installed) > 0 ? newest : null
     const notes = target ? notesBetween(all, installed, target) : [installed]
