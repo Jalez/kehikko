@@ -8,6 +8,11 @@
 # however often it is retried. So before each attempt, when no source names
 # the Ubuntu archive or the runner's mirror list, one is added for the
 # runner's own release and the lists are read again.
+#
+# The runner image's own packages.microsoft.com source is not needed for
+# Playwright's dependencies, and when it answers 403 Forbidden `apt-get update`
+# fails and takes the install with it. So before each attempt every Microsoft
+# source is moved aside (a name apt does not read), leaving the Ubuntu archive.
 # Run it after `bun install`: it uses node_modules/playwright-core.
 name: playwright browsers
 description: Install Playwright Chromium (and, asked, WebKit) with system dependencies, retrying a transient apt failure.
@@ -29,7 +34,18 @@ runs:
 
     - shell: bash
       run: |
+        drop_microsoft() {
+          local f
+          for f in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+            [ -e "$f" ] || continue
+            echo "::notice::apt: setting aside $f (not needed; its host can answer 403)"
+            sudo mv "$f" "$f.disabled"
+          done
+          # a Microsoft line kept in the main list file
+          sudo sed -i '/packages\.microsoft\.com/s/^/# /' /etc/apt/sources.list 2>/dev/null || true
+        }
         ensure_archive() {
+          drop_microsoft
           if grep -rqsE 'archive\.ubuntu\.com|apt-mirrors\.txt' /etc/apt/sources.list /etc/apt/sources.list.d/; then
             return 0
           fi
