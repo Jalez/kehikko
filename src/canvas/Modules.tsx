@@ -271,7 +271,7 @@ export function ModuleList({
                       onIntro={onIntro ? () => onIntro(row.id, { name: row.name, summary: row.summary }) : undefined}
                       update={updates && inlineUpdateOf(updates, row.id) ? <InlineUpdate engine={updates} id={row.id} /> : null}
                       under={<ModuleUpdateUnder engine={updates} id={row.id} name={row.name} />}
-                      updated={justUpdated(updates, row.id)}
+                      updated={justUpdated(updates, row.id, row.name)}
                       runs={
                         <>
                           {updates ? <ModuleVersionLine engine={updates} id={row.id} /> : null}
