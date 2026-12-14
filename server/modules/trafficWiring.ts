@@ -18,9 +18,6 @@ export function placeSaid(here: { canvas: { name: string } | null; key: string |
 /** The most the first request on an unnamed connection waits for its process to be found. */
 export const HOLD_MS = 250
 
-/** How long a row a place token already named waits for its process, to say which it was; it is filed without it after. */
-export const NAMED_MS = 500
-
 /** How long a row of what was received waits for its caller's process to be found before it is filed without it. */
 export const FIND_MS = 3000
 
@@ -93,7 +90,7 @@ export function trafficWiring(deps: TrafficWiringDeps) {
 
   /*
    * Who sent each request this host receives, by the process at the other end of its connection
-   * (`callers.ts`): looked up as the request arrives, filed when it has been answered.
+   * (`callers.ts`): looked up once the route has answered and named nobody, filed after.
    */
   const peers = new PeerLookup({
     port: deps.port,

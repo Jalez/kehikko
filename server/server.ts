@@ -198,7 +198,7 @@ import { logsDir } from './base/machineDirs.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { frontOf } from './base/front.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
-import { FIND_MS, HOLD_MS, NAMED_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
+import { FIND_MS, HOLD_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
@@ -2801,28 +2801,32 @@ const serving = {
   async fetch(request: Request, srv: import('bun').Server<SocketData>): Promise<Response | undefined> {
     const at = Date.now()
     const began = performance.now()
-    /* Who is at the other end, looked up now, as it arrives: a short-lived program (curl) is gone soon after its answer. */
+    /* Who is at the other end: looked up once the route has answered, and only when the route named nobody (`callers.ts`). */
     const client = srv.requestIP(request)
     if (client) clientPorts.set(request, client.port)
-    const fresh = client !== null && !peers.known(client.port)
-    const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
     /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`): only under the scratch drive or a recording. */
     const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null
     const heard = async (response: Response) => {
       const ms = performance.now() - began
       const answer = question ? answerOf(response) : null
       /*
-       * The one wait: the first request on a connection nothing else names — not the page, not a
-       * module's page, not a route, not a place token — is answered once its process is found (a
-       * few milliseconds, at most `HOLD_MS`), because a program that has its answer may exit before
-       * a lookup after it. A connection kept alive is looked up once; every other request never waits.
+       * A request the route named — a module's server by its pass, the page, a place token — is never
+       * looked up: a session its token named takes its process from what is already known of its
+       * connection, if anything (`peek`), and asks nothing. Only a request nothing names is.
+       *
+       * The one wait: the first request on a connection nothing names is answered once its process
+       * is found (a few milliseconds, at most `HOLD_MS`), because a program that has its answer may
+       * exit before a lookup after it. A connection kept alive is looked up once; every other
+       * request never waits.
        */
       const said = tagOf(request)
-      if (finding && fresh && !said.caller && !said.by && !said.skip) await Promise.race([finding, new Promise((done) => setTimeout(done, HOLD_MS))])
+      const unnamed = !said.caller && !said.by && !said.skip
+      const fresh = client !== null && !peers.known(client.port)
+      const peeked = said.caller && client ? peers.peek(client.port) : undefined
+      const finding: Promise<Found | null> | null = unnamed && needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : peeked !== undefined ? Promise.resolve(peeked) : null
+      if (finding && fresh && unnamed) await Promise.race([finding, new Promise((done) => setTimeout(done, HOLD_MS))])
       void (async () => {
-        /* A session its token named is filed by its token, with its process if that is found soon. */
-        const named = tagOf(request).caller !== undefined
-        const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), named ? NAMED_MS : FIND_MS))]) : client ? undefined : null
+        const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), FIND_MS))]) : client ? undefined : null
         const row = receivedRow(request, response, at, ms, receivedFrom, client, found)
         if (row) traffic.add(row)
         if (row && question && answer) heardRead(repeats, request, question, answer, row)
