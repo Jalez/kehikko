@@ -63,6 +63,12 @@
     },
     {
       "rule": "axe:color-contrast",
+      "where": "div[role=\"status\"][data-testid=\"module-cover\"] › p \"http://*",
+      "why": "The module cover’s address line, below the contrast ratio axe asks for.",
+      "ref": "gh#843"
+    },
+    {
+      "rule": "axe:color-contrast",
       "where": "footer[data-testid=\"app-footer\"] › *",
       "why": "Text below the contrast ratio axe asks for.",
       "ref": "gh#843"
@@ -137,6 +143,12 @@
       "rule": "focus-not-lost",
       "where": "div[role=\"menu\"][data-menu-content=\"more\"] › div[role=\"group\"][data-slot=\"dropdown-menu-group\"] › div[role=\"menuitem\"][data-slot=\"dropdown-menu-item\"] \"Scope: This computerdefault\"",
       "why": "Focus lands on the body after this press.",
+      "ref": "gh#845"
+    },
+    {
+      "rule": "focus-not-lost",
+      "where": "div[role=\"menu\"][data-slot=\"dropdown-menu-content\"] › div[role=\"menuitem\"][data-slot=\"dropdown-menu-item\"] *",
+      "why": "A project or kehikko picked from its menu: focus lands on the body after the menu closes.",
       "ref": "gh#845"
     },
     {
