@@ -526,17 +526,32 @@ export function watchUi(win, send) {
     if (!event.isTrusted) return
     const target = /** @type {Element | null} */ (event.target instanceof win.Element ? event.target : null)
     const control = target?.closest(CONTROLS) ?? null
-    const rects = new Map()
-    let n = 0
-    for (const el of doc.querySelectorAll(MOVERS)) {
-      if (n > 400) break
-      if (el.closest(MENUS)) continue
-      const r = el.getBoundingClientRect()
-      if (r.width === 0 && r.height === 0) continue
-      rects.set(el, r)
-      n += 1
+    const measure = () => {
+      const rects = new Map()
+      let n = 0
+      for (const el of doc.querySelectorAll(MOVERS)) {
+        if (n > 400) break
+        if (el.closest(MENUS)) continue
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 && r.height === 0) continue
+        rects.set(el, r)
+        n += 1
+      }
+      return rects
     }
-    pressed = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus: doc.querySelectorAll(MENUS).length, rects }
+    const menus = doc.querySelectorAll(MENUS).length
+    const press = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus, rects: measure() }
+    pressed = press
+    /* "Before" is the last frame before the menu appeared, not the moment of the press: what moved between the press and
+       the menu (a module's header menus arriving, a label updating) was not moved by the menu. Measured again every frame
+       until a menu is there, for at most 2 s. */
+    const until = Date.now() + 2000
+    const again = () => {
+      if (doc.querySelectorAll(MENUS).length > menus || Date.now() > until) return
+      press.rects = measure()
+      win.requestAnimationFrame(again)
+    }
+    win.requestAnimationFrame?.(again)
   }
 
   const after = (event) => {
