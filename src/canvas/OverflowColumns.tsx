@@ -42,11 +42,11 @@ export function contentClass(columns: number, list: string): string {
   return columns > 1 ? 'flex w-auto max-w-none flex-col overflow-hidden' : list
 }
 
-/** A section of the overflow: its heading, and its rows, as one vertical group named by the heading. */
+/** A section of the overflow: its heading, and its rows, as one group named by the heading (a group takes no `aria-orientation`: axe, docs/ui-rules.md). */
 export function OverflowSection({ name, title, first, children }: { name: string; title: string; first: boolean; children: ReactNode }) {
   const id = useId()
   return (
-    <DropdownMenuGroup data-section={name} aria-labelledby={id} aria-orientation="vertical">
+    <DropdownMenuGroup data-section={name} aria-labelledby={id}>
       {first ? null : <DropdownMenuSeparator />}
       <DropdownMenuLabel id={id} className="text-foreground py-1 text-[11px] font-semibold">
         {title}

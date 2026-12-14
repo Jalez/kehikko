@@ -1,7 +1,12 @@
 # Installs Playwright's Chromium and its system packages. The install goes
 # through apt (`--with-deps`), which fails now and then on a runner ("Failed to
 # install browsers", exit code 100) for no fault of the code, so it is tried up
-# to three times, with `apt-get update` and a short wait before each retry.
+# to five times, waiting 15, 30, 60 and 120 seconds between (apt mirrors that
+# answer 5xx come back in minutes, not seconds: three tries in 30 seconds failed
+# kehikko's visual jobs on 10 and 14 December). If apt still fails, the browsers
+# alone are installed (no apt): the runner image already carries most of what
+# Chromium needs, and a browser that then cannot start fails the test that
+# starts it, by name, instead of this step.
 #
 # Some runners come up with no Ubuntu archive in apt's sources at all (only
 # packages.microsoft.com), and then every font package is "Unable to locate"
@@ -60,16 +65,26 @@ runs:
             | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources >/dev/null
           sudo apt-get update || true
         }
-        for attempt in 1 2 3; do
+        tries=5
+        wait=15
+        for attempt in $(seq 1 $tries); do
           ensure_archive
           if node node_modules/playwright-core/cli.js install --with-deps ${{ inputs.browsers }}; then
             exit 0
           fi
-          if [ "$attempt" -lt 3 ]; then
-            echo "::warning::Playwright install failed (attempt $attempt of 3); retrying"
-            sleep $((attempt * 10))
+          if [ "$attempt" -lt "$tries" ]; then
+            echo "::warning::Playwright install failed (attempt $attempt of $tries); retrying in ${wait}s"
+            sleep "$wait"
+            wait=$((wait * 2))
             sudo apt-get update || true
           fi
         done
-        echo "::error::Playwright install failed after 3 attempts"
+        echo "::warning::Playwright's system packages did not install after $tries attempts; installing the browsers alone"
+        for attempt in 1 2 3; do
+          if node node_modules/playwright-core/cli.js install ${{ inputs.browsers }}; then
+            exit 0
+          fi
+          sleep $((attempt * 20))
+        done
+        echo "::error::Playwright install failed: $tries attempts with system packages, 3 without"
         exit 1
