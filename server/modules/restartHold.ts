@@ -81,6 +81,16 @@ export const HOLD_GRACE_MS = 60_000
 /** Two checks further apart than this are not one run of no answers: the computer slept, or the host was stuck. */
 export const HOLD_GAP_MS = 3 * HOLD_CHECK_MS
 
+/**
+ * One tick of the hold's clock: the hold is looked over only while there is one. With none held the
+ * tick does nothing, and gives no reason: a reason (`because`) wakes the stall watch (`loopStalls.ts`),
+ * which then listens every 50 ms for five seconds, so a look every ten seconds kept it listening half of
+ * every idle minute, about 600 wake-ups a minute of a host nobody uses.
+ */
+export function holdTick(hold: { holder(): string | null }, look: () => void): void {
+  if (hold.holder() !== null) look()
+}
+
 export interface RestartWhy {
   reason: RestartReason
   version: string | null
