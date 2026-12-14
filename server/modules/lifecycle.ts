@@ -412,6 +412,21 @@ export function toWarm(standings: readonly Standing[], atOnce = WARM_AT_ONCE): s
 export const WATCH_EVERY_MS = 30_000
 
 /**
+ * How often the watch also asks the modules whose going is already pushed to this host.
+ *
+ * A module the host started is a child: its exit arrives as an event (`ended`). A module somebody else started
+ * and an open kehikko has is held by a tether (`tether.ts`): its death closes the connection, and that close
+ * asks at once. So on most rounds the watch does not ask either kind while it answers — that was a request per
+ * module, twice a minute, to be told nothing changed (about 12 a minute with six modules placed, up to 50).
+ *
+ * What neither push hears is a process that is alive and hung, and another process that took the port between
+ * two rounds (the build stamp). Those are what this round is for, and a page that sees its own module go quiet
+ * still asks at once (`quiet` in `server/page/hostRoutes.ts`). Five minutes: the hung case is rare, the page's own
+ * report is the fast path for it, and ten times fewer requests is the point.
+ */
+export const WATCH_PUSHED_EVERY_MS = 5 * 60_000
+
+/**
  * Which modules to ask about, right now.
  *
  * Both directions matter, which is why this is not filtered on `answering`. A

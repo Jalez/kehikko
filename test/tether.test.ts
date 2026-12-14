@@ -51,6 +51,18 @@ describe('which modules are tethered', () => {
     expect(tethers.ids).toEqual([])
   })
 
+  test('live only once connected, and not after it closed', () => {
+    const { made, connect } = fake()
+    const tethers = new Tethers(() => {}, connect)
+    tethers.sync(new Map([['a', 'http://127.0.0.1:7801']]))
+    expect(tethers.live('a')).toBe(false)
+    made[0]!.heard.connect?.()
+    expect(tethers.live('a')).toBe(true)
+    made[0]!.heard.close?.()
+    expect(tethers.live('a')).toBe(false)
+    expect(tethers.live('b')).toBe(false)
+  })
+
   test('an address that is not one is skipped', () => {
     const { made, connect } = fake()
     new Tethers(() => {}, connect).sync(new Map([['a', 'not an address']]))
