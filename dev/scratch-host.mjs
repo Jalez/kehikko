@@ -173,6 +173,37 @@ export function stop() {
 process.on('exit', stop)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130))
 
+/** How the last `bootHost` started its host process, for `relaunchHost`. */
+let hostRun = null
+
+/**
+ * The host stopped and started again on the same scratch directory, as the desktop app restarts it
+ * after an update or a relaunch: only the host's own process, by its pid, SIGTERM and a wait for it to
+ * end. What it started runs on (modules are detached), and the new host holds none of it. Answers
+ * when the new one answers `/host/health`.
+ */
+export async function relaunchHost() {
+  if (!hostRun) throw new Error('relaunchHost: no host was booted')
+  const at = children.findIndex((child) => child.log === 'api.log')
+  if (at >= 0) {
+    const [host] = children.splice(at, 1)
+    const ended = new Promise((done) => (host.exitCode !== null || host.signalCode !== null ? done() : host.once('exit', done)))
+    try {
+      process.kill(host.pid, 'SIGTERM')
+    } catch {}
+    await Promise.race([ended, new Promise((done) => setTimeout(done, 15_000))])
+  }
+  hostRun()
+  const until = Date.now() + 90_000
+  while (Date.now() < until) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${scratch.api}/host/health`)).ok) return
+    } catch {}
+    await new Promise((done) => setTimeout(done, 150))
+  }
+  throw new Error(`the relaunched host did not answer in 90 s; logs in ${ROOT}`)
+}
+
 /* What the last `bootHost` started, for a drive that needs more than the page's URL. */
 /**
  * A top-level space (an epic) in a project of the scratch host, made through the host's own door
@@ -292,9 +323,10 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   for (const { id, port } of extra) writeFileSync(at(`modules/${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
   if (before) await before({ root: ROOT, origins, env: { ...env } })
   Object.assign(scratch, { api, page, root: ROOT, modules, extra })
-  if (sidecar) run(sidecar, [], 'api.log')
+  hostRun = () => (sidecar ? run(sidecar, [], 'api.log') : run(BUN, ['run', 'server/server.ts'], 'api.log'))
+  if (sidecar) hostRun()
   else {
-    run(BUN, ['run', 'server/server.ts'], 'api.log')
+    hostRun()
     /* `preview`: the built page (`dist/`, built beforehand) served by `vite preview`, which proxies `/host` as the
        development server does (`preview.proxy` is `server.proxy`) — production React, for a measurement. */
     run(join(HOST, 'node_modules/.bin/vite'), [...(preview ? ['preview'] : []), '--port', String(page), '--strictPort', '--host', '127.0.0.1'], 'vite.log')

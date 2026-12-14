@@ -284,6 +284,60 @@ export function restartNowWord(row: Pick<UpdateRow, 'holds'>): string {
 }
 export const RESTART_ANYWAY_ARMED = 'Press again to restart'
 
+/**
+ * What a module's row in the Updates panel shows under its name, and the presses it offers there.
+ * The row (`RowAction` in `canvas/UpdateRow.tsx`) draws exactly this, and the lifecycle model
+ * (`server/modules/lifecycleModel.ts`) presses exactly this — so a button is never drawn that the
+ * model has not checked, and the model never checks a button the row does not draw.
+ *
+ *  - `running`: an update or a restart under way; Cancel while an update can still be.
+ *  - `updated`: what the update came to; `restart-host` for the host's own checkout.
+ *  - `failed`: why, and `retry` ("Try again", or `retryWord`), and `anyway` beside it for a kept module.
+ *  - `update`: behind, and nothing stands in the way.
+ *  - `blocked`: behind, and refused for a reason that is the person's (uncommitted changes): said, no press.
+ *  - `step-back`: a release to go back to was asked for.
+ */
+export type RowShows = 'running' | 'updated' | 'failed' | 'update' | 'blocked' | 'step-back' | null
+export type RowPress = 'cancel' | 'restart-host' | 'retry' | 'anyway' | 'update' | 'step-back'
+
+export function rowShows(
+  row: UpdateRow,
+  outcome: Outcome | null | undefined,
+  reading: { behind: number; blocked: string | null; release?: unknown },
+  how: { retrying?: boolean; stepBack?: boolean } = {},
+): RowShows {
+  if (row.state === 'updating' || how.retrying) return 'running'
+  if (outcome?.kind === 'updated') return 'updated'
+  if (row.state === 'failed' && (outcome?.kind === 'failed' || row.retry)) return 'failed'
+  if (hasUpdate(reading as Reading) && reading.blocked === null) return 'update'
+  if (hasUpdate(reading as Reading)) return 'blocked'
+  if (how.stepBack) return 'step-back'
+  return null
+}
+
+/** The presses a row offers in what it shows (`rowShows`). */
+export function rowPresses(
+  row: UpdateRow,
+  shows: RowShows,
+  outcome: Outcome | null | undefined,
+  how: { cancellable?: boolean; retrying?: boolean; hostRestart?: boolean } = {},
+): RowPress[] {
+  switch (shows) {
+    case 'running':
+      return how.cancellable && !how.retrying ? ['cancel'] : []
+    case 'updated':
+      return outcome?.kind === 'updated' && how.hostRestart ? ['restart-host'] : []
+    case 'failed':
+      return [...(row.retry ? (['retry'] as const) : []), ...(row.retry && row.anyway ? (['anyway'] as const) : [])]
+    case 'update':
+      return ['update']
+    case 'step-back':
+      return ['step-back']
+    default:
+      return []
+  }
+}
+
 /** Every row: the app first (when there is one), then the modules in the order given. */
 export function updateRows(
   app: AppUpdateStatus | null,

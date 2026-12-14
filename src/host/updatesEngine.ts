@@ -272,7 +272,7 @@ function updateDone(state: EngineState, id: string, done: Updated): EngineState 
 }
 
 /** What a restart from a row came to, as that row's outcome. */
-function restartOutcome(failed: NotRestarted | null): Outcome {
+export function restartOutcome(failed: NotRestarted | null): Outcome {
   return failed
     ? { kind: 'failed', why: failed.why, detail: failed.detail, retry: true, ...(failed.kept ? { kept: true } : {}) }
     : { kind: 'updated', note: moduleNote({ ran: 'restarted' }), restart: null, installFailed: null }

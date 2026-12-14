@@ -16,6 +16,7 @@ import type { ReleaseWaits } from '../modules/releaseWait.ts'
 import type { RestartEnv } from '../modules/restartHold.ts'
 import { STARTED_OUTSIDE } from '../modules/restartModule.ts'
 import { InFlight, joinsStart } from '../base/startOnce.ts'
+import { planHalt } from '../modules/haltPlan.ts'
 import { proveListener, systemProcesses, takeOver } from '../modules/takeover.ts'
 import type { Place, Swapped } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
@@ -240,28 +241,34 @@ export class Restarts<V extends Viewed = Viewed> {
       }
       return { ok: true, was: 'not-running', ...(hung ? { hung } : {}) }
     }
-    /* "Restart module" (`heldOnly`): something answers, and it is not the child this host holds.
-       Nothing is proven, taken over or moved off — that program is left exactly as it is. */
-    if (heldOnly && !nursery.holds(id)) return { ok: false, why: STARTED_OUTSIDE }
-    /* Something answers there. When it is not the module — no manifest, or
-       another module's, from somewhere other than the module's directory —
-       the module is run on another port instead, and the program there is left
-       alone. Before `keep`, because nothing of the module's is stopped; except
-       a kept module whose own process this host still holds, which is not
-       stopped to do it. See `portTaken.ts`. */
-    if (registration && !(registration.keep === true && nursery.holds(id))) {
-      const occupied = judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url))
-      if (occupied.kind === 'foreign') {
-        if (plain) return { ok: false, why: `Another program answers at ${registration.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
-        const moved = await this.#moveOff(id, registration, runnable)
-        if (!moved.ok) return { ok: false, why: moved.why }
-        /* A copy this host started that never got the port goes too, or it and the new one are two. */
-        if (nursery.holds(id)) halt(id)
-        return { ok: true, was: 'not-running', moved: moved.moved }
-      }
+    /* What it comes to is decided once, before anything is stopped (`haltPlan.ts`), the same function
+       the lifecycle model checks. "Restart module" (`heldOnly`) with something answering that is not
+       the child this host holds: nothing is proven, taken over or moved off. A port another program
+       holds — no manifest, or another module's, from somewhere other than the module's directory —
+       is left alone and the module run on another port (`portTaken.ts`). */
+    const plan = await planHalt({
+      reached: true,
+      registered: registration !== null,
+      heldOnly,
+      holds: nursery.holds(id),
+      keep: registration?.keep === true,
+      plain,
+      anyway: anyway !== undefined,
+      occupied: async () => judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url)),
+    })
+    if (plan.do === 'refuse' && plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE }
+    if (plan.do === 'refuse' && plan.refusal === 'plain-foreign') {
+      return { ok: false, why: `Another program answers at ${registration?.url ?? runnable.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
     }
-    if (registration?.keep === true) {
-      if (!anyway) return { ok: false, kept: true, why: keptSentence(id, runnable.url) }
+    if (plan.do === 'move' && registration) {
+      const moved = await this.#moveOff(id, registration, runnable)
+      if (!moved.ok) return { ok: false, why: moved.why }
+      /* A copy this host started that never got the port goes too, or it and the new one are two. */
+      if (nursery.holds(id)) halt(id)
+      return { ok: true, was: 'not-running', moved: moved.moved }
+    }
+    if (plan.do === 'refuse' && plan.refusal === 'kept') return { ok: false, kept: true, why: keptSentence(id, runnable.url) }
+    if (plan.do === 'stop-anyway' && anyway) {
       const stopped = await stopAnyway(id, runnable, anyway.pid, this.#deps.anyway)
       if (!stopped.ok) return { ok: false, kept: true, why: stopped.why }
       console.log(
