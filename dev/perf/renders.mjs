@@ -41,6 +41,22 @@ const PREVIEW = process.env.PREVIEW === '1'
 const TOP = Number(process.env.SPACES_TOP ?? 30)
 const UNDER = Number(process.env.SPACES_UNDER ?? 10)
 const OUT = process.env.OUT ?? '/tmp/kehikko-renders'
+/* TRACE=1: a Chrome trace of each switch, `trace-<phase>-<run>.json` in OUT, read by `dev/perf/trace-summary.mjs`. */
+/* TRACE=light: the same without the CPU profiler, whose sampling inflates what it measures. */
+const TRACE = process.env.TRACE === '1' || process.env.TRACE === 'light'
+const TRACED = new Set(['space switch', 'kehikko switch'])
+const CATEGORIES = [
+  'devtools.timeline',
+  'disabled-by-default-devtools.timeline',
+  'disabled-by-default-devtools.timeline.frame',
+  'disabled-by-default-devtools.timeline.invalidationTracking',
+  'disabled-by-default-v8.cpu_profiler',
+  'blink.user_timing',
+  'loading',
+  'latencyInfo',
+  'toplevel',
+  'v8.execute',
+]
 const CEILING = 20_000
 mkdirSync(OUT, { recursive: true })
 const log = (line) => console.log(`renders: ${line}`)
@@ -49,7 +65,7 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 
 /* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
 const PROBE = () => {
-  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [] }
+  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [], removed: [] }
   /* The page's regions: each render is also counted under the nearest of these above it. */
   const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App', 'PlaceCrumbs', 'SpacePicker', 'PinnedMenu', 'InboxCount', 'TrackerReading', 'Updates', 'HelpMenu', 'ModuleListPopover', 'ContainerHeader', 'HeaderMenus', 'FooterBar', 'FrameMenu', 'KehikkoReel'])
   window.__perf = counts
@@ -96,6 +112,31 @@ const PROBE = () => {
     onPostCommitFiberRoot() {},
     checkDCE() {},
   }
+  /* What leaves the page's document: each removed subtree, how big it is and how many module pages (iframes) went
+     with it. Read as `removed` per phase, the biggest first. */
+  const describe = (node) => {
+    if (!(node instanceof Element)) return null
+    const attrs = [...node.attributes].filter((one) => one.name.startsWith('data-') || one.name === 'role' || one.name === 'aria-label').map((one) => `${one.name}${one.value ? `=${one.value.slice(0, 30)}` : ''}`)
+    return { what: `${node.tagName.toLowerCase()}${attrs.length ? `[${attrs.slice(0, 3).join(' ')}]` : ''}`, nodes: node.getElementsByTagName('*').length + 1, iframes: node.tagName === 'IFRAME' ? 1 : node.getElementsByTagName('iframe').length, at: Math.round(performance.now()) }
+  }
+  const watchRemovals = () =>
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.removedNodes) {
+        const said = describe(node)
+        if (said) counts.removed.push(said)
+      }
+    }).observe(document, { childList: true, subtree: true })
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRemovals)
+  else watchRemovals()
+  /* How long each removal itself takes, without a profiler: the slow ones (over 2 ms), with what was removed. */
+  const removeChild = Node.prototype.removeChild
+  Node.prototype.removeChild = function (child) {
+    const begun = performance.now()
+    const done = removeChild.call(this, child)
+    const took = performance.now() - begun
+    if (took > 2) counts.removed.push({ ...(describe(child) ?? { what: String(child?.nodeName), nodes: 0, iframes: 0 }), took: Math.round(took * 10) / 10 })
+    return done
+  }
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) counts.long.push(Math.round(entry.duration))
@@ -118,6 +159,7 @@ const PROBE = () => {
   window.__perfReset = () => {
     counts.frames = []
     counts.events = []
+    counts.removed = []
     last = 0
     counts.renders = 0
     counts.commits = 0
@@ -155,23 +197,27 @@ const results = []
 
 const read = (page) =>
   page.evaluate(() => {
-    const { renders, commits, by, under, long, frames, events } = window.__perf
+    const { renders, commits, by, under, long, frames, events, removed } = window.__perf
     const sorted = [...frames].sort((a, b) => a - b)
     const p95 = sorted.length ? Math.round(sorted[Math.floor(sorted.length * 0.95)]) : 0
     /* A frame later than 1.5 intervals of 60 Hz missed at least one. */
     const dropped = frames.filter((ms) => ms > 25).length
-    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => (b.took ?? 0) - (a.took ?? 0) || b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
 const phase = async (page, name, run, results) => {
   await page.evaluate(() => window.__perfReset())
+  const tracing = TRACE && TRACED.has(name)
+  if (tracing) await browser.startTracing(page, { path: join(OUT, `trace-${name.replace(/ /g, '-')}-${results.run}.json`), categories: process.env.TRACE === 'light' ? CATEGORIES.filter((one) => !one.includes('cpu_profiler')) : CATEGORIES })
   const begun = Date.now()
   await run()
   const ms = Date.now() - begun
   await page.waitForTimeout(300)
+  if (tracing) await browser.stopTracing()
   const counted = await read(page)
   results[name] = { ms, ...counted }
+  if (counted.removed.length) log(`    removed: ${counted.removed.map((one) => `${one.what} ${one.nodes} nodes${one.iframes ? `, ${one.iframes} iframes` : ''}${one.took ? `, removeChild took ${one.took} ms` : ''}`).join('; ')}`)
   log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
 }
 
@@ -182,6 +228,7 @@ for (let run = 0; run < RUNS; run += 1) {
   const page = await context.newPage()
   page.on('pageerror', (error) => log(`the page threw: ${error.message}`))
   const one = {}
+  Object.defineProperty(one, 'run', { value: run })
   log(`run ${run + 1}`)
 
   await phase(page, 'load', async () => {

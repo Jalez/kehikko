@@ -47,6 +47,34 @@ export interface OrchestratorRouteDeps {
 
 const NO_PROJECT = 'There is no project with that id here.'
 
+/** What `GET /host/orchestrator` answers for a project, and every write beside its outcome: the parents, and the requests in hand. */
+export const parentsViewOf = (orchestration: Pick<Orchestration, 'view'>, planning: Pick<Plannings, 'of'>, project: Project): ParentsView => ({
+  ...orchestration.view(project),
+  planning: planning.of(project.id),
+})
+
+/**
+ * The news that the page's parents view moved (`reads` of `parents`), told only when what `GET /host/orchestrator`
+ * answers is not what it answered when it was last told. Its triggers (a turn of the Inbox, the tree) fire many times
+ * a minute while agents work and most move nothing in the view: each was a read of every page, answered as before.
+ */
+export class ParentsNews {
+  readonly #told = new Map<number, string>()
+  constructor(
+    private readonly view: (project: number) => ParentsView | null,
+    private readonly tell: (project: number) => void,
+  ) {}
+
+  moved(project: number): void {
+    const view = this.view(project)
+    if (view === null) return
+    const now = JSON.stringify(view)
+    if (this.#told.get(project) === now) return
+    this.#told.set(project, now)
+    this.tell(project)
+  }
+}
+
 export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
   const { db, orchestration, planning } = deps
   const projectIn = (raw: unknown) => {
@@ -59,7 +87,7 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     return read && typeof read === 'object' && !Array.isArray(read) ? (read as Record<string, unknown>) : null
   }
   /** What every answer carries: the parents, and the requests in hand. */
-  const viewOf = (project: Project): ParentsView => ({ ...orchestration.view(project), planning: planning.of(project.id) })
+  const viewOf = (project: Project): ParentsView => parentsViewOf(orchestration, planning, project)
   return routes(ORCHESTRATOR_ROUTES, {
     read: (_request, url) => {
       const project = projectIn(url.searchParams.get('project'))

@@ -1,4 +1,4 @@
-import { CONTENT_MESSAGES, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, type ContentChange } from 'kehikot-module-protocol'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, CONTENT_STEP_STATUS, type ContentChange } from 'kehikot-module-protocol'
 
 /**
  * What moved in a project's content list, judged by the newest instant per source and epic (#548).
@@ -32,9 +32,12 @@ export class ContentMoved {
 
 /**
  * The host's own news that never changes what a project holds (its spaces, epics and the parts modules publish):
- * whose turn a step is, a step's record, messages. Every other source may (any module publishes its `parts.json`).
+ * whose turn a step is, a step's record, messages, and the spaces' map (`CONTENT_SPACES`, and its every-project
+ * twin): a link, a parent, a turn of the Inbox. A change of the tree itself is told as `epics`, which reads the
+ * holdings again on its own (`wrote`); the map's news came with every Inbox turn of every project, and read them
+ * again two to four times a burst, answered as before. Every other source may (any module publishes its `parts.json`).
  */
-export const NOT_HOLDINGS: ReadonlySet<string> = new Set([CONTENT_STEP_STATUS, CONTENT_STEP_RECORD, CONTENT_MESSAGES])
+export const NOT_HOLDINGS: ReadonlySet<string> = new Set([CONTENT_STEP_STATUS, CONTENT_STEP_RECORD, CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE])
 
 /** Whether news that moved `moved` may change the project's holdings: unknown (null) does, nothing moved does not. */
 export const movesHoldings = (moved: ReadonlySet<string> | null): boolean => moved === null || [...moved].some((source) => !NOT_HOLDINGS.has(source))
