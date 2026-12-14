@@ -106,6 +106,14 @@ export class ReleaseWaits {
       .catch((error: unknown) => this.#deps.log(`kehikko: could not check ${place.id} for a newer release: ${String(error)}`))
   }
 
+  /**
+   * An update a person pressed could not stop the module (it is kept, or not this host's): its
+   * release waits, as one a check found does, and goes in at the next restart.
+   */
+  hold(id: string, target: string): void {
+    this.#waiting.set(id, target)
+  }
+
   /** The release waiting for this module, if a check found one. */
   waiting(id: string): string | null {
     return this.#waiting.get(id) ?? null

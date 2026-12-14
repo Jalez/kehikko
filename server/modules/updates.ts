@@ -365,7 +365,11 @@ export type Updating = Updated | { ok: false; why: string; status: number }
  * starts.
  */
 export interface UpdateHooks {
-  merged?(changed: string[]): Promise<void> | void
+  /**
+   * `'hold'` from a swap (`how.swap`): the module could not be stopped, so its new version is not
+   * put in place under it — it waits (`ReleaseWaits.hold`) for the next restart, which puts it in.
+   */
+  merged?(changed: string[], how?: { swap: boolean }): Promise<void | 'hold'> | void | 'hold'
   installing?(): void
   /** The copy is being built (`Place.build`): "Preparing Terminal…". */
   preparing?(): void
@@ -500,7 +504,13 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
     desk.sweepIncoming(place.id)
     return { ok: false, why: `Cancelled — ${place.name} was not changed.`, status: 499 }
   }
-  await hooks.merged?.(SWAP_CHANGED)
+  /* Never under a running module: one that could not be stopped keeps its folder, and the release
+     waits for its next restart. Moving the folder under it left the process running from
+     `.previous/` — the version before, said nowhere once the host restarted. */
+  if ((await hooks.merged?.(SWAP_CHANGED, { swap: true })) === 'hold') {
+    desk.sweepIncoming(place.id)
+    return { ok: true, checkout: await readCheckout(place, false), changed: [], installed: false, installFailed: null, lockfileReset: false }
+  }
   let moved: Swapped
   try {
     moved = desk.swap(place.id, staged.dir)

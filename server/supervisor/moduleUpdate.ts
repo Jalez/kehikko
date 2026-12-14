@@ -66,7 +66,7 @@ export interface ModuleUpdateDeps {
   sweeper: { readonly seen: Promise<Viewed> | null }
   wakes: { registryChanged(): void; updatesChanged(): void }
   readonly auto: Pick<AutoUpdates, 'pending' | 'movedBack'>
-  readonly releases: Pick<ReleaseWaits, 'waiting' | 'applying' | 'apply'>
+  readonly releases: Pick<ReleaseWaits, 'waiting' | 'applying' | 'apply' | 'hold'>
   readonly builds: Pick<ModuleBuilds, 'owes' | 'stopped'>
   sweep(): Promise<Viewed>
   /** Decide and act, from a sweep already in hand (`Supervisor.govern`). */
@@ -152,9 +152,11 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     let outcome: ModuleOutcome = { ran: 'page' }
     /* Whether the host has taken the module down and owes it a start. */
     let owed = false
+    /* Its new version was not put in place: nothing changed under it, and nothing ends by itself. */
+    let held = false
     try {
       const done = await update(place, signal, {
-        async merged(changed) {
+        async merged(changed, how) {
           phase('applying')
           /* A copy served ready-built is built again, and a build is never run
              under its module: any change stops it first. */
@@ -181,6 +183,12 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
             working.delete(id)
             wakes.registryChanged()
             outcome = { ran: 'stale', why: halted.why, ...(halted.kept ? { kept: true } : {}) }
+            /* A swap is not made under it: the release waits for its next restart (`updateBySwap`). */
+            if (how?.swap) {
+              held = true
+              deps.releases.hold(id, 'the update that was pressed')
+              return 'hold'
+            }
             return
           }
           owed = true
@@ -196,7 +204,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
       /* Refused, but look at what is true: a module whose server files changed
          usually ends by itself (a Vite config reload exits the process), and one
          that has is not running old code — it is not running, and is started. */
-      if ((outcome as ModuleOutcome).ran === 'stale' && can.ok && registration && (await wentAway(registration))) {
+      if (!held && (outcome as ModuleOutcome).ran === 'stale' && can.ok && registration && (await wentAway(registration))) {
         owed = true
         outcome = { ran: 'restarted' }
         working.set(id, 'updating')
@@ -243,7 +251,8 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
       }
       /* Assigned inside the hook, which the compiler does not follow. */
       const came = outcome as ModuleOutcome
-      if (came.ran === 'stale') staleness.leftBehind(id, came.why)
+      /* Held, it runs what its folder holds: nothing is stale, its update waits (the row says so). */
+      if (came.ran === 'stale' && !held) staleness.leftBehind(id, came.why)
       return { done: { ...done, restart: null, module: came } }
     } finally {
       working.delete(id)
