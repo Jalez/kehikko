@@ -751,6 +751,3 @@ export class Nursery {
     return null
   }
 }
-
-/* The host's way out, `leaving`, is in `leaving.ts`: re-exported for its callers. */
-export { LEAVE_WITHIN_MS, leaving } from './leaving.ts'

@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type { BundleInfo } from 'kehikot-module-protocol/bundle'
 
-import { leaving, Nursery, type Child, type Held, type Runnable, type Started } from '../server/modules/launch.ts'
+import { leaving } from '../server/modules/leaving.ts'
+import { Nursery, type Child, type Held, type Runnable, type Started } from '../server/modules/launch.ts'
 import { Processes } from '../server/supervisor/processes.ts'
 import { sharedEntry, sharedRuntimeOn, type Placement } from '../server/supervisor/shared.ts'
 import { ModuleStates } from '../server/supervisor/state.ts'
