@@ -706,6 +706,28 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     expect(said).toEqual([])
   })
 
+  test('rule 1 (#885): a closed run that finishes turn after turn wakes nobody; its new report still does', async () => {
+    const id = run('profiles', { state: 'working' })
+    await look()
+    looks.set(id, { state: 'finished' })
+    closeRun(db, id, parent.id, now)
+    for (let turn = 0; turn < 3; turn += 1) {
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      looks.set(id, { state: 'working' })
+      expect((await look()).woke).toBeNull()
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      looks.set(id, { state: 'finished' })
+      const got = await look()
+      expect([got.woke, got.facts]).toEqual([null, []])
+    }
+    expect(said).toEqual([])
+    /* New output from its conversation is a report, not the run's turn: it wakes the parent, with no line of the run. */
+    reports.set('auth/login', [{ id: 90, from: 'One', session: 'c-profiles' }])
+    const report = await look()
+    expect(report.woke).toBe(1)
+    expect(report.facts.map((one) => one.kind)).toEqual(['child-report'])
+  })
+
   test('rule 2: a run’s finished turn alone wakes nobody, and rides along with the next wake', async () => {
     const a = run('a', { state: 'working' })
     await look()
