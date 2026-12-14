@@ -134,7 +134,7 @@ const results = []
 const read = (page) =>
   page.evaluate(() => {
     const { renders, commits, by, long } = window.__perf
-    return { renders, commits, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { renders, commits, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -268,7 +268,7 @@ const md = [
   '',
   rows[0].fcp !== undefined ? `First contentful paint ${rows[0].fcp} ms, DOMContentLoaded ${rows[0].domContentLoaded} ms.` : '',
   '',
-  ...rows.flatMap((r) => [`## ${r.phase}`, '', r.top.map(([name, n]) => `${name} ${n}`).join(', '), '']),
+  ...rows.flatMap((r) => [`## ${r.phase}`, '', r.top.slice(0, 30).map(([name, n]) => `${name} ${n}`).join(', '), '']),
 ]
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.json`), JSON.stringify({ runs: results, rows }, null, 2))
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.md`), md.join('\n'))
