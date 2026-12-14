@@ -98,6 +98,8 @@ function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
   /* And no test asks GitHub for the official module list (`officialSource.ts`). */
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
+/* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
+process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
   /* Nor for the update feed (`updateFeed.ts`). */
   process.env.KEHIKOT_UPDATE_FEED = 'off'
   /* Nor for the app tags that say which protocol each Kehikot shipped (`appProtocols.ts`). */

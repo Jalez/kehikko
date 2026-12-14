@@ -26,3 +26,8 @@ anything holding the old one must be started again. The window opens the page
 with a code derived from the secret, never the secret itself. A host run from a
 terminal prints that address when it starts. A host never writes the secret to
 a log.
+
+Holding callers to the secret is switched by `KEHIKOT_LAUNCH_REQUIRE`
+(`docs/launch-secret.md`). Until it is on, the host keeps and hands out the
+secret but refuses nobody for lacking it, and logs each kind of request it
+would have refused.

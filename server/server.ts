@@ -98,6 +98,7 @@ import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
 import { versionRunsFor } from './modules/versionHosting.ts'
 import { own as ownAddress } from './guard.ts'
 import { openLaunch } from './hostLaunch.ts'
+import { launchRule } from './base/launchSecret.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
 import { ProbeWatch } from './modules/probeWatch.ts'
@@ -301,7 +302,7 @@ setHostOrigin(`http://127.0.0.1:${PORT}`)
    chosen: the page's own origins and this host's own addresses. See `guard.ts`. */
 const OWN = ownAddress(process.env, PORT, PAGE_ORIGINS)
 /* The launch secret, kept for this port, and the gate every request passes (`hostLaunch.ts`). */
-const LAUNCH = await openLaunch(PORT, OWN, (url) => (BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`))
+const LAUNCH = await openLaunch(PORT, OWN, (url) => (BUNDLED ? '' : `http://${url.hostname}:${PORT + 1}`), launchRule(process.env, BUNDLED))
 
 /* `HOST_ID` — what this host calls itself at its own MCP door, and what its
    folder under a project's `.kehikot/` is named for — comes from `kehikot.ts`,

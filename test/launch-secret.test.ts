@@ -17,9 +17,13 @@ import {
   NONCE_HEADER,
   NONCE_REFUSAL,
   PageNonces,
+  launchRule,
   relayed,
+  REQUIRED_BY_DEFAULT,
   secretEnv,
+  setLaunchSecret,
 } from '../server/base/launchSecret.ts'
+import { held, WouldRefuse } from '../server/hostLaunch.ts'
 import { launchDir, launchSecretFile } from '../server/base/machineDirs.ts'
 import { doorsFor, placeDesk } from '../server/agents/placeRoutes.ts'
 import { createCanvas, open } from '../server/projects/canvases.ts'
@@ -250,6 +254,59 @@ describe('where the secret is kept, and who is handed it', () => {
   test('a module is handed this start’s secret, over anything inherited; never another host’s', () => {
     expect(secretEnv(SECRET)).toEqual({ [LAUNCH_SECRET_ENV]: SECRET })
     expect(secretEnv(null)).toEqual({ [LAUNCH_SECRET_ENV]: '' })
+  })
+
+  test('a module is handed the secret only once the launch is required: holding it fences its own doors', () => {
+    try {
+      setLaunchSecret(SECRET, false)
+      expect(secretEnv()).toEqual({ [LAUNCH_SECRET_ENV]: '' })
+      setLaunchSecret(SECRET, true)
+      expect(secretEnv()).toEqual({ [LAUNCH_SECRET_ENV]: SECRET })
+    } finally {
+      setLaunchSecret(null)
+    }
+  })
+
+  test('the switch: KEHIKOT_LAUNCH_REQUIRE, and the page held only behind a shell that opens it with the code', () => {
+    expect(launchRule({}, true)).toEqual({ programs: REQUIRED_BY_DEFAULT, page: false })
+    expect(launchRule({ KEHIKOT_LAUNCH_REQUIRE: '0' }, false)).toEqual({ programs: false, page: false })
+    expect(launchRule({ KEHIKOT_LAUNCH_REQUIRE: '1' }, true)).toEqual({ programs: true, page: false })
+    expect(launchRule({ KEHIKOT_LAUNCH_REQUIRE: '1', KEHIKKO_SHELL_LAUNCH: '1' }, true)).toEqual({ programs: true, page: true })
+    /* A development host prints the address with the code itself. */
+    expect(launchRule({ KEHIKOT_LAUNCH_REQUIRE: '1' }, false)).toEqual({ programs: true, page: true })
+    expect(launchRule({ KEHIKOT_LAUNCH_REQUIRE: 'yes' }, false).programs).toBe(REQUIRED_BY_DEFAULT)
+  })
+
+  test('which refusals a rule holds: programs’ under programs, the page’s under page, the where-from rules always', () => {
+    const program = refusal({ method: 'POST', pathname: '/mcp', headers: new Headers(JSON_TYPE) }, SELF, LAUNCH)!
+    const pageWrite = refusal({ method: 'POST', pathname: '/host/arranging', headers: new Headers({ origin: PAGE, 'content-type': 'application/json' }) }, SELF, LAUNCH)!
+    expect(program.refused).toBe('secret')
+    expect(pageWrite.refused).toBe('secret')
+    const off = { programs: false, page: false }
+    expect(held(program, off)).toBe(false)
+    expect(held(pageWrite, off)).toBe(false)
+    expect(held(program, { programs: true, page: false })).toBe(true)
+    expect(held(pageWrite, { programs: true, page: false })).toBe(false)
+    expect(held(pageWrite, { programs: true, page: true })).toBe(true)
+    expect(held({ status: 403, why: 'elsewhere' }, off)).toBe(true)
+  })
+
+  test('what would be refused is logged once per method, route and reason, and never a header’s value', () => {
+    const lines: string[] = []
+    const log = console.log
+    console.log = (line: string) => void lines.push(line)
+    try {
+      const would = new WouldRefuse()
+      const program = { status: 401 as const, why: 'x', refused: 'secret' as const }
+      would.note('POST', '/mcp', program)
+      would.note('POST', '/mcp', program)
+      would.note('GET', '/host/modules', program)
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).toContain('would refuse POST /mcp')
+      expect(lines[0]).toContain('KEHIKOT_LAUNCH_REQUIRE is off')
+    } finally {
+      console.log = log
+    }
   })
 
   test('the page’s nonces: minted, known, the oldest forgotten past the bound', () => {

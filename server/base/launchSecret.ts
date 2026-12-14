@@ -51,9 +51,48 @@ export const SESSION_PATH = '/host/session'
  * a terminal inside a module's session would otherwise pass on the secret of the host that started it.
  */
 let ownSecret: string | null = null
+/* Whether modules are handed it: only once the launch is required (`launchRule`), because every module on protocol 2.148.0 or later fences its own doors the moment it holds the secret. */
+let handed = false
 
-export function setLaunchSecret(secret: string | null): void {
+export function setLaunchSecret(secret: string | null, hand = true): void {
   ownSecret = secret
+  handed = hand
+}
+
+/** The host's switch for the launch: `1` holds every caller to it, `0` only carries it; unset, `REQUIRED_BY_DEFAULT`. */
+export const LAUNCH_REQUIRE_ENV = 'KEHIKOT_LAUNCH_REQUIRE'
+
+/**
+ * Set to `1` by a desktop shell that opens the page at `/?kehikot-launch=<code>` (Jalez/kehikko-desktop#160):
+ * the page then holds the session, and the page's rules can be held. Plumbing between the shell and this host,
+ * so it keeps the shell's `KEHIKKO_` name.
+ */
+export const SHELL_LAUNCH_ENV = 'KEHIKKO_SHELL_LAUNCH'
+
+/** What this release does when `KEHIKOT_LAUNCH_REQUIRE` is unset. Turned on once the modules and the desktop carry the key. */
+export const REQUIRED_BY_DEFAULT = false
+
+/**
+ * What this start holds callers to (docs/launch-secret.md, "The switch").
+ *
+ *  - `programs`: rules 6 and 8 for programs (`/mcp`, writes with no `Origin`, reads under `/host/`), and the
+ *    secret handed to the modules this host starts, which then fence their own doors.
+ *  - `page`: rules 7 and 8 for the page (session cookie and nonce). Only with `programs`, and in an app only
+ *    when its shell opens the page with the launch code; a development host prints that address itself.
+ *    Until then a program saying the page's `Origin` is not held to the launch either, exactly as before it.
+ *
+ * Off, the launch is carried and not asked: the file is kept, the page given its cookie and nonces, doors
+ * handed their headers, and each request that would be refused is logged once (`hostLaunch.ts`).
+ */
+export interface LaunchRule {
+  programs: boolean
+  page: boolean
+}
+
+export function launchRule(env: Record<string, string | undefined>, bundled: boolean): LaunchRule {
+  const said = env[LAUNCH_REQUIRE_ENV]?.trim()
+  const programs = said === '1' ? true : said === '0' ? false : REQUIRED_BY_DEFAULT
+  return { programs, page: programs && (!bundled || env[SHELL_LAUNCH_ENV]?.trim() === '1') }
 }
 
 /** What a door this host hands out or writes down carries: `Authorization: Bearer <this start's secret>`, or none without one. */
@@ -61,8 +100,12 @@ export function doorHeaders(secret: string | null = ownSecret): Record<string, s
   return launchHeaders(secret)
 }
 
-/** `KEHIKOT_LAUNCH_SECRET` for a module this host starts: this start's, or empty (never one inherited). */
-export function secretEnv(secret: string | null = ownSecret): Record<string, string> {
+/**
+ * `KEHIKOT_LAUNCH_SECRET` for a module this host starts: this start's once the launch is required, or empty
+ * (never one inherited). A module run as a Worker in this process (protocol 2.177.0) is handed it through the
+ * Worker's own `env` option, never by writing this process's `process.env`, which never holds it.
+ */
+export function secretEnv(secret: string | null = handed ? ownSecret : null): Record<string, string> {
   return { [LAUNCH_SECRET_ENV]: secret ?? '' }
 }
 
