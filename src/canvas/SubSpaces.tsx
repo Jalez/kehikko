@@ -3,8 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
 import { PARENTS_DOOR, type ParentsDone, type ParentsDoor } from '@/host/parentsClient.ts'
-import { NEWS_SAFETY_MS } from 'kehikot-module-protocol'
-import { onReadsChanged } from '@/host/readsNews.ts'
+import { followParents } from '@/host/parentsFollow.ts'
 import { SUB_SPACES_WORDS, subSpacesControl, type ParentLine, type ParentsView, type SubSpacesAsk } from '@/shared/orchestrator.ts'
 import { planningIn } from '@/shared/planning.ts'
 import { ROOT_SPACE_NAME } from '@/shared/spaces.ts'
@@ -41,24 +40,15 @@ import { PlanningControl } from './PlanningControl.tsx'
  * The parents of a project, read again when the host says the view moved (`reads` of `parents`, the `orchestration`
  * topic): the host works the view out on every change of the spaces and every turn of the Inbox (`ParentsNews`), and
  * says so only when it is not what it last said. Protocol 2.179.0: no longer on every change of the spaces as well,
- * which read the same answer again on most of them. Pushed, with a slow safety-net read (`NEWS_SAFETY_MS`).
+ * which read the same answer again on most of them. Pushed, read again when the page's stream reopens, and with a
+ * slow safety-net read (`NEWS_SAFETY_MS`): `followParents`.
  */
 export function useParents(project: number | null, door: Pick<ParentsDoor, 'load'> = PARENTS_DOOR): [ParentsView | null, (view: ParentsView) => void] {
   const [view, setView] = useState<ParentsView | null>(null)
   useEffect(() => {
     setView(null)
     if (project === null) return
-    let live = true
-    const read = () => void door.load(project).then((got) => live && setView(got))
-    read()
-    const offReads = onReadsChanged('parents', (changed) => changed === project && read())
-    /* Push is never the only way: read again on this slow clock while the page is on screen. */
-    const safety = setInterval(() => document.visibilityState === 'visible' && read(), NEWS_SAFETY_MS) // kehikot-polling: allow safety net — push is never the only way news arrives
-    return () => {
-      live = false
-      offReads()
-      clearInterval(safety)
-    }
+    return followParents(project, (at) => door.load(at), setView)
   }, [project, door])
   return [view, setView]
 }

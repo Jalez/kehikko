@@ -7,7 +7,8 @@ import { newsDesk } from '../server/page/newsRoute.ts'
 import { Wakes, type News } from '../server/page/wake.ts'
 import { heardWake } from '../src/host/canvasesClient.ts'
 import { noticesReader } from '../src/host/noticesRead.ts'
-import { forgetTopics, onTopicMoved, topicRevision, topicsReopened } from '../src/host/topicsNews.ts'
+import { followParents } from '../src/host/parentsFollow.ts'
+import { forgetTopics, onTopicMoved, onTopicsReopened, topicRevision, topicsReopened } from '../src/host/topicsNews.ts'
 
 /**
  * Protocol 2.179.0: one change feed, by topic. The host's revision table (`NewsLedger` in `Wakes`), its feed for a
@@ -111,6 +112,107 @@ describe('the page reads a topic again only when it moved', () => {
     now += 3 * 60_000
     await read(1)
     expect(reads).toBe(4)
+  })
+})
+
+describe('the parent spaces on the page follow their news, and a dropped stream loses nothing', () => {
+  afterEach(() => forgetTopics())
+
+  /** The page's stream, as the parents hear it: `reads: parents` news while it is up, nothing while it is down. */
+  function pageStream() {
+    const hearers = new Set<(project: number) => void>()
+    let up = true
+    return {
+      heard: (then: (project: number) => void) => {
+        hearers.add(then)
+        return () => void hearers.delete(then)
+      },
+      tell: (project: number) => {
+        if (up) for (const hear of [...hearers]) hear(project)
+      },
+      drop: () => void (up = false),
+      /* What canvasesClient does when its stream opens again. */
+      reopen: () => {
+        up = true
+        topicsReopened()
+      },
+    }
+  }
+
+  function follow(stream: ReturnType<typeof pageStream>) {
+    let parents = 'first'
+    const loads: string[] = []
+    const seen: string[] = []
+    let tick: (() => void) | null = null
+    let visible = true
+    const stop = followParents(
+      1,
+      async () => {
+        loads.push(parents)
+        return parents
+      },
+      (view) => void seen.push(view),
+      {
+        heard: stream.heard,
+        reopened: onTopicsReopened,
+        every: (then) => {
+          tick = then
+          return () => void (tick = null)
+        },
+        visible: () => visible,
+      },
+      180_000,
+    )
+    return {
+      stop,
+      loads,
+      seen,
+      move: (to: string) => void (parents = to),
+      safety: () => tick?.(),
+      hide: () => void (visible = false),
+      show: () => void (visible = true),
+    }
+  }
+
+  test('a move told while the stream is up is read once; one made while it is down lands when it reopens', async () => {
+    const stream = pageStream()
+    const page = follow(stream)
+    await until(() => page.seen.length === 1)
+    page.move('second')
+    stream.tell(1)
+    stream.tell(2)
+    await until(() => page.seen.length === 2)
+    expect(page.seen).toEqual(['first', 'second'])
+    /* Dropped mid-change: the host's news of the move goes nowhere. */
+    stream.drop()
+    page.move('third')
+    stream.tell(1)
+    await wait(20)
+    expect(page.seen.at(-1)).toBe('second')
+    stream.reopen()
+    await until(() => page.seen.at(-1) === 'third')
+    page.stop()
+    stream.reopen()
+    await wait(20)
+    expect(page.loads).toEqual(['first', 'second', 'third'])
+  })
+
+  test('a move that no news and no reopen told lands on the safety read, and not while the page is hidden', async () => {
+    const stream = pageStream()
+    const page = follow(stream)
+    await until(() => page.seen.length === 1)
+    stream.drop()
+    page.move('second')
+    stream.tell(1)
+    page.hide()
+    page.safety()
+    await wait(20)
+    expect(page.seen).toEqual(['first'])
+    page.show()
+    page.safety()
+    await until(() => page.seen.at(-1) === 'second')
+    expect(page.loads).toEqual(['first', 'second'])
+    page.stop()
   })
 })
 

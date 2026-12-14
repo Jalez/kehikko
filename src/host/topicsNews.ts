@@ -41,9 +41,19 @@ export function onTopicMoved(topic: string, then: (project: number | null) => vo
 
 let generation = 0
 
+/** Who reads again when the stream reopens (`onTopicsReopened`). */
+const reopenHearers = new Set<() => void>()
+
 /** The stream reopened: what moved meanwhile was told to nobody, so every reader reads again once. */
 export function topicsReopened(): void {
   generation++
+  for (const hear of [...reopenHearers]) hear()
+}
+
+/** Hear the stream reopen, for a reader that holds its answer itself (not through `topicsGeneration`). */
+export function onTopicsReopened(then: () => void): () => void {
+  reopenHearers.add(then)
+  return () => void reopenHearers.delete(then)
 }
 
 /** Moves each time the stream reopens: a reader keeping an answer keeps it only within one. */
