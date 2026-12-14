@@ -2,6 +2,7 @@ import '@/index.css'
 
 import { createRoot } from 'react-dom/client'
 
+import { notesAnswer } from './moduleUpdatesStandIn.tsx'
 import { stepsAnswer, StandInUpdating } from './moduleUpdatingStandIn.tsx'
 
 /*
@@ -11,6 +12,7 @@ import { stepsAnswer, StandInUpdating } from './moduleUpdatingStandIn.tsx'
 
 window.fetch = (async (url: string) => {
   if (String(url).startsWith('/host/steps')) return stepsAnswer()
+  if (String(url).startsWith('/host/release-notes')) return notesAnswer(String(url))
   return new Response('{}', { headers: { 'content-type': 'application/json' } })
 }) as typeof fetch
 
