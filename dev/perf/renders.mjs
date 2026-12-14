@@ -41,6 +41,21 @@ const PREVIEW = process.env.PREVIEW === '1'
 const TOP = Number(process.env.SPACES_TOP ?? 30)
 const UNDER = Number(process.env.SPACES_UNDER ?? 10)
 const OUT = process.env.OUT ?? '/tmp/kehikko-renders'
+/* TRACE=1: a Chrome trace of each switch, `trace-<phase>-<run>.json` in OUT, read by `dev/perf/trace-summary.mjs`. */
+const TRACE = process.env.TRACE === '1'
+const TRACED = new Set(['space switch', 'kehikko switch'])
+const CATEGORIES = [
+  'devtools.timeline',
+  'disabled-by-default-devtools.timeline',
+  'disabled-by-default-devtools.timeline.frame',
+  'disabled-by-default-devtools.timeline.invalidationTracking',
+  'disabled-by-default-v8.cpu_profiler',
+  'blink.user_timing',
+  'loading',
+  'latencyInfo',
+  'toplevel',
+  'v8.execute',
+].join(',')
 const CEILING = 20_000
 mkdirSync(OUT, { recursive: true })
 const log = (line) => console.log(`renders: ${line}`)
@@ -166,10 +181,13 @@ const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
 const phase = async (page, name, run, results) => {
   await page.evaluate(() => window.__perfReset())
+  const tracing = TRACE && TRACED.has(name)
+  if (tracing) await browser.startTracing(page, { path: join(OUT, `trace-${name.replace(/ /g, '-')}-${results.run}.json`), categories: CATEGORIES })
   const begun = Date.now()
   await run()
   const ms = Date.now() - begun
   await page.waitForTimeout(300)
+  if (tracing) await browser.stopTracing()
   const counted = await read(page)
   results[name] = { ms, ...counted }
   log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
@@ -182,6 +200,7 @@ for (let run = 0; run < RUNS; run += 1) {
   const page = await context.newPage()
   page.on('pageerror', (error) => log(`the page threw: ${error.message}`))
   const one = {}
+  Object.defineProperty(one, 'run', { value: run })
   log(`run ${run + 1}`)
 
   await phase(page, 'load', async () => {
