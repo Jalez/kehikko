@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync }
 import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 
+import { setLaunchSecret } from '../server/base/launchSecret.ts'
 import { connectModuleHost, ModuleHostRefused, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
 import { moduleHostSocket, moduleHostToken, type Event, type StartModule } from '../server/moduleHost/wire.ts'
@@ -126,6 +127,17 @@ describe('the control socket', () => {
     expect(moduleHostToken(SECRET)).toBe(new Bun.CryptoHasher('sha256', SECRET).update('kehikot supervisor').digest('base64url'))
     expect(moduleHostSocket(4170, '/x/run')).toBe('/x/run/module-host-4170.sock')
     expect(() => moduleHostSocket(4170, `/${'d'.repeat(120)}`)).toThrow(/103/)
+  })
+
+  test("with no secret given, the token is this host start's own, and none before it holds one", () => {
+    setLaunchSecret(null, false)
+    try {
+      expect(moduleHostToken()).toBeNull()
+      setLaunchSecret(SECRET, false)
+      expect(moduleHostToken()).toBe(TOKEN)
+    } finally {
+      setLaunchSecret(null, false)
+    }
   })
 
   test('only this user may enter its folder or open the socket', async () => {
