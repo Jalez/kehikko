@@ -19,6 +19,8 @@ const QUIET_TIMERS: Record<string, string> = {
   'inbox/moduleQuiet.ts: setInterval(() => this.check(), every).unref?.()': 'reads what the supervisor and the last sweep hold in memory, and the database',
   'base/loopStalls.ts: setInterval(() => this.tick(), this.#every)': 'measures how late it fires and logs a line when the loop was held, only while work runs: no network, no program, no disk',
   'moduleHost/supervisor.ts: setInterval(() => this.#rounds(), watch.everyMs)': "the watchdog, in the module host's own process: a message to each Worker over its port, no network, no program, no disk",
+  'page/newsRoute.ts: setInterval(() => write(\': beat\\n\\n\'), NEWS_BEAT_MS) // kehikot-polling: allow a beat that only writes, so a follower notices a dead host':
+    'writes a comment line into one open /host/news feed so its follower notices a dead host: no network, no program, no disk',
   'server.ts: setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()': 'stats the worktree folders this host made and reads the database and the tracker reading it holds: no network, no program',
 }
 

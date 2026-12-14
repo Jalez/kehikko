@@ -182,7 +182,9 @@ describe('the news on the stream', () => {
     wakes.listen((news) => heard.push(news))
     const changes = new Contents().announce('/p', 'kehikot.journeys', 'x')
     wakes.contentChanged(3, changes)
-    expect(heard).toEqual([{ content: 3, changes }])
+    /* `topics` (protocol 2.179.0): the revision of each source that moved, and nothing of the material. */
+    expect(heard).toEqual([{ content: 3, changes, topics: expect.any(Object) }])
+    expect(Object.values((heard[0] as { topics: Record<string, string> }).topics).every((one) => /^[A-Za-z0-9_-]+\.\d+$/.test(one))).toBe(true)
   })
 })
 
