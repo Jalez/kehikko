@@ -63,6 +63,39 @@ const BOXES = (id) => {
 
 const overlaps = (a, b) => a && b && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5
 
+/*
+ * Until a container's reveal has SETTLED: its rows revealed (or hidden) as wanted, no transition of it running,
+ * and the rows and the page in the same place for STILL frames running. Measuring after a fixed wait instead
+ * caught a cold WebKit mid-slide (rows 0.84px of 32) or before the page was pushed (page 356px "revealed"), and
+ * every check after it failed from that one measurement. Never longer than 10 s; a reveal that does not settle
+ * by then is measured as it is, and the checks say what is wrong with it.
+ */
+const STILL = 6
+async function settled(page, id, revealed) {
+  await page
+    .waitForFunction(
+      ({ id, revealed, still }) => {
+        const box = document.querySelector(`[data-module="${id}"]`)
+        const head = box?.querySelector('.container-reveal')
+        const foot = box?.querySelector('.container-footer-reveal')
+        const frame = document.querySelector(`[data-frame="${id}"]`)
+        const memo = (window.__settled ??= {})
+        if (!head || !foot || !frame || head.hasAttribute('data-revealed') !== revealed) {
+          memo[id] = { key: '', count: 0 }
+          return false
+        }
+        const moving = box.getAnimations?.({ subtree: true }).some((a) => a.playState === 'running' || a.playState === 'pending')
+        const key = [head, foot, frame].map((el) => { const r = el.getBoundingClientRect(); return `${r.top.toFixed(1)},${r.height.toFixed(1)}` }).join('|')
+        const last = memo[id] ?? { key: '', count: 0 }
+        memo[id] = { key, count: !moving && last.key === key ? last.count + 1 : 0 }
+        return memo[id].count >= still
+      },
+      { id, revealed, still: STILL },
+      { polling: 'raf', timeout: 10000 },
+    )
+    .catch(() => {})
+}
+
 /** The over page's own frame: the one whose stand-in is Beta. */
 async function overFrame(page) {
   for (const frame of page.frames()) {
@@ -83,8 +116,8 @@ const INSIDE = () => {
  */
 async function over(page, run, bad) {
   await page.mouse.move(2, 790, { steps: 4 })
-  await page.waitForTimeout(700)
   await page.waitForSelector(`[data-module="${OVER}"] .container-footer-reveal`, { state: 'attached', timeout: 30000 })
+  await settled(page, OVER, false)
   const frame = await overFrame(page)
   await frame.waitForFunction(() => window.__standinResizes !== undefined, null, { timeout: 15000 })
   const rest = await page.evaluate(BOXES, OVER)
@@ -93,7 +126,7 @@ async function over(page, run, bad) {
   if (Math.abs(rest.frame.bottom - (rest.frame.top + inRest.last.bottom)) > 2) bad.push(`over: at rest the last line is not on the page's bottom edge (${inRest.last.bottom} in ${rest.frame.height})`)
 
   await page.mouse.move((rest.frame.left + rest.frame.right) / 2, (rest.frame.top + rest.frame.bottom) / 2, { steps: 4 })
-  await page.waitForTimeout(700)
+  await settled(page, OVER, true)
   const shown = await page.evaluate(BOXES, OVER)
   const inShown = await frame.evaluate(INSIDE)
   if (!shown.revealed) bad.push('over: the pointer over the page did not reveal')
@@ -111,7 +144,7 @@ async function over(page, run, bad) {
   await page.screenshot({ path: join(SHOTS, `${run.replace(/ /g, '-')}-over-revealed.png`), clip: { x: shown.container.left, y: shown.container.top, width: shown.container.right - shown.container.left, height: shown.container.bottom - shown.container.top } })
 
   await page.mouse.move(2, 790, { steps: 6 })
-  await page.waitForTimeout(800)
+  await settled(page, OVER, false)
   const after = await page.evaluate(BOXES, OVER)
   const inAfter = await frame.evaluate(INSIDE)
   if (after.revealed) bad.push('over: leaving did not hide the rows')
@@ -151,7 +184,7 @@ async function drive(kind, browserType) {
           })
         }
         await page.mouse.move(2, 790)
-        await page.waitForTimeout(600)
+        await settled(page, MODULE, false)
         const rest = await page.evaluate(BOXES, MODULE)
         const bad = []
         if (rest.header.height > 0.5 || rest.footer.height > 0.5) bad.push(`at rest the rows are ${rest.header.height}/${rest.footer.height}px`)
@@ -161,7 +194,7 @@ async function drive(kind, browserType) {
         /* The middle of the page: no edge strip involved. */
         const mid = { x: (rest.frame.left + rest.frame.right) / 2, y: (rest.frame.top + rest.frame.bottom) / 2 }
         await page.mouse.move(mid.x, mid.y, { steps: 4 })
-        await page.waitForTimeout(500)
+        await settled(page, MODULE, true)
         const shown = await page.evaluate(BOXES, MODULE)
         if (!shown.revealed) bad.push('the pointer over the middle of the page did not reveal')
         if (Math.abs(shown.header.height - 32) > 1.5 || Math.abs(shown.footer.height - 32) > 1.5) bad.push(`revealed rows are ${shown.header.height}/${shown.footer.height}px`)
@@ -183,12 +216,12 @@ async function drive(kind, browserType) {
         /* And the pointer moved onto the header it revealed, then the footer: still revealed. */
         await page.mouse.move(mid.x, shown.header.top + 16, { steps: 6 })
         await page.mouse.move(mid.x, shown.footer.top + 16, { steps: 12 })
-        await page.waitForTimeout(400)
+        await settled(page, MODULE, true)
         if (!(await page.evaluate(BOXES, MODULE)).revealed) bad.push('moving onto the header and footer hid them')
 
         /* Gone: the pointer off the container. */
         await page.mouse.move(2, 790, { steps: 6 })
-        await page.waitForTimeout(700)
+        await settled(page, MODULE, false)
         const after = await page.evaluate(BOXES, MODULE)
         if (after.revealed || after.header.height > 0.5 || after.footer.height > 0.5) bad.push('leaving the container did not hide the rows')
         if (Math.abs(after.frame.height - rest.frame.height) > 1) bad.push(`the page did not get its height back (${after.frame.height} vs ${rest.frame.height})`)
