@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, unpackBundle } from 'kehikot-module-protocol/bundle'
@@ -172,8 +172,8 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
       needs: Object.fromEntries([...needs].filter(([, one]) => one.ok).map(([key, one]) => [key, one.need])),
     })}\n`
     if (text === keptText) return
+    /* Beside the copies, in the folder a bundle was installed into: never made here. */
     try {
-      mkdirSync(dirname(keptAt), { recursive: true })
       const tmp = `${keptAt}.writing-${process.pid}`
       writeFileSync(tmp, text)
       renameSync(tmp, keptAt)
