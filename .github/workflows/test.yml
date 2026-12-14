@@ -17,14 +17,52 @@ permissions:
   issues: write
 
 jobs:
+  # Which runners: on main both; on a pull request ubuntu, plus macOS only when
+  # the change can behave differently there (dev/ci/macos-needed.sh: the `macos`
+  # label, the toolchain, or a changed line naming the platform). macOS jobs
+  # waited up to 20 min for a runner and ran 12.4 min against ubuntu's 8.7
+  # (147 jobs, 7-14 Dec); a macOS-only failure on main opens a red-main issue.
+  # The label is read when the job runs, so labelling and re-running is enough.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo 'os=["ubuntu-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t labels < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' 2>/dev/null || true)
+          if [ "$(dev/ci/macos-needed.sh "$BASE" "${labels[@]}")" = true ]; then
+            echo 'os=["ubuntu-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+            echo "::notice::macOS skipped on this pull request: nothing platform-specific changed. Add the macos label and re-run to have it."
+          fi
+
   test:
     name: test (${{ matrix.os }})
+    needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       # The whole history: the numbers of for-agents/ are counted in it
       # (server/agents/forAgents.ts). On a pull request they are provisional.
