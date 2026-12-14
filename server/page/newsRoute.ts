@@ -51,22 +51,26 @@ export const NEWS_SAYS = {
   project: 'This host holds no project at that folder.',
 } as const
 
-export function newsDesk(deps: NewsRouteDeps) {
-  async function held(module: string, topics: readonly string[]): Promise<string | null> {
-    const judge = (): string | null => {
-      for (const topic of topics) {
-        const methods = newsTopicMethods(topic) ?? []
-        if (!methods.length) continue
-        const answers = methods.map((method) => hold(method, (capability) => deps.may(module, capability)))
-        if (answers.every((answer) => answer.held)) return `${topic}: ${(answers[0] as { why?: string }).why ?? 'not declared'}`
-      }
-      return null
+/**
+ * Why a module may not follow these topics, or null: a topic is held when every method of it is held to what the module
+ * declares (`hold`). Its manifest is read once more before refusing (`reread`), for a module that asked before it.
+ */
+async function held(deps: NewsRouteDeps, module: string, topics: readonly string[]): Promise<string | null> {
+  const judge = (): string | null => {
+    for (const topic of topics) {
+      const methods = newsTopicMethods(topic) ?? []
+      if (!methods.length) continue
+      const answers = methods.map((method) => hold(method, (capability) => deps.may(module, capability)))
+      if (answers.every((answer) => answer.held)) return `${topic}: ${(answers[0] as { why?: string }).why ?? 'not declared'}`
     }
-    const first = judge()
-    if (first && deps.reread && (await deps.reread(module).catch(() => false))) return judge()
-    return first
+    return null
   }
+  const first = judge()
+  if (first && deps.reread && (await deps.reread(module).catch(() => false))) return judge()
+  return first
+}
 
+export function newsDesk(deps: NewsRouteDeps) {
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (url.pathname === NEWS_ROUTES.feeds.path) {
       if (request.method !== 'GET') return json({ ok: false, error: `${NEWS_ROUTES.feeds.path} answers GET.` }, 405)
@@ -83,7 +87,7 @@ export function newsDesk(deps: NewsRouteDeps) {
     const pass = query.get('pass') ?? ''
     if (!deps.known(module)) return refused('module', NEWS_SAYS.module)
     if (!(await deps.vouched(module, pass))) return refused('pass', NEWS_SAYS.pass)
-    const why = await held(module, topics)
+    const why = await held(deps, module, topics)
     if (why) return refused('grant', `This module does not declare what it would take to follow ${why}`)
     const global = topics.every((topic) => NEWS_GLOBAL_TOPICS.includes(topic))
     const project = global ? null : deps.projectIdAt(query.get('project') ?? '')

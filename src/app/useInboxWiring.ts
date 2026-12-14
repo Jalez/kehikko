@@ -22,8 +22,7 @@ import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needin
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
 import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
-import { noticesReader } from '@/host/noticesRead.ts'
-import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
+import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
 import { parentActsDoor } from '@/host/parentsClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
@@ -43,9 +42,6 @@ import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
 import { useAfters, useAftersElsewhere } from '@/app/useAfters.ts'
-
-/* Protocol 2.179.0: the board is read again only when its topic moved, or past the safety net (`noticesRead.ts`). */
-const readNotices = noticesReader(fetchNotices)
 
 /*
  * The Inbox, as the page wires it, in two hooks called where their parts stood

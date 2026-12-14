@@ -1997,6 +1997,7 @@ for (const [list, say] of [
   }
 }
 noticesOnRead = (project) => noticeRoutes.trackersRead(project)
+/* kehikot-polling: allow notices that end by themselves (a ref closed, a branch gone) are settled on the minute; module facts are pushed (protocol 2.179.0), and asked here only of a session that has not pushed, the 10-min safety net, and a WORKING session while a notice names paths, a branch or refs — its module tells a turn's ends, not each file it changes mid-turn, and tellMet tells it the notices its work meets as it works. Bounded to a working session plus such a notice. */
 setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
@@ -2147,6 +2148,17 @@ const serverAsk = serverAskDesk({
   /* A module that asked before this host read what it declares: its manifest, read now. */
   reread: book.reread,
 })
+
+/**
+ * A module's server asking what its page would be told (`serverAsk.ts`), or following news by topic (protocol 2.179.0,
+ * `newsRoute.ts`): null for any other path. Both know a module only after a sweep has seen one.
+ */
+async function moduleServerRoute(request: Request, url: URL): Promise<Response | null> {
+  const desk = url.pathname === SERVER_ASK_PATH ? serverAsk : url.pathname.startsWith(NEWS_PATH) ? newsRoutes : null
+  if (!desk) return null
+  if (!callers.size) await sweep()
+  return desk.route(request, url)
+}
 
 /*
  * "Restart anyway": the one way a module that is kept is stopped, and only by
@@ -3097,19 +3109,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const serviceCallAnswer = await serviceCallRoutes.route(request, url)
     if (serviceCallAnswer) return serviceCallAnswer
 
-    /* Protocol 2.179.0: a module's server following news by topic, and how the feeds stand. `newsRoute.ts`. */
-    if (url.pathname.startsWith(NEWS_PATH)) {
-      if (!callers.size) await sweep()
-      const followed = await newsRoutes.route(request, url)
-      if (followed) return followed
-    }
-
-    /* A module's server asking what its page would be told. `serverAsk.ts`. */
-    if (url.pathname === SERVER_ASK_PATH) {
-      if (!callers.size) await sweep()
-      const asked = await serverAsk.route(request, url)
-      if (asked) return asked
-    }
+    /* A module's server asking what its page would be told, or following news by topic. `moduleServerRoute`. */
+    const asked = await moduleServerRoute(request, url)
+    if (asked) return asked
 
     /* A conversation's place, and the person's answer to an ask. `placeRoutes.ts`. */
     const placeAnswer = await placeRoutes.route(request, url)

@@ -23,6 +23,8 @@ function rig(shared?: FactsPushes) {
   const lines: string[] = []
   const pushes = shared ?? new FactsPushes((line) => lines.push(line))
   const facts = new Map<string, SessionFacts>()
+  /** The space each session's module says it is in; 'methods' when not set. */
+  const epics = new Map<string, string>()
   const asked: { token: string; facts: boolean }[] = []
   const fetchFake = (async (input: string | URL | Request) => {
     const url = new URL(String(input))
@@ -30,7 +32,7 @@ function rig(shared?: FactsPushes) {
     const withFacts = url.searchParams.get('facts') === '1'
     asked.push({ token: at, facts: withFacts })
     const said = facts.get(at) ?? { running: true, working: false }
-    return Response.json({ ok: true, place: { conversation: `conv-${at}`, epic: 'methods', parts: [], kehikko: null, ...(withFacts ? { facts: said } : {}) } })
+    return Response.json({ ok: true, place: { conversation: `conv-${at}`, epic: epics.get(at) ?? 'methods', parts: [], kehikko: null, ...(withFacts ? { facts: said } : {}) } })
   }) as unknown as typeof fetch
   const sessions = new Sessions({
     asksOf: () => true,
@@ -47,6 +49,7 @@ function rig(shared?: FactsPushes) {
     sessions,
     pushes,
     facts,
+    epics,
     asked,
     lines,
     look,
@@ -228,6 +231,23 @@ describe('Root’s three guarantees, for every move', () => {
       expect(one.lines[0]).toStartWith(`kehikko: BUG: ${PUSHER} moved a session without saying so`)
     })
   }
+
+  test('(3) a place moved (set_my_place, move_session), its push dropped: the change still lands on the safety read, counted as a bug', async () => {
+    const one = rig()
+    one.sessions.told(PUSHER, A)
+    await one.look(pushed(1))
+    expect(one.sessions.running(PROJECT.id)[0]?.place?.epic).toBe('methods')
+    /* The session is filed under another space; its module's push never arrives. */
+    one.epics.set(A, 'results')
+    one.pass(RESTING_MS - 1)
+    await one.look(pushed(1))
+    expect(one.sessions.running(PROJECT.id)[0]?.place?.epic).toBe('methods')
+    one.pass(1)
+    await one.look(pushed(1))
+    expect(one.sessions.running(PROJECT.id)[0]?.place?.epic).toBe('results')
+    expect(one.pushes.catches()).toBe(1)
+    expect(one.lines[0]).toContain('(its place)')
+  })
 
   test('(3) a place moved with no push is a catch', () => {
     const before = movedUntold(

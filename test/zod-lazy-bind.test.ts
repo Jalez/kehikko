@@ -102,7 +102,8 @@ describe('zod binds a schema’s methods on first use (patches/zod@3.25.76.patch
     /* The protocol installs its accessors only on a zod that binds in the constructor, and marks the prototype
      * when it does. With the patch in place it finds nothing to do, so the two never stack. */
     const protocol = await import('kehikot-module-protocol')
-    expect(protocol.PACKAGE_VERSION).toBe('2.176.1')
+    /* The binding came in 2.176.1; any protocol since has it. */
+    expect(Bun.semver.order(protocol.PACKAGE_VERSION, '2.176.1')).toBeGreaterThanOrEqual(0)
     const proto = z.ZodType.prototype as unknown as Record<symbol, unknown>
     expect(Object.getOwnPropertySymbols(proto)).not.toContain(Symbol.for('kehikot-module-protocol.lazy-bound'))
     /* And the protocol's schemas are the patched zod's: none holds a bound method it has not been asked for. */
