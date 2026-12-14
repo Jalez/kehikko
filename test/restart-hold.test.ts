@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { RESTART_REASON_ENV, RESTART_VERSION_ENV, WORK_QUEUE } from 'kehikot-module-protocol'
 
-import { BOOT_WINDOW_MS, HOLD_CHECK_MS, HOLD_GAP_MS, HOLD_GRACE_MS, HOLD_LOOK_MS, overSaid, REASON_FRESH_MS, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type HolderSeen, type QueueProvider } from '../server/modules/restartHold.ts'
+import { BOOT_WINDOW_MS, HOLD_CHECK_MS, HOLD_GAP_MS, holdTick, HOLD_GRACE_MS, HOLD_LOOK_MS, overSaid, REASON_FRESH_MS, RestartEnv, RestartHold, takeRestartReason, writeRestartReason, type HolderSeen, type QueueProvider } from '../server/modules/restartHold.ts'
 import { holderLook, type HolderDeps } from '../server/modules/restartHolder.ts'
 import { restartDesk } from '../server/modules/restartRoutes.ts'
 import { askRestart, heldSaid, restartState } from '../src/host/restartQueue.ts'
@@ -330,8 +330,8 @@ describe('the host’s wiring', () => {
     expect(wiring.indexOf('function wantedNow(')).toBeGreaterThan(-1)
     expect(between('function wantedNow(', '\n  }\n', wiring)).toContain('out.needed.add(holder)')
   })
-  test('looked over on a timer', () => {
-    expect(source).toMatch(/setInterval\(\(\) => void because\('[^']+', restartHoldOver\)\.catch\(\(\) => undefined\), HOLD_CHECK_MS\)/)
+  test('looked over on a timer, while one is held', () => {
+    expect(source).toMatch(/setInterval\(\(\) => holdTick\(restartHold, \(\) => void because\('[^']+', restartHoldOver\)\.catch\(\(\) => undefined\)\), HOLD_CHECK_MS\)/)
   })
 })
 
@@ -380,5 +380,25 @@ describe('the page', () => {
   test('the words', () => {
     expect(heldSaid({ reason: 'app-update', version: null, by: 'Queue', ahead: 2, at: 0 })).toBe('Waiting in Queue: restarts when the 2 runs ahead finish.')
     expect(heldSaid({ reason: 'app-update', version: null, by: 'Queue', ahead: 1, at: 0 })).toBe('Waiting in Queue: restarts when the run ahead finishes.')
+  })
+})
+
+describe('the hold’s clock, idle', () => {
+  test('with no restart held a tick looks at nothing, so it gives no reason and wakes nothing', () => {
+    let looked = 0
+    holdTick({ holder: () => null }, () => (looked += 1))
+    expect(looked).toBe(0)
+  })
+  test('with one held, every tick looks the hold over', () => {
+    let looked = 0
+    holdTick({ holder: () => 'kehikot.queue' }, () => (looked += 1))
+    holdTick({ holder: () => 'kehikot.queue' }, () => (looked += 1))
+    expect(looked).toBe(2)
+  })
+  test('the host’s clock goes through it: no `because` on a tick with nothing held', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
+    const line = source.split('\n').find((one) => one.includes('is the holder of a held restart still there')) ?? ''
+    expect(line).toContain('holdTick(restartHold, () =>')
+    expect(line.indexOf('holdTick(')).toBeLessThan(line.indexOf('because('))
   })
 })

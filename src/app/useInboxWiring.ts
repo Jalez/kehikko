@@ -22,7 +22,7 @@ import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needin
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
 import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
-import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
+import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
 import { parentActsDoor } from '@/host/parentsClient.ts'
 import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
@@ -687,7 +687,7 @@ export function useInboxWiring({
     use: (module, on) => inbox.use(module, on),
     hasProject: (id) => projects.some((one) => one.id === id),
     notices: {
-      read: (inProject) => fetchNotices(inProject ?? projectId ?? 0),
+      read: (inProject) => readNotices(inProject ?? projectId ?? 0),
       act: (params, inProject) => postNoticeAct(inProject ?? projectId ?? 0, params),
       write: (params, inProject) => postNoticeWrite(inProject ?? projectId ?? 0, params),
       reply: (params, inProject) => postNoticeReply(inProject ?? projectId ?? 0, params),

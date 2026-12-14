@@ -5,10 +5,11 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  * Two rules of a module's row in the module list ("Kehikko modules"), rendered from the screenshot page's
  * stand-in (`dev/visual/moduleRowsStandIn.tsx`):
  *
- *  - Its badges are items of the name's line one by one, "Updated" first, so "Updated" stays beside the name
- *    whenever it alone fits — never dragged under it by the badges after it. The name is never truncated.
- *  - A row with an update waiting (its Update button) has a blue border; every other row has the same border,
- *    transparent, so the row is the same size either way. The Update button says it in words.
+ *  - Its badges are items of the name's line one by one, "What's new" (just updated) first, so it stays beside
+ *    the name whenever it alone fits — never dragged under it by the badges after it. The name is never truncated.
+ *  - A row with an update waiting (its Update button) has a blue border, a row just updated (its "What's new"
+ *    badge) a green one; every other row has the same border, transparent, so the row is the same size every
+ *    way. The button and the badge say it in words.
  *
  * Where the badges land at 380, 280 and 200 pixels is measured in a real browser by
  * `dev/visual/module-rows.shots.mjs`; this holds the structure that makes it so.
@@ -77,7 +78,7 @@ const rowOf = (id: string) => document.querySelector(`[data-module-row="${id}"]`
 const boxOf = (id: string) => rowOf(id).querySelector('[data-module-row-box]') as HTMLElement
 
 if (inChild) {
-  test('“Updated” is the first badge, and every badge is an item of the name’s line on its own', async () => {
+  test('“What’s new” is the first badge, and every badge is an item of the name’s line on its own', async () => {
     await draw()
     const row = rowOf(Rows.UPDATED)
     const line = row.querySelector('[data-module-line]') as HTMLElement
@@ -91,8 +92,8 @@ if (inChild) {
     const each = [...group.children] as HTMLElement[]
     expect(each.length).toBe(2)
     expect(each.every((one) => one.hasAttribute('data-module-badge') && one.className.includes('shrink-0'))).toBe(true)
-    /* "Updated" first, right after the name; then Deprecated. No scope chip: the scope is said where it is changed. */
-    expect(each[0]!.querySelector('[data-module-updated]')?.textContent).toBe('Updated')
+    /* "What's new" first, right after the name; then Deprecated. No scope chip: the scope is said where it is changed. */
+    expect(each[0]!.querySelector('[data-module-updated]')?.textContent).toBe("What's new")
     expect(each[1]!.textContent).toContain('Deprecated')
     expect(row.querySelector('[data-testid="module-scope"]')).toBeNull()
     /* The name wraps its own words and is never cut for them. */
@@ -103,7 +104,7 @@ if (inChild) {
     expect(toggle.className).toContain('max-w-full')
   })
 
-  test('the row with an update has a blue border and its Update button; the rows without one have neither', async () => {
+  test('the row with an update has a blue border and its Update button, the row just updated a green one; a plain row neither', async () => {
     await draw()
     const offered = boxOf(Rows.OFFERED)
     expect(rowOf(Rows.OFFERED).hasAttribute('data-offered')).toBe(true)
@@ -120,21 +121,28 @@ if (inChild) {
     expect((rowOf(Rows.OFFERED).querySelector('[data-module-line]') as HTMLElement).className).toContain('min-w-36')
     expect(trail.parentElement).toBe(rowOf(Rows.OFFERED).querySelector('[data-module-line]')!.parentElement)
     expect(trail.parentElement!.className).toContain('flex-wrap')
-    /* Just updated: its green badge, no border. Neither: nothing. */
+    /* Just updated: the green border, with its "What's new" badge. Neither: nothing. */
+    expect(rowOf(Rows.UPDATED).hasAttribute('data-updated')).toBe(true)
+    expect(boxOf(Rows.UPDATED).className).toContain('border-success')
+    expect(boxOf(Rows.UPDATED).className).not.toContain('border-transparent')
+    expect(rowOf(Rows.UPDATED).querySelector('[data-module-whats-new]')?.textContent).toBe("What's new")
+    expect(rowOf(Rows.OFFERED).hasAttribute('data-updated')).toBe(false)
+    expect(boxOf(Rows.OFFERED).className).not.toContain('border-success')
+    expect(boxOf(Rows.PLAIN).className).toContain('border-transparent')
+    expect(rowOf(Rows.PLAIN).hasAttribute('data-updated')).toBe(false)
     for (const id of [Rows.UPDATED, Rows.PLAIN]) {
       expect(rowOf(id).hasAttribute('data-offered')).toBe(false)
-      expect(boxOf(id).className).toContain('border-transparent')
       expect(boxOf(id).className).not.toContain('border-info')
       expect(rowOf(id).querySelector('[data-inline-update]')).toBeNull()
     }
   })
 
-  test('every row reserves the same border and corners, so the blue one moves nothing', async () => {
+  test('every row reserves the same border and corners, so the blue or green one moves nothing', async () => {
     await draw()
     const rest = (id: string) =>
       boxOf(id)
         .className.split(/\s+/)
-        .filter((one) => one !== 'border-info' && one !== 'border-transparent')
+        .filter((one) => one !== 'border-info' && one !== 'border-success' && one !== 'border-transparent')
         .sort()
         .join(' ')
     expect(rest(Rows.OFFERED)).toBe(rest(Rows.UPDATED))

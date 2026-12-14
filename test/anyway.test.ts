@@ -442,6 +442,25 @@ describe('the route', () => {
     expect(restarts).toHaveLength(1)
   })
 
+  test('a kept module still running from the version an update moved aside is restarted by the two presses', async () => {
+    /* The Terminal a person had open through an update: its registration names installed/<id>, and its
+       process's working directory followed the swap into installed/.previous/<id>. */
+    const installed = dir('installed')
+    const root = join(installed, ID)
+    const before = join(installed, '.previous', ID)
+    mkdirSync(root, { recursive: true })
+    mkdirSync(before, { recursive: true })
+    const { post, m, restarts, events } = desk(kept(root), { cwds: { 1234: before } })
+    const armed = await post({ module: ID, press: 'arm' })
+    expect(armed.body.why).toBeUndefined()
+    expect(armed.status).toBe(200)
+    expect(m.signals).toEqual([])
+    const done = await post({ module: ID, press: 'confirm', token: armed.body.armed!.token })
+    expect(done.status).toBe(200)
+    expect(restarts).toEqual([{ id: ID, armed: 1234 }])
+    expect(events).toEqual(['SIGTERM:1234', 'start'])
+  })
+
   test('an arm left alone comes down, and the late press stops nothing', async () => {
     const { post, m, restarts, later } = desk(kept(dir()))
     const armed = await post({ module: ID, press: 'arm' })

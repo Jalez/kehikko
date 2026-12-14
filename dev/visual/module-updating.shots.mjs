@@ -4,7 +4,7 @@
  * real theme and components (`moduleUpdatingStandIn.tsx`).
  *
  * At every width it fails when the updating row draws anything but exactly one bar, when that bar is not the
- * row's own (`data-module-progress`), or when the page scrolls sideways.
+ * row's own (`data-module-progress`), when its first line says "updating" other than once, or when the page scrolls sideways.
  *
  *     node dev/visual/module-updating.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  *     PRINT_SHOTS=1 node dev/visual/module-updating.shots.mjs   # also prints each as base64, for bee
@@ -52,6 +52,7 @@ try {
           steps: row ? row.querySelectorAll('[data-testid="step-progress"]').length : -1,
           rowsOwn: row ? row.querySelectorAll('[data-module-progress] [role="progressbar"]').length : -1,
           marks: row ? row.querySelectorAll('[data-testid="updates-running"] svg').length : -1,
+          trail: row?.querySelector('[data-module-trail]')?.textContent ?? null,
         }
       }, UPDATING)
       measured[name] = fit
@@ -60,6 +61,7 @@ try {
       if (fit.bars !== 1) failures.push(`${name}: the updating row draws ${fit.bars} bars, not one`)
       if (fit.steps !== 1) failures.push(`${name}: the updating row says its step ${fit.steps} times, not once`)
       if (fit.rowsOwn !== 1) failures.push(`${name}: the bar is not the row's own`)
+      if ((fit.trail ?? '').match(/updating/gi)?.length !== 1) failures.push(`${name}: its first line says updating other than once (${fit.trail})`)
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
       if (PRINT) console.log(`SHOT ${name} ${readFileSync(join(OUT, `${name}.png`)).toString('base64')}`)
       shots += 1
