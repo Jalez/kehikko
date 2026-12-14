@@ -52,7 +52,7 @@
  * says the one command that installs them.
  */
 import { HERE, PROJECT_MENU, hereName } from './bar-controls.mjs'
-import { appearance, bootHost, drawnIn, lookedAt, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, lookedAt, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 
@@ -539,6 +539,7 @@ async function drive(kind, browserType) {
       return
     }
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: scheme })
+    await context.addCookies([scratch.cookie])
     /* The theme is the host's (Settings › Appearance); the cookie is what is painted before it answers. */
     await appearance({ theme: scheme })
     /* The page opens on Wide, as on a fresh host, so the kehikko switch below is one; the epic switch

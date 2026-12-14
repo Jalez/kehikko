@@ -9,7 +9,7 @@
  * from its own process, as an agent session of its would, and answers what came back.
  */
 import { manifestSchema } from 'kehikot-module-protocol'
-import { doorsFetch, establishBuild } from 'kehikot-module-protocol/serve'
+import { doorsFetch, establishBuild, launchHeaders } from 'kehikot-module-protocol/serve'
 
 const [id, holds] = process.argv.slice(2)
 if (!id) throw new Error('usage: module.ts <id>')
@@ -37,7 +37,8 @@ Bun.serve({
     if (pathname === '/orphan' && request.method === 'POST') return new Response(await new Response(Bun.spawn(['sh', '-c', 'sleep 300 >/dev/null 2>&1 & echo $!'], { stdio: ['ignore', 'pipe', 'ignore'] }).stdout).text())
     if (pathname === '/ask' && request.method === 'POST') {
       const { url, body } = (await request.json()) as { url: string; body: unknown }
-      return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      /* With the launch secret the host started it with, as an agent session of a module's carries its doors' headers. */
+      return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...launchHeaders() }, body: JSON.stringify(body) })
     }
     return (await doors(request)) ?? new Response('', { status: 404 })
   },

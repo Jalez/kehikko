@@ -25,7 +25,18 @@
  * earlier, and a shell that treated that as an error would print a stack trace
  * at a person who did nothing wrong.
  */
+import { readFile } from 'node:fs/promises'
+
+import { launchHeaders, launchSecret, LAUNCH_SECRET_ENV } from 'kehikot-module-protocol/serve'
+
+import { launchSecretFile } from './base/machineDirs.ts'
 import { claimPair, PREFERRED_API, type Occupant } from './modules/ports.ts'
+
+/** The launch secret the host on `port` kept (`launchSecret.ts`), or null: no host there, or one from before 2.148.0. */
+async function secretOf(port: number): Promise<string | null> {
+  const kept = await readFile(launchSecretFile(port), 'utf8').catch(() => '')
+  return launchSecret({ [LAUNCH_SECRET_ENV]: kept })
+}
 
 /** How long to wait for an answer before deciding nothing is there. */
 const ASK_MS = 700
@@ -42,7 +53,8 @@ async function ask(port: number): Promise<Occupant> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/host/hello`, {
       signal: AbortSignal.timeout(ASK_MS),
-      headers: { accept: 'application/json' },
+      /* A host there asks its launch secret of every read (protocol 2.148.0); it kept it in the file for its port. */
+      headers: { accept: 'application/json', ...launchHeaders(await secretOf(port)) },
     })
     if (!response.ok) return { kind: 'stranger' }
     const said = (await response.json()) as { kehikko?: unknown; version?: unknown }

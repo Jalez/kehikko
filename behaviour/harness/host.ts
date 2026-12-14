@@ -17,6 +17,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
 
+import { launchAddress } from '../../server/base/launchSecret.ts'
+
 const HOST_DIR = join(import.meta.dir, '..', '..')
 const KEEP = process.env.KEEP === '1'
 
@@ -110,6 +112,9 @@ export class Host {
       KEHIKOT_MY_MODULES: at('my-modules.json'),
       KEHIKOT_BROWSER_PROFILE: at('browser-profile'),
       KEHIKOT_LOGS_DIR: at('logs'),
+      /* The host's launch secret (`launch/<port>`): in the suite's scratch folder, where the suite reads it to
+         carry the launch as Kehikot's own programs and window do (`test/launched.ts`); one file per port. */
+      KEHIKOT_LAUNCH_DIR: process.env.KEHIKOT_LAUNCH_DIR || at('launch'),
       KEHIKOT_OFFICIAL_LIST: 'off',
       KEHIKOT_ONBOARDING: 'off',
       KEHIKOT_SEED_PROJECT: this.project,
@@ -120,6 +125,15 @@ export class Host {
   /** The page's address, when it is served. */
   get pageUrl(): string {
     return `${this.pageOrigin}/`
+  }
+
+  /**
+   * Where a browser opens the page with its session, as the desktop shell does: the host's own
+   * `/?kehikot-launch=<code>`, which sets the cookie and sends it on to `pageUrl` (protocol 2.148.0).
+   */
+  get launchUrl(): string {
+    const dir = process.env.KEHIKOT_LAUNCH_DIR || join(this.root, 'launch')
+    return launchAddress(this.api, readFileSync(join(dir, String(this.port)), 'utf8'))
   }
 
   async start(): Promise<void> {

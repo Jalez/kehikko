@@ -1,4 +1,4 @@
-import { MODULE_ID } from 'kehikot-module-protocol'
+import { FRAME_PARAM, MODULE_ID } from 'kehikot-module-protocol'
 
 /**
  * A module's STABLE address: where a module is reached through this host, whatever port it bound.
@@ -156,6 +156,26 @@ export function stableEntry(entry: string, address: string): string | null {
     return `${new URL(address).origin}${at.pathname}${at.search}${at.hash}`
   } catch {
     return null
+  }
+}
+
+/** A frame code as the host makes one (protocol `frameCode`): `<nonce>.<expiry>.<HMAC>`, base64url and digits. */
+const FRAME_CODE = /^[A-Za-z0-9_-]{1,64}\.\d{1,15}\.[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * A frame's address opened with the frame code the host handed for it (`?kehikot-frame=`, protocol
+ * 2.151.0), so the module prints its ticket into that page and sets its own session cookie. A frame
+ * on its stable address is another host name than this page, and this page's cookie never reaches it.
+ * As it is with no code, or with something that is not one.
+ */
+export function codedFrame(address: string, code: string | null | undefined): string {
+  if (typeof code !== 'string' || !FRAME_CODE.test(code)) return address
+  try {
+    const url = new URL(address)
+    url.searchParams.set(FRAME_PARAM, code)
+    return url.toString()
+  } catch {
+    return address
   }
 }
 

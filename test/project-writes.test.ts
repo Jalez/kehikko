@@ -37,6 +37,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   "projects/canvasesSchema.ts: if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })": 'frame.sqlite',
   'modules/officialSource.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the official list cache',
   'modules/appProtocols.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the app version → protocol cache',
+  'base/launchSecret.ts: await mkdir(dir, { recursive: true, mode: 0o700 })': 'the launch secret folder, in the machine directory (launchDir; KEHIKOT_LAUNCH_DIR moves it)',
   'modules/updateFeed.ts: mkdirSync(dirname(deps.cache), { recursive: true })': 'the signed update feed cache (update-feed.json), in the machine directory',
   'git/github.ts: await mkdir(dirname(file), { recursive: true })': 'the GitHub answers cache, in the machine directory (githubCacheFile)',
   'git/ownCheckout.ts: mkdirSync(container)': "<repository>-worktrees beside a repository that is there (`space-worktrees` in dev/storage-boundary.ts): one level, never recursive, so it makes no root that is gone",

@@ -121,14 +121,15 @@ function RowShell({
             </div>
           ) : null}
         </div>
-        {under ? (
-          <div data-module-under="" className="pr-1 pl-[3.25rem]">
-            {under}
-          </div>
-        ) : null}
+        {/* The job's step and bar first, right under the name; then its update's detail, which leaves the bar to this. */}
         {progress ? (
           <div data-module-progress="" className="mt-1 pr-1 pl-[3.25rem]">
             {progress}
+          </div>
+        ) : null}
+        {under ? (
+          <div data-module-under="" className="pr-1 pl-[3.25rem]">
+            {under}
           </div>
         ) : null}
         {open ? (
@@ -321,7 +322,10 @@ export function ModuleRow({
   const { presence, placed } = row
   const trouble = attention(presence)
   const job = useJob(row.id)
-  const shownJob = job && (presence.lifecycle === 'installing' || presence.lifecycle === 'updating' || job.failed) ? job : null
+  /* The ONE place this row's job is drawn — its step, time and bar. The update detail under its name
+     (`ModuleUpdateDetail`) leaves it to this, so a running update is one bar, never two. Shown while the
+     host says it is installing or updating, and for as long as the job itself runs or has failed. */
+  const shownJob = job && (presence.lifecycle === 'installing' || presence.lifecycle === 'updating' || job.failed || job.step !== 'done') ? job : null
   /* The word at the end, only where the dot's colour is not enough: what the host itself is doing
      (asleep, starting, updating), and a module it cannot speak to. Plain "not running" gets no word —
      it is the resting state of the list. */

@@ -32,7 +32,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { appearance, bootHost, drawnIn, stop } from './scratch-host.mjs'
+import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const WIDTHS = [480, 440, 400, 380, 340, 300, 280, 220, 200, 160]
@@ -302,6 +302,7 @@ async function drive(kind, browserType) {
   }
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 700 }, colorScheme: scheme })
+    await context.addCookies([scratch.cookie])
     await appearance({ theme: scheme })
     const page = await context.newPage()
     page.on('pageerror', (error) => failures.push(`${kind} ${scheme}: the page threw: ${error.message}`))

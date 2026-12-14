@@ -10,10 +10,12 @@ import { readKeepRunning } from '../server/modules/keepRunning.ts'
 import { claudeSettingsFile, ensureSettings, madeEntries, readSettings, recordMade, settingsRoute, startHook, writeSettings } from '../server/settings/agentSettings.ts'
 import { AgentSync, fingerprintOf, settingsInbox, syncOnce, tidySkills, type ModuleSeen, type SyncDeps } from '../server/agents/agentSync.ts'
 import { open } from '../server/projects/canvases.ts'
-import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
+import { own, PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { addProject } from '../server/projects/projects.ts'
-import type { Runner } from '../server/agents/register.ts'
+import { addArgs, hostDoor, keyed, line, unkeyed, type Runner } from '../server/agents/register.ts'
+import { PageNonces, setLaunchSecret } from '../server/base/launchSecret.ts'
+import { mintLaunchSecret } from 'kehikot-module-protocol/serve'
 import { claudeSkillsDir, isMachineRegistry, MARKER, sha256, thisRegistry } from '../server/agents/skills.ts'
 import {
   DEFAULT_SETTINGS,
@@ -35,7 +37,7 @@ import {
 const ON: AgentSettings = { ...DEFAULT_SETTINGS, asked: true }
 
 /** A fake `claude mcp add|remove` over a map, recording every call. */
-function fakeClaude(start: Record<string, { url: string }> = {}) {
+function fakeClaude(start: Record<string, { url: string; headers?: Record<string, string> }> = {}) {
   const known = new Map<string, unknown>(Object.entries(start).map(([name, value]) => [name, { type: 'http', ...value }]))
   const calls: string[][] = []
   let running = 0
@@ -49,8 +51,10 @@ function fakeClaude(start: Record<string, { url: string }> = {}) {
     if (args[1] === 'add') {
       const name = args[6]!
       if (known.has(name)) return { ok: false, said: `MCP server ${name} already exists` }
-      known.set(name, { type: args[5], url: args[7] })
-      return { ok: true, said: `Added ${name}` }
+      /* `--header 'Name: value'` after the url, as `claude mcp add` keeps it: in the entry's `headers`. */
+      const headers = Object.fromEntries(args.slice(8).flatMap((arg, at, rest) => (rest[at - 1] === '--header' ? [[arg.slice(0, arg.indexOf(':')), arg.slice(arg.indexOf(':') + 1).trim()]] : [])))
+      known.set(name, { type: args[5], url: args[7], ...(Object.keys(headers).length ? { headers } : {}) })
+      return { ok: true, said: `Added ${name}${Object.keys(headers).length ? `\nHeaders: ${JSON.stringify(headers)}` : ''}` }
     }
     if (args[1] === 'remove') {
       const name = args[2]!
@@ -705,5 +709,65 @@ describe('a module that installs skills for its own agent (protocol 2.23.0)', ()
     expect(before.told.at(-1)).toContain('Removed the /kehikot-here skill from your agent’s skills folder. Codex installs this skill itself')
     expect(readFileSync(join(before.root, 'other', 'SKILL.md'), 'utf8')).toBe('mine')
     expect(ran.status.modules[0]!.skills.map((one) => one.state)).toEqual(['agent', 'edited'])
+  })
+})
+
+describe('under a launch secret (protocol 2.148.0), a door written down carries the key', () => {
+  const SECRET = mintLaunchSecret()
+  const PORT = 4180
+  const SELF = own({}, PORT, [`http://127.0.0.1:${PORT + 1}`])
+  const LAUNCH = { secret: SECRET, nonces: new PageNonces() }
+  /* What the agent sends at the door, as `claude mcp add --header` wrote it down. */
+  const sent = (entry: unknown) => new Headers({ host: `127.0.0.1:${PORT}`, 'content-type': 'application/json', ...((entry as { headers?: Record<string, string> }).headers ?? {}) })
+  const keyedRun = async <T>(work: () => Promise<T>): Promise<T> => {
+    setLaunchSecret(SECRET)
+    try {
+      return await work()
+    } finally {
+      setLaunchSecret(null)
+    }
+  }
+
+  test('a synced door is accepted by the guard, and its key is never in what is shown', async () => {
+    await keyedRun(async () => {
+      const at = setup([], ON, fakeClaude())
+      const door = hostDoor(PORT)
+      const args = addArgs(door)
+      expect(args.slice(-2)).toEqual(['--header', `authorization: Bearer ${SECRET}`])
+      expect(line(args)).not.toContain(SECRET)
+      expect(line(args)).toContain('--header authorization: Bearer <Kehikot’s key>')
+      expect(unkeyed(`Headers: {"authorization":"Bearer ${SECRET}"}`)).not.toContain(SECRET)
+      await at.claude.run(args)
+      const entry = at.claude.known.get(door.as)
+      expect(keyed(entry)).toBe(true)
+      expect(refusal({ method: 'POST', pathname: '/mcp', headers: sent(entry) }, SELF, LAUNCH)).toBeNull()
+      /* The bare url, as it was written before: refused. */
+      expect(refusal({ method: 'POST', pathname: '/mcp', headers: sent({}) }, SELF, LAUNCH)?.status).toBe(401)
+    })
+  })
+
+  test('connects with the key, and writes again an entry that points at the door without it', async () => {
+    await keyedRun(async () => {
+      const at = setup([mod('kehikot.browser', 7801)], ON, fakeClaude({ browser: { url: 'http://127.0.0.1:7801/mcp' } }))
+      recordMade(at.db, { module: 'kehikot.browser', name: 'browser', url: 'http://127.0.0.1:7801/mcp', title: 'Browser' })
+      const ran = await syncOnce(at.deps)
+      expect(at.claude.calls).toEqual([
+        ['mcp', 'remove', 'browser'],
+        ['mcp', 'add', '--scope', 'user', '--transport', 'http', 'browser', 'http://127.0.0.1:7801/mcp', '--header', `authorization: Bearer ${SECRET}`],
+      ])
+      expect(at.told).toEqual(['Gave Browser’s tools for your agent Kehikot’s key'])
+      expect(ran.status.modules[0]!.tools).toBe('connected')
+      expect(keyed(at.claude.known.get('browser'))).toBe(true)
+      /* Keyed now: the next run leaves it alone. */
+      await syncOnce(at.deps)
+      expect(at.claude.calls).toHaveLength(2)
+    })
+  })
+
+  test('without a secret nothing changes: no header, and a bare entry is connected', async () => {
+    const at = setup([mod('kehikot.browser', 7801)], ON, fakeClaude({ browser: { url: 'http://127.0.0.1:7801/mcp' } }))
+    await syncOnce(at.deps)
+    expect(at.claude.calls).toEqual([])
+    expect(addArgs(hostDoor(PORT))).not.toContain('--header')
   })
 })
