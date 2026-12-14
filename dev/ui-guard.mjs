@@ -140,7 +140,7 @@ async function arm() {
     }
     const fresh = all.filter((one) => !one.allowed)
     const lines = [`ui-invariants: ${script0}: ${fresh.length} not on the allow list, ${all.length - fresh.length} allowed (docs/ui-rules.md)`]
-    for (const one of fresh) lines.push(`ui-invariants: NEW ${one.rule} — ${one.where} — ${one.detail} (${one.browser} ${one.size} ${one.url})`)
+    for (const one of fresh) lines.push(`ui-invariants: NEW ${one.rule} — who ${one.who} — at ${one.where} — ${one.detail} (${one.browser} ${one.size} ${one.url})`)
     process.stderr.write(`${lines.join('\n')}\n`)
     if (fresh.length && MODE === 'enforce') process.exitCode = 1
   })

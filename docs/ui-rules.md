@@ -17,6 +17,11 @@ Every violation fails the run that found it, unless `test/ui/allowlist.json` lis
 was already there when the gate went up, says why for each, and only shrinks
 (`test/ui/allowlist.test.ts`): fix a new violation, do not list it.
 
+An entry names what the element IS, never the path to it: `who` is its role (or tag) and its `data-testid` or
+else its accessible name (`switch "Wake when idle"`, `button[data-testid="settings-gear"]`), and `within`, if
+given, is one named ancestor anywhere above it (`footer[data-testid="app-footer"]`). `*` stands for any run of
+characters. The same switch rendered in a tab panel or a scroll area is the same finding, so the same entry.
+
 `KEHIKOT_UI_INVARIANTS=report` makes a browser run say every violation and fail on none; `off` turns the
 guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 
@@ -27,7 +32,7 @@ guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 | A module's strings are text | `module-text-is-text`, `lint:no-inner-html` | No `dangerouslySetInnerHTML` or `innerHTML =` in the page. An element marked `data-module-text` holds text, never elements. |
 | The header is one row | `header-one-row` | The controls of every `<header>` lie in one row (their span is no more than 1.6 rows). At 380, 280 and 200 px, folded too, in the state matrix and `dev/header-fit.drive.mjs`. |
 | The header fits | `header-not-clipped`, `header-no-overlap` | No control of a header lies outside it, and no two lie on each other. |
-| Focus goes somewhere (`focusAfter`) | `focus-not-lost` | After a key press on a control, or a press on a control that then goes away (a menu item), focus is not on the body. |
+| Focus goes somewhere (`focusAfter`) | `focus-not-lost` | After a key press on a control, or a press on a control that then goes away (a menu item), focus comes to rest somewhere other than the body (waited for up to 2 s: a module frame takes focus late). |
 | Never colour alone | `not-colour-alone`, `lint:not-colour-alone` | An empty mark in a state's colour (a dot) is named (`aria-label`, `title`, `role="img"`), or is `aria-hidden` beside words. In the source, a self-closing coloured `span`/`div`/`i` has one of those. |
 | An update says its step, time and bar | `step-says-step-time-bar` | Every `StepProgress` that runs has a step line with a clock (`0:12`) and a progress bar; a failed one says why. |
 
