@@ -63,7 +63,7 @@ function registry(lifecycle: Presence['lifecycle'] | null): RegistryView {
 export function StandInUpdating({ lifecycle = 'updating' }: { lifecycle?: Presence['lifecycle'] | null }): ReactNode {
   const one = checkout(offered('v1.63.11', ['v1.63.12']))
   const base = useStandInEngine({ attention: [one], ready: [], outcomes: {} })
-  const engine = { ...base, updating: { running: { [UPDATING]: 'updating' } }, mine: (id: string) => id === UPDATING, steps: { [UPDATING]: RUNNING } } as UpdatesEngine
+  const engine = { ...base, updating: { kind: 'updating', ids: [UPDATING], running: { [UPDATING]: 'updating' }, finished: 0 }, mine: (id: string) => id === UPDATING, steps: { [UPDATING]: RUNNING } } as UpdatesEngine
   return (
     <TooltipProvider>
       <UpdatesContext.Provider value={engine}>

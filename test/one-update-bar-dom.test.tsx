@@ -118,7 +118,7 @@ describe('the Updates menu row, which no module row holds', () => {
       attention: [reading],
       outcomes: {},
       asked: null,
-      updating: { running: { host: 'installing' } },
+      updating: { kind: 'updating', ids: ['host'], running: { host: 'installing' }, finished: 0 },
       mine: () => true,
       pins: {},
       told: {},
