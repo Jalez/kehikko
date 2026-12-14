@@ -1,3 +1,5 @@
+import { noticesReader } from './noticesRead.ts'
+
 import type { InboxNoticeActResult, InboxNoticeReplyResult, InboxNoticeWriteResult, Notice, Overlap } from 'kehikot-module-protocol'
 
 /**
@@ -24,6 +26,9 @@ export async function fetchNotices(project: number): Promise<BoardRead | null> {
     return null
   }
 }
+
+/** Protocol 2.179.0: the board, read again only when its topic moved or past the safety net (`noticesRead.ts`). */
+export const readNotices = noticesReader(fetchNotices, Date.now, (got) => got !== null)
 
 /** What an act came to; `why` when the server was not reached or refused it. */
 export type Acted<T> = { ok: true; data: T } | { ok: false; why: string }

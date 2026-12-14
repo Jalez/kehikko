@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { decide, type Run } from '../dev/ci/red-main'
+import { decide, firstRed, type Job, type Run } from '../dev/ci/red-main'
 
 const run = (conclusion: string, sha = 'aaaaaaaa11', title = 'Merge pull request #603 from Jalez/x'): Run => ({
   id: 1,
@@ -40,5 +40,23 @@ describe('main went red, or green again', () => {
   test('green with nothing open, or cancelled: nothing', () => {
     expect(decide({ workflow: 'ci', run: run('success'), before: run('success'), open: false, pr: 1, failedJobs: [] }).kind).toBe('nothing')
     expect(decide({ workflow: 'ci', run: run('cancelled'), before: run('success'), open: false, pr: 1, failedJobs: [] }).kind).toBe('nothing')
+  })
+})
+
+describe('watching a run on main as it goes', () => {
+  const job = (name: string, status: string, conclusion: string | null): Job => ({ name, status, conclusion, html_url: `u/${name}` })
+  const self = ['early', 'ci / result']
+
+  test('the first failed job is red at once, while others still run', () => {
+    expect(firstRed([job('early', 'in_progress', null), job('visual / header-nav-shots', 'completed', 'failure'), job('test / test (macos-latest)', 'queued', null)], self)).toEqual({ kind: 'red', failed: ['[visual / header-nav-shots](u/visual / header-nav-shots)'] })
+  })
+
+  test('nothing failed yet: wait; everything else passed: green', () => {
+    expect(firstRed([job('early', 'in_progress', null), job('test / test (ubuntu-latest)', 'completed', 'success'), job('test / test (macos-latest)', 'queued', null)], self).kind).toBe('wait')
+    expect(firstRed([job('early', 'in_progress', null), job('ci / result', 'queued', null), job('test / test (ubuntu-latest)', 'completed', 'success')], self).kind).toBe('green')
+  })
+
+  test('its own jobs are never counted', () => {
+    expect(firstRed([job('early', 'completed', 'failure'), job('ci / result', 'completed', 'failure')], self).kind).toBe('wait')
   })
 })

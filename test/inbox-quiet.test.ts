@@ -10,7 +10,7 @@ import { open } from '../server/projects/canvases.ts'
 import { HEARD_SAID_MS, Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 import { activityRowsFor, readInboxText } from '../server/inbox/inboxText.ts'
-import { ModuleQuiet, QUIET_GRACE_MS } from '../server/inbox/moduleQuiet.ts'
+import { ModuleQuiet, QUIET_GRACE_MS, QUIET_SAFETY_MS } from '../server/inbox/moduleQuiet.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { itemOf, logRowOf } from '../src/host/inboxDoor.ts'
@@ -388,5 +388,52 @@ describe('the order and the page’s words', () => {
     const bare = inboxLogRowSchema.parse(logRowOf({ ...row, place: undefined }, names, 'P', { icon: 'not an icon' }))
     expect(bare.place).toBeUndefined()
     expect(bare.icon).toBeUndefined()
+  })
+})
+
+describe('which modules are quiet, looked over on demand', () => {
+  const hand = () => {
+    const live = new Map<number, { ms: number; run: () => void }>()
+    let next = 0
+    return {
+      live,
+      timers: {
+        every: (ms: number, run: () => void) => (live.set(next, { ms, run }), next++),
+        clear: (handle: unknown) => void live.delete(handle as number),
+      },
+      fire: (ms: number) => [...live.values()].filter((one) => one.ms === ms).forEach((one) => one.run()),
+      clocks: () => [...live.values()].map((one) => one.ms).sort((a, b) => a - b),
+    }
+  }
+  test('every module answering: no clock, only the slow net', () => {
+    const timers = hand()
+    const quiet = new ModuleQuiet({ modules: () => ['kehikot.a'], answering: () => true, inFlight: () => false, asleep: () => false, stopped: () => false, changed: () => {} })
+    quiet.start(10_000, timers.timers)
+    expect(quiet.waiting()).toBe(false)
+    expect(timers.clocks()).toEqual([QUIET_SAFETY_MS])
+  })
+  test('one stops answering: news checks it, a clock counts its grace, and it stops once it is quiet', async () => {
+    const timers = hand()
+    let now = 0
+    let answering = true
+    const told: string[][] = []
+    const quiet = new ModuleQuiet({ modules: () => ['kehikot.a'], answering: () => answering, inFlight: () => false, asleep: () => false, stopped: () => false, changed: (ids) => void told.push([...ids]), now: () => now })
+    quiet.start(10_000, timers.timers)
+    answering = false
+    quiet.soon()
+    quiet.soon()
+    await Promise.resolve()
+    expect(quiet.waiting()).toBe(true)
+    expect(timers.clocks()).toEqual([10_000, QUIET_SAFETY_MS])
+    now = QUIET_GRACE_MS
+    timers.fire(10_000)
+    expect(told).toEqual([['kehikot.a']])
+    expect(quiet.waiting()).toBe(false)
+    timers.fire(10_000)
+    expect(timers.clocks()).toEqual([QUIET_SAFETY_MS])
+  })
+  test('the host checks it on its news of modules', () => {
+    const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'inboxWiring.ts'), 'utf8')
+    expect(wiring).toContain("if ('registry' in news || 'restart' in news) moduleQuiet.soon()")
   })
 })

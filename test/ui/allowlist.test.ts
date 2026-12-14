@@ -29,7 +29,12 @@ test('every entry names a rule of docs/ui-rules.md, where it is, and why it is s
 })
 
 test('the allow list only shrinks: no rule and issue holds more entries than on main', () => {
-  const run = Bun.spawnSync(['git', 'show', 'origin/main:test/ui/allowlist.json'], { cwd: import.meta.dir, stdout: 'pipe', stderr: 'pipe' })
+  /* Against the list where this branch left main (its merge base), not main now: main shrinking the list after
+     a branch was cut is not the branch growing it. On a merge commit the merge base is main itself. */
+  const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: import.meta.dir, stdout: 'pipe', stderr: 'pipe' })
+  const base = git('merge-base', 'HEAD', 'origin/main')
+  const from = base.exitCode === 0 ? base.stdout.toString().trim() : 'origin/main'
+  const run = git('show', `${from}:test/ui/allowlist.json`)
   /* Before the list is on main (the change that brings it) there is nothing to shrink from. */
   if (run.exitCode !== 0) return
   const before = readAllowlist(run.stdout.toString())
@@ -43,7 +48,7 @@ test('the allow list only shrinks: no rule and issue holds more entries than on 
   }
   const mainCount = count(before)
   const grown = [...count(list)].filter(([key, n]) => n > (mainCount.get(key) ?? 0)).map(([key, n]) => `${key}: ${n}, main has ${mainCount.get(key) ?? 0}`)
-  expect(grown, 'fix these instead of allowing them').toEqual([])
+  expect(grown, `fix these instead of allowing them (compared with ${from.slice(0, 8)}, where this branch left main; if you did not add them, merge main in)`).toEqual([])
   /* And a respelled entry keeps a reason. */
   for (const one of list.filter((entry) => !had.has(`${entry.rule}|${entry.where}`))) expect((one.ref ?? '').length > 0, `${one.rule} — ${one.where}: a respelled entry names its issue`).toBe(true)
 })
