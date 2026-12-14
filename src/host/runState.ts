@@ -120,6 +120,9 @@ export function dotOfPresence(presence: Pick<Presence, 'condition' | 'lifecycle'
 export const STOP_LABEL = 'Stop'
 export const START_LABEL = 'Start'
 
+/** Said on the Stop of a module set to stay running. */
+export const KEPT_STOP = 'Set to stay running, so Kehikot does not stop it: Restart module restarts it'
+
 /** Said on the row of a module this host did not start. Also the server's sentence. */
 export const STARTED_OUTSIDE_STOP = 'Started outside Kehikot: stop it where it runs'
 
@@ -137,7 +140,9 @@ export type RunControl =
  * host does not hold is somebody else's. Nothing answering and a directory to start from: Start.
  * No directory and nothing answering: nothing to offer. The server judges again at the press.
  */
-export function runControl(presence: Pick<Presence, 'run' | 'dir' | 'reached' | 'condition'>): RunControl {
+export function runControl(presence: Pick<Presence, 'run' | 'dir' | 'reached' | 'condition' | 'keep'>): RunControl {
+  /* Kept: the host never stops it, and the server refuses Stop every time. Restart module restarts it. */
+  if (presence.keep && (presence.run !== undefined || presence.reached)) return { kind: 'stop-disabled', why: KEPT_STOP }
   if (presence.run !== undefined) return { kind: 'stop' }
   const answering = presence.reached ?? presence.condition !== 'silent'
   if (answering) return { kind: 'stop-disabled', why: STARTED_OUTSIDE_STOP }

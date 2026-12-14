@@ -133,6 +133,8 @@ export interface Check {
   previews: Record<string, Preview>
   /** Running modules whose registration says to keep them: an ordinary restart of one is refused. Empty from an older host. */
   kept: string[]
+  /** Kept modules answered by a copy this host can neither hold nor prove (`keptAndRunning`). */
+  outside?: string[]
   /** Modules a restart ends live shells or sessions in (`holdsShells`): their restart button says so. Empty from an older host. */
   holds: string[]
   /** The protocol package this host has; null from an older host. What "you have" says outside the desktop app. */
@@ -175,6 +177,7 @@ export async function fetchUpdates(fetch: boolean, signal?: AbortSignal, app?: s
       older: z.record(z.string(), z.string()).default({}),
       previews: z.record(z.string(), z.enum(['page', 'restart', 'self', 'kept'])).default({}),
       kept: z.array(z.string()).default([]),
+      outside: z.array(z.string()).default([]),
       holds: z.array(z.string()).default([]),
       protocol: z.string().nullable().default(null),
       /* One a later host words differently is dropped, not refused. */
@@ -194,6 +197,7 @@ export async function fetchUpdates(fetch: boolean, signal?: AbortSignal, app?: s
     older: body.older,
     previews: body.previews,
     kept: body.kept,
+    outside: body.outside,
     holds: body.holds,
     protocol: body.protocol,
     builds: body.builds,
@@ -263,7 +267,7 @@ export async function fetchModuleRelease(
 /** What the update came to for the module itself — `ModuleOutcome` in `server/supervisor/moduleUpdate.ts`. */
 const moduleOutcomeSchema = z.union([
   z.object({ ran: z.enum(['page', 'restarted', 'started', 'idle']) }),
-  z.object({ ran: z.literal('stale'), why: z.string(), kept: z.boolean().optional() }),
+  z.object({ ran: z.literal('stale'), why: z.string(), kept: z.boolean().optional(), external: z.boolean().optional() }),
   z.object({ ran: z.literal('failed'), why: z.string(), detail: z.array(z.string()).default([]) }),
 ])
 
@@ -360,6 +364,8 @@ export interface NotRestarted {
   why: string
   detail: string[]
   kept?: boolean
+  /** What answers is somebody else's to stop (`STARTED_OUTSIDE`): pressing again changes nothing until they do. */
+  external?: boolean
 }
 
 /** What `/host/start` and `/host/restart-anyway` answer a restart with: null when the module answers. */
@@ -369,6 +375,7 @@ async function restarted(response: Response): Promise<NotRestarted | null> {
     why?: string
     detail?: string[]
     kept?: boolean
+    external?: boolean
     presence?: { condition?: string } | null
   } | null
   if (body?.ok && body.presence?.condition === 'ready') return null
@@ -378,6 +385,7 @@ async function restarted(response: Response): Promise<NotRestarted | null> {
     why: body?.why ?? 'it could not be restarted, and Kehikot did not say why',
     detail,
     ...(body?.kept === true ? { kept: true } : {}),
+    ...(body?.external === true ? { external: true } : {}),
   }
 }
 

@@ -84,7 +84,7 @@ function world(how: How = {}) {
         return null
       },
     },
-    releases: { waiting: () => (how.waiting ? 'v2' : null), apply: async () => void calls.push('apply') },
+    releases: { waiting: () => (how.waiting ? 'v2' : null), apply: async () => void calls.push('apply'), pressed: async () => null },
     builds: { owes: () => how.build === true, stopped: async () => void calls.push('build') },
     bundles: { settle: () => void calls.push('settle'), rollback: () => void calls.push('rollback') },
     restartEnv: { note: (id: string, reason: string) => void calls.push(`note ${id} ${reason}`) },
@@ -172,7 +172,7 @@ describe('a plain restart refuses, and stops nothing', () => {
 
   test('a program this host did not start', async () => {
     const w = world({ held: false })
-    expect(await w.plain()).toEqual({ ok: false, refused: true, why: STARTED_OUTSIDE })
+    expect(await w.plain()).toEqual({ ok: false, refused: true, why: STARTED_OUTSIDE, external: true })
     expect(w.calls).toEqual([])
   })
 

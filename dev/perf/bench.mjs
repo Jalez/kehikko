@@ -62,6 +62,16 @@ const ENGINES = (process.env.ENGINES ?? 'chromium,webkit').split(',').filter((on
 const IDLE_MS = Number(process.env.IDLE_MS ?? 30_000)
 const SETTLE_MS = Number(process.env.SETTLE_MS ?? 5_000)
 const READY_MS = Number(process.env.READY_MS ?? 90_000)
+/** `ENGINES=http`: how long the host and its modules are left alone after each cold start (`idleHttp`); 0 skips it. */
+const IDLE_HTTP_MS = Number(process.env.IDLE_HTTP_MS ?? 20_000)
+/**
+ * The idle windows (`idleHttp`, `hostOnly`) begin no sooner than this long after the host started: before that, what
+ * wakes is mostly the start's garbage-collection tail (a module wakes ~186 times a minute 7–27 s after its start, ~12
+ * at 60–100 s), not what it costs at rest.
+ */
+const IDLE_AFTER_MS = Number(process.env.IDLE_AFTER_MS ?? 60_000)
+/** Sleep until `IDLE_AFTER_MS` after `t0`, and at least `SETTLE_MS`. */
+const untilRest = (t0) => sleep(Math.max(SETTLE_MS, t0 + IDLE_AFTER_MS - Date.now()))
 const ANATOMY = process.env.ANATOMY !== '0'
 const BUN = process.env.BUN ?? 'bun'
 /* Eleven: three agent modules (Claude's and Codex's bundles are macOS-only, so Linux gets one), Queue, References and Map, and what a working kehikko holds beside them. */
@@ -886,7 +896,6 @@ async function coldHttp(ids, ports, n) {
       await sleep(100)
     }
     probe.stop()
-    stream.abort()
     const mark = (step) => steps.find((one) => one.step === step)?.at ?? null
     run.cold = { opened: asked - t0, openKehikkoUp: mark('open kehikko up') }
     run.timeline = Object.fromEntries(ids.map((id) => [id, { started: mark(`started ${id}`), listened: probe.listened[id] ?? null, answered: mark(`answered ${id}`) }]))
@@ -897,6 +906,8 @@ async function coldHttp(ids, ports, n) {
       const key = `${row.side} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
       run.coldTraffic[key] = (run.coldTraffic[key] ?? 0) + 1
     }
+    if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules } = await idleHttp(t0))
+    stream.abort()
   } catch (error) {
     run.failed = String(error?.stack ?? error)
   } finally {
@@ -905,18 +916,57 @@ async function coldHttp(ids, ports, n) {
   return run
 }
 
+/**
+ * Left alone after a cold start (`ENGINES=http`): the host and the open kehikko's modules up, a page's `/host/watch`
+ * stream held open as the page holds it, and, from `IDLE_AFTER_MS` after the host started, nobody doing anything for
+ * `IDLE_HTTP_MS`. What that costs: every call in
+ * the host's record of traffic a minute (the Traffic stand-in's own reads left out), the CPU of the host and every
+ * module, their memory together, and on Linux their wakes a minute. The scoreboard's idle numbers (`scoreboard.json`).
+ */
+async function idleHttp(t0) {
+  await untilRest(t0)
+  await trafficRows()
+  const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
+  await sleep(IDLE_HTTP_MS)
+  const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
+  const rows = (await trafficRows()).filter((row) => !String(row.path ?? '').startsWith('/traffic') && !String(row.host ?? '').endsWith(`:${TRAFFIC}`))
+  const used = usage(before, after)
+  const all = [used.host, ...Object.values(used.modules)]
+  const total = (key) => (all.some((one) => one[key] === null) ? null : all.reduce((sum, one) => sum + one[key], 0))
+  const calls = {}
+  for (const row of rows) {
+    const key = `${row.side} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
+    calls[key] = (calls[key] ?? 0) + 1
+  }
+  for (const key of Object.keys(calls)) calls[key] = Math.round((calls[key] / used.wallMs) * 60_000 * 10) / 10
+  return {
+    numbers: {
+      ms: used.wallMs,
+      requestsPerMin: (rows.length / used.wallMs) * 60_000,
+      allCpu: total('cpu'),
+      allRssMb: total('rss'),
+      allWakesPerMin: total('wakesPerMin'),
+      hostCpu: used.host.cpu,
+      hostRssMb: used.host.rss,
+      hostWakesPerMin: used.host.wakesPerMin,
+    },
+    calls: { 'the host\'s record': calls },
+    modules: used.modules,
+  }
+}
+
 /** The host without a page: its own cold start to listening, and its idle cost with nothing open. */
 async function hostOnly(n) {
   const { t0 } = startHost()
   const healthy = await untilHealthy()
-  await sleep(SETTLE_MS)
+  await untilRest(t0)
   const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
   await sleep(Math.min(IDLE_MS, 15_000))
   const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
   const steps = (await get('/host/startup')).steps
   const used = usage(before, after)
   await stopHost()
-  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, steps }
+  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, idleWakesPerMin: used.host.wakesPerMin, steps }
 }
 
 /* ---------- a module's own start, alone ---------- */

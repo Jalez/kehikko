@@ -249,7 +249,9 @@ export class Supervisor<V extends Seen = Seen> {
       ...view,
       presences: view.presences.map((seen) => {
         const startedAt = nursery.startedAt(seen.id)
-        const held = startedAt === null ? seen : { ...seen, run: startedAt }
+        const ran = startedAt === null ? seen : { ...seen, run: startedAt }
+        /* Its registration says to keep it: the page's Stop and Restart module say so (`runControl`, `restartable`). */
+        const held = this.#deps.registered.get(seen.id)?.keep === true ? { ...ran, keep: true as const } : ran
         /* Said only while nothing answers: a module somebody else started is running, whatever was pressed. */
         const presence = stoppedByPerson.has(seen.id) && seen.condition === 'silent' && !seen.reached ? { ...held, stopped: true as const } : held
         const lifecycle = this.saidOf(presence, now)

@@ -330,8 +330,12 @@ describe('the host’s wiring', () => {
     expect(wiring.indexOf('function wantedNow(')).toBeGreaterThan(-1)
     expect(between('function wantedNow(', '\n  }\n', wiring)).toContain('out.needed.add(holder)')
   })
-  test('looked over on a timer, while one is held', () => {
-    expect(source).toMatch(/setInterval\(\(\) => holdTick\(restartHold, \(\) => void because\('[^']+', restartHoldOver\)\.catch\(\(\) => undefined\)\), HOLD_CHECK_MS\)/)
+  test('looked over on a clock armed by the news that a hold moved, only while one is held', () => {
+    const block = between('const holdClock = armedClock({', '\n})\n')
+    expect(block).toContain('everyMs: HOLD_CHECK_MS')
+    expect(block).toContain('wanted: () => restartHold.holder() !== null')
+    expect(block).toMatch(/tick: \(\) => holdTick\(restartHold, \(\) => void because\('[^']+', restartHoldOver\)\.catch\(\(\) => undefined\)\)/)
+    expect(source).toContain("if ('restart' in news) holdClock.arm()")
   })
 })
 

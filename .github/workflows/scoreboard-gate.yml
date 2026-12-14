@@ -1,0 +1,98 @@
+# The scoreboard's gate (scoreboard.json, docs/scoreboard.md): a pull request may not make any number CI can measure
+# worse than its base beyond that number's stated noise — idle requests a minute, idle CPU, idle wakes, the memory of
+# the official module set, cold start, module start, host start, the page's first load, and the host's share of a door
+# call. Both commits are measured on this runner, in this job, with the PR's own instruments (dev/perf/ copied over the
+# base), so a slow runner slows both alike. `dev/scoreboard/gate.mjs` judges; the table is the job's summary.
+#
+# On main it measures main alone and keeps the numbers as the `scoreboard` artifact, which the daily measurement
+# (`dev/scoreboard/measure.mjs`) reads.
+#
+# Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a read-only token.
+name: scoreboard gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scoreboard-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ENGINES: http
+      RUNS: '3'
+      ANATOMY: '0'
+      IDLE_HTTP_MS: '30000'
+      # Idle windows begin 60 s after the host started, past the start's GC tail (dev/perf/bench.mjs).
+      IDLE_AFTER_MS: '60000'
+    steps:
+      # The whole history: the sidecar build counts for-agents/ in it, and the base is found in it.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: head
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: The base, measured with this PR's instruments
+        if: github.event_name == 'pull_request'
+        working-directory: head
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" HEAD)
+          echo "base $base"
+          git worktree add "$GITHUB_WORKSPACE/base" "$base"
+          rm -rf "$GITHUB_WORKSPACE/base/dev/perf"
+          cp -R dev/perf "$GITHUB_WORKSPACE/base/dev/perf"
+          cp dev/scratch-host.mjs "$GITHUB_WORKSPACE/base/dev/scratch-host.mjs"
+
+      - name: Install
+        run: |
+          (cd head && bun install --frozen-lockfile)
+          if [ -d base ]; then (cd base && bun install --frozen-lockfile); fi
+
+      - name: Measure the base
+        if: github.event_name == 'pull_request'
+        working-directory: base
+        continue-on-error: true
+        run: |
+          node dev/perf/bench.mjs
+          JSON="$RUNNER_TEMP/base/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+        env:
+          OUT: ${{ runner.temp }}/base
+
+      - name: Measure the head
+        working-directory: head
+        run: |
+          node dev/perf/bench.mjs
+          JSON="$RUNNER_TEMP/head/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+        env:
+          OUT: ${{ runner.temp }}/head
+
+      - name: Gate
+        if: github.event_name == 'pull_request'
+        run: node head/dev/scoreboard/gate.mjs "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" head/scoreboard.json
+
+      - name: Main's numbers
+        if: github.event_name != 'pull_request'
+        run: node head/dev/scoreboard/gate.mjs "$RUNNER_TEMP/head" "$RUNNER_TEMP/head" head/scoreboard.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scoreboard
+          path: |
+            ${{ runner.temp }}/base
+            ${{ runner.temp }}/head
+          if-no-files-found: ignore
