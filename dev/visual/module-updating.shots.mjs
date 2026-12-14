@@ -7,8 +7,11 @@
  * row's own (`data-module-progress`), or when the page scrolls sideways.
  *
  *     node dev/visual/module-updating.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
+ *     PRINT_SHOTS=1 node dev/visual/module-updating.shots.mjs   # also prints each as base64, for bee
+ *
+ * On bee through `test/module-updating-browser.test.ts`; never on the Mac (`test/browser-gate.ts`).
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +21,7 @@ const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-module-updating-sho
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
 const UPDATING = 'kehikot.example'
+const PRINT = process.env.PRINT_SHOTS === '1'
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -57,6 +61,7 @@ try {
       if (fit.steps !== 1) failures.push(`${name}: the updating row says its step ${fit.steps} times, not once`)
       if (fit.rowsOwn !== 1) failures.push(`${name}: the bar is not the row's own`)
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
+      if (PRINT) console.log(`SHOT ${name} ${readFileSync(join(OUT, `${name}.png`)).toString('base64')}`)
       shots += 1
       await page.close()
     }
@@ -71,3 +76,4 @@ if (failures.length) {
   console.error(`The updating row does not hold:\n${failures.join('\n')}`)
   process.exit(1)
 }
+console.log('one bar per running update')
