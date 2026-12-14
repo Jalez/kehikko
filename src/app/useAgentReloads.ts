@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { fetchRestartMarks, onAgentRestartsChanged, restartMarkSeen } from '@/host/agentReloads.ts'
 import { answerPress, type FrameOrder } from '@/host/canvasesClient.ts'
 import type { FrameUses } from '@/host/frameUse.ts'
@@ -72,7 +72,8 @@ export function useAgentReloads({ uses, headersRef, byIdRef, openRef, expandedRe
       stop()
     }
   }, [])
-  const marks: ReloadMarks = { ...restarted, ...own }
+  /* One object until a mark changes: the containers read it, and are drawn again only then (`CanvasGrid.tsx`). */
+  const marks: ReloadMarks = useMemo(() => ({ ...restarted, ...own }), [restarted, own])
   const restartedRef = useRef(restarted)
   restartedRef.current = restarted
   const clearMark = useCallback((id: string) => {

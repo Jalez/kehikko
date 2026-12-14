@@ -1,3 +1,4 @@
+import type { ActivityItem } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 
 import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
@@ -44,6 +45,8 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   agentRestarts: () => AgentRestarts
   retiredOffers: () => ReturnType<typeof retiredOffer>
   agentUninstalls: () => Pick<AgentUninstalls, 'answer'>
+  /** A module reported its Inbox items: what it says of its conversations may have moved (`FactsCache.reported`). */
+  reported?(module: string, items: readonly ActivityItem[]): void
 }
 
 /**
@@ -107,6 +110,7 @@ export function inboxWiring(deps: InboxWiringDeps) {
     messages: agentMessages,
     messagesChanged: (project) => wakes.messagesChanged(project),
     changed: (project, rev) => wakes.inboxChanged(project, rev),
+    reported: (module, items) => deps.reported?.(module, items),
     /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
     linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
     /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */

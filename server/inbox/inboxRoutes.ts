@@ -73,6 +73,8 @@ export interface InboxDeps {
   messagesChanged?(project: number): void
   /** Say that a project's inbox is not what the pages last read. */
   changed(project: number, rev: number): void
+  /** A module reported its items (not a silent report): what it says of its conversations may have moved (`FactsCache.reported`). */
+  reported?(module: string, items: readonly ActivityItem[]): void
   /** Where one of the host's own items points (a tracker notice's `NoticeLink`), or null. */
   linkOf?(project: number, module: string, id: string): NoticeLink | null
   /**
@@ -296,6 +298,7 @@ export function inboxDesk(deps: InboxDeps) {
       /* A question its conversation went on from is answered (#746): put away, and the record says so. */
       const after = answeredAfter(inbox, project, module, out, !unplaced && !unreported)
       if (after.rev !== before) deps.changed(project, after.rev)
+      if (!unplaced && !unreported) deps.reported?.(module, items)
       const missing = missingPlaceLine(module, items, out.unplaced ?? [])
       const key = `${project}\u0000${module}`
       if (missing !== null && logged.get(key) !== missing) console.warn(missing)

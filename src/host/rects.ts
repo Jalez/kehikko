@@ -1,6 +1,50 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Rect } from './framing.ts'
+
+/**
+ * Where the containers are while a hand is moving one: the rects of `useRects`, published here every frame instead
+ * of into the page's state.
+ *
+ * A drag or a resize measures once a painted frame, and every measurement used to be state at the top of the page —
+ * so every frame of a drag drew the whole page again, the strip, every container and its header, to move the
+ * pages by a few pixels (`dev/perf/renders.mjs`: about three hundred components a frame). Only the boxes the pages
+ * sit in need the new numbers while the hand moves; they read them from here (`useHeldRect`, `Frames.tsx`), and the
+ * page's state takes the rects once, when the hand lets go.
+ */
+export class LiveRects {
+  private rects: Record<string, Rect> = {}
+  private holding = false
+  private readonly listeners = new Set<() => void>()
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  /** The rect a held gesture last measured for this body, or undefined when no gesture holds them. */
+  held(id: string): Rect | undefined {
+    return this.holding ? this.rects[id] : undefined
+  }
+  get isHolding(): boolean {
+    return this.holding
+  }
+  publish(rects: Record<string, Rect>, holding: boolean): void {
+    if (this.rects === rects && this.holding === holding) return
+    this.rects = rects
+    this.holding = holding
+    for (const listener of this.listeners) listener()
+  }
+}
+
+/** A frame box's rect while a gesture holds them, else the one it was given. */
+export function useHeldRect(live: LiveRects | null | undefined, id: string, given: Rect | null): Rect | null {
+  const held = useSyncExternalStore(
+    live?.subscribe ?? noSubscribe,
+    () => live?.held(id),
+    () => undefined,
+  )
+  return held ?? given
+}
+const noSubscribe = () => () => {}
 
 /**
  * Where each container's body is, in the canvas's own coordinates.
@@ -83,6 +127,10 @@ export function useRects(): {
    * something on the canvas animates on its own.
    */
   settle: (ms?: number) => void
+  /** The rects while a gesture holds them (`LiveRects`). */
+  live: LiveRects
+  /** A hand is moving a container (true), or has let go (false): see `LiveRects`. */
+  hold: (on: boolean) => void
 } {
   const [rects, setRects] = useState<Record<string, Rect>>({})
   /** The height the canvas has to draw in. `null` until something is measured. */
@@ -95,6 +143,13 @@ export function useRects(): {
      measurement, and there is no list of causes worth maintaining. */
   const observer = useRef<ResizeObserver | null>(null)
   const scheduled = useRef(false)
+  const live = useRef(new LiveRects()).current
+  const holding = useRef(false)
+  const committed = useRef<Record<string, Rect>>({})
+  useLayoutEffect(() => {
+    committed.current = rects
+    if (!holding.current && live.isHolding) live.publish(rects, false)
+  }, [rects, live])
 
   const measure = useCallback(() => {
     const surface = surfaceRef.current
@@ -142,8 +197,15 @@ export function useRects(): {
       }
     }
 
+    if (holding.current) {
+      live.publish(next, true)
+      return
+    }
+    /* Just let go: the boxes keep these until the page's state holding them is drawn (below), never the rects from
+       before the gesture for a frame in between. */
+    live.publish(next, live.isHolding && !same(committed.current, next))
     setRects((was) => (same(was, next) ? was : next))
-  }, [])
+  }, [live])
 
   /* Coalesced to one measurement per frame. A drag fires a resize observation
      and a layout change and a mouse move for the same pixel; measuring three
@@ -233,7 +295,17 @@ export function useRects(): {
     [measure],
   )
 
-  return { rects, room, width, surface, surfaceRef, body, measure, remeasure: soon, settle }
+  const hold = useCallback(
+    (on: boolean) => {
+      if (holding.current === on) return
+      holding.current = on
+      /* Let go: the page's state takes where everything is now, and the boxes go back to reading it. */
+      if (!on) measure()
+    },
+    [measure],
+  )
+
+  return { rects, room, width, surface, surfaceRef, body, measure, remeasure: soon, settle, live, hold }
 }
 
 function same(a: Record<string, Rect>, b: Record<string, Rect>): boolean {
