@@ -53,6 +53,7 @@ import { checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
+import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
@@ -1918,8 +1919,11 @@ watching.watcher.start()
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
  */
+/* Protocol 2.179.0: what modules pushed of their sessions' moves, read by the board and the checkouts list alike. */
+const factsPushes = new FactsPushes()
 const noticeRoutes = noticeDesk({
   db,
+  pushes: factsPushes,
   notices: noticeBoard,
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
@@ -2558,6 +2562,7 @@ setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
+  pushes: factsPushes,
   projectOf: (project) => {
     const at = projectById(db, project)
     return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
