@@ -42,7 +42,8 @@ const TOP = Number(process.env.SPACES_TOP ?? 30)
 const UNDER = Number(process.env.SPACES_UNDER ?? 10)
 const OUT = process.env.OUT ?? '/tmp/kehikko-renders'
 /* TRACE=1: a Chrome trace of each switch, `trace-<phase>-<run>.json` in OUT, read by `dev/perf/trace-summary.mjs`. */
-const TRACE = process.env.TRACE === '1'
+/* TRACE=light: the same without the CPU profiler, whose sampling inflates what it measures. */
+const TRACE = process.env.TRACE === '1' || process.env.TRACE === 'light'
 const TRACED = new Set(['space switch', 'kehikko switch'])
 const CATEGORIES = [
   'devtools.timeline',
@@ -208,7 +209,7 @@ const settled = (page) =>
 const phase = async (page, name, run, results) => {
   await page.evaluate(() => window.__perfReset())
   const tracing = TRACE && TRACED.has(name)
-  if (tracing) await browser.startTracing(page, { path: join(OUT, `trace-${name.replace(/ /g, '-')}-${results.run}.json`), categories: CATEGORIES })
+  if (tracing) await browser.startTracing(page, { path: join(OUT, `trace-${name.replace(/ /g, '-')}-${results.run}.json`), categories: process.env.TRACE === 'light' ? CATEGORIES.filter((one) => !one.includes('cpu_profiler')) : CATEGORIES })
   const begun = Date.now()
   await run()
   const ms = Date.now() - begun
