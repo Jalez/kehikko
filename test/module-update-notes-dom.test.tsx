@@ -5,15 +5,15 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  * A module's update in the module list ("Kehikko modules"), rendered: the offer says what it brings,
  * on one line inside the module's own row, with "What's new" for every release it moves through —
  * "Reading what's new…" until the notes are in, and why when they could not be read; never a bare
- * version change. After an update the row wears an "Updated" badge where "Deprecated" goes, keeps
- * "What's new" for the release it moved to, and the badge goes once the list closes on it.
+ * version change. After an update the row has a green border and a "What's new" badge where "Deprecated"
+ * goes, which opens the notes of the release it moved to, and nothing else; both go once the list closes on it.
  *
  * Runs itself in a process of its own with happy-dom registered first, as `updates-panel.test.tsx`
  * does, for the reason said there: Radix decides at load whether it has a DOM.
  */
 
 const inChild = process.env.MODULE_UPDATE_NOTES_DOM === '1'
-const TESTS = 7
+const TESTS = 9
 
 if (!inChild) {
   test('a module update’s notes in the module list, rendered in a process of its own', () => {
@@ -150,28 +150,83 @@ if (inChild) {
     expect([...list.children].every((item) => item.hasAttribute('data-module-row') || item.hasAttribute('data-available-row') || item.tagName !== 'LI')).toBe(true)
   })
 
-  test('after an update: an “Updated” badge where Deprecated goes, its tooltip the detail, and What’s new for the release it moved to', async () => {
+  test('just updated: a green border and a “What’s new” badge on the name’s line, and no line under it at all', async () => {
     answer = StandIn.notesAnswer
     await draw({ release: StandIn.level('v1.63.12'), outcome: StandIn.RESTARTED })
     await settle()
     const row = rowOf()
-    const badge = row.querySelector('[data-module-updated]') as HTMLElement
-    expect(badge.textContent).toBe('Updated')
-    /* Deprecated's place and form: in the row's badges, a small outline badge. */
+    /* The border, in the success colour, where the blue one of an offered update goes. */
+    expect(row.hasAttribute('data-updated')).toBe(true)
+    const box = row.querySelector('[data-module-row-box]') as HTMLElement
+    expect(box.className).toContain('border-success')
+    expect(box.className).not.toContain('border-transparent')
+    expect(box.className).not.toContain('border-info')
+    /* Not colour alone: the badge says it in words, a button named for the module and the version. */
+    const badge = row.querySelector('[data-module-updated]') as HTMLButtonElement
+    expect(badge.tagName).toBe('BUTTON')
+    expect(badge.textContent).toBe("What's new")
+    expect(badge.getAttribute('aria-label')).toBe("What's new in Example 1.63.12")
+    expect(badge.closest('[data-module-line]')).not.toBeNull()
     expect(badge.closest('[data-module-badges]')).not.toBeNull()
-    expect(badge.getAttribute('data-slot') ?? badge.className).toMatch(/badge|border/)
     expect(badge.className).toContain('text-success')
-    expect(badge.getAttribute('aria-label')).toBe('Updated. Updated to 1.63.12 and restarted; anything it was running was ended.')
+    /* Its tooltip says the version it went to. */
     await act(async () => badge.focus())
     await settle()
     expect(document.body.textContent).toContain('Updated to 1.63.12 and restarted; anything it was running was ended.')
-    /* The sentence is the tooltip's alone now: the row itself does not say it. */
-    expect(row.querySelector('[data-testid="updates-row"]')).toBeNull()
-    expect(row.querySelector('[data-inline-update-change]')?.textContent).toContain('up to date · 1.63.12')
-    expect(row.querySelector('[data-testid="updates-gist"]')?.textContent).toBe('It no longer stops answering on a busy computer.')
-    await act(async () => (row.querySelector('[data-testid="updates-whats-new"]') as HTMLButtonElement).click())
+    /* Nothing else: no version line, no separate What's new, no headline — folded or open. */
+    const bare = () => {
+      expect(row.querySelector('[data-module-under] > *')).toBeNull()
+      expect(row.querySelector('[data-inline-update-change]')).toBeNull()
+      expect(row.querySelector('[data-testid="updates-gist"]')).toBeNull()
+      expect(row.querySelector('[data-testid="updates-level"]')).toBeNull()
+      expect(row.querySelector('[data-testid="updates-whats-new"]')).toBeNull()
+      expect(row.querySelector('[data-testid="updates-row"]')).toBeNull()
+      expect(row.textContent).not.toContain('up to date')
+    }
+    bare()
+    await act(async () => (row.querySelector('[data-module-row-toggle]') as HTMLButtonElement).click())
+    await settle()
+    expect(row.hasAttribute('data-open')).toBe(true)
+    bare()
+    /* The badge opens the notes of the release it moved to. */
+    await act(async () => badge.click())
     await settle()
     expect([...document.querySelectorAll('[data-testid="release-notes-release"]')].map((one) => one.getAttribute('data-tag'))).toEqual(['v1.63.12'])
+    expect(document.querySelector('[data-testid="release-notes"]')?.textContent).toContain('It no longer stops answering on a busy computer.')
+  })
+
+  test('up to date, not just updated: a plain row — folded it spends no line on its version; opened it says it, with What’s new', async () => {
+    answer = StandIn.notesAnswer
+    await draw({ release: StandIn.level('v1.63.12'), atRest: true })
+    await settle()
+    const row = rowOf()
+    const box = row.querySelector('[data-module-row-box]') as HTMLElement
+    expect(box.className).toContain('border-transparent')
+    expect(row.hasAttribute('data-updated')).toBe(false)
+    expect(row.hasAttribute('data-offered')).toBe(false)
+    expect(row.querySelector('[data-module-updated]')).toBeNull()
+    expect(row.querySelector('[data-module-under] > *')).toBeNull()
+    expect(row.querySelector('[data-testid="updates-level"]')).toBeNull()
+    expect(row.textContent).not.toContain('1.63.12')
+    await act(async () => (row.querySelector('[data-module-row-toggle]') as HTMLButtonElement).click())
+    await settle()
+    const line = row.querySelector('[data-testid="updates-level"]') as HTMLElement
+    expect(line.closest('[data-module-row-body]')).not.toBeNull()
+    expect(line.textContent).toContain('up to date · 1.63.12')
+    expect(line.querySelector('[data-testid="updates-whats-new"]')).not.toBeNull()
+  })
+
+  test('a module that follows a branch, just updated: the green border and an “Updated” badge, as there are no notes to open', async () => {
+    answer = StandIn.notesAnswer
+    await draw({ release: { ...StandIn.level('v1.63.12'), follows: 'main', installed: null, notes: [] }, outcome: StandIn.RESTARTED })
+    await settle()
+    const row = rowOf()
+    expect((row.querySelector('[data-module-row-box]') as HTMLElement).className).toContain('border-success')
+    const badge = row.querySelector('[data-module-updated]') as HTMLElement
+    expect(badge.tagName).not.toBe('BUTTON')
+    expect(badge.textContent).toBe('Updated')
+    expect(badge.getAttribute('aria-label')).toBe('Updated. Updated and restarted; anything it was running was ended.')
+    expect(row.querySelector('[data-module-under] > *')).toBeNull()
   })
 
   test('the badge has been seen once the list closes on it: the engine is told, so the next open shows the module at rest', async () => {

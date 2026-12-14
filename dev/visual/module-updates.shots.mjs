@@ -1,12 +1,12 @@
 /*
  * Screenshots of a module's update in the module list ("Kehikko modules"): an offer with its one-line gist and
  * "What's new", several releases in between, the notes being read, the notes that could not be read, and a module
- * just updated with its "Updated" badge (its tooltip open) — at 380, 280 and 200 pixels, light and dark. Drawn by Vite
+ * just updated — its green border and "What's new" badge alone, no line under it (the badge's tooltip open) — at 380, 280 and 200 pixels, light and dark. Drawn by Vite
  * from `dev/visual/module-updates.html` with the real theme and components; run in GitHub Actions
  * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
  * At every width it fails when the page scrolls sideways, when the update line or "What's new" is not inside the
- * module's own row, or when "What's new" is cut off. A release with a long headline (`long`) and its What's new open with
+ * module's own row, or when "What's new" is cut off; just updated, when the row has a line under its name. A release with a long headline (`long`) and its What's new open with
  * the long detail unfolded (`notes`) fail when any line of the notes is cut instead of wrapped.
  *
  *     node dev/visual/module-updates.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
@@ -64,10 +64,11 @@ try {
           await change.click()
           await page.waitForTimeout(150)
         }
-        const fit = await page.evaluate(([must, lines]) => {
+        const fit = await page.evaluate(([must, lines, updated]) => {
           const row = document.querySelector('[data-module-row="kehikot.example"]')
-          const whatsNew = document.querySelector('[data-testid="updates-whats-new"]')
-          const change = document.querySelector('[data-inline-update-change]')
+          /* Just updated, "What's new" is the badge on the name's line, and nothing is under the name. */
+          const whatsNew = document.querySelector(updated ? '[data-module-whats-new]' : '[data-testid="updates-whats-new"]')
+          const change = updated ? row : document.querySelector('[data-inline-update-change]')
           const shown = row?.querySelector(must)?.getBoundingClientRect()
           const size = (one) => (one ? `${Math.round(one.width)}x${Math.round(one.height)}` : null)
           return {
@@ -75,15 +76,16 @@ try {
             inside: Boolean(row && whatsNew && change && row.contains(whatsNew) && row.contains(change)),
             right: whatsNew ? whatsNew.getBoundingClientRect().right : 0,
             seen: Boolean(shown && shown.width > 0 && shown.height > 0),
+            under: updated ? Boolean(row?.querySelector('[data-module-under] > *, [data-inline-update-change], [data-testid="updates-level"]')) : false,
             sizes: { row: size(row?.getBoundingClientRect()), change: size(change?.getBoundingClientRect()), must: size(shown) },
             /* A line of the notes that is cut (an ellipsis, or wider than its box) instead of wrapped. */
             cut: [...document.querySelectorAll(lines)]
               .filter((one) => getComputedStyle(one).textOverflow === 'ellipsis' || one.scrollWidth > one.clientWidth + 1)
               .map((one) => one.textContent?.slice(0, 40)),
           }
-        }, [MUST[state], NOTE_LINES])
+        }, [MUST[state], NOTE_LINES, state === 'updated'])
         if (state === 'notes' && !(await page.locator('[role="dialog"] details[open] [data-note-detail]').count())) fit.cut.push('the detail did not open')
-        if (fit.scrolls || !fit.inside || !fit.seen || fit.right > width || fit.cut.length) failures.push(`${name}: ${JSON.stringify(fit)}`)
+        if (fit.scrolls || !fit.inside || !fit.seen || fit.under || fit.right > width || fit.cut.length) failures.push(`${name}: ${JSON.stringify(fit)}`)
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
         shots += 1
       }

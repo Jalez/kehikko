@@ -62,14 +62,18 @@ const registry = {
 export interface StandIn {
   release: ModuleRelease
   outcome?: Outcome
-  /** Called as the list closes on "Updated" badges. */
+  /** Up to date and not just updated: the module is only in the engine's `level`, as the engine has a module at rest. */
+  atRest?: boolean
+  /** Called as the list closes on just-updated badges. */
   onSeen?(ids: readonly string[]): void
 }
 
 /** The list, with the one engine stand-in its rows read. */
-export function StandInList({ release, outcome, onSeen }: StandIn): ReactNode {
+export function StandInList({ release, outcome, atRest = false, onSeen }: StandIn): ReactNode {
   const one = checkout(release)
-  const engine = useStandInEngine({ attention: [one], ready: outcome ? [] : [one], outcomes: outcome ? { [ID]: outcome } : {}, onSeen })
+  const engine = useStandInEngine(
+    atRest ? { attention: [], ready: [], outcomes: {}, level: [one], onSeen } : { attention: [one], ready: outcome ? [] : [one], outcomes: outcome ? { [ID]: outcome } : {}, onSeen },
+  )
   return (
     <TooltipProvider>
       <UpdatesContext.Provider value={engine}>
@@ -87,11 +91,14 @@ export function useStandInEngine({
   attention,
   ready,
   outcomes,
+  level = [],
   onSeen,
 }: {
   attention: Checkout[]
   ready: Checkout[]
   outcomes: Record<string, Outcome>
+  /** The modules at rest: up to date, nothing to say but their version, in their open row. */
+  level?: Checkout[]
   onSeen?(ids: readonly string[]): void
 }): UpdatesEngine {
   const notes = useModuleNotes()
@@ -99,7 +106,7 @@ export function useStandInEngine({
   return {
     attention,
     ready,
-    level: [],
+    level,
     outcomes,
     updating: null,
     mine: () => false,
