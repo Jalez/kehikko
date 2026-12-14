@@ -5,7 +5,7 @@ import { BUNDLE_FORMAT, readBundleInfo, runsOf, type BundleInfo } from 'kehikot-
 import { compiled } from '../base/asBun.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { connectModuleHost, type ModuleHostClient } from '../moduleHost/client.ts'
-import type { Event, WorkerState } from '../moduleHost/wire.ts'
+import { STOP_GRACE_MS, type Event, type WorkerState } from '../moduleHost/wire.ts'
 import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
@@ -15,8 +15,10 @@ import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nurs
  * - **Where a module runs** is `sharedEntry`: the switch on, an installed bundle whose `bundle.json`
  *   says `runs: "worker"`, and an id on the official list. Anything else — pinned versions, checkouts,
  *   third-party modules — is spawned as a process, as before.
- * - **The module host** is started lazily, by the first module placed in it, as an ordinary process
- *   in the Nursery under `MODULE_HOST_ID`. When it ends, every module it held counts as exited, and
+ * - **The module host** is started lazily, by the first module placed in it, as a process in the
+ *   Nursery under `MODULE_HOST_ID`. It is stopped by `quit` over its socket, then SIGKILL to its group
+ *   after the grace: never by SIGTERM, which Bun 1.4.4 may not deliver to a process whose Workers
+ *   hold PTYs. When it ends, every module it held counts as exited, and
  *   the next start waits out a backoff before starting a new one.
  * - **A Worker child** is a `Child` that is `shared` (its pid is the module host's, never signalled for
  *   one module), alive until the module host says its `exit`, and stopped through the module host.
@@ -53,6 +55,8 @@ export function sharedEntry(id: string, dir: string | undefined, placement: Plac
 export const BACKOFF_MS = [500, 2_000, 5_000, 15_000, 30_000]
 /** A module host that ran this long before it ended starts the count again. */
 const STEADY_MS = 60_000
+/** What a stop of the module host leaves between its Workers' grace and the SIGKILL to its group. */
+export const QUIT_MARGIN_MS = 2_000
 /** How long a module host has to open its socket. */
 const CONNECT_WITHIN_MS = 5_000
 
@@ -67,6 +71,7 @@ export interface SharedDeps {
   log?(line: string): void
   /* Seams, for tests. */
   spawn?: typeof startProcess
+  signal?: (pid: number, signal: NodeJS.Signals) => void
   connect?: typeof connectModuleHost
   /** The module host's command: bun and `main.ts`, or a compiled host itself. */
   command?: { script: string; args: string[] }
@@ -171,7 +176,9 @@ export class SharedRuntime {
       (code) => this.#died(at, code),
     )
     if (!ran.ok || !ran.child) throw new Error(`the module host did not start: ${ran.why ?? 'no process'}`)
-    const host = ran.child
+    const spawned = ran.child
+    let connected: ModuleHostClient | null = null
+    const host: Child = { pid: spawned.pid, alive: () => spawned.alive(), stop: (graceMs) => this.#quit(spawned, connected, graceMs) }
     this.#pid = host.pid
     this.#deps.nursery.keep(MODULE_HOST_ID, { child: host, at, url: '' })
     const until = Date.now() + CONNECT_WITHIN_MS
@@ -179,6 +186,7 @@ export class SharedRuntime {
       try {
         const client = await (this.#deps.connect ?? connectModuleHost)(socket, token)
         client.on((event) => this.#heard(event))
+        connected = client
         /* A connection lost while it runs leaves its Workers unheard: it is stopped, and its end is the news. */
         void client.closed.then(() => {
           if (host.alive()) this.#deps.nursery.stop(MODULE_HOST_ID)
@@ -193,6 +201,27 @@ export class SharedRuntime {
         await sleep(50)
       }
     }
+  }
+
+  /**
+   * Stop the module host: `quit` (each Worker gets `kehikot.stop` and the grace left after
+   * `QUIT_MARGIN_MS`), and SIGKILL to its group once `graceMs` is over if it is still there. With no
+   * connection to ask on, or a `quit` refused, SIGKILL at once.
+   */
+  #quit(spawned: Child, client: ModuleHostClient | null, graceMs: number): void {
+    let killed = false
+    const kill = () => {
+      if (killed || !spawned.alive()) return
+      killed = true
+      try {
+        ;(this.#deps.signal ?? ((pid, sig) => process.kill(pid, sig)))(-spawned.pid, 'SIGKILL')
+      } catch {
+        /* Gone between the look and the signal. */
+      }
+    }
+    if (!client) return kill()
+    void client.quit(Math.max(0, Math.min(STOP_GRACE_MS, graceMs - QUIT_MARGIN_MS))).catch(kill)
+    setTimeout(kill, graceMs).unref()
   }
 
   #heard(event: Event): void {

@@ -87,6 +87,12 @@ export interface ModuleHostOptions {
   now?: () => Date
   /** The watchdog's ceilings (`WATCH_DEFAULTS`). */
   watch?: Partial<Watch>
+  /**
+   * After a `quit` has stopped every Worker and closed the socket: `main.ts` ends the process. `quit` is how
+   * the host stops the module host, because a process holding Workers with a PTY may never get SIGTERM
+   * (Bun 1.4.4); the SIGTERM handler is only a fallback.
+   */
+  quitted?: () => void
 }
 
 export interface ModuleHost {
@@ -319,16 +325,21 @@ async function stopOne(one: Held, graceMs: number): Promise<Stopped> {
 }
 
 /** One request answered. */
-async function answer(workers: Workers, asked: Record<string, unknown>): Promise<Answer> {
+async function answer(workers: Workers, asked: Record<string, unknown>, quit: (graceMs: number) => void): Promise<Answer> {
   const ask = typeof asked.ask === 'number' ? asked.ask : -1
+  const graceOf = () => (typeof asked.graceMs === 'number' && asked.graceMs >= 0 ? asked.graceMs : STOP_GRACE_MS)
+  if (asked.op === 'quit') {
+    /* After the answer is written: every Worker stopped, the socket removed, the process ended. */
+    setTimeout(() => quit(graceOf()), 0)
+    return { answer: ask, ok: true }
+  }
   if (asked.op === 'start') {
     const problem = startProblem(asked)
     return problem ? { answer: ask, ok: false, why: problem } : { answer: ask, ...workers.start(asked as unknown as StartModule) }
   }
   if (asked.op === 'stop') {
     const id = typeof asked.id === 'string' ? asked.id : ''
-    const graceMs = typeof asked.graceMs === 'number' && asked.graceMs >= 0 ? asked.graceMs : STOP_GRACE_MS
-    const stopping = workers.stop(id, graceMs)
+    const stopping = workers.stop(id, graceOf())
     if (!stopping) return { answer: ask, ok: false, why: `${id || 'that id'} was not started here` }
     return { answer: ask, ok: true, ...(await stopping) }
   }
@@ -343,10 +354,12 @@ class Connections {
   readonly all = new Set<Socket>()
   readonly #token: string
   readonly #workers: () => Workers
+  readonly #quit: (graceMs: number) => void
 
-  constructor(token: string, workers: () => Workers) {
+  constructor(token: string, workers: () => Workers, quit: (graceMs: number) => void) {
     this.#token = token
     this.#workers = workers
+    this.#quit = quit
   }
 
   tell(event: Event): void {
@@ -395,7 +408,7 @@ class Connections {
       client.write(line({ answer: -1, ok: false, why: 'not JSON' }))
       return
     }
-    void answer(this.#workers(), said).then((answered) => {
+    void answer(this.#workers(), said, this.#quit).then((answered) => {
       if (!client.destroyed) client.write(line(answered))
     })
   }
@@ -414,7 +427,15 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
     if (await answering(path)) throw new Error(`Another module host already listens at ${path}.`)
     unlinkSync(path)
   }
-  const connections: Connections = new Connections(token, () => workers)
+  let quitting: Promise<void> | null = null
+  const quit = (graceMs: number) => {
+    quitting ??= (async () => {
+      await host.stopAll(graceMs)
+      await host.close()
+      options.quitted?.()
+    })()
+  }
+  const connections: Connections = new Connections(token, () => workers, quit)
   /* Beside the socket, in the folder only this user may enter. */
   const sampler = join(dirname(path), `module-host-sampler-${process.pid}.js`)
   writeFileSync(sampler, SAMPLER, { mode: 0o600 })
@@ -429,7 +450,7 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
   })
   chmodSync(path, 0o600)
 
-  return {
+  const host: ModuleHost = {
     socket: path,
     workers: () => workers.states(),
     async stopAll(graceMs = STOP_GRACE_MS) {
@@ -451,4 +472,5 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
       }
     },
   }
+  return host
 }

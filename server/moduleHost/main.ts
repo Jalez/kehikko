@@ -9,9 +9,11 @@
  * (`moduleHostToken`), never the secret itself, and no Worker inherits either
  * (each is given its own `env`).
  *
- * SIGTERM or SIGINT stops every Worker gracefully — `kehikot.stop`, then
- * `terminate()` after the grace, all at once and within the host's 3 s quit
- * grace — removes the socket and exits 0.
+ * The host stops it with `quit` over the socket: every Worker gracefully —
+ * `kehikot.stop`, then `terminate()` after the grace, all at once — then the
+ * socket is removed and it exits 0; the host SIGKILLs its group after a
+ * deadline. SIGTERM or SIGINT does the same, as a fallback only: with two or
+ * more Workers holding a PTY, Bun 1.4.4 stops delivering SIGTERM at all.
  */
 import { START_TOKEN_ENV } from 'kehikot-module-protocol'
 import { LAUNCH_SECRET_ENV } from 'kehikot-module-protocol/serve'
@@ -32,7 +34,16 @@ if (!socket || !token) {
   process.exit(2)
 }
 
-const supervisor = await openModuleHost({ socket, token, watch: watchFrom(process.env) })
+/* `quit` over the socket is how the host stops it: with Workers holding a PTY, Bun 1.4.4 may never deliver SIGTERM. */
+const supervisor = await openModuleHost({
+  socket,
+  token,
+  watch: watchFrom(process.env),
+  quitted: () => {
+    console.log('[module host] quit: every module stopped')
+    process.exit(0)
+  },
+})
 console.log(`[module host] listening at ${socket}, pid ${process.pid}`)
 
 let ending = false
@@ -44,5 +55,6 @@ async function end(signal: string): Promise<void> {
   await supervisor.close()
   process.exit(0)
 }
+/* A fallback only: the host asks with `quit`, and SIGKILLs the group after a deadline. */
 process.on('SIGTERM', () => void end('SIGTERM'))
 process.on('SIGINT', () => void end('SIGINT'))
