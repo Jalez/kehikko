@@ -143,6 +143,19 @@ export function smallOf(text: string | null): Record<string, unknown> | null {
  */
 export const storeReads = { sync: 0, async: 0, snapshots: 0, loads: 0, reloads: 0, patches: 0, /** Views made (`derive` computing one). */ views: 0 }
 
+/** Every view the store made (`derive`), while anything holds it: each is shared and never changed after (`isView`). */
+const VIEWS = new WeakSet<object>()
+
+/** A view just made by `derive`: counted, and known as one from now on. */
+export function madeView<T>(value: T): T {
+  storeReads.views += 1
+  if (value !== null && typeof value === 'object') VIEWS.add(value)
+  return value
+}
+
+/** Whether an object is a view the store made: shared by every reader of its version, never changed after it was made. */
+export const isView = (value: unknown): value is object => value !== null && typeof value === 'object' && VIEWS.has(value)
+
 function askNow(ask: Ask, real: string): Answer {
   storeReads.sync += 1
   try {

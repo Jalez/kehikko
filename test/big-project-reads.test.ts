@@ -166,13 +166,14 @@ describe('an answer is held to its shape whenever it is a different answer', () 
     const epic = project.epics[0]!
     const first = readStepsAnswer(project.dir, epic)!
     const said = nothingToShow('steps.list', first)
-    expect(said).toBe(nothingToShow('steps.list', first))
+    /* Shaped once: the same parsed answer, not a second walk of the schema. */
+    expect(said.ok && said.data).toBe((nothingToShow('steps.list', first) as { data: unknown }).data)
     const written = (await import('kehikot-module-protocol/serve')).writeSpacePlan(project.dir, 'kehikot.journeys', [epic], { phases: [], steps: [{ id: 'new', title: 'A new step' }] })!
     spaceStore.wrote(written.file, fs.readFileSync(written.file, 'utf8'))
     const next = readStepsAnswer(project.dir, epic)!
     expect(next).not.toBe(first)
     const again = nothingToShow('steps.list', next)
-    expect(again).not.toBe(said)
+    expect(again.ok && again.data).not.toBe(said.ok && said.data)
     expect(again.ok && (again.data as { steps: { title: string }[] }).steps.map((one) => one.title)).toEqual(['A new step'])
   })
 })

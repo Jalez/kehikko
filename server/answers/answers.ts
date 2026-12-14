@@ -14,13 +14,12 @@ import {
   ANSWERED_BY_THE_VIEW,
   assertEveryMethodIsAnswered,
 } from '../../src/shared/division.ts'
-import { shaped } from '../../src/shared/shape.ts'
+import { shapedOnce } from './shapedOnce.ts'
 import type { Marked, Marking } from '../projects/dispositions.ts'
-import { epicsIn, listEpicsView, readEpic, readLive, readParts } from '../projects/holdings.ts'
+import { epicsIn, epicsListAnswer, readEpic, readLive, readParts } from '../projects/holdings.ts'
 import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
-import { spaceStore } from '../base/spaceStore.ts'
 import { hold } from '../../src/shared/grants.ts'
 import { scopeOfParams, type Asker, type Scope, type ReadOne } from '../trackers/reading.ts'
 import type { ReadBy } from '../trackers/readPlan.ts'
@@ -126,37 +125,9 @@ export type Answer =
  * refusal, because a refusal has a sentence in it.
  */
 export const nothingToShow = (method: string, data: unknown): Answer => {
-  /* The same answer object is shaped once (big-projects): a view the host keeps per version of a project
-     (`spaceStore.derive` — the spaces' tree, an epic's steps) is handed to every asker of that version, and holding it to
-     the protocol's schema walked all of it again on every ask, the most of a `spaces.tree` on a project of a thousand
-     spaces. Such a view is never changed after it is made (`spaceStore.isView`), so its shaped answer stands for as long
-     as it does. Any other answer is shaped each time: it may be an object somebody changes. */
-  const object = spaceStore.isView(data) ? (data as object) : null
-  const known = object ? SHAPED.get(object)?.get(method) : undefined
-  if (known) return known
-  /* An answer worked out afresh on every ask, whose content seldom changes (the spaces' states, a thousand rows): its
-     text is a fraction of the schema's walk, and the same text is the same shaped answer. The last few per method. */
-  const text = !object && BY_TEXT.has(method) ? JSON.stringify(data) : null
-  const byText = text !== null ? BY_TEXT.get(method)! : null
-  const again = text !== null ? byText!.get(text) : undefined
-  if (again) return again
-  const held = shaped(method, data)
-  const said: Answer = held.ok ? { ok: true, data: held.data } : { ok: false, reason: 'failed', error: held.why }
-  if (text !== null) {
-    byText!.set(text, said)
-    if (byText!.size > 4) byText!.delete(byText!.keys().next().value!)
-  }
-  if (object) {
-    const byMethod = SHAPED.get(object) ?? new Map<string, Answer>()
-    byMethod.set(method, said)
-    SHAPED.set(object, byMethod)
-  }
-  return said
+  const held = shapedOnce(method, data)
+  return held.ok ? { ok: true, data: held.data } : { ok: false, reason: 'failed', error: held.why }
 }
-/** Each answer object's shaped answer, by method: kept as long as the object is (`nothingToShow`). */
-const SHAPED = new WeakMap<object, Map<string, Answer>>()
-/** The methods whose shaped answers are kept by their text (`nothingToShow`), and the last few of each. */
-const BY_TEXT = new Map<string, Map<string, Answer>>([['spaces.states', new Map()], ['spaces.links', new Map()]])
 const notMineToSay = (error: string): Answer => ({ ok: false, reason: 'failed', error })
 const NOTICE_FROM_A_PAGE = 'A notice goes from a module’s server to the session whose token asked it for something (askHost). A page has no such token.'
 const TELL_FROM_A_PAGE = 'News to the sessions at a place goes from a module’s server (askHost, messages.tell). A page has no server to tell from.'
@@ -389,8 +360,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * without a source, and a module can draw "no epics" from it and be right
    * either way.
    */
-  /* The listing as a view kept per version (`spaceStore.derive`), so its shaped answer is made once per version too. */
-  'epics.list': ({ dir }) => nothingToShow('epics.list', dir ? spaceStore.derive(dir, 'epics.list answer', () => ({ epics: listEpicsView(dir) })) : { epics: [] }),
+  'epics.list': ({ dir }) => nothingToShow('epics.list', dir ? epicsListAnswer(dir) : { epics: [] }),
 
   /**
    * One epic, or a refusal that does not describe its neighbours.

@@ -175,11 +175,9 @@ export function listEpics(dir: string): EpicSummary[] {
   /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps. The caller's own copy. */
   return structuredClone(listEpicsView(dir)) as EpicSummary[]
 }
-
-/** The same listing, shared by every reader of this version of the project: for a reader that only looks. Never change it. */
-export function listEpicsView(dir: string): readonly EpicSummary[] {
-  return spaceStore.derive(dir, 'epics', () => readListing(dir))
-}
+/** The same listing, shared by every reader of this version: for a reader that only looks. Never change it. */
+export const listEpicsView = (dir: string): readonly EpicSummary[] => spaceStore.derive(dir, 'epics', () => readListing(dir))
+export const epicsListAnswer = (dir: string) => spaceStore.derive(dir, 'epics.list answer', () => ({ epics: listEpicsView(dir) }))
 
 function readListing(dir: string): EpicSummary[] {
   /* A space marked deleted keeps its file, and is no space anybody is told of until it is restored (`spaceDeleted.ts`). */
@@ -407,12 +405,9 @@ function epicOf(
  */
 export function readStepsAnswer(dir: string, slug: string): Readonly<Record<string, unknown>> | null {
   if (!SLUG.test(slug)) return null
-  /* Once per version of the project and epic (`spaceStore.derive`), shared by every asker: `steps.list`, `steps.status`
-     and the spaces' states and links each ask it, the last two once per epic of the project. Never change it. */
-  return spaceStore.derive(dir, `steps answer\n${slug}`, () => {
-    const own = read(epicFile(dir, slug))
-    return own ? stepsAnswer(epicPlans(dir, slug, own)) : null
-  })
+  /* Once per version and epic, shared (the spaces' states and links ask it per epic of the project). Never change it. */
+  const answer = (own: Record<string, unknown> | null) => (own ? stepsAnswer(epicPlans(dir, slug, own)) : null)
+  return spaceStore.derive(dir, `steps answer\n${slug}`, () => answer(read(epicFile(dir, slug))))
 }
 
 /**

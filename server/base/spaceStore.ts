@@ -8,7 +8,7 @@ import type { SpaceHoldings, SpacePlan } from 'kehikot-module-protocol/serve'
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hearKehikot } from './kehikotEvents.ts'
 import { JOURNEYS_PATH, flatAsk, flatKept, flatUnder, key, readLater, readNow, readProject, readUnder, realOf, smallOf } from './treeReading.ts'
-import { storeReads, type Answer, type Ask, type Flat, type ProjectRead, type StoredSpace } from './treeReading.ts'
+import { madeView, storeReads, type Answer, type Ask, type Flat, type ProjectRead, type StoredSpace } from './treeReading.ts'
 import { EPIC_FILE, SPACE_FILE, epicPaths, recordOf, treeOfRecords } from './treeRecords.ts'
 import { found, holdingsOf, plansOf, under } from './treeViews.ts'
 
@@ -49,9 +49,6 @@ export { storeReads, type StoredModule, type StoredSpace } from './treeReading.t
  * (`derive` pins it): every nested read of the computation reads the same snapshot, so a listing is one read of the
  * tree, never one per epic. With `autoLoad` (the server) that ask also starts the project's load.
  */
-
-/** Every view `derive` made, while anything holds it: each is shared and never changed (`isView`). */
-const VIEWS = new WeakSet<object>()
 
 /** What a snapshot holds: every space folder by its key, and the flat files. */
 interface Held {
@@ -337,16 +334,9 @@ export class SpaceStore {
     const version = snap.version
     const had = snap.memo.get(name)
     if (had && had.version === version) return had.value as T
-    storeReads.views += 1
-    const value = compute(snap)
+    const value = madeView(compute(snap))
     if (snap.version === version) snap.memo.set(name, { version, value })
-    if (value !== null && typeof value === 'object') VIEWS.add(value)
     return value
-  }
-
-  /** Whether an object is a view this store made (`derive`): shared, and never changed after it was made. */
-  isView(value: unknown): boolean {
-    return value !== null && typeof value === 'object' && VIEWS.has(value)
   }
 
   #pin<T>(snap: Snapshot, work: () => T): T {
