@@ -37,6 +37,8 @@ import { hereName, openAllSpaces, untilHere } from '../bar-controls.mjs'
 import { bootHost, HOST, scratch, stop } from '../scratch-host.mjs'
 
 const RUNS = Number(process.env.RUNS ?? 3)
+/* SWITCH=instant: Settings › Appearance › "Switch instantly" on (`INSTANT`, `host/switching.ts`). */
+const INSTANT = process.env.SWITCH === 'instant'
 const PREVIEW = process.env.PREVIEW === '1'
 const TOP = Number(process.env.SPACES_TOP ?? 30)
 const UNDER = Number(process.env.SPACES_UNDER ?? 10)
@@ -184,6 +186,7 @@ const send = async (method, path, body) => {
   if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
   return response.json()
 }
+if (INSTANT) await send('POST', '/host/settings', { appearance: { instantSwitch: true } })
 const listed = await (await fetch(`${api}/host/canvases`)).json()
 const project = listed.projects.find((one) => one.path.endsWith('project-a')).id
 let made = 0
@@ -355,7 +358,7 @@ const rows = phases.map((name) => {
   }
 })
 const md = [
-  `# Renders (${PREVIEW ? 'built page' : 'development page'}, Chromium, ${RUNS} runs, ${made} spaces)`,
+  `# Renders (${PREVIEW ? 'built page' : 'development page'}${INSTANT ? ', Switch instantly' : ''}, Chromium, ${RUNS} runs, ${made} spaces)`,
   '',
   '| phase | ms | renders | commits | long tasks | long ms | longest | frames | dropped | p95 frame ms | input→paint ms |',
   '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',

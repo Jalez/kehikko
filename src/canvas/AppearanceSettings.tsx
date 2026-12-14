@@ -8,6 +8,9 @@ import {
   ASKED,
   BACKGROUNDS,
   BACKGROUND_SAID,
+  SWITCHES,
+  SWITCH_SAID,
+  type SwitchChoice,
   BORDERS,
   BORDER_SAID,
   COLLAPSES,
@@ -160,6 +163,18 @@ export function AppearanceSettings({
               value={now.background ? 'card' : 'transparent'}
               options={BACKGROUNDS.map((choice) => ({ value: choice, label: BACKGROUND_SAID[choice].label, line: BACKGROUND_SAID[choice].line }))}
               onChange={(choice) => set({ background: choice === 'card' })}
+            />
+          </Group>
+
+          <Separator />
+
+          <Group title="Switching">
+            <Choices<SwitchChoice>
+              name="instantSwitch"
+              question={ASKED.instantSwitch}
+              value={now.instantSwitch ? 'instant' : 'calm'}
+              options={SWITCHES.map((choice) => ({ value: choice, label: SWITCH_SAID[choice].label, line: SWITCH_SAID[choice].line }))}
+              onChange={(choice) => set({ instantSwitch: choice === 'instant' })}
             />
           </Group>
         </div>

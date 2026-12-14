@@ -10,6 +10,8 @@
 # `$TMPDIR/kehikko-perf/<run>`), and the run's directory is removed.
 #
 # BENCH=dev/perf/renders.mjs runs that drive instead (the page's renders and long tasks; PREVIEW=1 for the built page).
+# BENCH=dev/switch-frames.drive.mjs runs the switch frame by frame (BROWSERS, SCHEMES). SWITCH=instant turns on
+# Settings › Appearance › "Switch instantly" for either drive.
 # Environment passed on to the benchmark: RUNS, ENGINES, IDLE_MS, SETTLE_MS, MODULES, ANATOMY, INJECT_CSS_B64
 # (a stylesheet, base64, put on the page before the interactions), CALM_WAIT_MS (default here 900000: wait up
 # to 15 min before each run for bee's load to fall, since another project's CI shares it) and CALM.
@@ -31,7 +33,7 @@ out="${2:-${TMPDIR:-/tmp}/kehikko-perf/$run_id}"
 mkdir -p "$out"
 pass=()
 CALM_WAIT_MS="${CALM_WAIT_MS:-900000}"
-for name in BENCH PREVIEW TRACE SPACES_TOP SPACES_UNDER RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 INJECT_JS_B64 CALM_WAIT_MS CALM PROFILE_IDLE; do
+for name in BENCH SWITCH BROWSERS SCHEMES PREVIEW TRACE SPACES_TOP SPACES_UNDER RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 INJECT_JS_B64 CALM_WAIT_MS CALM PROFILE_IDLE; do
   value="${!name:-}"
   [ -n "$value" ] || continue
   [[ "$value" =~ ^[A-Za-z0-9.,_=+/-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }

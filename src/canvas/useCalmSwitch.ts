@@ -44,8 +44,11 @@ export function useCalmSwitch({
   ready,
   waits,
   framings,
+  instant = false,
 }: {
   ready: boolean
+  /** Settings › Appearance › "Switch instantly": a cut once settled, instead of a crossfade or a glide (`INSTANT`, `host/switching.ts`). */
+  instant?: boolean
   /**
    * Whether the kehikko arriving is still being decided: a move into another project whose space there
    * is picked once that project's epics are read. Asked on every frame; while it says so nothing
@@ -92,7 +95,7 @@ export function useCalmSwitch({
   whenShown: (then: () => void) => void
 } {
   const reduced = useReducedMotion()
-  const timing = timingFor(reduced)
+  const timing = timingFor(reduced, instant)
   /*
    * The switch itself lives in a ref, and moves on every frame; the page is
    * re-rendered only when what it draws changes — the phase, or what is being

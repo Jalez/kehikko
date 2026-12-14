@@ -127,11 +127,22 @@ export const TIMING: Timing = { settledFrames: 2, capMs: 300, leaveMs: 90, arriv
  */
 export const STILL: Timing = { ...TIMING, leaveMs: 50, arriveMs: 70, blurOutPx: 0, blurInPx: 0, glideMs: 70, glideMoves: false }
 
+/**
+ * Settings › Appearance › "Switch instantly" (`instantSwitch`, off by default): the same waiting —
+ * the incoming kehikko is still prepared out of sight and shown only once its layout has settled, or
+ * at the cap — and then a cut instead of a crossfade or a glide: no phase between preparing and
+ * shown (`after` skips a phase with no time), so the pages are released to their new places in the
+ * same commit the incoming chrome is shown in, and nothing is drawn half-faded. A switch is then
+ * shown when its layout settles, about 200 ms sooner (measured on bee, built page, Chromium:
+ * 382 → ~125 ms for a space switch).
+ */
+export const INSTANT: Timing = { ...TIMING, leaveMs: 0, arriveMs: 0, blurOutPx: 0, blurInPx: 0, glideMs: 0, glideMoves: false }
+
 /** One painted frame, roughly, at 60 Hz. */
 const FRAME_MS = 20
 
-export function timingFor(reduced: boolean): Timing {
-  return reduced ? STILL : TIMING
+export function timingFor(reduced: boolean, instant = false): Timing {
+  return instant ? INSTANT : reduced ? STILL : TIMING
 }
 
 export interface Switch {

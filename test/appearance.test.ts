@@ -33,7 +33,7 @@ const ROOT = join(import.meta.dir, '..')
 
 describe('the defaults', () => {
   test('what the app looked like before the tab: headers shown, one-row folds, dark, rounded borders, the card surface', () => {
-    expect(APPEARANCE_DEFAULT).toEqual({ rows: 'always', foldRows: 1, collapse: 'fold', collapseEach: {}, collapseBase: 'fold', theme: 'dark', border: 'rounded', background: true })
+    expect(APPEARANCE_DEFAULT).toEqual({ rows: 'always', foldRows: 1, collapse: 'fold', collapseEach: {}, collapseBase: 'fold', theme: 'dark', border: 'rounded', background: true, instantSwitch: false })
     expect(appearanceIn(undefined)).toEqual(APPEARANCE_DEFAULT)
     expect(appearanceIn('nonsense')).toEqual(APPEARANCE_DEFAULT)
   })
@@ -49,6 +49,9 @@ describe('the defaults', () => {
   test('a change is one or more known fields, each valid; anything else is refused whole', () => {
     expect(appearancePatched(APPEARANCE_DEFAULT, { theme: 'system' })).toEqual({ ...APPEARANCE_DEFAULT, theme: 'system' })
     expect(appearancePatched(APPEARANCE_DEFAULT, { border: 'none', background: false })).toEqual({ ...APPEARANCE_DEFAULT, border: 'none', background: false })
+    /* "Switch instantly": a boolean, off unless the person turns it on. */
+    expect(appearancePatched(APPEARANCE_DEFAULT, { instantSwitch: true })).toEqual({ ...APPEARANCE_DEFAULT, instantSwitch: true })
+    expect(appearancePatched(APPEARANCE_DEFAULT, { instantSwitch: 'yes' })).toBeNull()
     expect(appearancePatched(APPEARANCE_DEFAULT, {})).toBeNull()
     expect(appearancePatched(APPEARANCE_DEFAULT, { border: 'wavy' })).toBeNull()
     expect(appearancePatched(APPEARANCE_DEFAULT, { theme: 'light', accent: 'red' })).toBeNull()
@@ -153,6 +156,8 @@ describe('kept on this machine, changed only by the page', () => {
     expect(changed.body.appearance).toEqual({ ...APPEARANCE_DEFAULT, theme: 'light', border: 'dotted', stored: true })
     await call(handler, 'POST', { appearance: { background: false } })
     expect(readAppearance(db)).toEqual({ ...APPEARANCE_DEFAULT, theme: 'light', border: 'dotted', background: false, stored: true })
+    await call(handler, 'POST', { appearance: { instantSwitch: true } })
+    expect(readAppearance(db)).toEqual({ ...APPEARANCE_DEFAULT, theme: 'light', border: 'dotted', background: false, instantSwitch: true, stored: true })
   })
 
   test('an older page’s Inbox chime is ignored, not refused, and the answer carries none', async () => {

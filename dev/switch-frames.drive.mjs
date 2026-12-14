@@ -28,6 +28,16 @@
  * (`canvas/Underlay.tsx`): 0.045 → 0.005 → 0.044, a black frame in every
  * switch; with it, 0.045 → 0.040 → 0.044.
  *
+ * ## Pages where their containers are
+ *
+ * From each press for a second, on every painted frame: once the switch is shown (`data-switch`), every
+ * page that can be seen must be where its container's body is — a page drawn at its old place, or a frame
+ * late to its new one, in full sight, is a problem. Measured against the same page at rest before the
+ * press, so the drive's own idea of "where" cancels out.
+ *
+ * `SWITCH=instant` drives it with Settings › Appearance › "Switch instantly" on (`INSTANT`,
+ * `host/switching.ts`).
+ *
  * ## Sharpness
  *
  * At a device pixel ratio of 2: Alpha's page as drawn at rest on the first
@@ -40,9 +50,10 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { PROJECT_MENU } from './bar-controls.mjs'
-import { bootHost, stop } from './scratch-host.mjs'
+import { bootHost, scratch, stop } from './scratch-host.mjs'
 
-const OUT = process.argv[2] ?? '/tmp/kehikko-switch-frames'
+const OUT = process.argv[2] ?? process.env.OUT ?? '/tmp/kehikko-switch-frames'
+const INSTANT = process.env.SWITCH === 'instant'
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
 const SCHEMES = (process.env.SCHEMES ?? 'light,dark').split(',').filter(Boolean)
 const DIP = Number(process.env.DIP ?? 0.06)
@@ -77,6 +88,48 @@ async function pressAt(page, locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
+/*
+ * Every painted frame for a second from the press: the largest distance, in pixels, between a page that can
+ * be seen and its container's body, while the switch is shown. A page is seen when it and every layer above it
+ * are more than a twentieth opaque. Kept on `window.__atPlace` for the drive to read.
+ */
+const AT_PLACE = () => {
+  const opaque = (element) => {
+    let alpha = 1
+    for (let at = element; at && at !== document.documentElement; at = at.parentElement) alpha *= Number(getComputedStyle(at).opacity)
+    return alpha
+  }
+  const worst = () => {
+    let far = 0
+    let page = null
+    for (const frame of document.querySelectorAll('[data-frame]')) {
+      const id = frame.getAttribute('data-frame')
+      const body = document.querySelector(`[data-body="${CSS.escape(id)}"]`)
+      if (!body || frame.tagName === 'BUTTON' || opaque(frame) < 0.05) continue
+      const a = frame.getBoundingClientRect()
+      const b = body.getBoundingClientRect()
+      if (a.width === 0 || b.width === 0) continue
+      const d = Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height))
+      if (d > far) [far, page] = [d, id]
+    }
+    return { far, page }
+  }
+  const rest = worst()
+  const seen = { rest: rest.far, worst: 0, page: null, frames: 0 }
+  window.__atPlace = seen
+  const begun = performance.now()
+  const frame = () => {
+    const phase = document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown'
+    if (phase === 'shown') {
+      const now = worst()
+      seen.frames += 1
+      if (now.far > seen.worst) [seen.worst, seen.page] = [now.far, now.page]
+    }
+    if (performance.now() - begun < 1000) requestAnimationFrame(frame)
+  }
+  window.addEventListener('pointerdown', () => requestAnimationFrame(frame), { capture: true, once: true })
+}
+
 /* The marker: magenta until the press's own pointer-down, green from it. */
 const MARK = () => {
   let mark = document.getElementById('__press-mark')
@@ -90,16 +143,22 @@ const MARK = () => {
   window.addEventListener('pointerdown', () => (mark.style.background = '#00ff00'), { capture: true, once: true })
 }
 
+const placing = []
+
 async function switches(page) {
   const done = []
+  placing.length = 0
   const one = async (what, open, item) => {
     await pressAt(page, open)
     await item.waitFor({ state: 'visible' })
     await page.waitForTimeout(500)
     await page.evaluate(MARK)
+    await page.evaluate(AT_PLACE)
     await page.waitForTimeout(300)
     await pressAt(page, item)
     await page.waitForTimeout(1200)
+    const placed = await page.evaluate(() => window.__atPlace)
+    placing.push({ what, ...placed })
     done.push(what)
   }
   await one('kehikko', page.locator('button[aria-label="switch kehikko"]'), page.locator('[role="menuitem"]', { hasText: 'Tall' }).first())
@@ -210,6 +269,14 @@ async function sharpness(kind, browserType, url) {
 
 try {
   const url = await bootHost('kehikko-switch-frames')
+  if (INSTANT) {
+    const response = await fetch(`http://127.0.0.1:${scratch.api}/host/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+      body: JSON.stringify({ appearance: { instantSwitch: true } }),
+    })
+    if (!response.ok) throw new Error(`Switch instantly: ${response.status} ${await response.text()}`)
+  }
   for (const kind of BROWSERS) {
     for (const scheme of SCHEMES) {
       const label = `${kind}-${scheme}`
@@ -220,6 +287,13 @@ try {
       const page = await context.newPage()
       await ready(page, url)
       const names = await switches(page)
+      for (const one of placing) {
+        const off = one.worst - one.rest > 2
+        report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, framesShown: one.frames })
+        console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.frames} frames${off ? `, ${one.page}` : ''}`)
+        if (off) problems.push(`${label} ${one.what}: once shown, ${one.page} was drawn ${Math.round(one.worst)} px from its container (at rest ${Math.round(one.rest)} px)`)
+        if (one.frames === 0) problems.push(`${label} ${one.what}: no frame was read once the switch was shown`)
+      }
       const video = await page.video().path()
       await context.close()
       await browser.close()

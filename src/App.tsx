@@ -1208,6 +1208,7 @@ export function App() {
     ready: width !== null,
     waits: () => arrivalPending(projectRef.current, jumping, agentArrival, goElsewhere),
     framings,
+    instant: drawn.instantSwitch,
   })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
@@ -1219,9 +1220,10 @@ export function App() {
   /* Released: the pages go to where the incoming containers ARE, read now, before the browser paints. The rects
      are otherwise read on the frame after a change (`useRects`), and where frames come slower than the fade in —
      a busy machine, bee's WebKit — the pages arrived at the old rects and were put in their new places a frame
-     later, after the switch was shown, at full opacity, in sight. */
+     later, after the switch was shown, at full opacity, in sight. Shown too: a switch that cuts ("Switch
+     instantly") goes from preparing straight to shown, and its pages are released then. */
   useLayoutEffect(() => {
-    if (calm.phase === 'arriving') measure()
+    if (calm.phase === 'arriving' || calm.phase === 'shown') measure()
   }, [calm.phase, measure])
   /* And what the pages being left are told, held with them: while they are on
      screen fading out, they go on showing what they showed. An epic switch is
