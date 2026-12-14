@@ -1,8 +1,24 @@
 diff --git a/v3/types.cjs b/v3/types.cjs
-index 11ed4dfc4745f9af1f1501874576b78b77d294ef..9a0f5d539f1af25ce4ed3a7826861385940792ed 100644
+index 11ed4dfc4745f9af1f1501874576b78b77d294ef..344da3b585812166f7cd0a54eb70d831336d98d3 100644
 --- a/v3/types.cjs
 +++ b/v3/types.cjs
-@@ -259,38 +259,10 @@ class ZodType {
+@@ -72,6 +72,15 @@ function processCreateParams(params) {
+     };
+     return { errorMap: customMap, description };
+ }
++/* Patched (kehikko): zod's own classes, whose instances bind their methods on first use (`lazyBound`). Any
++   other class — a subclass made outside zod, which may override a method — binds in its constructor as before. */
++const LAZY_NAMES = ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"];
++const zodOwn = new WeakSet();
++function eagerBind(schema) {
++    schema.spa = schema.safeParseAsync;
++    for (const name of ["spa", ...LAZY_NAMES])
++        schema[name] = schema[name].bind(schema);
++}
+ class ZodType {
+     get description() {
+         return this._def.description;
+@@ -259,38 +268,12 @@ class ZodType {
          return this._refinement(refinement);
      }
      constructor(def) {
@@ -41,10 +57,12 @@ index 11ed4dfc4745f9af1f1501874576b78b77d294ef..9a0f5d539f1af25ce4ed3a7826861385
 -            vendor: "zod",
 -            validate: (data) => this["~validate"](data),
 -        };
++        if (!zodOwn.has(new.target))
++            eagerBind(this);
      }
      optional() {
          return ZodOptional.create(this, this._def);
-@@ -366,6 +338,45 @@ class ZodType {
+@@ -366,6 +349,45 @@ class ZodType {
          return this.safeParse(null).success;
      }
  }
@@ -66,7 +84,7 @@ index 11ed4dfc4745f9af1f1501874576b78b77d294ef..9a0f5d539f1af25ce4ed3a7826861385
 +        },
 +    });
 +}
-+for (const name of ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"])
++for (const name of LAZY_NAMES)
 +    lazyBound(name, ZodType.prototype[name]);
 +/** Alias of safeParseAsync */
 +lazyBound("spa", ZodType.prototype.safeParseAsync);
@@ -90,11 +108,34 @@ index 11ed4dfc4745f9af1f1501874576b78b77d294ef..9a0f5d539f1af25ce4ed3a7826861385
  exports.ZodType = ZodType;
  exports.Schema = ZodType;
  exports.ZodSchema = ZodType;
+@@ -3773,3 +3795,6 @@ exports.coerce = {
+     date: ((arg) => ZodDate.create({ ...arg, coerce: true })),
+ };
+ exports.NEVER = parseUtil_js_1.INVALID;
++/* Patched (kehikko): see `zodOwn`. */
++for (const own of [ZodType, ZodString, ZodNumber, ZodBigInt, ZodBoolean, ZodDate, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodArray, ZodObject, ZodUnion, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodFunction, ZodLazy, ZodLiteral, ZodEnum, ZodNativeEnum, ZodPromise, ZodEffects, ZodOptional, ZodNullable, ZodDefault, ZodCatch, ZodNaN, ZodBranded, ZodPipeline, ZodReadonly])
++    zodOwn.add(own);
 diff --git a/v3/types.js b/v3/types.js
-index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..035b78078d607b78f63184c0c7a62a50ffff98f2 100644
+index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..a4f90cee51991672b359706ae80b8b16196c6d8d 100644
 --- a/v3/types.js
 +++ b/v3/types.js
-@@ -253,38 +253,10 @@ export class ZodType {
+@@ -66,6 +66,15 @@ function processCreateParams(params) {
+     };
+     return { errorMap: customMap, description };
+ }
++/* Patched (kehikko): zod's own classes, whose instances bind their methods on first use (`lazyBound`). Any
++   other class — a subclass made outside zod, which may override a method — binds in its constructor as before. */
++const LAZY_NAMES = ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"];
++const zodOwn = new WeakSet();
++function eagerBind(schema) {
++    schema.spa = schema.safeParseAsync;
++    for (const name of ["spa", ...LAZY_NAMES])
++        schema[name] = schema[name].bind(schema);
++}
+ export class ZodType {
+     get description() {
+         return this._def.description;
+@@ -253,38 +262,12 @@ export class ZodType {
          return this._refinement(refinement);
      }
      constructor(def) {
@@ -133,10 +174,12 @@ index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..035b78078d607b78f63184c0c7a62a50
 -            vendor: "zod",
 -            validate: (data) => this["~validate"](data),
 -        };
++        if (!zodOwn.has(new.target))
++            eagerBind(this);
      }
      optional() {
          return ZodOptional.create(this, this._def);
-@@ -360,6 +332,45 @@ export class ZodType {
+@@ -360,6 +343,45 @@ export class ZodType {
          return this.safeParse(null).success;
      }
  }
@@ -158,7 +201,7 @@ index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..035b78078d607b78f63184c0c7a62a50
 +        },
 +    });
 +}
-+for (const name of ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"])
++for (const name of LAZY_NAMES)
 +    lazyBound(name, ZodType.prototype[name]);
 +/** Alias of safeParseAsync */
 +lazyBound("spa", ZodType.prototype.safeParseAsync);
@@ -182,3 +225,10 @@ index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..035b78078d607b78f63184c0c7a62a50
  const cuidRegex = /^c[^\s-]{8,}$/i;
  const cuid2Regex = /^[0-9a-z]+$/;
  const ulidRegex = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+@@ -3691,3 +3713,6 @@ export const coerce = {
+ };
+ export { anyType as any, arrayType as array, bigIntType as bigint, booleanType as boolean, dateType as date, discriminatedUnionType as discriminatedUnion, effectsType as effect, enumType as enum, functionType as function, instanceOfType as instanceof, intersectionType as intersection, lazyType as lazy, literalType as literal, mapType as map, nanType as nan, nativeEnumType as nativeEnum, neverType as never, nullType as null, nullableType as nullable, numberType as number, objectType as object, oboolean, onumber, optionalType as optional, ostring, pipelineType as pipeline, preprocessType as preprocess, promiseType as promise, recordType as record, setType as set, strictObjectType as strictObject, stringType as string, symbolType as symbol, effectsType as transformer, tupleType as tuple, undefinedType as undefined, unionType as union, unknownType as unknown, voidType as void, };
+ export const NEVER = INVALID;
++/* Patched (kehikko): see `zodOwn`. */
++for (const own of [ZodType, ZodString, ZodNumber, ZodBigInt, ZodBoolean, ZodDate, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodArray, ZodObject, ZodUnion, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodFunction, ZodLazy, ZodLiteral, ZodEnum, ZodNativeEnum, ZodPromise, ZodEffects, ZodOptional, ZodNullable, ZodDefault, ZodCatch, ZodNaN, ZodBranded, ZodPipeline, ZodReadonly])
++    zodOwn.add(own);

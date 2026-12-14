@@ -64,4 +64,37 @@ describe('zod binds a schema’s methods on first use (patches/zod@3.25.76.patch
     expect(one.parse('x')).toBe('mine')
     expect(other.parse('x')).toBe('x')
   })
+
+  test('methods zod’s own subclasses define themselves work beside the lazily bound ones', async () => {
+    const base = z.object({ a: z.string() })
+    const extended = base.extend({ b: z.number() }).partial().strict()
+    expect(extended.parse({ b: 1 })).toEqual({ b: 1 })
+    expect(extended.safeParse({ c: 1 }).success).toBe(false)
+    expect(Object.keys(base.pick({ a: true }).shape)).toEqual(['a'])
+    const effects = z.string().transform((s) => s.length)
+    expect(effects.innerType()).toBeInstanceOf(z.ZodString)
+    expect(effects.parse('abcd')).toBe(4)
+    expect(z.string().min(2).optional().unwrap().safeParse('a').success).toBe(false)
+    const { parse } = z.string().email()
+    expect(() => parse('not an email')).toThrow()
+    expect(await z.number().int().parseAsync(3)).toBe(3)
+  })
+
+  test('a subclass made outside zod that overrides a method binds it in its constructor, as before the patch', () => {
+    class Shouting extends z.ZodString {
+      override parse(data: unknown): string {
+        return super.parse(data).toUpperCase()
+      }
+    }
+    const shouting = new Shouting({ ...z.string()._def })
+    const { parse, safeParse } = shouting
+    expect(parse('hey')).toBe('HEY')
+    expect(safeParse('hey').success).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(shouting, 'parse')).toBe(true)
+    /* zod's own classes hold none until one is read. */
+    const plain = z.string()
+    expect(Object.prototype.hasOwnProperty.call(plain, 'parse')).toBe(false)
+    void plain.parse
+    expect(Object.prototype.hasOwnProperty.call(plain, 'parse')).toBe(true)
+  })
 })
