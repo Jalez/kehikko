@@ -6,6 +6,9 @@
 # not end the request; the pictures are kept as the
 # `header-shots` artifact either way.
 #
+# Every shots script runs with the UI guard (`dev/ui-guard.mjs`, `docs/ui-rules.md`): a violation the allow list
+# does not hold fails its job.
+#
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs
 # its own code with a read-only token.
 name: visual
@@ -41,6 +44,7 @@ jobs:
 
       - run: node dev/visual/sub-spaces.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/header-shots
 
       - uses: actions/upload-artifact@v4
@@ -71,6 +75,7 @@ jobs:
 
       - run: node dev/visual/primary-agent.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/primary-agent-shots
 
       - uses: actions/upload-artifact@v4
@@ -106,6 +111,7 @@ jobs:
 
       - run: node dev/visual/waiting.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/waiting-shots
 
       - uses: actions/upload-artifact@v4
@@ -205,6 +211,7 @@ jobs:
 
       - run: node dev/visual/space-parents.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/space-parents-shots
 
       - uses: actions/upload-artifact@v4
@@ -235,6 +242,7 @@ jobs:
 
       - run: node dev/visual/subspace-runs.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/subspace-runs-shots
 
       - uses: actions/upload-artifact@v4
@@ -264,6 +272,7 @@ jobs:
 
       - run: node dev/visual/perf-recording.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/perf-recording-shots
 
       - uses: actions/upload-artifact@v4
@@ -295,6 +304,7 @@ jobs:
 
       - run: node dev/visual/module-updates.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/module-updates-shots
 
       - uses: actions/upload-artifact@v4
@@ -310,6 +320,7 @@ jobs:
       - run: node dev/visual/module-rows.shots.mjs
         if: always()
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/module-rows-shots
 
       - uses: actions/upload-artifact@v4
@@ -341,6 +352,7 @@ jobs:
 
       - run: node dev/visual/header-nav.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/header-nav-shots
 
       - uses: actions/upload-artifact@v4
@@ -372,6 +384,7 @@ jobs:
 
       - run: node dev/visual/kehikko-reel.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/kehikko-reel-shots
 
       - uses: actions/upload-artifact@v4
@@ -406,6 +419,7 @@ jobs:
 
       - run: node dev/visual/skeletons.shots.mjs
         env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
           SHOTS_DIR: ${{ runner.temp }}/skeleton-shots
 
       - uses: actions/upload-artifact@v4
@@ -413,4 +427,38 @@ jobs:
         with:
           name: skeleton-shots
           path: ${{ runner.temp }}/skeleton-shots
+          if-no-files-found: error
+
+  # The UI state matrix (`dev/visual/uiStatesStandIn.tsx`): every module row in each lifecycle state, update rows
+  # offered, updating and failed, header menus in words, icons and folded — in Chromium and WebKit at 380, 280 and
+  # 200 pixels, light and dark, each menu opened and pressed, each row folded and opened. Fails on any UI rule
+  # (`docs/ui-rules.md`) the allow list does not hold (`dev/visual/ui-states.shots.mjs`); kept as `ui-states-shots`.
+  ui-states:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium webkit
+
+      - run: node dev/visual/ui-states.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/ui-states-shots
+          SHOTS: ${{ runner.temp }}/ui-states-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-states-shots
+          path: ${{ runner.temp }}/ui-states-shots
           if-no-files-found: error

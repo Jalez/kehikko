@@ -123,3 +123,13 @@ beforeEach(() => nothingIsReal('Before this test'))
 afterEach(() => nothingIsReal('After this test'))
 /* A test's project folders go with it, unheard: their watches go too (`describedWatch.ts`). Loaded after the scratch is set. */
 afterEach(async () => (await import('../server/projects/describedWatch.ts')).unwatchEveryFolder())
+
+/*
+ * Every page a browser test opens is held to the UI rules (`docs/ui-rules.md`): the drives, the shots scripts
+ * and the behaviour pilot all run Playwright under node, and inherit this, so `dev/ui-guard.mjs` arms each
+ * context they make. Only where browser tests run (`test/browser-gate.ts`); `KEHIKOT_UI_INVARIANTS=off` skips it.
+ */
+if (process.env.KEHIKOT_BROWSER_TESTS === '1' && process.env.KEHIKOT_UI_INVARIANTS !== 'off') {
+  const guard = `--import=${JSON.stringify(new URL('../dev/ui-guard.mjs', import.meta.url).href)}`
+  if (!(process.env.NODE_OPTIONS ?? '').includes('ui-guard.mjs')) process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} ${guard}`.trim()
+}

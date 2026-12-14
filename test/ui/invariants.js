@@ -1,0 +1,534 @@
+// @ts-check
+/**
+ * The page's invariants, as code: what `docs/ui-rules.md` promises, checked on a live DOM.
+ *
+ * One file, no imports, so the same source runs in three places:
+ *
+ *  - in a real browser, on every page a browser test opens and after every interaction on it
+ *    (`dev/ui-guard.mjs` injects it into each Playwright context; `watchUi` below re-checks after each press);
+ *  - in happy-dom, on the state matrix (`test/ui/state-matrix.test.tsx`), where there is no layout and
+ *    the layout rules skip themselves;
+ *  - anywhere else a test wants it: `checkUi(document)`.
+ *
+ * Each violation is `{ rule, where, detail }`. `rule` is a rule's id in `docs/ui-rules.md`. `where` is a
+ * stable description of the element (its identifying `data-*` attributes and its own role and words, with
+ * digits masked), so it can be listed in `test/ui/allowlist.json` and recognised next run. `detail` says
+ * what was seen.
+ *
+ * Kept plain JavaScript (checked by `// @ts-check`) because the browser side reads this file's text and
+ * evaluates it in the page: no TypeScript, no imports, nothing outside these functions.
+ */
+
+/** @typedef {{ rule: string, where: string, detail: string }} Violation */
+/** @typedef {{ layout?: boolean, scope?: ParentNode }} CheckOptions */
+
+export const RULES = [
+  'one-progress-per-job',
+  'unique-ids',
+  'accessible-name',
+  'step-says-step-time-bar',
+  'not-colour-alone',
+  'text-once',
+  'module-text-is-text',
+  'no-horizontal-overflow',
+  'header-one-row',
+  'header-not-clipped',
+  'header-no-overlap',
+  'menu-no-layout-shift',
+  'focus-not-lost',
+  'axe',
+]
+
+/* The attributes that name what an element is, most telling first. Read by `where`. */
+const NAMING = [
+  'data-testid',
+  'data-module-row',
+  'data-updates-id',
+  'data-menu',
+  'data-menu-content',
+  'data-item',
+  'data-option',
+  'data-module',
+  'data-tour',
+  'data-slot',
+  'data-inline-update',
+  'data-step',
+]
+
+const CONTROLS = [
+  'button',
+  'a[href]',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  'summary',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
+  '[role="tab"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="radio"]',
+  '[role="option"]',
+  '[role="combobox"]',
+  '[role="slider"]',
+  '[role="progressbar"]',
+  '[role="textbox"]',
+  '[role="searchbox"]',
+  '[role="spinbutton"]',
+  '[role="treeitem"]',
+].join(',')
+
+/* Where one fact lives once: a module's row, an update row, a dialog, a menu. */
+const FACT_SCOPES = '[data-module-row],[data-testid="updates-app"],[role="dialog"],[role="alertdialog"],[role="menu"],[data-testid="step-list"]'
+
+/* A state said by colour: text, background or border in a state's hue. */
+const STATE_COLOUR = /(?:^|\s)(?:[a-z]+:)*(?:bg|text|border|fill|ring)-(?:red|green|amber|emerald|yellow|orange|rose|lime|destructive|success|warning|info|danger)(?:-\d{2,3})?(?:\/\d+)?(?=\s|$)/
+
+/** Digits masked, space squeezed: what stays the same between runs. */
+export function mask(text) {
+  return String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\d+/g, '#')
+}
+
+/** The element's own description: tag, role and the one attribute that names it best, with a few of its words. */
+function selfSaid(el, leaf) {
+  const tag = el.tagName.toLowerCase()
+  const role = el.getAttribute('role')
+  let named = ''
+  for (const attr of NAMING) {
+    if (el.hasAttribute(attr)) {
+      const value = el.getAttribute(attr)
+      named = value ? `[${attr}="${mask(value)}"]` : `[${attr}]`
+      break
+    }
+  }
+  if (!leaf && !named) return ''
+  const label = el.getAttribute('aria-label')
+  const words = leaf ? mask(label || el.textContent || '').slice(0, 40) : ''
+  return `${tag}${role ? `[role="${role}"]` : ''}${named}${words ? ` "${words}"` : ''}`
+}
+
+/** A stable description: up to two named ancestors, then the element itself. */
+export function where(el) {
+  if (!el || el.nodeType !== 1) return String(el)
+  const parts = [selfSaid(el, true)]
+  let up = el.parentElement
+  let depth = 0
+  while (up && parts.length < 3 && depth < 14) {
+    const said = selfSaid(up, false)
+    if (said) parts.unshift(said)
+    up = up.parentElement
+    depth += 1
+  }
+  return parts.join(' › ')
+}
+
+/** Does this document lay anything out? happy-dom does not: every box is 0×0. */
+function hasLayout(doc) {
+  const root = doc.documentElement
+  if (!root) return false
+  const box = root.getBoundingClientRect()
+  return box.width > 0 && box.height > 0
+}
+
+/** Hidden from everyone: by an attribute, by `inert`, by style, or — with layout — not drawn at all. */
+function hidden(el, layout) {
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    if (up.hasAttribute('hidden') || up.hasAttribute('inert')) return true
+    if (up.getAttribute('aria-hidden') === 'true') return true
+    const style = up.ownerDocument.defaultView?.getComputedStyle(up)
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return true
+    if (!layout && /(?:^|\s)hidden(?:\s|$)/.test(up.getAttribute('class') ?? '')) return true
+  }
+  if (layout) {
+    if (el.getClientRects().length === 0) return true
+    const box = el.getBoundingClientRect()
+    if (box.width === 0 && box.height === 0) return true
+  }
+  return false
+}
+
+/** Text an assistive reader would get from the element's contents: aria-hidden parts left out, images' alt in. */
+function contentText(el) {
+  let out = ''
+  for (const node of el.childNodes) {
+    if (node.nodeType === 3) out += node.textContent
+    else if (node.nodeType === 1) {
+      const child = /** @type {Element} */ (node)
+      if (child.getAttribute('aria-hidden') === 'true' || child.hasAttribute('hidden')) continue
+      if (child.tagName === 'IMG') out += child.getAttribute('alt') ?? ''
+      else if (child.getAttribute('aria-label')) out += ` ${child.getAttribute('aria-label')} `
+      else out += ` ${contentText(child)} `
+    }
+  }
+  return out
+}
+
+/** The accessible name, as far as a test needs it: labelledby, label, the label element, title, contents. */
+export function accessibleName(el) {
+  const doc = el.ownerDocument
+  const by = el.getAttribute('aria-labelledby')
+  if (by) {
+    const said = by
+      .split(/\s+/)
+      .map((id) => doc.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim()
+    if (said) return said
+  }
+  const label = el.getAttribute('aria-label')?.trim()
+  if (label) return label
+  const tag = el.tagName
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    const id = el.getAttribute('id')
+    if (id) {
+      for (const one of doc.querySelectorAll('label[for]')) if (one.getAttribute('for') === id && one.textContent?.trim()) return one.textContent.trim()
+    }
+    const wrapping = el.closest('label')
+    if (wrapping?.textContent?.trim()) return wrapping.textContent.trim()
+    const placeholder = el.getAttribute('placeholder')?.trim()
+    if (placeholder) return placeholder
+    const type = el.getAttribute('type')
+    if ((type === 'submit' || type === 'button' || type === 'reset') && el.getAttribute('value')) return String(el.getAttribute('value'))
+  }
+  const text = contentText(el).replace(/\s+/g, ' ').trim()
+  if (text) return text
+  const title = el.getAttribute('title')?.trim()
+  if (title) return title
+  return ''
+}
+
+/** The innermost element of the job a progress bar is for, by what it names: a job's module, or its row. */
+function jobOf(bar) {
+  const step = bar.closest('[data-testid="step-progress"][data-module],[data-job]')
+  if (step) return `job:${step.getAttribute('data-job') ?? step.getAttribute('data-module')}`
+  const row = topmost(bar, '[data-module-row],[data-updates-id],[data-testid="updates-app"]')
+  if (row) return `row:${where(row)}`
+  return null
+}
+
+/** The outermost ancestor-or-self matching `selector`. */
+function topmost(el, selector) {
+  let found = null
+  for (let up = el.closest(selector); up; up = up.parentElement?.closest(selector) ?? null) found = up
+  return found
+}
+
+/**
+ * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
+ * too. Never throws: a rule that cannot read the page says nothing.
+ *
+ * @param {Document} doc
+ * @param {CheckOptions} [options]
+ * @returns {Violation[]}
+ */
+export function checkUi(doc, options = {}) {
+  const layout = options.layout ?? hasLayout(doc)
+  const scope = options.scope ?? doc
+  /** @type {Violation[]} */
+  const out = []
+  const said = (rule, el, detail) => out.push({ rule, where: typeof el === 'string' ? el : where(el), detail })
+  const each = (selector) => /** @type {Element[]} */ ([...scope.querySelectorAll(selector)])
+  const shown = (el) => !hidden(el, layout)
+
+  /* one-progress-per-job: one job, one bar. */
+  const bars = new Map()
+  for (const bar of each('[role="progressbar"]')) {
+    if (!shown(bar)) continue
+    const job = jobOf(bar)
+    if (!job) continue
+    bars.set(job, [...(bars.get(job) ?? []), bar])
+  }
+  for (const [job, list] of bars) {
+    if (list.length > 1) said('one-progress-per-job', list[1], `${list.length} progress bars for ${mask(job)}`)
+  }
+
+  /* unique-ids: an id names one element. */
+  const ids = new Map()
+  for (const el of each('[id]')) {
+    const id = el.getAttribute('id')
+    if (!id) continue
+    ids.set(id, (ids.get(id) ?? 0) + 1)
+  }
+  for (const [id, count] of ids) {
+    if (count > 1) said('unique-ids', `#${mask(id)}`, `${count} elements have id "${id}"`)
+  }
+
+  /* accessible-name: every control can be named. */
+  for (const el of each(CONTROLS)) {
+    if (!shown(el)) continue
+    if (el.closest('[role="tooltip"]')) continue
+    if (!accessibleName(el)) said('accessible-name', el, `a ${el.getAttribute('role') ?? el.tagName.toLowerCase()} with no name`)
+  }
+
+  /* step-says-step-time-bar: an update in progress says its step and its time, with a bar. */
+  for (const box of each('[data-testid="step-progress"]')) {
+    if (!shown(box)) continue
+    const line = box.querySelector('[data-testid="step-line"]')?.textContent?.trim() ?? ''
+    const step = box.getAttribute('data-step') ?? ''
+    const failed = box.querySelector('[data-testid="step-failed"]')
+    if (!line) said('step-says-step-time-bar', box, 'no step line')
+    if (failed || step === 'done' || step === 'failed') continue
+    if (!box.querySelector('[role="progressbar"]')) said('step-says-step-time-bar', box, `step "${step}" has no bar`)
+    if (step !== 'queued' && !/\d+:\d\d/.test(line)) said('step-says-step-time-bar', box, `step "${step}" says no time: "${line}"`)
+  }
+
+  /* not-colour-alone: a coloured mark with no words of its own is named, or sits beside words. */
+  for (const el of each('[class]')) {
+    const cls = el.getAttribute('class') ?? ''
+    if (!STATE_COLOUR.test(cls)) continue
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg') continue
+    if (el.querySelector('svg')) continue
+    if ((el.textContent ?? '').trim()) continue
+    if (hidden(el, layout) && el.getAttribute('aria-hidden') !== 'true') continue
+    if (el.getAttribute('aria-hidden') !== 'true' && (accessibleName(el) || el.getAttribute('title'))) continue
+    /* Hidden from readers: the words must be right beside it. */
+    const beside = el.parentElement
+    const words = beside ? contentText(beside).replace(/\s+/g, ' ').trim() : ''
+    const titled = el.getAttribute('title') || beside?.getAttribute('title') || beside?.getAttribute('aria-label')
+    if (!words && !titled) said('not-colour-alone', el, `a mark in "${cls.match(STATE_COLOUR)?.[0]?.trim()}" with no words beside it`)
+  }
+
+  /* text-once: within one row, dialog or menu, the same sentence is said once. */
+  const scopes = new Map()
+  for (const el of each('*')) {
+    let own = ''
+    for (const node of el.childNodes) if (node.nodeType === 3) own += node.textContent
+    own = own.replace(/\s+/g, ' ').trim()
+    if (own.length < 12) continue
+    if (el.closest('[role="tooltip"],.sr-only,script,style,template')) continue
+    if (!shown(el)) continue
+    const home = topmost(el, FACT_SCOPES)
+    if (!home) continue
+    const key = mask(own)
+    const seen = scopes.get(home) ?? new Map()
+    scopes.set(home, seen)
+    seen.set(key, [...(seen.get(key) ?? []), el])
+  }
+  for (const [, seen] of scopes) {
+    for (const [text, list] of seen) {
+      /* The same words in an element and in one it holds are one saying, not two. */
+      const apart = list.filter((one) => !list.some((other) => other !== one && other.contains(one)))
+      if (apart.length > 1) said('text-once', apart[1], `"${text.slice(0, 60)}" is said ${apart.length} times`)
+    }
+  }
+
+  /* module-text-is-text: a module's words never become markup. */
+  for (const el of each('[data-module-text]')) {
+    if (el.children.length > 0) said('module-text-is-text', el, 'a module’s string rendered as elements')
+  }
+
+  if (!layout) return out
+  const win = doc.defaultView
+  if (!win) return out
+
+  /* no-horizontal-overflow: the window never scrolls sideways. */
+  const root = doc.documentElement
+  if (root.scrollWidth > root.clientWidth + 1) said('no-horizontal-overflow', 'document', `${root.scrollWidth}px wide in a ${root.clientWidth}px window`)
+
+  /* header-*: every header is one row, keeps what it holds inside it, and nothing in it lies on another. */
+  for (const header of each('header')) {
+    if (!shown(header)) continue
+    const box = header.getBoundingClientRect()
+    if (box.width < 1 || box.height < 1) continue
+    const parts = [...header.querySelectorAll(CONTROLS)].filter((el) => shown(el) && !el.closest('[role="menu"],[role="dialog"],[role="tooltip"]'))
+    const rects = parts.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+    for (let i = 0; i < parts.length; i += 1) {
+      const r = parts[i].getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) {
+        said('header-not-clipped', parts[i], `${Math.round(r.left - box.left)},${Math.round(r.top - box.top)} ${Math.round(r.width)}×${Math.round(r.height)} outside the header's ${Math.round(box.width)}×${Math.round(box.height)}`)
+      }
+    }
+    if (rects.length > 1) {
+      const tallest = Math.max(...rects.map((r) => r.height))
+      const top = Math.min(...rects.map((r) => r.top))
+      const bottom = Math.max(...rects.map((r) => r.bottom))
+      if (bottom - top > tallest * 1.6 + 2) said('header-one-row', header, `controls span ${Math.round(bottom - top)}px, a row is ${Math.round(tallest)}px`)
+    }
+    for (let i = 0; i < parts.length; i += 1) {
+      for (let j = i + 1; j < parts.length; j += 1) {
+        if (parts[i].contains(parts[j]) || parts[j].contains(parts[i])) continue
+        const a = parts[i].getBoundingClientRect()
+        const b = parts[j].getBoundingClientRect()
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+        const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (w > 1 && h > 1) said('header-no-overlap', parts[j], `overlaps ${where(parts[i])} by ${Math.round(w)}×${Math.round(h)}`)
+      }
+    }
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ */
+/* In a real browser: after every press, check again.                  */
+/* ------------------------------------------------------------------ */
+
+const MENUS = '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]'
+const MOVERS = 'button,[role="button"],a[href],[data-menu],header'
+
+/**
+ * Watch a page: check it once it has settled after loading, and again after every pointer or key press,
+ * and also check what only an action shows — focus left on the body, a menu that moved what was behind it.
+ * `send` gets each violation once (per rule and element). `axe` is run when the page has `window.axe`.
+ *
+ * @param {Window & typeof globalThis} win
+ * @param {(found: Violation[]) => void} send
+ */
+export function watchUi(win, send) {
+  const doc = win.document
+  const seen = new Set()
+  /** @type {Violation[]} */
+  const all = []
+  let axeRuns = 0
+  const tell = (list) => {
+    const fresh = list.filter((one) => {
+      const key = `${one.rule}|${one.where}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    if (!fresh.length) return
+    all.push(...fresh)
+    try {
+      send(fresh)
+    } catch {
+      /* The page outlived its watcher. */
+    }
+  }
+
+  /* Settled: two frames, then no change to the DOM for 150 ms (at most 1.5 s). */
+  const settle = () =>
+    new Promise((done) => {
+      let quiet = null
+      const end = () => {
+        observer.disconnect()
+        clearTimeout(cap)
+        done(undefined)
+      }
+      const observer = new win.MutationObserver(() => {
+        clearTimeout(quiet)
+        quiet = setTimeout(end, 150)
+      })
+      const cap = setTimeout(end, 1500)
+      win.requestAnimationFrame(() =>
+        win.requestAnimationFrame(() => {
+          observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
+          quiet = setTimeout(end, 150)
+        }),
+      )
+    })
+
+  const runAxe = async () => {
+    const axe = /** @type {any} */ (win).axe
+    if (!axe || axeRuns >= 12) return
+    axeRuns += 1
+    try {
+      const result = await axe.run(doc, { resultTypes: ['violations'], iframes: false })
+      const found = []
+      for (const one of result.violations) {
+        if (one.impact !== 'serious' && one.impact !== 'critical') continue
+        for (const node of one.nodes) {
+          const target = node.target?.[0]
+          const el = typeof target === 'string' ? doc.querySelector(target) : null
+          found.push({ rule: `axe:${one.id}`, where: el ? where(el) : mask(String(target)), detail: `${one.impact}: ${one.help}` })
+        }
+      }
+      tell(found)
+    } catch {
+      /* axe could not read this state; the next one is read again. */
+    }
+  }
+
+  const check = () => {
+    try {
+      tell(checkUi(doc, { layout: true }))
+    } catch (error) {
+      tell([{ rule: 'checker', where: 'document', detail: String(error) }])
+    }
+  }
+
+  /** @type {null | { control: Element | null, controlSaid: string, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
+  let pressed = null
+  let queue = Promise.resolve()
+
+  const before = (event, keyboard) => {
+    if (!event.isTrusted) return
+    const target = /** @type {Element | null} */ (event.target instanceof win.Element ? event.target : null)
+    const control = target?.closest(CONTROLS) ?? null
+    const rects = new Map()
+    let n = 0
+    for (const el of doc.querySelectorAll(MOVERS)) {
+      if (n > 400) break
+      if (el.closest(MENUS)) continue
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 && r.height === 0) continue
+      rects.set(el, r)
+      n += 1
+    }
+    pressed = { control, controlSaid: control ? where(control) : '', keyboard, menus: doc.querySelectorAll(MENUS).length, rects }
+  }
+
+  const after = (event) => {
+    if (!event.isTrusted || !pressed) return
+    const was = pressed
+    pressed = null
+    queue = queue.then(async () => {
+      await settle()
+      check()
+      const found = []
+      /* focus-not-lost: after pressing a control, focus is somewhere, not on the body. */
+      const active = doc.activeElement
+      const onBody = !active || active === doc.body || active === doc.documentElement
+      if (was.control && onBody && (was.keyboard || !was.control.isConnected)) {
+        found.push({ rule: 'focus-not-lost', where: was.controlSaid, detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
+      }
+      /* menu-no-layout-shift: a menu that opened moved nothing behind it. */
+      const menus = doc.querySelectorAll(MENUS)
+      if (menus.length > was.menus) {
+        for (const [el, r] of was.rects) {
+          if (!el.isConnected || el.closest(MENUS)) continue
+          const now = el.getBoundingClientRect()
+          if (now.width === 0 && now.height === 0) continue
+          const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
+          if (moved > 1) {
+            found.push({ rule: 'menu-no-layout-shift', where: where(el), detail: `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}` })
+            break
+          }
+        }
+        await runAxe()
+      }
+      tell(found)
+    })
+  }
+
+  doc.addEventListener('pointerdown', (event) => before(event, false), true)
+  doc.addEventListener('keydown', (event) => {
+    if (['Enter', ' ', 'Escape', 'ArrowDown', 'ArrowUp', 'Tab'].includes(event.key)) before(event, true)
+  }, true)
+  doc.addEventListener('click', after, true)
+  doc.addEventListener('keyup', after, true)
+
+  const first = async () => {
+    await settle()
+    check()
+    await runAxe()
+  }
+  queue = queue.then(first)
+
+  return {
+    /** Wait for whatever is pending, check once more, and hand over everything found on this page. */
+    async flush() {
+      await queue
+      await settle()
+      check()
+      return all.slice()
+    },
+    found: () => all.slice(),
+  }
+}

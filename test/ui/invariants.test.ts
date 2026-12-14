@@ -1,0 +1,76 @@
+import { Window } from 'happy-dom'
+import { expect, test } from 'bun:test'
+
+import { checkUi } from './invariants.js'
+
+/*
+ * Each rule of `checkUi` (`test/ui/invariants.js`) finds what it is for and nothing in its right form,
+ * on small pages made for it. The layout rules need a real browser; they are measured by the browser tests.
+ */
+
+function page(html: string): Document {
+  const win = new Window({ url: 'http://localhost/' })
+  win.document.body.innerHTML = html
+  return win.document as unknown as Document
+}
+const rules = (html: string) => checkUi(page(html), { layout: false }).map((one) => one.rule)
+
+const bar = (id: string) =>
+  `<div data-testid="step-progress" data-step="building" data-module="${id}"><p data-testid="step-line">Building the page · step 4 of 6 · 0:12</p><div role="progressbar" aria-label="${id}: building"></div></div>`
+
+test('one-progress-per-job: one job drawn with two bars is found; two jobs with one each are not', () => {
+  expect(rules(`<li data-module-row="a">${bar('a')}<div data-updates-id="a">${bar('a')}</div></li>`)).toContain('one-progress-per-job')
+  expect(rules(`<li data-module-row="a">${bar('a')}</li><li data-module-row="b">${bar('b')}</li>`)).not.toContain('one-progress-per-job')
+  /* A bar of no named job, twice in one row, is still two bars for one thing. */
+  expect(rules('<li data-module-row="a"><div role="progressbar" aria-label="x"></div><div role="progressbar" aria-label="y"></div></li>')).toContain('one-progress-per-job')
+})
+
+test('unique-ids', () => {
+  expect(rules('<p id="x">a</p><p id="x">b</p>')).toContain('unique-ids')
+  expect(rules('<p id="x">a</p><p id="y">b</p>')).not.toContain('unique-ids')
+})
+
+test('accessible-name: a button of only an icon has none; a label, a title or words give it one', () => {
+  expect(rules('<button><svg aria-hidden="true"></svg></button>')).toContain('accessible-name')
+  expect(rules('<button aria-label="Close"><svg aria-hidden="true"></svg></button>')).not.toContain('accessible-name')
+  expect(rules('<button title="Close"><svg></svg></button>')).not.toContain('accessible-name')
+  expect(rules('<button>Close</button>')).not.toContain('accessible-name')
+  expect(rules('<input id="q"><label for="q">Find</label>')).not.toContain('accessible-name')
+  expect(rules('<input>')).toContain('accessible-name')
+  expect(rules('<div hidden><button></button></div>')).not.toContain('accessible-name')
+})
+
+test('step-says-step-time-bar: a running step says its time and has its bar', () => {
+  expect(rules(bar('a'))).not.toContain('step-says-step-time-bar')
+  expect(rules('<div data-testid="step-progress" data-step="building"><p data-testid="step-line">Updating</p><div role="progressbar" aria-label="x"></div></div>')).toContain('step-says-step-time-bar')
+  expect(rules('<div data-testid="step-progress" data-step="building"><p data-testid="step-line">Building · 0:12</p></div>')).toContain('step-says-step-time-bar')
+  expect(rules('<div data-testid="step-progress" data-step="failed"><p data-testid="step-line">Stopped while building</p><p data-testid="step-failed">why</p></div>')).not.toContain('step-says-step-time-bar')
+})
+
+test('not-colour-alone: a dot in a state colour with no words is found; named, or beside words, it is not', () => {
+  expect(rules('<div><span class="size-2 rounded-full bg-red-500"></span></div>')).toContain('not-colour-alone')
+  expect(rules('<div><span class="size-2 rounded-full bg-red-500" aria-hidden="true"></span></div>')).toContain('not-colour-alone')
+  expect(rules('<div><span class="size-2 rounded-full bg-red-500" aria-hidden="true"></span>failed</div>')).not.toContain('not-colour-alone')
+  expect(rules('<div><span class="size-2 rounded-full bg-red-500" role="img" aria-label="failed"></span></div>')).not.toContain('not-colour-alone')
+  expect(rules('<p class="text-destructive">It failed.</p>')).not.toContain('not-colour-alone')
+})
+
+test('text-once: one sentence twice in one row is found; once each in two rows is not', () => {
+  const line = '<p>Installing dependencies · 0:12</p>'
+  expect(rules(`<li data-module-row="a">${line}<div>${line}</div></li>`)).toContain('text-once')
+  expect(rules(`<li data-module-row="a">${line}</li><li data-module-row="b">${line}</li>`)).not.toContain('text-once')
+  /* The clock moves between the two: still the same sentence. */
+  expect(rules('<li data-module-row="a"><p>Installing dependencies · 0:12</p><p>Installing dependencies · 0:13</p></li>')).toContain('text-once')
+})
+
+test('module-text-is-text: a module’s string drawn as elements is found', () => {
+  expect(rules('<span data-module-text="">plain words</span>')).not.toContain('module-text-is-text')
+  expect(rules('<span data-module-text=""><b>bold</b> words</span>')).toContain('module-text-is-text')
+})
+
+test('a violation says where, stably: named ancestors, the element, its words with digits masked', () => {
+  const [one] = checkUi(page(`<li data-module-row="kehikot.a">${bar('kehikot.a')}<div data-updates-id="kehikot.a">${bar('kehikot.a')}</div></li>`), { layout: false }).filter((v) => v.rule === 'one-progress-per-job')
+  expect(one!.where).toContain('[data-module-row="kehikot.a"]')
+  expect(one!.where).toContain('[role="progressbar"]')
+  expect(one!.where).not.toMatch(/\d/)
+})

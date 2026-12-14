@@ -1,0 +1,4 @@
+{
+  "about": "UI violations that were there when the gate went up. This list only shrinks (test/ui/allowlist.test.ts). Rules: docs/ui-rules.md.",
+  "allowed": []
+}
