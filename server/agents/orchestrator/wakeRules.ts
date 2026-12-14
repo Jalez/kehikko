@@ -1,4 +1,4 @@
-import type { DigestFact } from 'kehikot-module-protocol'
+import { concernsOf, type DigestFact, type OrchestrationEvent, type OrchestratorBusiness, type OrchestratorWatch } from 'kehikot-module-protocol'
 
 import type { StartRow } from '../agentStarts.ts'
 import { ridesAlong } from './repeatTurns.ts'
@@ -139,4 +139,37 @@ export class WakeFold {
   clear(parent: number): void {
     this.#pending.delete(parent)
   }
+}
+
+/**
+ * Each event held up to THE rule (`concernsOf`): what concerns it becomes a fact of the next digest (a watch's with
+ * its id and condition), what does not is kept as seen (`quiet`) — an echo, or not its business. A thread reply is a
+ * fact, but never a wake by itself.
+ */
+export function judged(
+  events: readonly { event: OrchestrationEvent; fact: DigestFact; kind?: MessageKind }[],
+  business: OrchestratorBusiness,
+  watches: readonly { id: string; when: OrchestratorWatch['when'] }[],
+  saidLately: (fact: DigestFact) => boolean = () => false,
+) {
+  const said: { key: string; kind: string; concerns: boolean; why: string }[] = []
+  const items: Weighed[] = []
+  const wakeKeys: string[] = []
+  const quiet: string[] = []
+  const firing: string[] = []
+  for (const { event, fact, kind } of events) {
+    const one = concernsOf(event, business)
+    said.push({ key: event.key, kind: event.kind, concerns: one.concerns, why: one.why })
+    if (!one.concerns) {
+      if (one.why !== 'it was told already' && one.why !== 'it is stopped') quiet.push(event.key)
+      continue
+    }
+    if (one.because === 'watch' && one.watch) firing.push(one.watch)
+    const told = one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact
+    wakeKeys.push(event.key)
+    items.push({ fact: told, key: event.key, ...(kind ? { kind } : {}), watch: one.because === 'watch' })
+  }
+  /* Rules 2 and 3 (`wakeRules.ts`): only what is FOR it wakes; a line said lately is told but not said again; one line per happening. */
+  const { facts, wakes } = weigh(items, saidLately)
+  return { said, facts, wakeKeys, quiet, firing, wakes }
 }

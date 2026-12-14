@@ -2,7 +2,6 @@ import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
   ORCHESTRATION,
-  concernsOf,
   heartbeatAfterMs,
   linkKey,
   nextUpLine,
@@ -37,7 +36,7 @@ import { budgetOf } from './budget.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
-import { QUIET_MS, WakeFold, ofItsBudget, weigh, type MessageKind, type Weighed } from './wakeRules.ts'
+import { QUIET_MS, WakeFold, judged, ofItsBudget, type MessageKind } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
 import type { ReportSeen } from './subSpaceReports.ts'
 export type { ReportSeen }
@@ -139,8 +138,7 @@ export interface ThreadNews {
   id: number
   thread: number
   from: string
-  /** The message's kind: a report or a question wakes its parent, a note rides along (`wakeRules.ts`). */
-  kind?: MessageKind
+  kind?: MessageKind // a report or a question wakes its parent, a note rides along (`wakeRules.ts`)
 }
 
 export interface WatchDeps {
@@ -240,39 +238,6 @@ function namedPath(tree: readonly SpaceNode[], ids: readonly string[]): { id: st
   return out
 }
 
-/**
- * Each event held up to THE rule (`concernsOf`): what concerns it becomes a fact of the next digest (a watch's with
- * its id and condition), what does not is kept as seen (`quiet`) — an echo, or not its business. A thread reply is a
- * fact, but never a wake by itself.
- */
-function judged(
-  events: readonly { event: OrchestrationEvent; fact: DigestFact; kind?: MessageKind }[],
-  business: OrchestratorBusiness,
-  watches: readonly { id: string; when: OrchestratorWatch['when'] }[],
-  saidLately: (fact: DigestFact) => boolean = () => false,
-) {
-  const said: Looked['events'] = []
-  const items: Weighed[] = []
-  const wakeKeys: string[] = []
-  const quiet: string[] = []
-  const firing: string[] = []
-  for (const { event, fact, kind } of events) {
-    const one = concernsOf(event, business)
-    said.push({ key: event.key, kind: event.kind, concerns: one.concerns, why: one.why })
-    if (!one.concerns) {
-      if (one.why !== 'it was told already' && one.why !== 'it is stopped') quiet.push(event.key)
-      continue
-    }
-    if (one.because === 'watch' && one.watch) firing.push(one.watch)
-    const told = one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact
-    wakeKeys.push(event.key)
-    items.push({ fact: told, key: event.key, ...(kind ? { kind } : {}), watch: one.because === 'watch' })
-  }
-  /* Rules 2 and 3 (`wakeRules.ts`): only what is FOR it wakes; a line said lately is told but not said again; one line per happening. */
-  const { facts, wakes } = weigh(items, saidLately)
-  return { said, facts, wakeKeys, quiet, firing, wakes }
-}
-
 export class OrchestratorWatcher {
   readonly repeats = new RepeatTurns()
   readonly #timers = new Map<string, unknown>()
@@ -292,8 +257,7 @@ export class OrchestratorWatcher {
   /** The list last said for each project: said again only when it changed, so an Inbox report never loops back into a look. */
   readonly #said = new Map<number, string>()
   #closed = false
-  /** What waits for quiet, and the lines said lately, by parent (`wakeRules.ts`, rule 3). */
-  readonly #fold: WakeFold
+  readonly #fold: WakeFold // what waits for quiet, and the lines said lately, by parent (`wakeRules.ts`, rule 3)
   /** Turns' ends that ride along, not told yet, by parent: the same turn looked at again is not a repeat of it (#794). */
   readonly #riding = new Map<number, Set<string>>()
 

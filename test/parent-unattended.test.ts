@@ -441,7 +441,8 @@ describe('a space left alone runs its plan to the end', () => {
     world.set('a', { state: 'finished', change: 'closed', ended: false })
     minute()
     const closed = await look()
-    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed'])
+    /* B's finished turn woke nobody (`wakeRules.ts`): it rides along with this wake. */
+    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed', 'run-finished'])
     const notes = wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-work')
     expect(notes.map((one) => one.to.session).sort()).toEqual(['c-run-2', 'c-run-3'])
     minute()
