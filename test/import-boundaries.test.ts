@@ -37,7 +37,7 @@ const SERVER: Record<string, readonly string[]> = {
   inbox: ['base', 'messages', 'projects'],
   /* Modules: registered, found, started, installed, updated. */
   modules: ['base', 'git', 'inbox', 'projects', 'trackers'],
-  supervisor: ['base', 'modules'],
+  supervisor: ['base', 'modules', 'moduleHost'],
   /* The module host: modules as Workers in one process, and the host's side of its socket. */
   moduleHost: ['base'],
   /* What this host's own page is served and told. */

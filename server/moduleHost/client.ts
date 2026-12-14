@@ -3,8 +3,8 @@ import { connect, type Socket } from 'node:net'
 import { LINE_MAX, Lines, line, parseLine, type Event, type StartModule, type Stopped, type WorkerState } from './wire.ts'
 
 /**
- * The host's side of the module host's control socket (`wire.ts`). Nothing in
- * the host uses it yet: the Nursery holding Workers (H2) is the first caller.
+ * The host's side of the module host's control socket (`wire.ts`). Its caller
+ * is `server/supervisor/shared.ts`, behind `KEHIKOT_SHARED_RUNTIME`.
  *
  *     const client = await connectModuleHost(moduleHostSocket(port), moduleHostToken(secret))
  *     client.on((event) => …)                       // listening, leaving, exit
@@ -21,6 +21,8 @@ export interface ModuleHostClient {
   start(module: StartModule): Promise<WorkerState>
   stop(id: string, graceMs?: number): Promise<Stopped>
   status(): Promise<WorkerState[]>
+  /** The module host stops every Worker within `graceMs`, removes its socket and exits. Answered before it starts. */
+  quit(graceMs?: number): Promise<void>
   /** Every event, until the returned function is called. */
   on(listener: (event: Event) => void): () => void
   /** Called once when the connection ends, whoever ended it. */
@@ -98,6 +100,9 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
     },
     async status() {
       return (await ask({ op: 'status' })).workers as WorkerState[]
+    },
+    async quit(graceMs) {
+      await ask({ op: 'quit', ...(graceMs === undefined ? {} : { graceMs }) })
     },
     on(listener) {
       listeners.add(listener)

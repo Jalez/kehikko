@@ -1,6 +1,6 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Server, type Socket } from 'node:net'
-import { dirname, isAbsolute, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
 
 import { WORKER_LEAVING, WORKER_LISTENING, WORKER_STOP, WORKER_STOPPED } from 'kehikot-module-protocol/run'
@@ -11,7 +11,10 @@ import {
   HELLO_MS,
   LINE_MAX,
   Lines,
+  SAMPLE,
+  SAMPLED,
   STOP_GRACE_MS,
+  WATCH_DEFAULTS,
   line,
   parseLine,
   sameToken,
@@ -20,6 +23,7 @@ import {
   type Leaving,
   type StartModule,
   type Stopped,
+  type Watch,
   type WorkerState,
 } from './wire.ts'
 
@@ -45,8 +49,22 @@ import {
  *   with (the same file `moduleLog.ts` keeps for a module process), after a
  *   run header, so `tail` and `installing` read it as they read a process's.
  *
- * Bun ignores a Worker's `resourceLimits`; a memory watchdog is a later step.
+ * - **The watchdog** (H4, `Watch` in `wire.ts`): a preload in every Worker answers `SAMPLE` with its
+ *   heap from its own event loop. Past the heap ceiling, or no answer for `hungMs`, and the Worker is
+ *   terminated; its `exit` event says why (`killed`), with a code that is never 0.
  */
+
+/**
+ * The preload each Worker runs before its module: it answers the watchdog from the Worker's own
+ * event loop. Plain JS written beside the socket at start, since a compiled host has no file of its own
+ * to hand a Worker (and Bun takes no `blob:` preload).
+ */
+const SAMPLER = `import { parentPort } from 'node:worker_threads'
+import { heapStats } from 'bun:jsc'
+parentPort?.on('message', (said) => {
+  if (said && said.type === ${JSON.stringify(SAMPLE)}) parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize })
+})
+`
 
 interface Held {
   state: WorkerState
@@ -57,6 +75,8 @@ interface Held {
   stoppedSaid: Promise<void>
   sayStopped: () => void
   stopping: Promise<Stopped> | null
+  /** When the watchdog's unanswered sample was asked (performance.now()), or null. */
+  asked: number | null
 }
 
 export interface ModuleHostOptions {
@@ -65,6 +85,14 @@ export interface ModuleHostOptions {
   /** The token a client must say in hello (`moduleHostToken`). */
   token: string
   now?: () => Date
+  /** The watchdog's ceilings (`WATCH_DEFAULTS`). */
+  watch?: Partial<Watch>
+  /**
+   * After a `quit` has stopped every Worker and closed the socket: `main.ts` ends the process. `quit` is how
+   * the host stops the module host, because a process holding Workers with a PTY may never get SIGTERM
+   * (Bun 1.4.4); the SIGTERM handler is only a fallback.
+   */
+  quitted?: () => void
 }
 
 export interface ModuleHost {
@@ -130,10 +158,55 @@ class Workers {
   readonly held = new Map<string, Held>()
   readonly #now: () => Date
   readonly #tell: (event: Event) => void
+  readonly #sampler: string
+  readonly #watch: Watch
+  readonly #timer: ReturnType<typeof setInterval>
 
-  constructor(now: () => Date, tell: (event: Event) => void) {
+  constructor(now: () => Date, tell: (event: Event) => void, sampler: string, watch: Watch) {
     this.#now = now
     this.#tell = tell
+    this.#sampler = sampler
+    this.#watch = watch
+    this.#timer = setInterval(() => this.#rounds(), watch.everyMs)
+    this.#timer.unref()
+  }
+
+  close(): void {
+    clearInterval(this.#timer)
+  }
+
+  /** One round of the watchdog: a Worker that has not answered the last one for `hungMs` is ended; the rest are asked. */
+  #rounds(): void {
+    const now = performance.now()
+    for (const one of this.held.values()) {
+      if (!one.state.alive || one.stopping || one.state.killed) continue
+      if (one.asked === null) {
+        one.asked = now
+        one.worker.postMessage({ type: SAMPLE })
+      } else {
+        one.state.suspect = true
+        if (now - one.asked >= this.#watch.hungMs) this.#kill(one, `its event loop did not answer for ${Math.round((now - one.asked) / 1000)} s`)
+      }
+    }
+  }
+
+  #sampled(one: Held, heapBytes: number): void {
+    const answeredMs = one.asked === null ? 0 : Math.round(performance.now() - one.asked)
+    one.asked = null
+    one.state.suspect = false
+    one.state.sample = { heapBytes, at: this.#now().toISOString(), answeredMs }
+    if (heapBytes > this.#watch.heapBytes) {
+      const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
+      this.#kill(one, `its heap reached ${mb(heapBytes)} MB, past its ${mb(this.#watch.heapBytes)} MB ceiling`)
+    }
+  }
+
+  /** Over a ceiling: terminated at once, and its exit says why. */
+  #kill(one: Held, why: string): void {
+    if (one.state.killed || !one.state.alive) return
+    one.state.killed = why
+    note(one.log, `the watchdog stopped it: ${why}`)
+    void one.worker.terminate()
   }
 
   states(): WorkerState[] {
@@ -149,6 +222,7 @@ class Workers {
         env: { ...asked.env, PORT: String(asked.port) },
         stdout: true,
         stderr: true,
+        preload: [this.#sampler],
       } as ConstructorParameters<typeof Worker>[1])
     } catch (error) {
       note(asked.log, `could not start: ${(error as Error).message}`)
@@ -172,28 +246,36 @@ class Workers {
       exitCode: null,
       exitedAt: null,
       leaving: null,
+      sample: null,
+      suspect: false,
+      killed: null,
     }
     worker.stdout?.on('data', (chunk: Buffer) => append(asked.log, chunk))
     worker.stderr?.on('data', (chunk: Buffer) => append(asked.log, chunk))
-    worker.on('message', (message: unknown) => this.#heard(asked.id, state, message, sayStopped))
+    const one: Held = { state, worker, log: asked.log, exited: null as unknown as Promise<number | null>, stoppedSaid, sayStopped, stopping: null, asked: null }
+    worker.on('message', (message: unknown) => {
+      const said = message as { type?: unknown; heapBytes?: unknown } | null
+      if (said?.type === SAMPLED && typeof said.heapBytes === 'number') this.#sampled(one, said.heapBytes)
+      else this.#heard(asked.id, state, message, sayStopped)
+    })
     let threw = false
     worker.on('error', (error: Error) => {
       threw = true
       note(asked.log, `uncaught: ${error.stack ?? error.message}`)
     })
-    const exited = new Promise<number | null>((done) => {
+    one.exited = new Promise<number | null>((done) => {
       worker.on('exit', (code: number) => {
         state.alive = false
         /* Bun 1.4.4 can end a Worker that threw with code 0 (one that serves, say): an
-           uncaught error is a failure whatever code the runtime gives, so it is 1. */
-        state.exitCode = threw && code === 0 ? 1 : typeof code === 'number' ? code : null
+           uncaught error is a failure whatever code the runtime gives, so it is 1. So is one
+           the watchdog ended, so the host starts it again as after a crash. */
+        state.exitCode = (threw || state.killed) && !code ? 1 : typeof code === 'number' ? code : null
         state.exitedAt = this.#now().toISOString()
         note(asked.log, `exited with code ${state.exitCode}`)
-        this.#tell({ event: 'exit', id: asked.id, code: state.exitCode })
+        this.#tell({ event: 'exit', id: asked.id, code: state.exitCode, ...(state.killed ? { killed: state.killed } : {}) })
         done(state.exitCode)
       })
     })
-    const one: Held = { state, worker, log: asked.log, exited, stoppedSaid, sayStopped, stopping: null }
     this.held.set(asked.id, one)
     return one
   }
@@ -243,16 +325,21 @@ async function stopOne(one: Held, graceMs: number): Promise<Stopped> {
 }
 
 /** One request answered. */
-async function answer(workers: Workers, asked: Record<string, unknown>): Promise<Answer> {
+async function answer(workers: Workers, asked: Record<string, unknown>, quit: (graceMs: number) => void): Promise<Answer> {
   const ask = typeof asked.ask === 'number' ? asked.ask : -1
+  const graceOf = () => (typeof asked.graceMs === 'number' && asked.graceMs >= 0 ? asked.graceMs : STOP_GRACE_MS)
+  if (asked.op === 'quit') {
+    /* After the answer is written: every Worker stopped, the socket removed, the process ended. */
+    setTimeout(() => quit(graceOf()), 0)
+    return { answer: ask, ok: true }
+  }
   if (asked.op === 'start') {
     const problem = startProblem(asked)
     return problem ? { answer: ask, ok: false, why: problem } : { answer: ask, ...workers.start(asked as unknown as StartModule) }
   }
   if (asked.op === 'stop') {
     const id = typeof asked.id === 'string' ? asked.id : ''
-    const graceMs = typeof asked.graceMs === 'number' && asked.graceMs >= 0 ? asked.graceMs : STOP_GRACE_MS
-    const stopping = workers.stop(id, graceMs)
+    const stopping = workers.stop(id, graceOf())
     if (!stopping) return { answer: ask, ok: false, why: `${id || 'that id'} was not started here` }
     return { answer: ask, ok: true, ...(await stopping) }
   }
@@ -267,10 +354,12 @@ class Connections {
   readonly all = new Set<Socket>()
   readonly #token: string
   readonly #workers: () => Workers
+  readonly #quit: (graceMs: number) => void
 
-  constructor(token: string, workers: () => Workers) {
+  constructor(token: string, workers: () => Workers, quit: (graceMs: number) => void) {
     this.#token = token
     this.#workers = workers
+    this.#quit = quit
   }
 
   tell(event: Event): void {
@@ -319,7 +408,7 @@ class Connections {
       client.write(line({ answer: -1, ok: false, why: 'not JSON' }))
       return
     }
-    void answer(this.#workers(), said).then((answered) => {
+    void answer(this.#workers(), said, this.#quit).then((answered) => {
       if (!client.destroyed) client.write(line(answered))
     })
   }
@@ -338,8 +427,19 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
     if (await answering(path)) throw new Error(`Another module host already listens at ${path}.`)
     unlinkSync(path)
   }
-  const connections: Connections = new Connections(token, () => workers)
-  const workers = new Workers(options.now ?? (() => new Date()), (event) => connections.tell(event))
+  let quitting: Promise<void> | null = null
+  const quit = (graceMs: number) => {
+    quitting ??= (async () => {
+      await host.stopAll(graceMs)
+      await host.close()
+      options.quitted?.()
+    })()
+  }
+  const connections: Connections = new Connections(token, () => workers, quit)
+  /* Beside the socket, in the folder only this user may enter. */
+  const sampler = join(dirname(path), `module-host-sampler-${process.pid}.js`)
+  writeFileSync(sampler, SAMPLER, { mode: 0o600 })
+  const workers = new Workers(options.now ?? (() => new Date()), (event) => connections.tell(event), sampler, { ...WATCH_DEFAULTS, ...options.watch })
   const server: Server = createServer((client) => connections.welcome(client))
   await new Promise<void>((done, fail) => {
     server.once('error', fail)
@@ -350,13 +450,19 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
   })
   chmodSync(path, 0o600)
 
-  return {
+  const host: ModuleHost = {
     socket: path,
     workers: () => workers.states(),
     async stopAll(graceMs = STOP_GRACE_MS) {
       await Promise.all([...workers.held.keys()].map((id) => workers.stop(id, graceMs)))
     },
     async close() {
+      workers.close()
+      try {
+        unlinkSync(sampler)
+      } catch {
+        /* Already gone. */
+      }
       connections.closeAll()
       await new Promise<void>((done) => server.close(() => done()))
       try {
@@ -366,4 +472,5 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
       }
     },
   }
+  return host
 }
