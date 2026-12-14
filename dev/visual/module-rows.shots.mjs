@@ -11,7 +11,7 @@
  *
  *     node dev/visual/module-rows.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,7 @@ const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
 const OFFERED = 'kehikot.example'
 const UPDATED = 'kehikot.release-notes'
+const PRINT = process.env.PRINT_SHOTS === '1'
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -90,6 +91,7 @@ try {
       if (others.some((one) => one.seen)) failures.push(`${name}: a row without an update has a visible border`)
       if (widths.size !== 1 || widths.has('0px')) failures.push(`${name}: the rows' borders differ or are absent (${[...widths].join(', ')})`)
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
+      if (PRINT) console.log(`SHOT ${name} ${readFileSync(join(OUT, `${name}.png`)).toString('base64')}`)
       shots += 1
       /* The "Updated" badge's tooltip, over the same rows. */
       await page.locator(`[data-module-row="${UPDATED}"] [data-module-updated]`).focus()
@@ -109,3 +111,4 @@ if (failures.length) {
   console.error(`The module rows do not hold:\n${failures.join('\n')}`)
   process.exit(1)
 }
+console.log('the module rows hold')
