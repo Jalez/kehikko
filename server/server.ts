@@ -90,7 +90,7 @@ import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusSt
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { HOLD_CHECK_MS, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
@@ -2058,7 +2058,7 @@ async function restartHoldOver(): Promise<void> {
   tellInboxes(said)
   wakes.restartChanged()
 }
-setInterval(() => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined), HOLD_CHECK_MS).unref?.()
+setInterval(() => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)), HOLD_CHECK_MS).unref?.()
 
 /*
  * A module's server asking what its page would be told (protocol 2.19.0): the
