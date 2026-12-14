@@ -8,17 +8,13 @@
 # its own code with a read-only token.
 name: test
 
+# Called by ci.yml (on every pull request and on main), whose `ci / result` is the check main requires.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  issues: write
 
 jobs:
   test:
@@ -43,7 +39,26 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      # The quarantine as it is on the branch merged into: it may only shrink (dev/ci/flaky.ts).
+      - name: The quarantine merged into
+        if: github.event_name == 'pull_request'
+        run: git show "origin/${{ github.base_ref }}:test/quarantine.json" > "$RUNNER_TEMP/quarantine-base.json" 2>/dev/null || rm -f "$RUNNER_TEMP/quarantine-base.json"
+
       # check:storage scans this host; the protocol checkout and registered
       # modules are absent here and are reported as missing, not failures.
-      # CI=true: every step runs, none replayed from an earlier pass.
+      # CI=true: every step runs, none replayed from an earlier pass; a failed
+      # test is tried again on its own, and one that passes only then is flaky
+      # (dev/ci/flaky.ts): still a failure unless quarantined with an owner.
       - run: bun run verify
+        env:
+          FLAKY_REPORT: ${{ runner.temp }}/flaky.json
+          QUARANTINE_BASE: ${{ github.event_name == 'pull_request' && format('{0}/quarantine-base.json', runner.temp) || '' }}
+
+      # A test that passed only on a retry gets an issue with its history.
+      - name: File the flaky tests
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLAKY_JOB: test (${{ matrix.os }})
+        run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'

@@ -14,6 +14,10 @@
  * commit here (tracked, and new files not ignored) and the lockfile's, under `node_modules/.cache/kehikko-verify/`.
  * `--fresh` runs everything. CI runs this whole command on every pull request (`.github/workflows/test.yml`).
  *
+ * In CI the unit and behaviour steps go through `dev/ci/flaky.ts`: a failed test is run again on its own up to
+ * three times, and one that passes on a retry is FLAKY — recorded, and still a failure unless it is in
+ * `test/quarantine.json` with an owner.
+ *
  * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
  * (`dev/bee-browser-tests.sh <branch> ./behaviour/screens.behaviour.ts`). Browsers never start on this machine.
  */
@@ -33,12 +37,16 @@ interface Step {
   failed?: string
 }
 
+/** A test command, through the flaky-test retries in CI (`dev/ci/flaky.ts`). */
+const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/ci/flaky.ts', '--', ...command] : command)
+
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
   { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md was out of date and is now regenerated: commit it.' },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
-  { name: 'unit', command: ['bun', 'test'] },
-  { name: 'behaviour', command: ['bun', 'dev/behaviour.ts', 'test'] },
+  { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
+  { name: 'unit', command: tests(['bun', 'test']) },
+  { name: 'behaviour', command: tests(['bun', 'dev/behaviour.ts', 'test']) },
 ]
 
 /** A hash of this tree as git would commit it: every tracked file and every new one not ignored. */
