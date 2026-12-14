@@ -49,11 +49,11 @@ describe('sharedEntry: a module goes to the module host only when every conditio
 })
 
 describe('KEHIKOT_SHARED_RUNTIME', () => {
-  test('off by default, and on only when said', () => {
-    expect(sharedRuntimeOn({})).toBe(false)
-    expect(sharedRuntimeOn({ KEHIKOT_SHARED_RUNTIME: 'off' })).toBe(false)
-    expect(sharedRuntimeOn({ KEHIKOT_SHARED_RUNTIME: '0' })).toBe(false)
+  test('on by default (H6), and off only when said: the rollback', () => {
+    expect(sharedRuntimeOn({})).toBe(true)
+    expect(sharedRuntimeOn({ KEHIKOT_SHARED_RUNTIME: '' })).toBe(true)
     for (const on of ['1', 'on', 'true', ' ON ']) expect(sharedRuntimeOn({ KEHIKOT_SHARED_RUNTIME: on })).toBe(true)
+    for (const off of ['off', '0', 'false', 'no', ' OFF ']) expect(sharedRuntimeOn({ KEHIKOT_SHARED_RUNTIME: off })).toBe(false)
   })
 })
 

@@ -40,7 +40,7 @@ export interface ProcessDeps {
   takesAnyPort?: (dir: string | undefined) => boolean
   /**
    * Official modules as Workers in the module host (`shared.ts`): the entry a module runs from there, or
-   * null to spawn it as a process; and the start. Absent while `KEHIKOT_SHARED_RUNTIME` is off.
+   * null to spawn it as a process; and the start. Absent while `KEHIKOT_SHARED_RUNTIME` is `off`.
    */
   shared?: {
     entry(id: string, runnable: Runnable): string | null

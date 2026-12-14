@@ -9,8 +9,8 @@ import { STOP_GRACE_MS, type Event, type WorkerState } from '../moduleHost/wire.
 import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
- * Official modules as Workers in one module host (hybrid B: H2, H3), behind `KEHIKOT_SHARED_RUNTIME`,
- * off by default.
+ * Official modules as Workers in one module host (hybrid B: H2, H3, H6), behind `KEHIKOT_SHARED_RUNTIME`:
+ * on by default since H6, and `off` is the rollback.
  *
  * - **Where a module runs** is `sharedEntry`: the switch on, an installed bundle whose `bundle.json`
  *   says `runs: "worker"`, and an id on the official list. Anything else — pinned versions, checkouts,
@@ -29,9 +29,12 @@ import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nurs
 export const MODULE_HOST_ID = 'kehikot.module-host'
 export const SHARED_RUNTIME_ENV = 'KEHIKOT_SHARED_RUNTIME'
 
-/** The switch: on only when said (`1`, `on`, `true`). */
+/**
+ * The switch: on unless said off (`off`, `0`, `false`, `no`), the rollback (H6). A module whose bundle
+ * says `runs: "process"` or that is not official is still spawned either way (`sharedEntry`).
+ */
 export function sharedRuntimeOn(env: Record<string, string | undefined> = process.env): boolean {
-  return ['1', 'on', 'true'].includes((env[SHARED_RUNTIME_ENV] ?? '').trim().toLowerCase())
+  return !['off', '0', 'false', 'no'].includes((env[SHARED_RUNTIME_ENV] ?? '').trim().toLowerCase())
 }
 
 export interface Placement {
