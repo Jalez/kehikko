@@ -57,6 +57,7 @@ import { workOf } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
+import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
@@ -1407,6 +1408,8 @@ const {
   versionRuns,
   materialiser,
   versions: VERSIONS,
+  /* Official modules as Workers, when KEHIKOT_SHARED_RUNTIME is on: the module host of this host's public port. */
+  moduleHost: { socket: () => moduleHostSocket(PORT), token: () => moduleHostToken() },
   development,
   bundles,
   follower,
@@ -2699,6 +2702,8 @@ async function reloadSeen(id: string): Promise<ReloadSeen> {
 
 /** The programs a module's server is running now, by name; null when its process could not be found or read. */
 async function programsOf(id: string): Promise<string[] | null> {
+  /* A Worker's pid is the module host's, which runs every shared module: its programs are not this one's. */
+  if (nursery.shares(id)) return null
   const held = nursery.pidOf(id)
   const port = portOfUrl(registered.get(id)?.url ?? '')
   const pid = held ?? (port === null ? null : ((await portListeners.read().catch(() => null))?.get(port) ?? null))
@@ -2971,7 +2976,8 @@ perfRecorder.configure({
   traffic,
   roots: heardRoots,
   modules: () => nursery.ids.flatMap((id) => {
-    const pid = nursery.pidOf(id)
+    /* A Worker's pid is the module host's: it is sampled once, under the module host's own id. */
+    const pid = nursery.shares(id) ? null : nursery.pidOf(id)
     return pid === null ? [] : [{ id, pid }]
   }),
   moduleOf: (host) => receivedFrom.moduleAt?.(`http://${host}`) ?? null,

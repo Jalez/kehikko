@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { createHmac } from 'node:crypto'
 import { chmod, mkdir, open, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
@@ -98,6 +99,15 @@ export function launchRule(env: Record<string, string | undefined>, bundled: boo
 /** What a door this host hands out or writes down carries: `Authorization: Bearer <this start's secret>`, or none without one. */
 export function doorHeaders(secret: string | null = ownSecret): Record<string, string> {
   return launchHeaders(secret)
+}
+
+/**
+ * A key for one use derived from this start's secret — HMAC-SHA256(secret, use), base64url — so a helper of
+ * this host can be given a key of its own without a second secret file and without the secret itself (the
+ * module host's control socket, `server/moduleHost/wire.ts`). Null before the secret is set.
+ */
+export function launchDerived(use: string, secret: string | null = ownSecret): string | null {
+  return secret === null ? null : createHmac('sha256', secret).update(use).digest('base64url')
 }
 
 /**
