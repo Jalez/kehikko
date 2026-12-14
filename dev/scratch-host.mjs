@@ -248,8 +248,10 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     KEHIKOT_LOGS_DIR: at('logs'),
     /* The host's launch secret, `launch/<port>` (protocol 2.148.0): read below to carry the launch. */
     KEHIKOT_LAUNCH_DIR: at('launch'),
-    /* Held to the launch as an app whose shell opens the page with its code (`launchRule`), unless the drive says otherwise. */
-    KEHIKOT_LAUNCH_REQUIRE: process.env.KEHIKOT_LAUNCH_REQUIRE ?? '1',
+    /* The launch as it ships: kept and carried, nobody refused (`launchRule`). Never inherited: the test
+       preload requires it for the suite's own hosts, and a drive opening the page without its code (or a
+       stand-in calling without the key) would then be refused. A drive that tests the refusal passes '1' in `env`. */
+    KEHIKOT_LAUNCH_REQUIRE: '0',
     KEHIKKO_SHELL_LAUNCH: '1',
     KEHIKOT_OFFICIAL_LIST: 'off',
     KEHIKOT_SEED_PROJECT: at('project-a'),
