@@ -176,6 +176,9 @@ function contentText(el) {
 }
 
 /** The accessible name, as far as a test needs it: labelledby, label, the label element, title, contents. */
+/** The elements HTML lets a <label> name. */
+const LABELABLE = new Set(['BUTTON', 'INPUT', 'METER', 'OUTPUT', 'PROGRESS', 'SELECT', 'TEXTAREA'])
+
 export function accessibleName(el) {
   const doc = el.ownerDocument
   const by = el.getAttribute('aria-labelledby')
@@ -190,13 +193,17 @@ export function accessibleName(el) {
   const label = el.getAttribute('aria-label')?.trim()
   if (label) return label
   const tag = el.tagName
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+  /* A labelable element (HTML's list) is named by its <label for> and by a <label> around it — a button
+     too, which is what a switch and a checkbox are (gh#848). */
+  if (LABELABLE.has(tag)) {
     const id = el.getAttribute('id')
     if (id) {
       for (const one of doc.querySelectorAll('label[for]')) if (one.getAttribute('for') === id && one.textContent?.trim()) return one.textContent.trim()
     }
     const wrapping = el.closest('label')
     if (wrapping?.textContent?.trim()) return wrapping.textContent.trim()
+  }
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
     const placeholder = el.getAttribute('placeholder')?.trim()
     if (placeholder) return placeholder
     const type = el.getAttribute('type')

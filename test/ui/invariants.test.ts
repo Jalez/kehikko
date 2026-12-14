@@ -37,6 +37,11 @@ test('accessible-name: a button of only an icon has none; a label, a title or wo
   expect(rules('<button>Close</button>')).not.toContain('accessible-name')
   expect(rules('<input id="q"><label for="q">Find</label>')).not.toContain('accessible-name')
   expect(rules('<input>')).toContain('accessible-name')
+  /* A switch or checkbox is a button, named by its label as an input is (gh#848). */
+  expect(rules('<button role="switch" id="s"></button><label for="s">Keep running</label>')).not.toContain('accessible-name')
+  expect(rules('<label>Keep running <button role="switch"></button></label>')).not.toContain('accessible-name')
+  expect(rules('<button role="switch" aria-labelledby="l"></button><span id="l">Keep running</span>')).not.toContain('accessible-name')
+  expect(rules('<button role="switch" id="s"></button><label for="other">Keep running</label>')).toContain('accessible-name')
   expect(rules('<div hidden><button></button></div>')).not.toContain('accessible-name')
 })
 

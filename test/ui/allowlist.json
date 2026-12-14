@@ -2,18 +2,6 @@
   "about": "UI violations that were there when the gate went up (measured on origin/main, PR #841). This list only shrinks (test/ui/allowlist.test.ts): take an entry off with its fix, never add one. Rules: docs/ui-rules.md.",
   "allowed": [
     {
-      "rule": "accessible-name",
-      "where": "button[role=\"checkbox\"][data-slot=\"checkbox\"]",
-      "why": "A switch or checkbox with no name.",
-      "ref": "gh#848"
-    },
-    {
-      "rule": "accessible-name",
-      "where": "div[data-slot=\"tabs\"] › button[role=\"switch\"][data-slot=\"switch\"]",
-      "why": "A switch or checkbox with no name.",
-      "ref": "gh#848"
-    },
-    {
       "rule": "axe:aria-dialog-name",
       "where": "div[role=\"dialog\"][data-slot=\"popover-content\"]*",
       "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
