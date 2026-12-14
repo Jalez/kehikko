@@ -241,7 +241,14 @@
   place a module starts. The module host starts lazily, in the Nursery as
   `kehikot.module-host`; when it dies its modules count as exited and the next
   one waits a backoff. A compiled host runs `main.ts` when it is started with
-  `KEHIKOT_MODULE_HOST_SOCKET` (`dev/build-sidecar.ts`).
+  `KEHIKOT_MODULE_HOST` (`dev/build-sidecar.ts`).
+- The host talks to it over its stdin/stdout (`KEHIKOT_MODULE_HOST=stdio`,
+  `spawnModuleHost`, `moduleHostOver`): never add a socket, tether or IPC
+  channel to it. An idle socket costs a Bun loop ~75 wakes a minute at each end;
+  a pipe costs none (measured, Bun 1.4.4). Its own lines go to stderr (its log).
+  Its stdin ending is a quit. It is stopped by the `quit` op, then SIGKILL to its
+  group after the grace, never by SIGTERM alone: with Workers holding PTYs Bun
+  1.4.4 may not deliver it.
 - A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
   says so. Never signal it, sample it or list its programs for one module; it is
   stopped by `child.stop` through the module host.
@@ -250,7 +257,7 @@
   or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
   within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
   crash and says it once in the Inbox. Samples are in `status()`.
-- Its control socket is `runDir()/module-host-<public port>.sock` (0600, folder
+- Its socket mode (tests, diagnostics) is `runDir()/module-host-<public port>.sock` (0600, folder
   0700). Its token is `moduleHostToken(launch secret)` — HMAC-SHA256 of
   `'kehikot supervisor'` — never a secret file of its own. The script takes the
   socket and token from `KEHIKOT_MODULE_HOST_SOCKET` / `_TOKEN` and deletes them.
