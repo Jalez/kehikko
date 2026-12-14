@@ -12,7 +12,9 @@ import {
   type StepsStatusResult,
 } from 'kehikot-module-protocol'
 
+import { sessionIdOf } from '../messages/agentMessages.ts'
 import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
+import type { FactsAnswer } from './factsCache.ts'
 
 /**
  * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on EVERY ask and kept
@@ -266,19 +268,29 @@ export async function askFacts(
   one: { module: string; token: string; project: string },
   ms: number,
 ): Promise<FactsSaid> {
+  return (await askFactsAnswer(deps, one, ms)).said
+}
+
+/** `askFacts`, with the conversation its module says the token is (`sessionIdOf`) when it says one: what `FactsCache` keys a report by. */
+export async function askFactsAnswer(
+  deps: { originOf(module: string): Promise<string | null>; fetch?: typeof fetch },
+  one: { module: string; token: string; project: string },
+  ms: number,
+): Promise<FactsAnswer> {
   try {
     const origin = await deps.originOf(one.module)
-    if (!origin) return { running: false }
+    if (!origin) return { said: { running: false }, session: null }
     const url = `${origin}${RECORDED_PLACE_PATH}?${PLACE_PARAM}=${encodeURIComponent(one.token)}&project=${encodeURIComponent(one.project)}&${PLACE_FACTS_PARAM}=1`
     const response = await (deps.fetch ?? fetch)(url, { signal: AbortSignal.timeout(ms) })
     const text = response.ok ? await response.text() : ''
     const read = text && text.length <= ANSWER_MAX ? recordedPlaceResult.safeParse(JSON.parse(text)) : null
-    if (!read?.success) return null
+    if (!read?.success) return { said: null, session: null }
     /* No place: closed for good when the module says so; otherwise a record it has not read, which says nothing. */
-    if (read.data.place === null) return read.data.closed ? { running: false } : null
-    return read.data.place.facts ?? null
+    if (read.data.place === null) return { said: read.data.closed ? { running: false } : null, session: null }
+    const conversation = (read.data.place as { conversation?: string | null }).conversation
+    return { said: read.data.place.facts ?? null, session: conversation ? sessionIdOf(conversation, one.token) : null }
   } catch {
-    return null
+    return { said: null, session: null }
   }
 }
 

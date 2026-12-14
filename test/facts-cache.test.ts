@@ -1,0 +1,81 @@
+import { describe, expect, test } from 'bun:test'
+
+import { FactsCache, KEEP_MS, type FactsAsk } from '../server/agents/factsCache.ts'
+
+/** A module that answers each token as the conversation `s-<token>`, working, and counts the asks. */
+function module() {
+  const asks: string[] = []
+  const ask: FactsAsk = async (one) => {
+    asks.push(one.token)
+    return { said: { running: true, working: true }, session: `s-${one.token}` }
+  }
+  return { asks, ask }
+}
+
+const one = (token: string) => ({ module: 'kehikot.claude', token, project: '/p' })
+const item = (session: string, state: 'working' | 'done' | 'attention', extra: Record<string, unknown> = {}) => ({ id: `i-${session}`, state, label: 'L', session, ...extra })
+
+describe('FactsCache', () => {
+  test('reads on news that moved nothing ask no module again (#548)', async () => {
+    let now = 0
+    const { asks, ask } = module()
+    const cache = new FactsCache(ask, () => now)
+    cache.reported('kehikot.claude', [item('s-a', 'working'), item('s-b', 'working')])
+    await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500)])
+    /* Twenty rereads over a minute, a report said again (its latest words moved, nothing else) between each. */
+    for (let i = 0; i < 20; i++) {
+      now += 2_500
+      cache.reported('kehikot.claude', [item('s-a', 'working', { message: `step ${i}`, since: `${i}` }), item('s-b', 'working')])
+      await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500)])
+    }
+    expect(asks).toEqual(['a', 'b'])
+  })
+
+  test('a conversation whose items moved is asked again, and only it', async () => {
+    const { asks, ask } = module()
+    const cache = new FactsCache(ask, () => 0)
+    cache.reported('kehikot.claude', [item('s-a', 'working'), item('s-b', 'working')])
+    await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500)])
+    cache.reported('kehikot.claude', [item('s-a', 'done'), item('s-b', 'working')])
+    await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500)])
+    expect(asks).toEqual(['a', 'b', 'a'])
+  })
+
+  test('a changed item that names no conversation asks all of that module again, and no other module', async () => {
+    const { asks, ask } = module()
+    const cache = new FactsCache(ask, () => 0)
+    cache.reported('kehikot.claude', [{ id: 'x', state: 'working', label: 'one' }])
+    const other = { module: 'kehikot.codex', token: 'c', project: '/p' }
+    await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500), cache.facts(other, 1500)])
+    cache.reported('kehikot.claude', [{ id: 'x', state: 'working', label: 'two' }])
+    await Promise.all([cache.facts(one('a'), 1500), cache.facts(one('b'), 1500), cache.facts(other, 1500)])
+    expect(asks.sort()).toEqual(['a', 'a', 'b', 'b', 'c'])
+  })
+
+  test('one ask however many readers wait, and an answer that did not come is not kept', async () => {
+    let answer: ((value: { said: null; session: null }) => void) | undefined
+    let count = 0
+    const cache = new FactsCache(() => {
+      count += 1
+      return new Promise((done) => (answer = done))
+    }, () => 0)
+    const reads = [cache.facts(one('a'), 1500), cache.facts(one('a'), 1500), cache.facts(one('a'), 1500)]
+    answer!({ said: null, session: null })
+    expect(await Promise.all(reads)).toEqual([null, null, null])
+    expect(count).toBe(1)
+    void cache.facts(one('a'), 1500)
+    expect(count).toBe(2)
+  })
+
+  test('the backstop: an answer no report moved stands for KEEP_MS, checked at a read', async () => {
+    let now = 0
+    const { asks, ask } = module()
+    const cache = new FactsCache(ask, () => now)
+    await cache.facts(one('a'), 1500)
+    now = KEEP_MS - 1
+    await cache.facts(one('a'), 1500)
+    now = KEEP_MS
+    await cache.facts(one('a'), 1500)
+    expect(asks).toEqual(['a', 'a'])
+  })
+})
