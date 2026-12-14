@@ -29,6 +29,8 @@ export function drives(dir = join(ROOT, 'dev')): string[] {
   return readdirSync(dir)
     .filter((name) => /\.(m?js|ts)$/.test(name))
     .filter((name) => /playwright/.test(code(readFileSync(join(dir, name), 'utf8'))))
+    /* The UI guard wraps the browsers a drive starts and starts none itself (`dev/ui-guard.mjs`). */
+    .filter((name) => name !== 'ui-guard.mjs')
 }
 
 export type Verdict = 'none' | 'gated' | 'ungated'
