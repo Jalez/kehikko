@@ -3,6 +3,7 @@ import { ORCHESTRATION, type ActivityItem, type OrchestratorWatch, type SpaceNod
 import type { Entry } from '../../../src/shared/inbox.ts'
 import { familyOnce, PARENT_INBOX_MODULE } from '../../../src/shared/orchestrator.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
+import { cutOffSaid } from '../restartRuns.ts'
 import { PARENT_SAYS } from './parentSays.ts'
 import { blockedOf, blockedSaid, BLOCKED_TODO } from './runBlocked.ts'
 import { runSession, stalledNow } from './restartRefusal.ts'
@@ -19,7 +20,7 @@ import type { ParentRow, ParentStore } from './store.ts'
 
 export interface ReadDeps {
   store: ParentStore
-  starts: Pick<AgentStarts, 'maybeAtWork'>
+  starts: Pick<AgentStarts, 'startedBy' | 'cutOff' | 'now'>
   tree(root: string): readonly SpaceNode[]
   entries(project: number): readonly Entry[]
 }
@@ -47,19 +48,26 @@ function heldOn(store: ParentStore, entries: readonly Entry[], parent: number, r
   return ''
 }
 
-/** One run's line: its start, title, agent, outcome, space, depth, its session, and what it is held on. */
-function runLine(store: ParentStore, entries: readonly Entry[], parent: number, one: StartRow): string {
+/**
+ * One run's line: its start, title, agent, outcome, space, depth, its session, and what it is held on — or, for one a
+ * restart of its module cut off (`cutOff`, since then), that it is not seen at work since, or ended (#835).
+ */
+function runLine(store: ParentStore, entries: readonly Entry[], parent: number, one: StartRow, cut: { since: number; now: number } | null): string {
   const space = one.space ?? one.place?.space ?? null
   const session = runSession(one)
   const to = session ? `; session ${one.agent.module} ${session}` : '; its session is not known yet'
-  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${heldOn(store, entries, parent, one)}`
+  const said = cut ? `; ${cutOffSaid(cut.since, cut.now)}` : heldOn(store, entries, parent, one)
+  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${said}`
 }
 
 export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
   const { store, starts } = deps
   const { project, row } = ask
   const settings = store.settings(project.id)
-  const runs = starts.maybeAtWork(project.id, row.id)
+  /* Every run it started, a restart of its module or of this host notwithstanding (#835): the record is kept, and says which a restart cut off. */
+  const runs = starts.startedBy(project.id, row.id)
+  const cut = starts.cutOff(runs)
+  const now = starts.now()
   const children = familyOnce(deps.tree(project.path), row.space)?.children ?? []
   const entries = deps.entries(project.id)
   const queued = store.queued(row.id)
@@ -68,8 +76,8 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
     ...ask.held,
     `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
     ...(ask.never ? [PARENT_SAYS.never] : []),
-    `Runs you started (${runs.length}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
-    ...runs.slice(-12).map((one) => runLine(store, entries, row.id, one)),
+    `Runs you started (${runs.length}${cut.size ? `, ${cut.size} of them not seen at work since their module restarted` : ''}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
+    ...runs.slice(-12).map((one) => runLine(store, entries, row.id, one, cut.has(one.id) ? { since: cut.get(one.id)!, now } : null)),
     `Queued (${queued.length} of ${ORCHESTRATION.QUEUED}); cancel_start with queued: <n> takes one out before it starts:`,
     ...queued.map((one) => `- queued ${one.id}: “${clip(one.start.title, 60)}” in ${one.start.space.join('/')}`),
     `Open watches (${store.openWatches(row.id).length} of ${ORCHESTRATION.WATCHES}):`,

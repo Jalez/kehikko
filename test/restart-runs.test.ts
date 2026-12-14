@@ -3,14 +3,15 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_TASKS, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
+import { AGENT_TASKS, ORCHESTRATION, type AgentTasks, type SpaceNode } from 'kehikot-module-protocol'
 import { spendServerPass } from 'kehikot-module-protocol/serve'
 
 import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
 import { budgetOf } from '../server/agents/orchestrator/budget.ts'
 import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
-import { survivedRestart, type RestartDeps } from '../server/agents/restartRuns.ts'
+import { cutOffByRestart, RunningSaid, survivedRestart, type RestartDeps } from '../server/agents/restartRuns.ts'
+import { runsOf } from '../server/agents/orchestrator/wiring.ts'
 import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
 import { ensureDoorPlaces, issue, resolveHere, type Here, type Recorded } from '../server/messages/doorPlaces.ts'
 import { open } from '../server/projects/canvases.ts'
@@ -40,6 +41,7 @@ let now: number
 let records: Map<string, Omit<Recorded, 'projectUid'>>
 let server: ReturnType<typeof Bun.serve>
 let starts: AgentStarts
+let runningSaid: RunningSaid
 let calls: ServiceCalls
 let store: ParentStore
 let orchestration: Orchestration
@@ -75,9 +77,19 @@ beforeEach(() => {
       return Response.json({ outcome: 'started', session: `c-run-${runs}`, pending: false })
     },
   })
+  host()
+})
+
+/**
+ * The host's start record, parent store, start path and queue over the database, as `agentsWiring.ts` makes them: made
+ * again by a test that restarts the host, over the same `frame.sqlite`.
+ */
+function host(): void {
   starts = new AgentStarts(db, () => now)
-  const restarts: RestartDeps = { startedAt: () => startedAt, endsSessions: () => endsSessions, entries: () => entries }
-  starts.survived = (rows) => survivedRestart(restarts, rows)
+  /* In memory, like what it is about: a restarted host has heard nothing yet. */
+  runningSaid = new RunningSaid()
+  const restarts: RestartDeps = { startedAt: () => startedAt, endsSessions: () => endsSessions, entries: () => entries, saidRunning: (id) => runningSaid.at(id) }
+  starts.cutOff = (rows) => cutOffByRestart(restarts, rows)
   const providers = (service: string) => (service === AGENT_TASKS ? [{ module: AGENT, name: 'One', placed: null, descriptor: TASKS }] : [])
   calls = new ServiceCalls({
     tree: () => TREE,
@@ -115,7 +127,7 @@ beforeEach(() => {
     changed: () => {},
     startIn: (ask) => calls.byHost(ask),
   })
-})
+}
 
 afterEach(() => {
   server.stop(true)
@@ -206,5 +218,70 @@ describe('runs a restart of their module ended are no load (#790)', () => {
     expect(asked).toBe(0)
     expect(survivedRestart(deps, [row(10), row(20), row(200)])).toHaveLength(1)
     expect(asked).toBe(1)
+  })
+})
+
+describe('a restart of the host and its module keeps the runs a parent started (#835)', () => {
+  test('after both restart every run is still listed with its session; one its module says runs counts again; one nothing is said of is ended, not gone', async () => {
+    orchestration.configure(project, { atWork: 3 })
+    for (const title of ['bundles', 'identity', 'review']) expect((await startIn(title)).failed).toBe(false)
+    expect((await startIn('waits')).text).toContain('waits in your queue')
+    const parent = store.of(project.id, ['auth']).id
+    const before = starts.treeRows(project.id, parent, 0)
+    expect(before.map((row) => row.title)).toEqual(['bundles', 'identity', 'review'])
+    const read = async () => (await orchestration.readOrchestration(authHere(), orchestration.who(authHere()))).text
+
+    /* An update: the host and the agent module both start again. The background sessions go on. */
+    now += 60_000
+    startedAt = now
+    host()
+    const parentAfter = store.of(project.id, ['auth']).id
+    expect(parentAfter).toBe(parent)
+
+    let text = await read()
+    expect(text).toContain('Runs you started (3, 3 of them not seen at work since their module restarted)')
+    for (const row of before) {
+      expect(text).toContain(`start ${row.id}: “${row.title}”`)
+      expect(text).toContain(`session ${AGENT} ${row.conversation}`)
+    }
+    expect(text).toContain('not seen at work since its module restarted')
+    expect(text).toContain(`Queued (1 of ${ORCHESTRATION.QUEUED})`)
+    /* Not counted until something says they run: the limit does not hold a slot for a run that ended with the restart (#790). */
+    expect(counted()).toEqual([])
+
+    /* The watcher's look asks the module of each run: two run in their program's background, the third is gone. */
+    const alive = new Set([before[0]!.conversation, before[1]!.conversation])
+    const rows = starts.treeRows(project.id, parent, 0).map((row) => ({ ...row, token: row.token ?? `tok-${row.conversation}` }))
+    await runsOf(
+      { status: async () => null, facts: async (one) => (alive.has(one.token.slice('tok-'.length)) ? { running: true, working: true } : { running: false }), runningSaid: { saw: (id) => runningSaid.saw(id, now) } },
+      project,
+      rows,
+    )
+    expect(counted()).toEqual(['bundles', 'identity'])
+
+    /* Long after the restart, the one nothing was said of reads as ended, still with its session, and still closable. */
+    now += ORCHESTRATION.ENDED_MS
+    text = await read()
+    expect(text).toContain('Runs you started (3, 1 of them not seen at work since their module restarted)')
+    expect(text).toMatch(new RegExp(`start ${before[2]!.id}: “review”.*session ${AGENT} ${before[2]!.conversation}; ended: its module restarted`))
+    expect(text).not.toMatch(new RegExp(`start ${before[0]!.id}: .*ended`))
+
+    /* A further restart of the module alone: what was said before it is no evidence after it. */
+    now += 1000
+    startedAt = now
+    expect(counted()).toEqual([])
+    expect((await read())).toContain('Runs you started (3, 3 of them')
+  })
+
+  test('the person’s Stop holds a run a restart cut off: its session may still work', async () => {
+    orchestration.configure(project, { atWork: 3 })
+    expect((await startIn('bundles')).failed).toBe(false)
+    const parent = store.of(project.id, ['auth']).id
+    now += 60_000
+    startedAt = now
+    host()
+    expect(starts.maybeAtWork(project.id, parent)).toEqual([])
+    const held = await calls.stopTree(project.id, parent, 'Stopped by the person')
+    expect(held.map((one) => one.id)).toEqual(starts.treeRows(project.id, parent, 0).map((row) => row.id))
   })
 })
