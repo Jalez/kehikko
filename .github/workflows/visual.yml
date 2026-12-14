@@ -10,17 +10,12 @@
 # its own code with a read-only token.
 name: visual
 
+# Called by ci.yml (on every pull request and on main), whose `ci / result` is the check main requires.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: visual-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   header-shots:
@@ -43,7 +38,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/header-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: header-shots
@@ -73,7 +68,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/primary-agent-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: primary-agent-shots
@@ -108,7 +103,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/waiting-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: waiting-shots
@@ -177,7 +172,7 @@ jobs:
             done
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: frames-wkwebview
@@ -207,7 +202,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/space-parents-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: space-parents-shots
@@ -237,7 +232,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/subspace-runs-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: subspace-runs-shots
@@ -266,7 +261,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/perf-recording-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: perf-recording-shots
@@ -297,7 +292,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/module-updates-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: module-updates-shots
@@ -312,7 +307,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/module-rows-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: module-rows-shots
@@ -326,7 +321,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/module-updating-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: module-updating-shots
@@ -357,7 +352,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/header-nav-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: header-nav-shots
@@ -388,7 +383,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/kehikko-reel-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: kehikko-reel-shots
@@ -422,7 +417,7 @@ jobs:
         env:
           SHOTS_DIR: ${{ runner.temp }}/skeleton-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: skeleton-shots
