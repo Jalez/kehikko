@@ -1,0 +1,184 @@
+diff --git a/v3/types.cjs b/v3/types.cjs
+index 11ed4dfc4745f9af1f1501874576b78b77d294ef..9a0f5d539f1af25ce4ed3a7826861385940792ed 100644
+--- a/v3/types.cjs
++++ b/v3/types.cjs
+@@ -259,38 +259,10 @@ class ZodType {
+         return this._refinement(refinement);
+     }
+     constructor(def) {
+-        /** Alias of safeParseAsync */
+-        this.spa = this.safeParseAsync;
++        /* Patched (kehikko): the methods below are bound on first use, by `lazyBound` after this class,
++           not here. Binding all 24 in every constructor made ~25 functions per schema, 107k for the
++           protocol's schemas, before any of them was used. */
+         this._def = def;
+-        this.parse = this.parse.bind(this);
+-        this.safeParse = this.safeParse.bind(this);
+-        this.parseAsync = this.parseAsync.bind(this);
+-        this.safeParseAsync = this.safeParseAsync.bind(this);
+-        this.spa = this.spa.bind(this);
+-        this.refine = this.refine.bind(this);
+-        this.refinement = this.refinement.bind(this);
+-        this.superRefine = this.superRefine.bind(this);
+-        this.optional = this.optional.bind(this);
+-        this.nullable = this.nullable.bind(this);
+-        this.nullish = this.nullish.bind(this);
+-        this.array = this.array.bind(this);
+-        this.promise = this.promise.bind(this);
+-        this.or = this.or.bind(this);
+-        this.and = this.and.bind(this);
+-        this.transform = this.transform.bind(this);
+-        this.brand = this.brand.bind(this);
+-        this.default = this.default.bind(this);
+-        this.catch = this.catch.bind(this);
+-        this.describe = this.describe.bind(this);
+-        this.pipe = this.pipe.bind(this);
+-        this.readonly = this.readonly.bind(this);
+-        this.isNullable = this.isNullable.bind(this);
+-        this.isOptional = this.isOptional.bind(this);
+-        this["~standard"] = {
+-            version: 1,
+-            vendor: "zod",
+-            validate: (data) => this["~validate"](data),
+-        };
+     }
+     optional() {
+         return ZodOptional.create(this, this._def);
+@@ -366,6 +338,45 @@ class ZodType {
+         return this.safeParse(null).success;
+     }
+ }
++/* Patched (kehikko): `parse` and the other methods a schema used to bind in its constructor are bound
++   the first time they are read from that schema, and the bound function is then kept on it as before, so
++   `const parse = schema.parse; parse(x)` still works. A schema nobody reads a method of holds none. */
++function lazyBound(name, method) {
++    Object.defineProperty(ZodType.prototype, name, {
++        configurable: true,
++        get() {
++            if (Object.prototype.hasOwnProperty.call(this, "constructor"))
++                return method;
++            const bound = method.bind(this);
++            Object.defineProperty(this, name, { value: bound, writable: true, configurable: true, enumerable: true });
++            return bound;
++        },
++        set(value) {
++            Object.defineProperty(this, name, { value, writable: true, configurable: true, enumerable: true });
++        },
++    });
++}
++for (const name of ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"])
++    lazyBound(name, ZodType.prototype[name]);
++/** Alias of safeParseAsync */
++lazyBound("spa", ZodType.prototype.safeParseAsync);
++Object.defineProperty(ZodType.prototype, "~standard", {
++    configurable: true,
++    get() {
++        if (Object.prototype.hasOwnProperty.call(this, "constructor"))
++            return undefined;
++        const standard = {
++            version: 1,
++            vendor: "zod",
++            validate: (data) => this["~validate"](data),
++        };
++        Object.defineProperty(this, "~standard", { value: standard, writable: true, configurable: true, enumerable: true });
++        return standard;
++    },
++    set(value) {
++        Object.defineProperty(this, "~standard", { value, writable: true, configurable: true, enumerable: true });
++    },
++});
+ exports.ZodType = ZodType;
+ exports.Schema = ZodType;
+ exports.ZodSchema = ZodType;
+diff --git a/v3/types.js b/v3/types.js
+index 40b11c0f01b2af54e0ed48e198607bd8836d9a63..035b78078d607b78f63184c0c7a62a50ffff98f2 100644
+--- a/v3/types.js
++++ b/v3/types.js
+@@ -253,38 +253,10 @@ export class ZodType {
+         return this._refinement(refinement);
+     }
+     constructor(def) {
+-        /** Alias of safeParseAsync */
+-        this.spa = this.safeParseAsync;
++        /* Patched (kehikko): the methods below are bound on first use, by `lazyBound` after this class,
++           not here. Binding all 24 in every constructor made ~25 functions per schema, 107k for the
++           protocol's schemas, before any of them was used. */
+         this._def = def;
+-        this.parse = this.parse.bind(this);
+-        this.safeParse = this.safeParse.bind(this);
+-        this.parseAsync = this.parseAsync.bind(this);
+-        this.safeParseAsync = this.safeParseAsync.bind(this);
+-        this.spa = this.spa.bind(this);
+-        this.refine = this.refine.bind(this);
+-        this.refinement = this.refinement.bind(this);
+-        this.superRefine = this.superRefine.bind(this);
+-        this.optional = this.optional.bind(this);
+-        this.nullable = this.nullable.bind(this);
+-        this.nullish = this.nullish.bind(this);
+-        this.array = this.array.bind(this);
+-        this.promise = this.promise.bind(this);
+-        this.or = this.or.bind(this);
+-        this.and = this.and.bind(this);
+-        this.transform = this.transform.bind(this);
+-        this.brand = this.brand.bind(this);
+-        this.default = this.default.bind(this);
+-        this.catch = this.catch.bind(this);
+-        this.describe = this.describe.bind(this);
+-        this.pipe = this.pipe.bind(this);
+-        this.readonly = this.readonly.bind(this);
+-        this.isNullable = this.isNullable.bind(this);
+-        this.isOptional = this.isOptional.bind(this);
+-        this["~standard"] = {
+-            version: 1,
+-            vendor: "zod",
+-            validate: (data) => this["~validate"](data),
+-        };
+     }
+     optional() {
+         return ZodOptional.create(this, this._def);
+@@ -360,6 +332,45 @@ export class ZodType {
+         return this.safeParse(null).success;
+     }
+ }
++/* Patched (kehikko): `parse` and the other methods a schema used to bind in its constructor are bound
++   the first time they are read from that schema, and the bound function is then kept on it as before, so
++   `const parse = schema.parse; parse(x)` still works. A schema nobody reads a method of holds none. */
++function lazyBound(name, method) {
++    Object.defineProperty(ZodType.prototype, name, {
++        configurable: true,
++        get() {
++            if (Object.prototype.hasOwnProperty.call(this, "constructor"))
++                return method;
++            const bound = method.bind(this);
++            Object.defineProperty(this, name, { value: bound, writable: true, configurable: true, enumerable: true });
++            return bound;
++        },
++        set(value) {
++            Object.defineProperty(this, name, { value, writable: true, configurable: true, enumerable: true });
++        },
++    });
++}
++for (const name of ["parse", "safeParse", "parseAsync", "safeParseAsync", "refine", "refinement", "superRefine", "optional", "nullable", "nullish", "array", "promise", "or", "and", "transform", "brand", "default", "catch", "describe", "pipe", "readonly", "isNullable", "isOptional"])
++    lazyBound(name, ZodType.prototype[name]);
++/** Alias of safeParseAsync */
++lazyBound("spa", ZodType.prototype.safeParseAsync);
++Object.defineProperty(ZodType.prototype, "~standard", {
++    configurable: true,
++    get() {
++        if (Object.prototype.hasOwnProperty.call(this, "constructor"))
++            return undefined;
++        const standard = {
++            version: 1,
++            vendor: "zod",
++            validate: (data) => this["~validate"](data),
++        };
++        Object.defineProperty(this, "~standard", { value: standard, writable: true, configurable: true, enumerable: true });
++        return standard;
++    },
++    set(value) {
++        Object.defineProperty(this, "~standard", { value, writable: true, configurable: true, enumerable: true });
++    },
++});
+ const cuidRegex = /^c[^\s-]{8,}$/i;
+ const cuid2Regex = /^[0-9a-z]+$/;
+ const ulidRegex = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
