@@ -51,6 +51,7 @@ export async function jumpToInboxLine(args: Record<string, unknown>, door: Door)
   if (!door.headers?.jump) return { text: 'This host does not jump the view. Nothing moved.', failed: true }
   const came = await door.headers.jump(screen.id, { inbox: { ...line, project: screen.project } })
   if (!came) return { text: 'The page on screen is not listening right now. If Kehikot is in front of the person, try again in a moment.', failed: true }
+  if (came.held) return { text: came.why, failed: false }
   if (!came.ok) return { text: `Nothing moved: ${came.why}`, failed: true }
   jumps.set(0, now)
   ;(door.log ?? ((said: string) => console.info(said)))(`jump: an agent opened the Inbox at ${line.module}/${line.id}`)

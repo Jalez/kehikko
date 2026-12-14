@@ -480,6 +480,7 @@ async function jumpOn(args: Record<string, unknown>, door: Door): Promise<{ text
   }
   const came = await door.headers.jump(screen.id, order)
   if (!came) return refuse('The page on screen is not listening right now. If Kehikot is in front of the person, try again in a moment.')
+  if (came.held) return { text: came.why, failed: false }
   if (!came.ok) return { text: `Nothing moved: ${came.why}`, failed: true }
   if (came.ignored) return { text: `Ignored: ${came.why}`, failed: false }
   jumps.set(0, now)

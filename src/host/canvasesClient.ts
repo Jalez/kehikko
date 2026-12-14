@@ -290,6 +290,23 @@ export interface CanvasWatchers {
 }
 
 /**
+ * The page is hidden and lets go of its news stream (`restWhileAway`): its report stands, and orders
+ * for it are kept on the host until its next stream (`server/page/heldOrders.ts`). Sent before the
+ * stream closes, so an order between the two is never "not listening".
+ */
+function reportResting(kehikko: number): void {
+  lastReport = null
+  void fetch('/host/open', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ page: pageId(), kehikko, resting: true }),
+    keepalive: true,
+  }).catch(() => {
+    /* Not said: an order while it rests is "not listening", as before this. */
+  })
+}
+
+/**
  * Listen for news that something changed under this page, and re-read when it
  * does.
  *
@@ -391,6 +408,7 @@ export function watchCanvases(kehikko: number | null, on: CanvasWatchers): () =>
      open stands. Back: opened again through `connect`, so it is a reopening and
      catches up like one. See `restWhileAway`. */
   const resting = restWhileAway(() => {
+    if (kehikko !== null) reportResting(kehikko)
     if (again !== null) clearTimeout(again)
     again = null
     stream.close()

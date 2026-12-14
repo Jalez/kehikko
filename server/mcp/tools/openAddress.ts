@@ -80,6 +80,7 @@ async function openAddressOn(
         + `shown by the page that has the kehikko open. ${openFirst(door, canvas)} Or try again in a moment.`,
     )
   }
+  if (came.held) return { text: came.why, failed: false }
   if (!came.ok) return { text: `Not opened: ${came.why}`, failed: true }
   return {
     text: `Showed ${args.url} on kehikko ${canvas.id} (${canvas.name}), ${how}: ${came.why || 'the module that shows pages has it.'}`,

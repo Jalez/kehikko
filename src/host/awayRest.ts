@@ -23,15 +23,24 @@
  * as after a host restart. Nothing said while it was away is lost: it is not
  * replayed, it is read again.
  *
- * While it rests, an order for this page (an agent pressing a header item,
- * showing an address, jumping the view) is answered "not listening", as for a
- * page that is not there. A page that is hidden is not the one on screen.
+ * Before letting go it says so (`reportResting`), and the host keeps an
+ * agent's order for it (a press, an address, a jump, a reload) and hands it
+ * over on the stream it opens when it is back (`server/page/heldOrders.ts`).
  *
  * ## When
  *
- * Away is hidden (`visibilityState`) or not focused. Either has to last
- * `AWAY_MS` first, so a glance at another window, a tab switched there and
- * back, costs no reconnection. Back is visible AND focused, at once.
+ * Away is hidden (`visibilityState`), and only that. A window that is merely
+ * not focused stays live: a person watches Kehikot beside the terminal they
+ * type in, and agents' work, the Inbox dot and a jump must land there. Hidden
+ * has to last `AWAY_MS` first, so a tab switched away and back costs no
+ * reconnection. Back is visible, at once.
+ *
+ * In the desktop app the shell turns WebKit's window-occlusion detection off
+ * (kehikko-desktop `src-tauri/src/rendering.rs`), so a window behind others, or
+ * an app that is not frontmost, stays `visible`. What should still make it
+ * hidden there is what orders the window out: minimised to the Dock, or the
+ * app hidden (Cmd-H) — WebKit's own rule, not measured in the shell. In a
+ * browser, a tab switched away from or a minimised window.
  */
 
 /** How long a page is away before its stream is let go. */
@@ -53,20 +62,14 @@ const realTimers: RestTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
-/** The browser's own presence: hidden, or another window has the focus. */
+/** The browser's own presence: hidden or not. Focus is not looked at, on purpose (see above). */
 export function pagePresence(): Presence | null {
-  if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return null
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return null
   return {
-    away: () => document.visibilityState !== 'visible' || !document.hasFocus(),
+    away: () => document.visibilityState !== 'visible',
     listen(changed) {
       document.addEventListener('visibilitychange', changed)
-      window.addEventListener('focus', changed)
-      window.addEventListener('blur', changed)
-      return () => {
-        document.removeEventListener('visibilitychange', changed)
-        window.removeEventListener('focus', changed)
-        window.removeEventListener('blur', changed)
-      }
+      return () => document.removeEventListener('visibilitychange', changed)
     },
   }
 }

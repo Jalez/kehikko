@@ -6,6 +6,7 @@ import { toldIn, type Told } from '../../src/shared/jump.ts'
 import { ARRIVAL_WAIT_MS } from '../../src/shared/navigate.ts'
 import type { AddressOrder, FrameOrder, JumpOrder, PressOrder } from './wake.ts'
 import { at, type RouteTable } from '../base/routes.ts'
+import { HELD_WHY } from './heldOrders.ts'
 
 /**
  * How long a `jump` waits for the page: a switch of project may take
@@ -27,7 +28,8 @@ export const FRAME_LATE = 'The window showing this kehikko did not answer in tim
  * frame, what the page knows of it and, for a reload, how long its new document took to answer
  * (null: it has not).
  */
-export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null } }
+/** `held`: the page rests while hidden, and gets the order when it is back (`heldOrders.ts`); `why` says so. */
+export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null }; held?: boolean }
 
 /**
  * What the modules on an open kehikko have declared for their headers, as
@@ -249,9 +251,9 @@ export class Headers {
   press(
     page: string,
     order: Omit<PressOrder, 'id' | 'page'>,
-    send: (order: PressOrder) => boolean,
+    send: (order: PressOrder) => boolean | 'held',
     waitMs = PRESS_ANSWER_MS,
-  ): Promise<Pressed | null> {
+  ): Promise<Came | null> {
     return this.#ask(
       page,
       (id) => send({ ...order, id, page }),
@@ -269,9 +271,9 @@ export class Headers {
   openAddress(
     page: string,
     order: Omit<AddressOrder, 'id' | 'page'>,
-    send: (order: AddressOrder) => boolean,
+    send: (order: AddressOrder) => boolean | 'held',
     waitMs = PRESS_ANSWER_MS,
-  ): Promise<Pressed | null> {
+  ): Promise<Came | null> {
     return this.#ask(
       page,
       (id) => send({ ...order, id, page }),
@@ -288,7 +290,7 @@ export class Headers {
   jump(
     page: string,
     order: Omit<JumpOrder, 'id' | 'page'>,
-    send: (order: JumpOrder) => boolean,
+    send: (order: JumpOrder) => boolean | 'held',
     waitMs = JUMP_ANSWER_MS,
   ): Promise<Came | null> {
     return this.#ask(
@@ -307,13 +309,13 @@ export class Headers {
   frame(
     page: string,
     order: Omit<FrameOrder, 'id' | 'page'>,
-    send: (order: FrameOrder) => boolean,
+    send: (order: FrameOrder) => boolean | 'held',
     waitMs = FRAME_ANSWER_MS,
   ): Promise<Came | null> {
     return this.#ask(page, (id) => send({ ...order, id, page }), FRAME_LATE, waitMs)
   }
 
-  #ask(page: string, send: (id: string) => boolean, late: string, waitMs: number): Promise<Came | null> {
+  #ask(page: string, send: (id: string) => boolean | 'held', late: string, waitMs: number): Promise<Came | null> {
     const id = crypto.randomUUID()
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -321,11 +323,11 @@ export class Headers {
         resolve({ ok: false, why: late })
       }, waitMs)
       this.#waiting.set(id, { page, resolve, timer })
-      if (!send(id)) {
-        clearTimeout(timer)
-        this.#waiting.delete(id)
-        resolve(null)
-      }
+      const sent = send(id)
+      if (sent === true) return
+      clearTimeout(timer)
+      this.#waiting.delete(id)
+      resolve(sent === 'held' ? { ok: false, held: true, why: HELD_WHY } : null)
     })
   }
 
@@ -348,13 +350,13 @@ export class Headers {
 export interface HeadersDeps {
   /** Whether a stream of this page is open, and a way to write an order to it. See `Wakes`. */
   hears(page: string): boolean
-  send(order: PressOrder): boolean
+  send(order: PressOrder): boolean | 'held'
   /** Write an address order to that page's streams (protocol 2.16.0). Absent: no agent may hand over an address. */
-  sendAddress?(order: AddressOrder): boolean
+  sendAddress?(order: AddressOrder): boolean | 'held'
   /** Write a jump to that page's streams. Absent: no agent may jump the view. */
-  sendJump?(order: JumpOrder): boolean
+  sendJump?(order: JumpOrder): boolean | 'held'
   /** Write a frame order to that page's streams. Absent: no agent may reload a page. */
-  sendFrame?(order: FrameOrder): boolean
+  sendFrame?(order: FrameOrder): boolean | 'held'
   /** Override `PRESS_ANSWER_MS`, for a test. */
   waitMs?: number
 }
@@ -444,7 +446,7 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
         return found ? found.address : undefined
       },
       /* An agent's `open_address`, handed to the page that has the kehikko open. `null`: no such page. */
-      openAddress: (kehikko: number, url: string, title?: string): Promise<Pressed | null> => {
+      openAddress: (kehikko: number, url: string, title?: string): Promise<Came | null> => {
         const found = held.on(kehikko, deps.hears)
         const send = deps.sendAddress
         if (!found || !send) return Promise.resolve(null)
@@ -466,7 +468,7 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
       },
       /* How many listening windows have a kehikko open. */
       windows: (kehikko: number): number => held.windows(kehikko, deps.hears),
-      press: (kehikko: number, module: string, press: Pressing): Promise<Pressed | null> => {
+      press: (kehikko: number, module: string, press: Pressing): Promise<Came | null> => {
         const found = held.on(kehikko, deps.hears)
         if (!found) return Promise.resolve(null)
         return held.press(

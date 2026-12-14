@@ -107,6 +107,8 @@ async function reloadOn(canvas: Canvas, how: string, args: Record<string, unknow
         `kehikko ${canvas.id} (${canvas.name}) is not open in any window that is listening, and a page is reloaded by the window showing it. ${openFirst(door, canvas)}`,
       )
     }
+    /* The window rests while hidden: nothing can be looked at, so the reload itself is kept for it. */
+    if (looked.held) return { text: (await frame(canvas.id, { ...order, do: 'reload' }))?.why ?? looked.why, failed: false }
     if (!looked.ok || !looked.frame) return refuse(looked.ok ? 'The window showing this kehikko could not say how the page stands.' : looked.why.replace(` ${NOTHING_RELOADED}`, ''))
     const used = frameRefusal(seen.name, looked.frame)
     if (used) return refuse(used)

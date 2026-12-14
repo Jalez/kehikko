@@ -3,6 +3,7 @@ import type { PageRead } from '../../src/shared/pageRead.ts'
 import type { SettingsOrder } from '../../src/shared/settingsJump.ts'
 import type { InboxOrder } from '../../src/shared/inboxLine.ts'
 import type { ContentChange } from 'kehikot-module-protocol'
+import { HeldOrders, type OrderKind } from './heldOrders.ts'
 
 /**
  * Telling the page that something other than the page changed a kehikko.
@@ -301,47 +302,61 @@ export class Wakes {
    */
   listen(woken: Woken, page: string | null = null): () => void {
     this.#listeners.add(woken)
-    if (page !== null) this.#pages.set(woken, page)
+    if (page !== null) {
+      this.#pages.set(woken, page)
+      /* A page back from resting: what was kept for it goes down its new stream. */
+      for (const news of this.#held.back(page)) woken(news)
+    }
     return () => {
       this.#listeners.delete(woken)
       this.#pages.delete(woken)
     }
   }
 
-  /** Whether a stream of this page is open right now — whether anything said to it would be heard. */
+  /** Orders kept for pages that let go of their stream while hidden. See `heldOrders.ts`. */
+  #held = new HeldOrders<News>()
+
+  /** Whether a stream of this page is open right now, or it is resting and an order would be kept for it. */
   hears(page: string): boolean {
     for (const listening of this.#pages.values()) if (listening === page) return true
-    return false
+    return this.#held.resting(page)
+  }
+
+  /** The page said it lets go of its stream while hidden (`true`), or reported without resting (`false`). */
+  resting(page: string, rests: boolean): void {
+    if (rests) this.#held.rest(page)
+    else this.#held.awake(page)
   }
 
   /**
    * Hand one page a press to make. Answers whether any stream of that page
    * was written to; `false` is "that page is not listening", which the
-   * caller says rather than waits out.
+   * caller says rather than waits out, and `'held'` is a page resting while
+   * hidden, which gets it when it is back (`heldOrders.ts`).
    *
    * Only that page's streams. Every other listener hears nothing at all —
    * not even that a press happened.
    */
-  press(order: PressOrder): boolean {
-    return this.#order(order.page, { press: order })
+  press(order: PressOrder): boolean | 'held' {
+    return this.#order(order.page, { press: order }, 'press')
   }
 
   /** Hand one page an address an agent asked to have shown. The rule `press` keeps: that page's streams only. */
-  address(order: AddressOrder): boolean {
-    return this.#order(order.page, { address: order })
+  address(order: AddressOrder): boolean | 'held' {
+    return this.#order(order.page, { address: order }, 'address')
   }
 
   /** Hand one page an agent's jump. The rule `press` keeps: that page's streams only. */
-  jump(order: JumpOrder): boolean {
-    return this.#order(order.page, { jump: order })
+  jump(order: JumpOrder): boolean | 'held' {
+    return this.#order(order.page, { jump: order }, 'jump')
   }
 
   /** Hand one page a look at a module's frame, or its reload. The rule `press` keeps: that page's streams only. */
-  frame(order: FrameOrder): boolean {
-    return this.#order(order.page, { frame: order })
+  frame(order: FrameOrder): boolean | 'held' {
+    return this.#order(order.page, { frame: order }, 'frame')
   }
 
-  #order(to: string, news: News): boolean {
+  #order(to: string, news: News, kind: OrderKind): boolean | 'held' {
     let told = false
     for (const [listener, page] of [...this.#pages]) {
       if (page !== to) continue
@@ -352,6 +367,7 @@ export class Wakes {
         /* A closed stream; see `#tell`. */
       }
     }
+    if (!told && this.#held.hold(to, kind, news)) return 'held'
     return told
   }
 
