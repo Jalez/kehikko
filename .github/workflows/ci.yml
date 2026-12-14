@@ -1,0 +1,57 @@
+# The host's checks, as one: the tests (test.yml), the browser tests
+# (browser.yml) and the screenshots (visual.yml), on every pull request and on
+# main, and `ci / result`, which passes only when every one of them passed.
+#
+# `ci / result` is the one name main requires (with `release-note`, which runs
+# on its own because editing a description re-runs it). Before it, main
+# required only the `test` jobs: kehikko#603 merged with a browser shard red
+# and main stayed red for an hour. A job added to any of the three is covered
+# without touching the ruleset. dev/ci/require-host-checks.sh sets the rule.
+#
+# Read-only for the code, no secrets, and not pull_request_target: a fork's
+# pull request runs its own code with a read-only token. `issues: write` is
+# for dev/ci/flaky-issues.ts (a fork's token cannot, and the step says so).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  browser:
+    uses: ./.github/workflows/browser.yml
+
+  visual:
+    uses: ./.github/workflows/visual.yml
+
+  result:
+    name: ci / result
+    if: always()
+    needs: [test, browser, visual]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check passed
+        env:
+          TEST: ${{ needs.test.result }}
+          BROWSER: ${{ needs.browser.result }}
+          VISUAL: ${{ needs.visual.result }}
+        run: |
+          echo "test: $TEST, browser: $BROWSER, visual: $VISUAL"
+          if [ "$TEST" = success ] && [ "$BROWSER" = success ] && [ "$VISUAL" = success ]; then
+            echo "Every check passed."
+          else
+            echo "::error::Not every check passed (test: $TEST, browser: $BROWSER, visual: $VISUAL)."
+            exit 1
+          fi

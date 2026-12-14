@@ -53,7 +53,7 @@ jobs:
       - if: always()
         run: cat "$RUNNER_TEMP/perf-wkwebview/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: perf-wkwebview
