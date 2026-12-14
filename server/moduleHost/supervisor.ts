@@ -59,11 +59,18 @@ import {
  * The preload each Worker runs before its module: it answers the watchdog from the Worker's own
  * event loop. Plain JS written beside the socket at start, since a compiled host has no file of its own
  * to hand a Worker (and Bun takes no `blob:` preload).
+ *
+ * `heapSize` is the heap as of the last collection. With Bun's GC timer off (`BUN_GC_TIMER_DISABLE`,
+ * which the host sets for every module) an idle Worker is never collected, so a leak stays under the
+ * ceiling forever (measured, Bun 1.4.4: 64 MB held read as 48 MB for good). So it collects first:
+ * ~5 ms on 64 MB and 300k objects, once a beat, and no extra wake, since the beat already woke it.
  */
 const SAMPLER = `import { parentPort } from 'node:worker_threads'
 import { heapStats } from 'bun:jsc'
 parentPort?.on('message', (said) => {
-  if (said && said.type === ${JSON.stringify(SAMPLE)}) parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize })
+  if (!said || said.type !== ${JSON.stringify(SAMPLE)}) return
+  Bun.gc(true)
+  parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize })
 })
 `
 
