@@ -279,3 +279,36 @@ describe('replay: Root’s wakes #137 to #210 of 2026-12-14, the afternoon', () 
     for (const fact of forRoot) expect(said.has(fact.kind === 'limit-freed' ? 'limit' : fact.message)).toBe(true)
   })
 })
+
+/**
+ * #885, as its issue tells it (the log is on another computer, so this is rebuilt from the issue's words, one wake a
+ * minute): Root closed run 107, then was told "the run 107 … finished its turn" three times; it closed run 74, had its
+ * report, then was told "the run 74 … finished its turn" three times, nothing new in between.
+ */
+describe('replay: #885, a run told again and again after it was closed', () => {
+  const MIN = 60_000
+  const space = [{ id: 'profiles-admin', name: 'PROFILES & ADMIN DASHBOARD' }]
+  const finished = (start: string): LoggedFact => ({ kind: 'run-finished', start, space })
+  const log: Log = {
+    wakes: [
+      { n: 3529, at: 1 * MIN, facts: [finished('107')] },
+      { n: 3530, at: 2 * MIN, facts: [finished('107')] },
+      { n: 3536, at: 8 * MIN, facts: [finished('107')] },
+      { n: 3541, at: 20 * MIN, facts: [{ kind: 'child-report', from: 'Claude', session: 's74', space, message: 3541, messageKind: 'report' }] },
+      { n: 3544, at: 23 * MIN, facts: [finished('74')] },
+      { n: 3545, at: 24 * MIN, facts: [finished('74')] },
+      { n: 3546, at: 25 * MIN, facts: [finished('74')] },
+    ],
+    closed: { '107': 0, '74': 21 * MIN },
+    depth: { '107': 1, '74': 1 },
+  }
+
+  test('the old rules: seven wakes, six of them a closed run’s turn', () => {
+    expect(replay(log, BEFORE)).toHaveLength(7)
+  })
+
+  test('the new rules: one wake, the report; a closed run’s turn is never said', () => {
+    const after = replay(log, AFTER)
+    expect(after.map((one) => one.facts.map((fact) => fact.kind))).toEqual([['child-report']])
+  })
+})
