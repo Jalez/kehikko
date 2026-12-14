@@ -11,8 +11,7 @@
  * `test/ui/allowlist.json` does not list. Every violation is also written, one JSON line each, to
  * `$SHOTS/ui-invariants/` (or `$KEHIKOT_UI_OUT`), so a failed bee run brings them back.
  *
- *   KEHIKOT_UI_INVARIANTS=report  say everything, fail on nothing (the default for now)
- *   KEHIKOT_UI_INVARIANTS=enforce fail on what the allow list does not hold
+ *   KEHIKOT_UI_INVARIANTS=report  say everything, fail on nothing (measuring)
  *   KEHIKOT_UI_INVARIANTS=off     do nothing
  *
  * `globalThis.kehikotUi.take(page)` hands a script the new violations of a page so far, checked again now: the
@@ -22,9 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/* Report-only by default until the browser rules are stable by run (main went red on run-to-run selectors):
-   every violation is said and written, none fails. `KEHIKOT_UI_INVARIANTS=enforce` gates again. */
-const MODE = process.env.KEHIKOT_UI_INVARIANTS ?? 'report'
+const MODE = process.env.KEHIKOT_UI_INVARIANTS ?? 'enforce'
 const HOST = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 if (MODE !== 'off') await arm()

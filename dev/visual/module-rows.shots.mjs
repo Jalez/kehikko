@@ -1,17 +1,20 @@
 /*
  * Screenshots of the module list ("Kehikko modules") with a row that has an update (its Update button and blue
- * border) and a row just updated (its "Updated" badge before Deprecated; no scope chip), at 380, 280 and 200
+ * border) and a row just updated (its green border and "What's new" badge before Deprecated; no scope chip), at 380, 280 and 200
  * pixels, light and dark. Drawn by Vite from `dev/visual/module-rows.html` with the real theme and components; run in
  * GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
  * At every width it fails when the page scrolls sideways, when a name is squeezed to more than two lines by the
- * status and the Update button beside it, when "Updated" sits under the name although there is room
- * for it beside the name, when a row shows a scope chip, when the row with an update has no visible border or another row has one, or when the rows'
- * borders are not the same width (the border must not move anything).
+ * status and the Update button beside it, when "What's new" sits under the name although there is room
+ * for it beside the name, when a row shows a scope chip, when the row with an update or the row just updated has no
+ * visible border, when those two borders are the same colour, when the plain row has one, when the row just updated
+ * has a line under its name, or when the rows' borders are not the same width (the border must not move anything).
+ *
+ *     PRINT_SHOTS=1 node dev/visual/module-rows.shots.mjs   # also prints each as base64, for bee
  *
  *     node dev/visual/module-rows.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +25,7 @@ const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
 const OFFERED = 'kehikot.example'
 const UPDATED = 'kehikot.release-notes'
+const PRINT = process.env.PRINT_SHOTS === '1'
 
 mkdirSync(OUT, { recursive: true })
 const { createServer } = await import('vite')
@@ -74,27 +78,35 @@ try {
           offered,
           /* A row's scope is said where it is changed (the settings window, the Container menu), never as a chip here. */
           scopeChips: document.querySelectorAll('[data-module-row] [data-testid="module-scope"]').length,
+          /* Just updated, the badge is all of it: no version line, no What's new line, no headline under the name. */
+          updatedUnder: Boolean(row?.querySelector('[data-module-under] > *, [data-inline-update-change], [data-testid="updates-level"]')),
         }
       }, { offered: OFFERED, updated: UPDATED })
       measured[name] = fit
       console.log(`${name}: ${JSON.stringify(fit)}`)
       const offeredRow = fit.rows.find((one) => one.id === OFFERED)
-      const others = fit.rows.filter((one) => one.id !== OFFERED)
+      const updatedRow = fit.rows.find((one) => one.id === UPDATED)
+      const others = fit.rows.filter((one) => one.id !== OFFERED && one.id !== UPDATED)
       const widths = new Set(fit.rows.map((one) => one.width))
       if (fit.scrolls) failures.push(`${name}: the page scrolls sideways`)
       if (fit.scopeChips) failures.push(`${name}: ${fit.scopeChips} rows show a scope chip`)
       /* These names are one or two words: more than two lines is a name squeezed by what is beside it. */
       for (const one of fit.rows) if (one.nameHeight > 45) failures.push(`${name}: ${one.id}'s name is squeezed to ${one.nameHeight}px high`)
-      if (!fit.beside && fit.room) failures.push(`${name}: "Updated" is under the name although it fits beside it`)
+      if (!fit.beside && fit.room) failures.push(`${name}: "What's new" is under the name although it fits beside it`)
       if (!offeredRow?.seen) failures.push(`${name}: the row with an update has no visible border (${offeredRow?.border})`)
-      if (others.some((one) => one.seen)) failures.push(`${name}: a row without an update has a visible border`)
+      if (!updatedRow?.seen) failures.push(`${name}: the row just updated has no visible border (${updatedRow?.border})`)
+      if (updatedRow?.border === offeredRow?.border) failures.push(`${name}: the row just updated has the offered row's border colour`)
+      if (fit.updatedUnder) failures.push(`${name}: the row just updated has a line under its name`)
+      if (others.some((one) => one.seen)) failures.push(`${name}: a plain row has a visible border`)
       if (widths.size !== 1 || widths.has('0px')) failures.push(`${name}: the rows' borders differ or are absent (${[...widths].join(', ')})`)
       await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
+      if (PRINT) console.log(`SHOT ${name} ${readFileSync(join(OUT, `${name}.png`)).toString('base64')}`)
       shots += 1
-      /* The "Updated" badge's tooltip, over the same rows. */
+      /* The just-updated badge's tooltip, over the same rows. */
       await page.locator(`[data-module-row="${UPDATED}"] [data-module-updated]`).focus()
       await page.waitForTimeout(250)
       await page.screenshot({ path: join(OUT, `${name}-tooltip.png`), fullPage: true })
+      if (PRINT) console.log(`SHOT ${name}-tooltip ${readFileSync(join(OUT, `${name}-tooltip.png`)).toString('base64')}`)
       shots += 1
       await page.close()
     }
@@ -109,3 +121,4 @@ if (failures.length) {
   console.error(`The module rows do not hold:\n${failures.join('\n')}`)
   process.exit(1)
 }
+console.log('the module rows hold')

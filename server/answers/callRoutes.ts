@@ -48,6 +48,8 @@ export interface CallRouteDeps {
   records?: AnswerDeps['records']
   /** The spaces' map, read (protocol 2.132.0). Absent: refused with a sentence. */
   spaces?: AnswerDeps['spaces']
+  /** Protocol 2.179.0: a module said the place or facts of one of its sessions moved (`content.changed`, topic `facts`). */
+  factsTold?(module: string, token: string): unknown
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
@@ -168,7 +170,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
         /* A module's report of its own write. Signed with the module that
            asked, and the watcher is told so the file event for the same
            write says nothing more. */
-        report: (module, root, epic) => {
+        report: (module, root, epic, facts) => {
+          if (facts !== undefined) return void deps.factsTold?.(module, facts)
           contentWatch.reported(root, module)
           contents.announce(root, module, epic)
         },

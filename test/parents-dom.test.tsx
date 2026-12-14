@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import type { SpaceNode } from 'kehikot-module-protocol'
+import { NEWS_SAFETY_MS, type SpaceNode } from 'kehikot-module-protocol'
 
 import type { ParentLine, ParentsView } from '../src/shared/orchestrator.ts'
 
@@ -426,7 +426,7 @@ if (!inChild) {
       })
     }
 
-    test('the parents are pushed, never polled: no timer, and read again on the spaces’ news and the page’s reads’ news', async () => {
+    test('the parents are pushed: read again on the page’s reads’ news, not on the spaces’ news, and one slow safety-net timer', async () => {
       const { useParents } = await import('../src/canvas/SubSpaces.tsx')
       const { announceSpacesChanged } = await import('../src/host/spacesNews.ts')
       const { announceReadsChanged } = await import('../src/host/readsNews.ts')
@@ -445,8 +445,10 @@ if (!inChild) {
         mount(<Probe />)
         await settle()
         expect(loads).toBe(1)
+        /* Protocol 2.179.0: the spaces' news moves the parents' view only through the host's `reads: parents`. */
         act(() => announceSpacesChanged(1))
         await settle()
+        expect(loads).toBe(1)
         act(() => announceReadsChanged(1, 'parents'))
         await settle()
         /* Another read's news, or another project's, reads nothing again. */
@@ -454,8 +456,9 @@ if (!inChild) {
         await settle()
         act(() => announceSpacesChanged(2))
         await settle()
-        expect(loads).toBe(3)
-        expect(intervals).toEqual([])
+        expect(loads).toBe(2)
+        /* Push is never the only way: one timer, on the safety net's slow clock (`followParents`). */
+        expect(intervals.map((args) => (args as unknown[])[1])).toEqual([NEWS_SAFETY_MS])
       } finally {
         window.setInterval = real
         globalThis.setInterval = realGlobal

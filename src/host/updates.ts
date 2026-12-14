@@ -542,7 +542,7 @@ async function reason(response: Response): Promise<string> {
  */
 export type Outcome =
   | { kind: 'updated'; note: string; restart: 'host' | null; installFailed: string | null }
-  | { kind: 'failed'; why: string; detail?: string[]; retry?: boolean; /** Refused because it is kept: "Restart anyway" is offered. */ kept?: boolean }
+  | { kind: 'failed'; why: string; detail?: string[]; retry?: boolean; /** Refused because it is kept: "Restart anyway" is offered. */ kept?: boolean; /** Not a failure: updated, and kept running on the version before (`previous`). */ previous?: boolean }
 
 /**
  * Whether a checkout gets a row of its own in the panel: it is behind, it

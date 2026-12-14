@@ -21,8 +21,8 @@
     },
     {
       "rule": "axe:aria-required-children",
-      "where": "#radix-*",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
+      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › div[role=\"listbox\"] *",
+      "why": "The space picker’s listbox holds rows that are not options.",
       "ref": "gh#844"
     },
     {
@@ -36,12 +36,6 @@
       "where": "div[role=\"menu\"][data-slot=\"dropdown-menu-content\"] \"A–ZRecentprojects ordered recently visit\"",
       "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
       "ref": "gh#844"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "where": ".max-w-#",
-      "why": "Text below the contrast ratio axe asks for.",
-      "ref": "gh#843"
     },
     {
       "rule": "axe:color-contrast",
@@ -63,6 +57,12 @@
     },
     {
       "rule": "axe:color-contrast",
+      "where": "div[role=\"group\"][data-slot=\"dropdown-menu-group\"] › div[role=\"menuitem\"][data-item=\"compile\"] › span \"#.# s · p. #/#\"",
+      "why": "A run’s result beside its label in a header menu, below the contrast ratio axe asks for.",
+      "ref": "gh#843"
+    },
+    {
+      "rule": "axe:color-contrast",
       "where": "div[role=\"status\"][data-testid=\"module-cover\"] › p \"http://*",
       "why": "The module cover’s address line, below the contrast ratio axe asks for.",
       "ref": "gh#843"
@@ -75,8 +75,8 @@
     },
     {
       "rule": "axe:nested-interactive",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › div[role=\"option\"] *",
-      "why": "Each space row of the space picker is an option that holds buttons.",
+      "where": "*div[role=\"option\"]*",
+      "why": "Each space row of the space picker is an option that holds buttons, wherever the picker is drawn (a popover, or the whole window at 200 px).",
       "ref": "gh#844"
     },
     {
