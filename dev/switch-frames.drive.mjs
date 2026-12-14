@@ -1,5 +1,5 @@
 /*
- * What a switch looks like, frame by frame: a kehikko switch, an epic switch
+ * What a switch looks like, frame by frame: a kehikko switch, a space switch
  * and a project switch, in WebKit and Chromium, light and dark — recorded,
  * cut at fixed times after the press, and measured for a dark flash. And the
  * pages at twice the device pixel ratio, at rest, before and after a switch.
@@ -49,7 +49,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { PROJECT_MENU } from './bar-controls.mjs'
+import { HERE, hereName, PROJECT_MENU } from './bar-controls.mjs'
 import { bootHost, scratch, stop } from './scratch-host.mjs'
 
 const OUT = process.argv[2] ?? process.env.OUT ?? '/tmp/kehikko-switch-frames'
@@ -148,8 +148,9 @@ const placing = []
 async function switches(page) {
   const done = []
   placing.length = 0
-  const one = async (what, open, item) => {
+  const one = async (what, open, item, then = async () => {}) => {
     await pressAt(page, open)
+    await then()
     await item.waitFor({ state: 'visible' })
     await page.waitForTimeout(500)
     await page.evaluate(MARK)
@@ -162,9 +163,14 @@ async function switches(page) {
     done.push(what)
   }
   await one('kehikko', page.locator('button[aria-label="switch kehikko"]'), page.locator('[role="menuitem"]', { hasText: 'Tall' }).first())
-  const epic = page.locator('button[aria-label="the epic this project is on"]')
-  const other = (await epic.innerText()).includes('Results') ? 'Methods' : 'Results'
-  await one('epic', epic, page.locator('[role^="menuitem"]', { hasText: other }).first())
+  /* A space switch, from the space picker that where you are opens (`bar-controls.mjs`), at its top level. */
+  const [slug, title] = (await hereName(page)).includes('Results') ? ['methods', 'Methods'] : ['results', 'Results']
+  const up = async () => {
+    await page.waitForSelector('[data-space-picker]')
+    const top = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await top.count()) await top.click()
+  }
+  await one('space', page.locator(HERE), page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first(), up)
   await one('project', page.locator(PROJECT_MENU).first(), page.locator('[role="menuitem"]', { hasText: 'project-b' }).first())
   /* And back where it started, for the next browser. */
   await pressAt(page, page.locator(PROJECT_MENU).first())
