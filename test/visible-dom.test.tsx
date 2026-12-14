@@ -140,10 +140,10 @@ describe('the layer of pages', () => {
       const { render, frame } = await layer()
       await render({})
       expect(told.at(-1)).toBe(true)
-      expect(frame().style.visibility).toBe('visible')
+      expect(frame().style.opacity).toBe('1')
       /* The person went to a kehikko this module is not on: kept, hidden. */
       await render({ away: true, shown: false })
-      expect(frame().style.visibility).toBe('hidden')
+      expect(frame().style.opacity).toBe('0')
       expect(told.at(-1)).toBe(false)
       /* And back. */
       await render({})

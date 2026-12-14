@@ -17,6 +17,7 @@ import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { CLEARING_ACTS, CLEARING_CHOICES, CLEARING_LIMITS, CLEARING_MODULE, clearingAfter, keyOf } from '../src/shared/clearing.ts'
 import { isHostEntry, isHostQuestion } from '../src/shared/hostIds.ts'
+import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { isDismissed, isLive, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, logRowOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 
@@ -195,6 +196,9 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     const done = await call('propose_clearing', { ids: ['m.tests/t1', 'b.agent/j1', 'm.tests/t1'], why: 'These finished an hour ago.' }, doorOf(hereOf('c1')))
     expect(done.failed).toBe(false)
     expect(done.text).toContain('Nothing was cleared')
+    /* Where its button is, and how to take the person there (kehikko#743). */
+    expect(done.text).toContain('the line “Agent proposes clearing 2 items”, its button “Clear them”')
+    expect(done.text).toContain('jump with inbox: { module: "kehikko.clearing", id: "proposal:1" }')
     expect(away()).toEqual([])
     const [proposal, ...rest] = host()
     expect(rest).toEqual([])
@@ -236,6 +240,18 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     expect(again.text).toContain('is Kehikot’s own')
   })
 
+  /* #785: tracker notices are the host's own too, but the person would dismiss them one by one otherwise. */
+  test('a tracker notice may be proposed, and the person’s Clear them puts it away', async () => {
+    seed()
+    inbox.report(project.id, TRACKER_NOTICES_MODULE, 'Tracker', [item('gitlab:gitlab.example.org/group/app!5851', undefined, { label: '!5851 · review requested from you' })], { origin: 'host' })
+    const key = `${TRACKER_NOTICES_MODULE}/gitlab:gitlab.example.org/group/app!5851`
+    const proposed = await call('propose_clearing', { ids: [key], why: 'approved after the latest request' }, doorOf(hereOf('c1')))
+    expect(proposed.failed).toBe(false)
+    const record = host().find((one) => one.id === 'proposal:1')!
+    expect((await desk.answer(project.id, record, CLEARING_CHOICES.yes)).ok).toBe(true)
+    expect(away()).toEqual([key])
+  })
+
   test('a hostile why is text: one line, nothing unseen, no markup drawn; past 200 refused; past 50 ids refused', async () => {
     seed()
     const tooLong = await call('propose_clearing', { ids: ['b.agent/j1'], why: 'x'.repeat(CLEARING_LIMITS.WHY + 1) }, doorOf(hereOf('c1')))
@@ -258,12 +274,23 @@ describe('propose_clearing files one proposal of the host’s own; the person de
     expect(shown.go).toBeUndefined()
   })
 
-  test('one open proposal per conversation; five per project an hour', async () => {
+  test('one open proposal per conversation, which a second call adds to (#746); five new per project an hour', async () => {
     seed()
     expect((await call('propose_clearing', { ids: ['b.agent/j1'], why: 'a' }, doorOf(hereOf('c1')))).failed).toBe(false)
-    const twice = await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf('c1')))
-    expect(twice.failed).toBe(true)
-    expect(twice.text).toContain('has a proposal open already')
+    const asked = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!
+    clock += 1000
+    const twice = await call('propose_clearing', { ids: ['m.tests/t1', 'b.agent/j1'], why: 'b' }, doorOf(hereOf('c1')))
+    expect(twice.failed).toBe(false)
+    expect(twice.text).toContain('Added 1 item to your open proposal (proposal 1), which now names 2 items')
+    /* Still ONE proposal, naming both, with both reasons, and asked again. */
+    const open = inbox.open(project.id).filter((one) => one.module === CLEARING_MODULE)
+    expect(open.map((one) => one.id)).toEqual(['proposal:1'])
+    expect(open[0]!.label).toContain('proposes clearing 2 items')
+    expect(open[0]!.detail).toBe('Its reason: “a Also: b”')
+    expect(open[0]!.entered).toBeGreaterThan(asked.entered)
+    /* The same items again add nothing; past the limit adds nothing, and says so. */
+    expect((await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf('c1')))).text).toContain('Nothing was added')
+    expect(inbox.open(project.id).filter((one) => one.module === CLEARING_MODULE)).toHaveLength(1)
     for (const conversation of ['c2', 'c3', 'c4', 'c5']) {
       expect((await call('propose_clearing', { ids: ['m.tests/t1'], why: 'b' }, doorOf(hereOf(conversation)))).failed).toBe(false)
     }
@@ -321,6 +348,21 @@ describe('the person answers a proposal, on a fresh press, from the page alone',
     expect(((await undone!.json()) as { result: unknown }).result).toEqual({ outcome: 'done', changed: 2, why: '' })
     expect(away()).toEqual([])
     expect(host()).toEqual([])
+  })
+
+  test('a press on a proposal as it was before items were added to it clears nothing (#746)', async () => {
+    seed()
+    await call('propose_clearing', { ids: ['m.tests/t1'], why: 'tidy' }, doorOf(hereOf('c1')))
+    const seen = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!.entered
+    clock += 1000
+    await call('propose_clearing', { ids: ['a.agent/i3'], why: 'tidy' }, doorOf(hereOf('c1')))
+    const stale = await answer({ choice: 0, entered: seen, pressed: true })
+    expect(stale!.status).toBe(409)
+    expect(((await stale!.json()) as { why: string }).why).toContain('asked again since you saw it')
+    expect(away()).toEqual([])
+    const now = inbox.entry(project.id, CLEARING_MODULE, 'proposal:1')!.entered
+    expect((await answer({ choice: 0, entered: now, pressed: true }))!.status).toBe(200)
+    expect(away()).toEqual(['a.agent/i3', 'm.tests/t1'])
   })
 
   test('Keep them clears nothing; neither does a choice it does not offer', async () => {
@@ -452,5 +494,39 @@ describe('read_inbox and close_my_items agree on whose an item is (#588)', () =>
       const read = await call('read_inbox', { kehikko: canvasId(), scope: 'everywhere', earlier: 0 }, doorOf(hereOf('c1', 'a.agent', project, { space: at.space })))
       expect(marksOf(read.text)).toEqual(PLACES.map((_, n) => `a.agent/i${n}`))
     }
+  })
+})
+
+describe('jump with inbox: the person taken to a line of Kehikot’s own, its buttons lit (kehikko#743)', () => {
+  const jumping = (orders: unknown[], answer: { ok: boolean; why: string } | null = { ok: true, why: '' }): Door => {
+    const screen = listCanvases(db).find((one) => one.project === project.id)!
+    return {
+      ...doorOf(hereOf('c1')),
+      which: () => ({ ok: true, id: screen.id }),
+      jumps: new Map(),
+      now: () => clock,
+      headers: { jump: async (kehikko: number, order: unknown) => (orders.push({ kehikko, order }), answer) },
+    } as unknown as Door
+  }
+
+  test('a proposal’s line: opened on the page on screen, by its module and id; nothing is answered', async () => {
+    seed()
+    await call('propose_clearing', { ids: ['m.tests/t1'], why: 'Done.' }, doorOf(hereOf('c1')))
+    const orders: unknown[] = []
+    const went = await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:1' } }, jumping(orders))
+    expect(went.failed).toBe(false)
+    expect(went.text).toContain('Opened the person’s Inbox at the line “Agent proposes clearing 1 item”')
+    expect(orders).toEqual([{ kehikko: listCanvases(db).find((one) => one.project === project.id)!.id, order: { inbox: { module: CLEARING_MODULE, id: 'proposal:1', project: project.id } } }])
+    expect(away()).toEqual([])
+  })
+
+  test('refused: not a line of Kehikot’s own that waits for a press, one not there, a bad shape, or with a place too', async () => {
+    seed()
+    const orders: unknown[] = []
+    expect((await call('jump', { inbox: { module: 'm.tests', id: 't1' } }, jumping(orders))).text).toContain('not one of Kehikot’s own that waits')
+    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:9' } }, jumping(orders))).text).toContain('no open line of Kehikot’s own')
+    expect((await call('jump', { inbox: 'proposal:1' }, jumping(orders))).text).toContain('inbox is { module, id }')
+    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:1' }, space: 'auth' }, jumping(orders))).text).toContain('name one or the other')
+    expect(orders).toEqual([])
   })
 })

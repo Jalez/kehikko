@@ -149,16 +149,57 @@ export function configFile(projectPath: string | null | undefined): string | nul
 
 export type ConfigRead = { ok: true; config: TrackerConfig } | { ok: false; file: string; why: string }
 
-/** The project's tracker file, or the defaults when there is none. A broken file says why. */
+/** Frozen all the way down: what `readConfig` hands out is shared by every caller, and none may change it. */
+function frozen<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const inner of Object.values(value)) frozen(inner)
+    Object.freeze(value)
+  }
+  return value
+}
+
+const DEFAULTS: ConfigRead = frozen({ ok: true, config: fileSchema.parse({ version: 1 }) })
+
+/**
+ * What each project's tracker file last read as, with the stamp (inode, size, time) it was read at. The reading asks it
+ * on every tick and every read, per project: read, parsed and held to its schema each time, it was a synchronous read
+ * of the disk on the loop for an answer that changes when a person edits sources. Now one stat when it has not changed;
+ * read again when the stamp moved, or when it changed so recently (`RACY_MS`) that a second write could share the stamp
+ * — as `registrations.ts` keeps registration files. A stat rather than the `.kehikot` watch, because a watch on a Mac
+ * misses a write made just after it opens (`kehikotEvents.ts`), and a missed edit here would read sources a person
+ * turned off.
+ */
+const configKept = new Map<string, { stamp: string; read: ConfigRead }>()
+const RACY_MS = 2_000
+
+/** The project's tracker file, or the defaults when there is none. A broken file says why. Never change what it answers: it is shared (`configKept`). */
 export function readConfig(projectPath: string): ConfigRead {
   const file = configFile(projectPath)
-  const defaults = fileSchema.parse({ version: 1 })
-  if (!file) return { ok: true, config: defaults }
+  if (!file) return DEFAULTS
+  let stamp: string
+  let changed: number
+  try {
+    const about = statSync(file)
+    stamp = `${about.ino}:${about.size}:${about.mtimeMs}`
+    changed = about.mtimeMs
+  } catch {
+    configKept.delete(file)
+    return DEFAULTS
+  }
+  const kept = configKept.get(file)
+  if (kept && kept.stamp === stamp) return kept.read
+  const read = frozen(readConfigFile(file))
+  if (Date.now() - changed > RACY_MS) configKept.set(file, { stamp, read })
+  else configKept.delete(file)
+  return read
+}
+
+function readConfigFile(file: string): ConfigRead {
   let text: string
   try {
     text = readFileSync(file, 'utf8')
   } catch {
-    return { ok: true, config: defaults }
+    return DEFAULTS
   }
   try {
     const parsed = fileSchema.safeParse(JSON.parse(text))

@@ -1,4 +1,5 @@
-import { isHostQuestion } from './hostIds.ts'
+import { isHostEntry, isHostQuestion } from './hostIds.ts'
+import { TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
 
 /**
  * An agent clearing items from the person's Inbox, in the two narrow ways the person allowed — the words
@@ -24,7 +25,7 @@ export const CLEARING_LIMITS = {
   IDS: 50,
   /** A proposal's `why`, in characters. */
   WHY: 200,
-  /** Open proposals per conversation. */
+  /** Open proposals per conversation: a second call adds its items to the open one (#746). */
   OPEN_PER_CONVERSATION: 1,
   /** Proposals per project in an hour. */
   PER_HOUR: 5,
@@ -37,14 +38,23 @@ export const CLEARING_LIMITS = {
 export const CLEARING_ACTS = {
   closed: 'closed by its conversation',
   cleared: 'cleared on a proposal',
+  /** A needs-decision item put away by the host because its conversation started a new turn: it got its answer (`server/inbox/wentOn.ts`). */
+  wentOn: 'answered: its conversation went on',
   back: 'brought back',
 } as const
 export type ClearingAct = (typeof CLEARING_ACTS)[keyof typeof CLEARING_ACTS]
-export const isClearingAct = (act: string | null | undefined): act is typeof CLEARING_ACTS.closed | typeof CLEARING_ACTS.cleared =>
-  act === CLEARING_ACTS.closed || act === CLEARING_ACTS.cleared
+export const isClearingAct = (act: string | null | undefined): act is Exclude<ClearingAct, typeof CLEARING_ACTS.back> =>
+  act === CLEARING_ACTS.closed || act === CLEARING_ACTS.cleared || act === CLEARING_ACTS.wentOn
 
 /** The choices of a proposal, exactly. */
 export const CLEARING_CHOICES = { yes: 'Clear them', no: 'Keep them' } as const
+
+/**
+ * Whether an item may be put away by an agent's clearing (a proposal the person accepts, or its Undo): any module's, and
+ * of the host's own only the tracker notices (#785) — what the person would dismiss by hand, one by one, otherwise. Never
+ * a question of the host's, its proposals or its other lists.
+ */
+export const clearable = (entry: { module: string; origin?: string }): boolean => !isHostEntry(entry) || entry.module === TRACKER_NOTICES_MODULE
 
 /** A key as `read_inbox` prints it. */
 export const keyText = (one: { module: string; id: string }): string => `${one.module}/${one.id}`
@@ -85,7 +95,11 @@ export const clearingAfter = (entry: { module: string; id: string; origin?: stri
 
 /** An Earlier row of an item an agent put away, in words: how and who (`by`, the agent's registered name). */
 export const clearedWords = (act: string | undefined, by: string | undefined): string =>
-  act === CLEARING_ACTS.cleared ? `cleared: ${by || 'an agent'} proposed it, you accepted` : `closed by its own conversation (${by || 'an agent'})`
+  act === CLEARING_ACTS.cleared
+    ? `cleared: ${by || 'an agent'} proposed it, you accepted`
+    : act === CLEARING_ACTS.wentOn
+      ? 'answered: its conversation started a new turn'
+      : `closed by its own conversation (${by || 'an agent'})`
 
 /** "1 item", "6 items". */
 export const itemsWord = (n: number): string => `${n} item${n === 1 ? '' : 's'}`

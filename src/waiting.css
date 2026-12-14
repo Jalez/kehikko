@@ -1,0 +1,147 @@
+/*
+ * The waits: a module's icon moving its own way on its cover (`canvas/CoverMotion.tsx`, the motion
+ * picked in `host/coverMotion.ts`), the cover giving way to the page, skeleton rows for a list being
+ * read (`components/ui/skeleton.tsx`) and the bar along the canvas while a switch prepares.
+ *
+ * Only transform and opacity move, so every motion here runs on the compositor and none of it lays
+ * out or paints the page again. No timer drives any of it. Under `prefers-reduced-motion` the icon is
+ * still, the cover gives way at once and the skeletons and the bar hold still: the words say the rest.
+ */
+
+.cover-motion .cover-ring,
+.cover-motion .cover-orbit,
+.cover-motion .cover-sweep,
+.cover-motion .cover-shadow {
+  display: none;
+}
+.cover-motion .cover-glyph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.cover-motion * {
+  animation-duration: var(--cover-cycle, 2.8s);
+  animation-delay: var(--cover-offset, 0s);
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+/* breathe: the icon fills its lungs. */
+.cover-motion[data-cover-motion='breathe'] > .cover-glyph { animation-name: cover-breathe; }
+@keyframes cover-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.55; }
+  50% { transform: scale(1); opacity: 1; }
+}
+
+/* orbit: a dot circles a still icon. */
+.cover-motion[data-cover-motion='orbit'] > .cover-glyph { opacity: 0.85; }
+.cover-motion[data-cover-motion='orbit'] > .cover-orbit {
+  display: block;
+  position: absolute;
+  inset: -22%;
+  animation-name: cover-spin;
+  animation-timing-function: linear;
+  animation-duration: calc(var(--cover-cycle, 2.8s) * 0.8);
+}
+.cover-motion[data-cover-motion='orbit'] > .cover-orbit::before {
+  content: '';
+  position: absolute;
+  left: 44%;
+  top: 0;
+  width: 12%;
+  height: 12%;
+  border-radius: 50%;
+  background: currentColor;
+}
+@keyframes cover-spin { to { transform: rotate(360deg); } }
+
+/* sweep: a band of light crosses a dim icon — a window moving one way, the copy in it the other. */
+.cover-motion[data-cover-motion='sweep'] > .cover-glyph { opacity: 0.4; }
+.cover-motion[data-cover-motion='sweep'] > .cover-sweep {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  overflow: hidden;
+  animation-name: cover-window;
+  animation-timing-function: cubic-bezier(0.6, 0, 0.4, 1);
+}
+.cover-motion[data-cover-motion='sweep'] > .cover-sweep > .cover-glyph {
+  right: auto;
+  width: 222.2%;
+  animation-name: cover-window-back;
+  animation-timing-function: cubic-bezier(0.6, 0, 0.4, 1);
+}
+@keyframes cover-window { 0% { transform: translateX(-100%); } 70%, 100% { transform: translateX(222.2%); } }
+@keyframes cover-window-back { 0% { transform: translateX(45%); } 70%, 100% { transform: translateX(-100%); } }
+
+/* ripple: rings spread out from behind the icon. */
+.cover-motion[data-cover-motion='ripple'] > .cover-glyph { transform: scale(0.7); }
+.cover-motion[data-cover-motion='ripple'] > .cover-ring {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation-name: cover-ripple;
+  animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+}
+.cover-motion[data-cover-motion='ripple'] > .cover-ring + .cover-ring {
+  animation-delay: calc(var(--cover-offset, 0s) - var(--cover-cycle, 2.8s) / 2);
+}
+@keyframes cover-ripple {
+  0% { transform: scale(0.55); opacity: 0.5; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+/* hop: a small hop, with its shadow under it. */
+.cover-motion[data-cover-motion='hop'] > .cover-glyph { animation-name: cover-hop; }
+.cover-motion[data-cover-motion='hop'] > .cover-shadow {
+  display: block;
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: -14%;
+  height: 6%;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+  animation-name: cover-shadow;
+}
+@keyframes cover-hop {
+  0%, 55%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-14%); }
+  40% { transform: translateY(0) scale(1.03, 0.97); }
+}
+@keyframes cover-shadow {
+  0%, 55%, 100% { transform: scaleX(1); opacity: 0.25; }
+  25% { transform: scaleX(0.6); opacity: 0.1; }
+}
+
+/* sway: a slow pendulum from the icon's foot. */
+.cover-motion[data-cover-motion='sway'] > .cover-glyph { transform-origin: 50% 100%; animation-name: cover-sway; }
+@keyframes cover-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+/* The cover giving way: the page is already shown beneath; the cover fades over it (`COVER_LEAVE_MS`). */
+.cover-leaving, .cover-leaving * { pointer-events: none !important; }
+.cover-leaving { animation: cover-leave 240ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+.cover-leaving .cover-motion { animation: cover-leave-icon 240ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+@keyframes cover-leave { to { opacity: 0; } }
+@keyframes cover-leave-icon { to { transform: scale(1.06); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cover-motion *,
+  .cover-leaving,
+  .cover-leaving .cover-motion { animation: none !important; }
+  .cover-motion .cover-ring,
+  .cover-motion .cover-orbit,
+  .cover-motion .cover-sweep,
+  .cover-motion .cover-shadow { display: none !important; }
+  .cover-motion > .cover-glyph { opacity: 1 !important; transform: none !important; }
+}

@@ -16,7 +16,7 @@ describe('what a container shows', () => {
   })
 
   test('a framed page that has not answered yet is covered as loading — first load or any later one', () => {
-    expect(showing(said(), undefined)).toEqual({ kind: 'cover', state: 'loading' })
+    expect(showing(said(), undefined)).toEqual({ kind: 'cover', state: 'loading', connecting: true })
   })
 
   test('everything the host is doing that ends on its own is the same cover, saying which', () => {
@@ -284,6 +284,13 @@ describe('what a notice says and offers', () => {
     const line = 'kehikot.source was started and is still running, but has not answered at http://127.0.0.1:7980.'
     expect(noticeOf(notice(line), { detail: ['compiling…'] })).toEqual({ line, detail: ['compiling…'], offer: 'start' })
     expect(noticeOf(notice('not running'), {})).toEqual({ line: 'not running', detail: undefined, offer: 'start' })
+  })
+
+  test('a module that is running and busy is offered nothing: its sentence says so, and it comes back by itself', () => {
+    const line = 'kehikot.claude is running at http://127.0.0.1:20452 but did not answer within 2.5 s. It is busy, not stopped.'
+    expect(noticeOf(notice(line), { busy: true, detail: ['compiling…'] })).toEqual({ line, offer: null })
+    expect(noticeOf({ ...notice(line), page: true }, { busy: true }).offer).toBeNull()
+    expect(noticeOf({ ...notice(line), restartFailed: ['boom'] }, { busy: true }).offer).toBe('retry-restart')
   })
 
   test('an incompatible module is offered nothing: the panel says which side to update', () => {

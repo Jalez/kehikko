@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -61,10 +62,51 @@ export function agentConfigFile(env: Record<string, string | undefined> = proces
  * one this host has an opinion on.
  */
 export function agentKnows(file = agentConfigFile()): Map<string, unknown> {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return new Map()
+  }
+  return knownIn(text)
+}
+
+/**
+ * `agentKnowsRead`'s last reading per file, with the stamp (inode, size, time) it was read at: the person's config is
+ * megabytes, and every `POST /host/place` asks it. Read and parsed again only when the stamp moved, or when the file
+ * changed so recently that a second write in the same tick of its clock could hide behind the same stamp (`RACY_MS`, as
+ * `registrations.ts` keeps registration files).
+ */
+const knowsKept = new Map<string, { stamp: string; known: Map<string, unknown> }>()
+const RACY_MS = 2_000
+
+/**
+ * `agentKnows`, read without holding the event loop: for a request path (`POST /host/place`, which an agent module
+ * waits on when it starts or resumes a conversation, #691). The person's config can be megabytes: one stat when it has
+ * not changed since the last call (`knowsKept`), the whole file only when it has.
+ */
+export async function agentKnowsRead(file = agentConfigFile()): Promise<Map<string, unknown>> {
+  const about = await stat(file).catch(() => null)
+  if (!about) {
+    knowsKept.delete(file)
+    return new Map()
+  }
+  const stamp = `${about.ino}:${about.size}:${about.mtimeMs}`
+  const kept = knowsKept.get(file)
+  if (kept && kept.stamp === stamp) return new Map(kept.known)
+  const text = await Bun.file(file).text().catch(() => null)
+  if (text === null) return new Map()
+  const known = knownIn(text)
+  if (Date.now() - about.mtimeMs > RACY_MS) knowsKept.set(file, { stamp, known })
+  else knowsKept.delete(file)
+  return new Map(known)
+}
+
+function knownIn(text: string): Map<string, unknown> {
   const known = new Map<string, unknown>()
   let parsed: unknown
   try {
-    parsed = JSON.parse(readFileSync(file, 'utf8'))
+    parsed = JSON.parse(text)
   } catch {
     /* No config, unreadable, or not JSON. Reported as "nothing known" rather
        than as an error: an agent that has never been configured is an ordinary

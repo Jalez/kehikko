@@ -1,5 +1,5 @@
 import { BookOpen, Bot, Check, SlidersHorizontal } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
@@ -358,7 +358,7 @@ export const KEHIKKO_SECTION_SAID = SECTION_SAID
  * next read of the kehikot). The server says whether it is due (`choiceDue`); a question the person
  * closed is not asked again for the same kehikko until its agent modules change.
  */
-export function KehikkoSettingsHost({
+function KehikkoSettingsHostNow({
   open,
   load = fetchKehikkoSettings,
   save = postKehikkoSettings,
@@ -420,3 +420,6 @@ export function KehikkoSettingsHost({
     </>
   )
 }
+
+/* Drawn again only when its own props change, not on every render of the page around it (`dev/perf/renders.mjs`). */
+export const KehikkoSettingsHost = memo(KehikkoSettingsHostNow)

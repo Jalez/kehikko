@@ -15,7 +15,7 @@ import type { ListedSource, TrackerListing } from '../src/shared/trackerSources.
  */
 
 const inChild = process.env.TRACKER_SETTINGS_DOM === '1'
-const TESTS = 13
+const TESTS = 12
 
 if (!inChild) {
   test('the trackers menu and Settings › Trackers, rendered in a process of their own', () => {
@@ -196,11 +196,13 @@ test('one item refreshed since the whole read: the strip keeps the whole read’
   await render(<Reading.TrackerReading tracker={readWhole({ at: refreshed, since: [{ ref: '!5796', at: refreshed }], sinceCount: 1 })} onRefresh={() => {}} />)
   const trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
   expect(trigger.getAttribute('aria-label')).toBe('trackers read 2 h ago · 1 item since')
-  expect(trigger.textContent).toBe('trackers read 2 h ago· 1 item since')
-  /* The "since" part is the first to go when the bar narrows; the age goes from sight only under 640px. */
+  /* In sight, short: the age alone, no "trackers read" (the whole sentence is the name above). */
+  expect(trigger.textContent).toBe('2 h ago· 1 item since')
+  /* The "since" part is the first to go when the bar narrows; under 420px the whole control goes, a reading in trouble aside. */
   const since = trigger.querySelector('[data-tracker-since]')!
   expect(since.className).toContain('max-[900px]:hidden')
-  expect(trigger.querySelector('span.max-\\[640px\\]\\:sr-only')!.textContent).toBe('trackers read 2 h ago')
+  expect(trigger.querySelector('span.max-\\[420px\\]\\:sr-only')!.textContent).toBe('2 h ago')
+  expect(trigger.className).toContain('max-[420px]:hidden')
   const menu = await openMenu()
   const whole = new Date(Date.now() - 2 * 3_600_000)
   /* The menu's time is the whole read's too, as `timeSaid` writes one: the time today, the date and time before. */
@@ -513,15 +515,3 @@ test('a write that fails is said in words, and the switch stays as the host has 
   expect(remotesSwitch().getAttribute('aria-checked')).toBe('true')
 })
 
-test('the What’s new switch goes back, and says so, when the host does not keep the change', async () => {
-  if (!inChild) return
-  globalThis.fetch = (async (url: string) =>
-    String(url) === '/host/whats-new' ? new Response('{}', { status: 500 }) : new Response('{}', { status: 404 })) as typeof fetch
-  await render(<Settings.SettingsBody answer={answer()} busy={false} section="about" onSection={() => {}} onChange={() => {}} trackers={null} />)
-  const sw = document.querySelector('[data-whats-new-setting] [role="switch"]') as HTMLButtonElement
-  const was = sw.getAttribute('aria-checked')
-  await act(async () => sw.click())
-  await settle()
-  expect(sw.getAttribute('aria-checked')).toBe(was)
-  expect(document.querySelector('[data-whats-new-trouble]')!.textContent).toContain('Not saved')
-})

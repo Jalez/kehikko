@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Framing, Rect } from '@/host/framing.ts'
+import { gliders, toldAt, type Glide, type Snapshot } from '@/host/glide.ts'
 import {
+  arrivalMs,
   ask,
   deadline,
   due,
@@ -20,6 +22,7 @@ import {
   type Phase,
   type Switch,
 } from '@/host/switching.ts'
+import { useGlideChrome } from './useGlide.ts'
 
 /**
  * The switch between two kehikot, driven: see `host/switching.ts` for the
@@ -41,8 +44,11 @@ export function useCalmSwitch({
   ready,
   waits,
   framings,
+  instant = false,
 }: {
   ready: boolean
+  /** Settings › Appearance › "Switch instantly": a cut once settled, instead of a crossfade or a glide (`INSTANT`, `host/switching.ts`). */
+  instant?: boolean
   /**
    * Whether the kehikko arriving is still being decided: a move into another project whose space there
    * is picked once that project's epics are read. Asked on every frame; while it says so nothing
@@ -67,6 +73,10 @@ export function useCalmSwitch({
   pages: Look
   /** Where the pages that were seen stay while they are held; `null` when they are not held. */
   seen: ReadonlyMap<string, Rect> | null
+  /** What every page was told beside the context as the switch began, held with it (`toldAt`, `host/glide.ts`); `null` when not held. */
+  told: Snapshot | null
+  /** While a switch glides (`host/glide.ts`): how. `null` otherwise. */
+  glide: Glide | null
   /** Where the pages being left were seen, for the whole hand-over (the underlay); `null` at rest. */
   left: ReadonlyMap<string, Rect> | null
   /** The underlay's two sets of panels: where pages were, and where they are going. */
@@ -85,7 +95,7 @@ export function useCalmSwitch({
   whenShown: (then: () => void) => void
 } {
   const reduced = useReducedMotion()
-  const timing = timingFor(reduced)
+  const timing = timingFor(reduced, instant)
   /*
    * The switch itself lives in a ref, and moves on every frame; the page is
    * re-rendered only when what it draws changes — the phase, or what is being
@@ -102,6 +112,7 @@ export function useCalmSwitch({
   const move = useCallback((next: Switch) => {
     const was = stateRef.current
     stateRef.current = next
+    if (next.phase !== was.phase) said(was, next)
     if (next.phase !== was.phase || next.asked !== was.asked || next.pressed !== was.pressed || next.outgoing !== was.outgoing) setState(next)
   }, [stateRef])
   const [slow, setSlow] = useState(false)
@@ -109,6 +120,9 @@ export function useCalmSwitch({
   const incoming = useRef<HTMLElement | null>(null)
   const outgoing = useRef<HTMLElement | null>(null)
   const seen = useRef<Map<string, Rect> | null>(null)
+  /* What each page was told and where it stood as the switch began, and the pages that glide (`host/glide.ts`). */
+  const snap = useRef<Snapshot | null>(null)
+  const glides = useCallback(() => gliders(seen.current, snap.current, framingsRef.current).size > 0, [])
   /** The phase last drawn: what the timers' layout effects ran for. */
   const drawn = useRef<Phase | null>(null)
   const framingsRef = useRef(framings)
@@ -129,6 +143,7 @@ export function useCalmSwitch({
   const clear = useCallback(() => {
     outgoing.current?.replaceChildren()
     seen.current = null
+    snap.current = null
   }, [])
 
   const leaving = useCallback((epicOnly = false) => {
@@ -152,6 +167,7 @@ export function useCalmSwitch({
     const host = outgoing.current
     if (grid && host) host.replaceChildren(stillCopy(grid))
     seen.current = grid && host ? seenAt(framingsRef.current) : null
+    snap.current = grid && host ? toldAt(framingsRef.current) : null
     move(ask(stateRef.current, pressedAt, grid !== null && host !== null))
   }, [clear, move, stateRef])
 
@@ -172,7 +188,7 @@ export function useCalmSwitch({
       /* Armed for this phase: a frame or a timer left over after a move it did not draw yet is not its to take. */
       if (stateRef.current.phase !== phase) return
       const layout = readyRef.current && !waitsRef.current?.() ? (layoutOf(incoming.current) ?? '') : null
-      const next = step(stateRef.current, now(), layout, timing)
+      const next = step(stateRef.current, now(), layout, timing, glides)
       move(next)
       /* A new phase is a new run of this effect, which schedules its own. */
       if (next.phase === phase) schedule()
@@ -189,7 +205,7 @@ export function useCalmSwitch({
       cancelAnimationFrame(frame)
       clearTimeout(timer)
     }
-  }, [phase, timing, move, stateRef])
+  }, [phase, timing, move, stateRef, glides])
 
   /* The hard ceiling, on a timer of its own: whatever the frames and the
      layout readings did, the pages arrive by `deadline` and the canvas takes
@@ -202,8 +218,8 @@ export function useCalmSwitch({
   const pressed = state.pressed
   useLayoutEffect(() => {
     if (phase === 'shown') return
-    return deadlineTimer(stateRef, drawn, timing, move)
-  }, [phase, pressed, timing, move, stateRef])
+    return deadlineTimer(stateRef, drawn, timing, move, glides)
+  }, [phase, pressed, timing, move, stateRef, glides])
 
   /* The quiet word, only for a switch slower than `slowMs`. */
   const asked = state.asked
@@ -232,6 +248,10 @@ export function useCalmSwitch({
   }, [stateRef])
 
   const look = looks(state, timing)
+  const gliding = phase === 'arriving' && state.glide === true
+  const glide = useMemo<Glide | null>(() => (gliding ? { ms: timing.glideMs, moves: timing.glideMoves } : null), [gliding, timing])
+  /* The containers on both kehikot move from where the still copy has them to their own places. */
+  useGlideChrome(glide, incoming, outgoing)
   return {
     phase,
     holding: pagesHeld(phase) && state.outgoing,
@@ -242,6 +262,8 @@ export function useCalmSwitch({
     outgoing: look.outgoing,
     pages: look.pages,
     seen: pagesHeld(phase) ? seen.current : null,
+    told: pagesHeld(phase) ? snap.current : null,
+    glide,
     left: phase === 'shown' ? null : seen.current,
     underlay: look.underlay,
     incomingRef,
@@ -261,6 +283,7 @@ function deadlineTimer(
   drawn: { readonly current: Phase | null },
   timing: ReturnType<typeof timingFor>,
   move: (next: Switch) => void,
+  glides: () => boolean,
 ): () => void {
   let waited = false
   let timer: ReturnType<typeof setTimeout>
@@ -272,17 +295,31 @@ function deadlineTimer(
     if (at.phase === 'shown') return
     if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
       waited = true
-      timer = setTimeout(fire, timing.arriveMs + 40)
+      timer = setTimeout(fire, arrivalMs(at, timing) + 40)
       return
     }
     if (deadline(at, timing) > now()) return arm(at)
-    const next = finish(at, now(), timing)
+    const next = finish(at, now(), timing, glides)
     move(next)
     /* Arriving now: this timer sees it through too, in case the page never draws it. */
     if (next.phase !== 'shown') arm(next)
   }
   arm(stateRef.current)
   return () => clearTimeout(timer)
+}
+
+/**
+ * Each move of phase, as a User Timing mark (`calm:<phase>`), for the drives that time a switch
+ * (`dev/perf/renders.mjs`): when it was pressed, when the incoming layout was first read, and whether
+ * preparing ended settled or at the cap. Nothing reads them on the page.
+ */
+function said(was: Switch, next: Switch): void {
+  if (typeof performance === 'undefined' || typeof performance.mark !== 'function') return
+  try {
+    performance.mark(`calm:${next.phase}`, {
+      detail: { from: was.phase, pressed: next.pressed, drawn: next.drawn, still: next.still, glide: next.glide === true, outgoing: next.outgoing },
+    })
+  } catch {}
 }
 
 function now(): number {

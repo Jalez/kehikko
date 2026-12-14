@@ -84,3 +84,15 @@ export function onOpenSaveLayout(then: () => void): () => void {
   window.addEventListener(OPEN_SAVE_LAYOUT, then)
   return () => window.removeEventListener(OPEN_SAVE_LAYOUT, then)
 }
+
+const DUPLICATE = 'kehikot:duplicate-kehikko'
+
+/** "Duplicate this kehikko…", for the kehikko that is open (`DuplicateKehikko.tsx`). */
+export function duplicateKehikko(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(DUPLICATE))
+}
+
+export function onDuplicateKehikko(then: () => void): () => void {
+  window.addEventListener(DUPLICATE, then)
+  return () => window.removeEventListener(DUPLICATE, then)
+}

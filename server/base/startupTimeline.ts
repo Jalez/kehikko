@@ -25,6 +25,22 @@ export type Mark = { step: string; at: number; cpu?: number }
 /** Steps that, once all of them are in, say the start has settled. */
 export type Settled = (marks: ReadonlyMap<string, number>) => boolean
 
+/** What starts a line saying what the start does next. The desktop app's waiting room shows the sentence (`steps.rs` there). */
+export const STEP_PREFIX = 'kehikot step: '
+
+/**
+ * What the start does after each of these steps, until it listens: one plain sentence each, said on
+ * stdout as `kehikot step: <sentence>` the moment the step before is marked. A person waiting for the
+ * window sees what it is waiting on instead of "Starting".
+ */
+export const NEXT_SAID: Readonly<Record<string, string>> = {
+  'server code loaded': 'Opening the database.',
+  'database open': 'Asking git about each project.',
+  'git asked about the projects': 'Bringing each project up to date.',
+  'projects moved to the tree': 'Reading the spaces of each project.',
+  'trees of spaces read': 'Getting ready to answer.',
+}
+
 export class StartupTimeline {
   private readonly marks = new Map<string, Mark>()
   private logged = false
@@ -33,11 +49,14 @@ export class StartupTimeline {
     private readonly now: () => number = () => performance.now(),
     private readonly log: (line: string) => void = (line) => console.log(line),
     private readonly cpu: () => number = mainThreadCpuMs,
+    private readonly say: (line: string) => void = () => {},
   ) {}
 
   /** The first time `step` happened. `at`, when the caller measured it itself (a page's paint): then it has no `cpu`. */
   mark(step: string, at?: number): void {
     if (this.marks.has(step)) return
+    const next = NEXT_SAID[step]
+    if (next) this.say(`${STEP_PREFIX}${next}`)
     const when = Math.max(0, Math.round(at ?? this.now()))
     this.marks.set(step, at === undefined ? { step, at: when, cpu: Math.round(this.cpu()) } : { step, at: when })
   }

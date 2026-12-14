@@ -125,10 +125,14 @@ describe('the page’s wiring', () => {
     expect(app).toContain("onPickAll: () => toSpace({ scope: 'project' })")
     expect(app).toContain("useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown', canvasesRef })")
     expect(app).toMatch(/useProjectActions\(\{[\s\S]*?kehikkoFor,\n {2}\}\)/)
-    expect(app).toContain('const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })')
+    expect(app).toContain('const { toSpace, kehikkoFor, openKehikko } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })')
     /* The kehikko first, then the space: one switch, the still copy made of what was on screen. */
     const moves = readFileSync(join(import.meta.dir, '..', 'src', 'app', 'useSpaceKehikot.ts'), 'utf8')
     expect(moves).toMatch(/if \(there\) setOpenId\(there\.id\)\n\s*changeSubject\(edit\)/)
+    /* As a transition, the space's and the footer reel's alike: the press paints first, the switch right after it. */
+    expect(moves).toMatch(/startTransition\(\(\) => \{\n\s*if \(there\) setOpenId/)
+    expect(moves).toContain('startTransition(() => setOpenId(id))')
+    expect(app).toContain('onOpen={openKehikko}')
   })
 
   test('the host follows every space edit with the memory, beside the worktrees, and hands the store to its desk', () => {

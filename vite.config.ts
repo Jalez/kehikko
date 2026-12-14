@@ -64,6 +64,15 @@ export default defineConfig({
        */
     },
   },
+  /*
+   * Where Vite looks for the dependencies to bundle before it serves anything: the page, and the pages
+   * `dev/visual/` draws for screenshots. Not `dev/visual/wk/`, whose pages import a file a build makes
+   * (`out/frames.js`) and which a scan without that build stops at. Unscanned, a dependency is found late
+   * and bundled while requests for it are in flight, and those answer 504.
+   */
+  optimizeDeps: {
+    entries: ['index.html', 'dev/visual/*.html'],
+  },
   server: {
     /* The page is fetched by itself and by nothing else, so this server says
        nothing about who else may read it. Vite's default would add

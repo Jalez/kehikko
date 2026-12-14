@@ -64,8 +64,8 @@ export function footerDeclared(held: Footers, id: string, items: readonly Footer
  *
  * A module with a live readout (a call rate, a load, a context count) re-declares its footer every
  * second or so, and each re-declaration was a posting of the whole open kehikko's headers and
- * footers (some 12 kB), once a second, all day. Compared by this, a change to readouts alone waits
- * (`readoutsWait`); every other change is posted at once.
+ * footers (some 12 kB), once a second, all day. Compared by this, a change to readouts alone is not
+ * posted at all; every other change is posted at once (`headerPostings.ts`).
  */
 export function footerShape(footed: string): string {
   const parsed = JSON.parse(footed) as [string, FooterItem[]][]
@@ -85,18 +85,6 @@ export function footerShape(footed: string): string {
       }),
     ]),
   )
-}
-
-/** How often a change to footer readouts alone is told to the server: what `read_canvas` says of a readout is at most this old. */
-export const READOUTS_POSTED_EVERY_MS = 15_000
-
-/**
- * How long to wait before posting a change, in ms; 0 is now. Only a change to readouts alone (the
- * same `footerShape` as last posted) waits, until `READOUTS_POSTED_EVERY_MS` after the last posting.
- */
-export function readoutsWait(sameShape: boolean, sincePostedMs: number): number {
-  if (!sameShape) return 0
-  return Math.max(0, READOUTS_POSTED_EVERY_MS - sincePostedMs)
 }
 
 /**

@@ -81,11 +81,14 @@ describe('a sender’s place at any depth', () => {
     expect(news()).toEqual([deep])
   })
 
-  test('a message to a place three levels down reaches the sessions there and above, never one beside it', async () => {
+  test('a message to a place three levels down reaches the sessions there and under it, never one above or beside it (#744)', async () => {
     for (const key of [PARENT, BESIDE, SIBLING]) await send(key, { session: sessionOf(FORM) })
     const told = await send(PARENT, { place: { epic: 'auth', space: ['auth', 'login', 'form'] } })
     const reached = reachOf({ db, messages }, project, told, sessionOf(PARENT))!.sessions.map((one) => one.session)
-    expect(reached.sort()).toEqual([sessionOf(BESIDE).session, sessionOf(FORM).session].sort())
+    expect(reached).toEqual([sessionOf(FORM).session])
+    /* To the space above: that space and everything under it, the sender left out. */
+    const up = await send(FORM, { place: { epic: 'auth', space: ['auth', 'login'] } })
+    expect(reachOf({ db, messages }, project, up, sessionOf(FORM))!.sessions.map((one) => one.session).sort()).toEqual([sessionOf(PARENT).session, sessionOf(BESIDE).session, sessionOf(SIBLING).session].sort())
   })
 
   test('a message kept before the space was is read as it is: its epic and parts, and no space', async () => {

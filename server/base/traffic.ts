@@ -218,6 +218,9 @@ export function recordingSpawn(record: TrafficRecord, inner: { spawn: Spawn; spa
 /** The record this process keeps, once `recordThisProcess` put it in place; null in a test that did not. */
 let processRecord: TrafficRecord | null = null
 
+/** A client that is not `fetch` (`ownFetch`), filing every call in this process's record as `fetch` does. */
+export const recordedHere = (inner: typeof fetch): typeof fetch => ((input: string | URL | Request, init?: RequestInit) => (processRecord ? recordingFetch(processRecord, inner)(input, init) : inner(input, init))) as typeof fetch
+
 /** Put both recorders in place, once, for this process. */
 export function recordThisProcess(record: TrafficRecord): void {
   const marked = globalThis as { __kehikotTraffic?: boolean }
@@ -327,6 +330,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/agent-views': 'the page reads which agents’ conversations it can show',
   '/host/step-record': 'the page reads a step’s record',
   '/host/orchestrator': 'the page reads the spaces that run their sub-spaces',
+  '/host/sessions/movable': 'the page reads which sessions the person may move to another space',
+  '/host/sessions/move': 'the person moves a session to another space',
   '/host/orchestrator/settings': 'the person sets the limits for spaces that run their sub-spaces',
   '/host/orchestrator/switch': 'the person switches a space’s running of its sub-spaces',
   '/host/orchestrator/stop': 'the person stops a space’s running of its sub-spaces',

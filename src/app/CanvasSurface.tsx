@@ -51,6 +51,7 @@ export interface CanvasSurfaceProps {
   watcherFor: FramesProps['watcherFor']
   onDocument: FramesProps['onDocument']
   reveals: FramesProps['reveals']
+  liveRects: FramesProps['live']
   expandedNow: Framing | null
   byId: ReadonlyMap<string, Presence>
   body: (id: string) => (element: HTMLElement | null) => void
@@ -94,6 +95,7 @@ export function CanvasSurface({
   watcherFor,
   onDocument,
   reveals,
+  liveRects,
   expandedNow,
   byId,
   body,
@@ -192,6 +194,7 @@ export function CanvasSurface({
         <div
           ref={calm.incomingRef}
           data-switch={calm.phase}
+          data-glide={calm.glide ? '' : undefined}
           inert={!calm.interactive}
           className="pointer-events-none relative z-[1] h-full"
           style={layerStyle(calm.incoming)}
@@ -251,9 +254,11 @@ export function CanvasSurface({
           onDocument={onDocument}
           moving={moving}
           reveals={reveals}
+          live={liveRects}
           still={calm.pagesStill}
           layer={layerStyle(calm.pages)}
           raised={expandedNow?.module.id ?? null}
+          glide={calm.glide}
         />
         {/* The container shown large (`host/expand.ts`): its panel, whose hollow body the page above is laid over. */}
         {expandedNow && open ? (
@@ -280,14 +285,16 @@ export function CanvasSurface({
 }
 
 /**
- * The quiet word for a switch that is taking longer than it should: said only
- * after `slowMs` (`host/switching.ts`), so a switch that is quick never flashes
- * it. The kehikko being left is still on screen while it shows.
+ * A switch (of kehikko, project or space) that is taking longer than it should: a thin bar along
+ * the top of the canvas, said only after `slowMs` (`host/switching.ts`), so a switch that is quick
+ * never flashes it. The kehikko being left is still on screen under it, and nothing moves around it:
+ * it takes no room and no pointer. Its words are for a screen reader; still under reduced motion
+ * (`src/skeleton.css`).
  */
 function Arranging() {
   return (
-    <div role="status" className="text-muted-foreground pointer-events-none absolute inset-x-0 top-3 z-[2] flex justify-center text-xs">
-      <span className="bg-background/80 rounded-full px-2 py-0.5">arranging…</span>
+    <div role="status" className="switch-bar z-[2]" data-switch-bar="">
+      <span className="sr-only">arranging…</span>
     </div>
   )
 }

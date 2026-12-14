@@ -14,7 +14,7 @@ import { call, type Door, type Sighting } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { recordVisit } from '../server/projects/pickerOrder.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
-import { byRecent, copiedPlacements, findProjects, notInstalled, takeIn, TAKE_DEFAULT } from '../src/shared/fromProject.ts'
+import { byRecent, copiedPlacements, copyName, findProjects, notInstalled, takeIn, TAKE_DEFAULT } from '../src/shared/fromProject.ts'
 
 /*
  * A kehikko started from one in another project: the arrangement whole, the kehikko's own settings
@@ -188,6 +188,63 @@ describe('what is copied and what is not', () => {
 
   test('the copy is the page’s alone: its POST is in PAGE_ONLY', () => {
     expect(PAGE_ONLY).toContain('/host/kehikot/copy')
+  })
+})
+
+describe('"Duplicate this kehikko": a copy in its own project', () => {
+  /* Everything of the original a duplicate could touch, to compare before and after. */
+  const original = () => ({
+    row: listCanvases(db).find((c) => c.id === source.id),
+    settings: readKehikkoSettings(db, there.id, source.key),
+    skills: listKehikkoSkills(there.path, source.key),
+  })
+
+  test('every container as it was — pins, filters, version pins too — its settings, named "(copy)", and the original untouched', () => {
+    const before = original()
+    const copied = copyKehikko(db, { from: source.id, into: there.id, name: '', take: TAKE_DEFAULT })
+    if (!copied.ok) throw new Error(copied.why)
+    expect(copied.canvas.name).toBe('Review desk (copy)')
+    expect(copied.canvas.project).toBe(there.id)
+    const one = copied.canvas.placements.find((p) => p.i === 'a.one')!
+    expect([one.pinned, one.filters, one.version, one.prompt]).toEqual([true, { doc: 'thesis.md' }, 'v1.2.0', 'Look at the tests first'])
+    /* Picked out is a moment's aim, not the arrangement. */
+    expect(copied.canvas.placements.every((p) => !p.selected)).toBe(true)
+    expect(copied.canvas.placements.map((p) => [p.i, p.x, p.w, p.collapsed])).toEqual(source.placements.map((p) => [p.i, p.x, p.w, p.collapsed]))
+    expect(copied.canvas.connections).toEqual(source.connections)
+    expect(copied.skills).toEqual(['review-first'])
+    expect(readKehikkoSettings(db, there.id, copied.canvas.key).primary).toBe('a.agent')
+    /* The original: its row, its settings and its skills exactly as they were, and still listed. */
+    expect(original()).toEqual(before)
+  })
+
+  test('changing the copy and switching back leaves the original identical', () => {
+    const before = original()
+    const copied = copyKehikko(db, { from: source.id, into: there.id, name: '', take: TAKE_DEFAULT })
+    if (!copied.ok) throw new Error(copied.why)
+    editCanvas(db, copied.canvas.id, { name: 'Trying things', placements: [placed({ i: 'a.one', x: 4, w: 4 })] })
+    editKehikkoSettings(db, there.id, copied.canvas.key, { primary: null }, [])
+    saveKehikkoSkill(there.path, copied.canvas.key, { name: 'only-here', description: 'On the copy', body: 'x' })
+    expect(original()).toEqual(before)
+    expect(listCanvases(db).filter((c) => c.project === there.id).map((c) => c.name)).toEqual(['Review desk', 'Trying things'])
+  })
+
+  test('the next copy is "(copy 2)", and a copy of the copy is named after it; a name given is kept', () => {
+    const name = () => {
+      const copied = copyKehikko(db, { from: source.id, into: there.id, name: '', take: TAKE_DEFAULT })
+      if (!copied.ok) throw new Error(copied.why)
+      return copied.canvas
+    }
+    const first = name()
+    expect(name().name).toBe('Review desk (copy 2)')
+    const again = copyKehikko(db, { from: first.id, into: there.id, name: '', take: TAKE_DEFAULT })
+    expect(again.ok && again.canvas.name).toBe('Review desk (copy) (copy)')
+    const named = copyKehikko(db, { from: source.id, into: there.id, name: 'Wide review', take: TAKE_DEFAULT })
+    expect(named.ok && named.canvas.name).toBe('Wide review')
+  })
+
+  test('copyName skips every name taken', () => {
+    expect(copyName('A', [])).toBe('A (copy)')
+    expect(copyName('A', ['A (copy)', 'A (copy 2)'])).toBe('A (copy 3)')
   })
 })
 

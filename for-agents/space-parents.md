@@ -1,0 +1,1 @@
+- A space may be listed under more than one parent (`edit_space` `addParent`, `removeParent`, `rehome`). It stays ONE space with one home (its folder and path); every parent's conversation is told what it does and may start in it, one start at a time.

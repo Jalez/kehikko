@@ -12,7 +12,7 @@ import { fetchDispositions, fetchTracker, refreshTracker } from '@/host/projects
  *
  * Moved out of `App.tsx` as it was: read on a project switch, read again when
  * the host's stream says so (`heard`, handed to `watchCanvases`), and asked of
- * the host by "Refresh all" and Settings › Trackers. Every answer is for the
+ * the host by "Refresh all" and Project settings › Trackers. Every answer is for the
  * project it was asked about, and one that lands after a switch is dropped —
  * `projectRef`, assigned on render as `App.tsx` assigns its own.
  */
@@ -22,7 +22,7 @@ export interface TrackerReading {
   rewritten: ContentChange[]
   /* "Refresh all". */
   onRefreshTrackers: () => void
-  /* An edit in Settings › Trackers. */
+  /* An edit in Project settings › Trackers. */
   onTrackerListing: (project: number, listing: TrackerListing) => void
   /* The Trackers panel opened. */
   onTrackerOpen: () => void
@@ -115,7 +115,7 @@ export function useTrackerReading(projectId: number | null): TrackerReading {
       })
   }, [])
 
-  /* An edit in Settings › Trackers is kept by the page, not by the panel (which closing Settings unmounts). */
+  /* An edit in Project settings › Trackers is kept by the page, not by the panel (which closing Settings unmounts). */
   const onTrackerListing = useCallback((project: number, listing: TrackerListing) => {
     if (project === projectRef.current) setTracker((was) => ({ ...was, project, listing }))
   }, [])

@@ -1,3 +1,4 @@
+import { keyUsedSaid, type MessageKeys } from './messageKeys.ts'
 import {
   AGENT_DELIVERY,
   NOT_PLACED_HEAD,
@@ -22,7 +23,9 @@ import type { messageDesk, MessageAsked } from './messageRoutes.ts'
 import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
-import { OUTSIDE } from '../../src/shared/outside.ts'
+import { decisionSaid } from './decisionAnswers.ts'
+import { gather, knockBody, type Gathered, type Whom } from './knockWhom.ts'
+import { OUTSIDE, OUTSIDE_LIMIT_SAID } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
 
 /**
@@ -69,10 +72,13 @@ export function withProject<T extends { inputSchema: Record<string, unknown> }>(
 
 /** The tools as this door lists them: to every caller, whether or not it can use them yet. */
 export function doorMessageTools(): MessageToolDefinition[] {
-  return messageTools(false).map(withProject)
+  /* `key` on `send_message` is the protocol's since 2.174.0 (#795): listed by `messageTools`, kept by `messageKeys.ts`. */
+  return messageTools(false).map(withProject).map((tool) => (tool.name === 'send_message' ? { ...tool, description: `${tool.description} ${OUTSIDE_LIMIT_SAID}` } : tool))
 }
 
 export interface DoorMessageDeps {
+  /** What each sender's message keys became (`messageKeys.ts`, #795). Absent: keys are not kept. */
+  keys?: Pick<MessageKeys, 'sent' | 'keep'>
   /** The desk, as a module's server question reaches it (`messageRoutes.serverAnswer`). */
   serverAnswer(module: string, method: 'messages.send' | 'messages.read', params: Record<string, unknown>, into?: Project | null): Promise<MessageAsked>
   /** The modules providing `agent.delivery` that are in use here. */
@@ -153,7 +159,13 @@ export async function answerDoorMessage(
   const project = into ?? here.project
   const me = { module: here.module, session: sessionIdOf(here.conversation, here.token) }
   if (name === 'send_message') {
+    /* Sent already with this key (#795): said, never sent twice. The sender is the conversation, by its module and session. */
+    const sender = `${me.module}\n${me.session}`
+    const was = deps.keys?.sent(project.id, sender, args.key) ?? null
+    if (was !== null) return { text: `${keyUsedSaid(was)} In ${project.name}.`, failed: false }
     const sent = await deps.serverAnswer(here.module, 'messages.send', { ...params, token: here.token }, into)
+    const id = sent.ok ? messageSendResult.safeParse(sent.data).data?.id : null
+    if (id) deps.keys?.keep(project.id, sender, args.key, id)
     return reached(sentAnswer(sent, params.to), sent, project, me, deps)
   }
   const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token }, into)
@@ -162,15 +174,21 @@ export async function answerDoorMessage(
   return { text: [readMessagesText(result), `In ${project.name}.`, ...deliveryLines(result, project, me, deps)].join('\n'), failed: false }
 }
 
-/** The words for one session a message is for: its address, and whether it was handed it or when it will be. */
-function sessionSaid(one: Reach['sessions'][number]): string {
+/** How long ago a reached message was sent, in ms, at `now`. */
+const waitedOf = (reach: Pick<Reach, 'at'>, now: number): number => Math.max(0, now - (Date.parse(reach.at) || now))
+
+/**
+ * The words for one session a message is for: its address, and whether it was handed it or when it will be — and for
+ * one waiting at the person's decision, that this is its answer and whether it was woken for it (#694, `decisionSaid`).
+ */
+function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
   const state = one.shown
     ? 'shown it'
-    : one.working === true
+    : decisionSaid(one, waitedMs) ?? (one.working === true
       ? 'not shown it yet: it is in a turn now and is shown it at its next tool call'
       : one.working === false
         ? 'not shown it yet: it is not in a turn now, so it is shown it when its next turn starts (or when its module wakes it for this)'
-        : 'not shown it yet: it is shown it at its next tool call or turn'
+        : 'not shown it yet: it is shown it at its next tool call or turn')
   return `${addressWords(one)} — ${state}`
 }
 
@@ -179,7 +197,7 @@ function sessionSaid(one: Reach['sessions'][number]): string {
  * heard from lately, whether each was handed it, and when the others will be. A message for nobody heard
  * from says so: it waits, and nobody has it yet.
  */
-export function reachWords(reach: Reach, said = false): string {
+export function reachWords(reach: Reach, said = false, now = Date.now()): string {
   /* `said`: the answer named the project already. */
   const where = said ? '' : `In ${reach.project.name} (${reach.project.path}).`
   const { sessions } = reach
@@ -188,7 +206,7 @@ export function reachWords(reach: Reach, said = false): string {
   }
   const shown = sessions.filter((one) => one.shown).length
   const head = sessions.length === 1 ? 'To 1 session' : `To ${sessions.length} sessions (${shown} shown it so far)`
-  const listed = sessions.slice(0, REACH_LISTED).map(sessionSaid)
+  const listed = sessions.slice(0, REACH_LISTED).map((one) => sessionSaid(one, waitedOf(reach, now)))
   const more = sessions.length > REACH_LISTED ? [`and ${sessions.length - REACH_LISTED} more`] : []
   return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
 }
@@ -222,7 +240,7 @@ function deliveryLines(read: MessageReadResult, project: Project, me: SessionKey
     if (!reach) return []
     if (!reach.sessions.length) return [`- #${one.id}: nobody it is for was heard from lately; nobody has it yet.`]
     const shown = reach.sessions.filter((s) => s.shown).length
-    return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map(sessionSaid).join('; ')}`]
+    return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map((s) => sessionSaid(s, waitedOf(reach, Date.now()))).join('; ')}`]
   })
   return lines.length ? ['What this conversation sent, and who was shown it:', ...lines] : []
 }
@@ -305,12 +323,12 @@ export function deliveryKnocker(deps: KnockerDeps) {
   const setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
   const last = new Map<number, number>()
   const held = new Set<number>()
-  /* What the next knock is about: messages, the notice board, or both. */
-  const about = new Map<number, { messages: boolean; notices: boolean; modules: Set<string> | null }>()
+  /* What the next knock is about: messages (for whom, `knockWhom.ts`), the notice board, or both. */
+  const about = new Map<number, { messages: boolean; notices: boolean; whom: Gathered }>()
 
   async function send(project: number): Promise<number> {
     last.set(project, now())
-    const news = about.get(project) ?? { messages: true, notices: false, modules: null }
+    const news = about.get(project) ?? { messages: true, notices: false, whom: null }
     about.delete(project)
     const path = deps.pathOf(project)
     if (!path) return 0
@@ -319,9 +337,9 @@ export function deliveryKnocker(deps: KnockerDeps) {
     for (const provider of deps.deliverers()) {
       if (!issuers.has(provider.module)) continue
       const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      /* Messages for some modules' sessions only: the others have nothing new to read. */
-      const messages = news.messages && (news.modules === null || news.modules.has(provider.module))
-      if (!messages && !notices) continue
+      /* Messages for some modules' sessions only, naming them (`knockBody`): the others have nothing new to read. */
+      const body = knockBody(path, notices, news.messages, news.whom, provider.module)
+      if (!body) continue
       const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
       const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
       if (!descriptor || !origin) continue
@@ -329,7 +347,7 @@ export function deliveryKnocker(deps: KnockerDeps) {
         const response = await (deps.fetch ?? fetch)(new URL(descriptor.deliver, origin), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ project: path, ...(notices ? { notices: true } : {}) }),
+          body: JSON.stringify(body),
           signal: AbortSignal.timeout(3000),
         })
         if (response.ok && agentDeliverResult.safeParse(await response.json().catch(() => null)).success) knocked++
@@ -343,15 +361,15 @@ export function deliveryKnocker(deps: KnockerDeps) {
   return {
     /**
      * Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is
-     * up. `modules`: the only modules messages are for (their sessions'); absent, every one; `[]`, none.
+     * up. `whom`: the only modules (and sessions) messages are for (`whomFor`); absent, every one; `[]`, none.
      */
-    knock(project: number, what: 'messages' | 'notices' = 'messages', modules?: readonly string[]): void {
-      const was = about.get(project) ?? { messages: false, notices: false, modules: new Set<string>() }
-      if (what === 'messages' && modules?.length === 0) {
+    knock(project: number, what: 'messages' | 'notices' = 'messages', whom?: readonly Whom[]): void {
+      const was = about.get(project) ?? { messages: false, notices: false, whom: new Map() }
+      if (what === 'messages' && whom?.length === 0) {
         if (!was.messages && !was.notices) return
       } else if (what === 'messages') {
         was.messages = true
-        was.modules = was.modules === null || modules === undefined ? null : new Set([...was.modules, ...modules])
+        was.whom = gather(was.whom, whom)
       } else was.notices = true
       about.set(project, was)
       const since = now() - (last.get(project) ?? -Infinity)

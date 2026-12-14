@@ -7,6 +7,7 @@ import { readsOf, readsSaid, writtenReads, type ReadsWritten } from '../../src/s
 import { isOwnerWide, ownerWide, OWNER_WIDE_STEER, trackerModeSaid, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
 import { configFile, EVERY_DEFAULT, listSources, readConfig, sourceKey, sourceOfRemote, splitRemote, type Listed } from './sources.ts'
+import { PROJECT_TRACKERS_AT } from '../../src/shared/settingsPlaces.ts'
 
 /**
  * The one writer of a project's `.kehikot/host/trackers.json`.
@@ -200,7 +201,7 @@ export function editTrackers(
 
   const read = readConfig(root)
   if (!read.ok) {
-    return declined(`${file} will not read (${read.why}), and this host will not write over a file it cannot read. Start it fresh in Settings › Trackers, which keeps the old one as trackers.json.broken.`)
+    return declined(`${file} will not read (${read.why}), and this host will not write over a file it cannot read. Start it fresh in ${PROJECT_TRACKERS_AT}, which keeps the old one as trackers.json.broken.`)
   }
   let raw: Json = { version: 1 }
   let existed = false

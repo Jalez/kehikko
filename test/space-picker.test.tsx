@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { SpaceNode } from 'kehikot-module-protocol'
 
-import { SpacePicker } from '../src/canvas/SpacePicker.tsx'
+import { PlaceCrumbs } from '../src/canvas/PlaceCrumbs.tsx'
 import { TooltipProvider } from '../src/components/ui/tooltip.tsx'
 import { crumbsTo, deepestOf, focusIn, foundRows, keyOf, levelKey, levelRows, spaceHere, typeAhead } from '../src/shared/spaces.ts'
 
 /**
- * The space picker: a breadcrumb in the bar, and in its list one space at a time — the root space (the
+ * The spaces: breadcrumbs in the bar, and in the list of every space one space at a time — the root space (the
  * project) or any space under it — showing its children the same way at every depth, a breadcrumb from the
  * project down to the space shown, one keyboard for every depth, and a filter that searches every depth.
  */
@@ -26,6 +26,7 @@ const TREE: SpaceNode[] = [
 ]
 
 const shown = (rows: ReturnType<typeof levelRows>) => rows.map((row) => keyOf(row.ids))
+const PROJECT = { id: 1, name: 'Thesis', path: '/p/thesis', epics: true, git: true, shared: false } as never
 
 describe('one space at a time, the same at every depth', () => {
   test('the root space lists the top-level spaces; any space lists its children, by the same rule', () => {
@@ -99,29 +100,29 @@ describe('one space at a time, the same at every depth', () => {
   })
 })
 
-describe('the breadcrumb', () => {
-  test('drawn in the bar, with no epic or part word in it', () => {
-    const here = spaceHere(TREE, { epic: 'auth', parts: ['login'], space: { ids: ['auth', 'login', 'errors'], picked: [] } })
-    const html = renderToStaticMarkup(
+describe('the breadcrumbs in the bar', () => {
+  const draw = (here: ReturnType<typeof spaceHere>, all = false) =>
+    renderToStaticMarkup(
       <TooltipProvider>
-        <SpacePicker tree={TREE} here={here} all={false} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} />
+        <PlaceCrumbs
+          width={1280}
+          projects={{ projects: [PROJECT], open: PROJECT, onOpen: () => {}, onAdd: () => {}, onShare: () => {}, onForget: () => {} }}
+          spaces={{ tree: TREE, here, all, onPick: () => {}, onPickAll: () => {}, onEdit: null }}
+        />
       </TooltipProvider>,
     )
+  test('drawn in the bar (`PlaceCrumbs.tsx`), with no epic or part word in it', () => {
+    const html = draw(spaceHere(TREE, { epic: 'auth', parts: ['login'], space: { ids: ['auth', 'login', 'errors'], picked: [] } }))
     expect(html).toContain('data-tour="space"')
     expect(html).toContain('Auth')
     expect(html).toContain('Errors')
-    expect(html).toContain('›')
     expect(html.toLowerCase()).not.toMatch(/\bepic|\bpart\b|\bparts\b/)
   })
 
-  test('the root space — the whole project, or no space picked — is said as Root, never "All spaces"', () => {
-    for (const [here, all] of [[null, true], [null, false]] as const) {
-      const html = renderToStaticMarkup(
-        <TooltipProvider>
-          <SpacePicker tree={TREE} here={here} all={all} project={{ id: 1, name: 'Thesis' }} onPick={() => {}} onPickAll={() => {}} onEdit={null} />
-        </TooltipProvider>,
-      )
-      expect(html).toContain('>Root<')
+  test('the root space — the whole project, or no space picked — is the project, by its name, never "All spaces"', () => {
+    for (const all of [true, false]) {
+      const html = draw(null, all)
+      expect(html).toContain('>Thesis<')
       expect(html).not.toContain('All spaces')
     }
   })

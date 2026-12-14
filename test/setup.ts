@@ -44,6 +44,7 @@ import {
   keysDir,
   launchDir,
   layoutsDir,
+  tryDir,
   hostLogFile,
   logsDir,
   pageLogFile,
@@ -85,6 +86,8 @@ const LOCATIONS: ReadonlyArray<{ variable: string; scratch: string; resolved: ()
   { variable: 'KEHIKOT_KEYS_DIR', scratch: join(SCRATCH, 'keys'), resolved: () => keysDir() },
   { variable: 'KEHIKOT_FACTORY_DIR', scratch: join(SCRATCH, 'factory'), resolved: () => factoryDir() },
   { variable: 'KEHIKOT_LAUNCH_DIR', scratch: join(SCRATCH, 'launch'), resolved: () => launchDir() },
+  /* Try it's own store (protocol 2.169.0): the host never writes it, but a scratch host's modules must not reach the real one. */
+  { variable: 'KEHIKOT_TRY_DIR', scratch: join(SCRATCH, 'try'), resolved: () => tryDir() },
   { variable: 'KEHIKOT_LAYOUTS_DIR', scratch: join(SCRATCH, 'layouts'), resolved: () => layoutsDir() },
   { variable: 'CLAUDE_CONFIG', scratch: join(SCRATCH, 'claude.json'), resolved: () => agentConfigFile() },
   /* Claude Code's personal skills, beside its config: the same variable moves both. */

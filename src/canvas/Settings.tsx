@@ -1,10 +1,11 @@
-import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
+import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
-import { isSettingsChord, onMac, onOpenModuleSettings, onOpenSettings } from '@/host/openSettings.ts'
+import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
+import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
@@ -47,7 +48,8 @@ export { PROTOCOL_MEANING } from './SettingsAbout.tsx'
  *  - `AgentSettingsHost`, mounted once by the page: opens the window a link asks for —
  *    the app's for the gear in the strip, ⌘, (Ctrl+, off a Mac), a module's Tools or
  *    Skills window, the sync's line in the Inbox and the desktop shell's own event;
- *    the project's for "project settings…" in the projects menu; and a kehikko's for
+ *    a project's for the gear on its row in the projects menu (`openProjectSettings`, the open
+ *    project or another); and a kehikko's for
  *    `openKehikkoSettings` (the gear on a row of the kehikko menu). `openSettings(section,
  *    target)` opens the window of the section's scope.
  *  - `SettingsDialog` and its body: one scope's pages, a nav when it has more than one,
@@ -67,6 +69,7 @@ export function AgentSettingsHost({
   load = fetchSettings,
   save = postSettings,
   project = null,
+  projects = [],
   modules = [],
   trackers = null,
   kehikot = [],
@@ -77,7 +80,10 @@ export function AgentSettingsHost({
   kehikkoApi?: KehikkoApi
   load?: typeof fetchSettings
   save?: typeof postSettings
+  /** The open project: a project's window is its own unless a row's gear named another. */
   project?: SettingsProject | null
+  /** Every project the page knows, for the gear on a row of the projects menu. */
+  projects?: readonly SettingsProject[]
   modules?: readonly ModuleRef[]
   /** The open project's tracker reading, for its Trackers page; null with no project open. */
   trackers?: TrackersDoor | null
@@ -94,20 +100,24 @@ export function AgentSettingsHost({
   const [pages, setPages] = useState<Record<HostScope, SettingsSection>>(FIRST_PAGE)
   /* Which kehikko a link named; null is the one on screen. */
   const [named, setNamed] = useState<number | null>(null)
+  /* Which project a row's gear named; null is the open one. */
+  const [namedProject, setNamedProject] = useState<number | null>(null)
   /* The control a link named, until it has been shown. */
   const [target, setTarget] = useState<string | null>(null)
 
   useEffect(() => {
-    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null) => {
+    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null) => {
       const into = at ? SECTION_SCOPE[at] : fallback
       setScope(into)
       if (at) setPages((was) => ({ ...was, [into]: at }))
       setNamed(kehikkoId)
+      setNamedProject(projectId)
       setTarget(to)
       setOpen(true)
     }
     const off = [
       onOpenSettings((at, to) => show(at, 'app', null, to)),
+      onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
       onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
       onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
       /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
@@ -134,6 +144,9 @@ export function AgentSettingsHost({
   }, [])
 
   const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
+  /* Another project's window has its Project page only: the Trackers page reads the open project's trackers. */
+  const shownProject = (namedProject !== null ? projects.find((one) => one.id === namedProject) : null) ?? project
+  const shownTrackers = shownProject?.id === project?.id ? trackers : null
 
   return (
     <SettingsDialog
@@ -147,9 +160,9 @@ export function AgentSettingsHost({
       scope={scope}
       section={pages[scope]}
       onSection={(page) => setPages((was) => ({ ...was, [SECTION_SCOPE[page]]: page }))}
-      project={project}
+      project={shownProject}
       modules={modules}
-      trackers={trackers}
+      trackers={shownTrackers}
       kehikko={shownKehikko}
       onRename={onRename}
       kehikkoApi={kehikkoApi}
@@ -178,7 +191,9 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
   project: { title: 'Base branch', icon: FolderGit2 },
-  trackers: { title: 'Trackers', icon: CircleDot },
+  /* "Spaces that run their sub-spaces", short enough for the nav's 208 pixels (#700). */
+  runs: { title: 'Sub-space runs', icon: Network },
+  trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
 }
 
 /** A page's title and icon in the nav. */
@@ -206,7 +221,7 @@ export function pagesOf(
     case 'app':
       return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'computer', 'development', 'appearance', 'about']
     case 'project':
-      return [...(project ? (['project'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
+      return [...(project ? (['project'] as const) : []), ...(project && !project.home && !project.missing ? (['runs'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
     case 'kehikko':
       return kehikko ? kehikkoSectionsOf(kehikko).map((one) => `kehikko-${one}` as const) : []
   }
@@ -218,6 +233,9 @@ function scopeName(scope: HostScope, project: SettingsProject | null, kehikko: K
 }
 
 const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, kehikko: LayoutGrid }
+
+/** When the settings are read again after a change of them: what the sync finds is in by then. */
+export const SYNC_SETTLES_MS = [1_500, 4_000, 10_000] as const
 
 export function SettingsDialog({
   open,
@@ -291,11 +309,20 @@ export function SettingsDialog({
     }
   }, [open, target, answer, section, onTargetShown])
 
-  /* What the sync finds lands a moment after a change; read again while the window is open. */
+  /*
+   * What the sync finds lands a moment after a change: read again a few times after one, and when the window comes
+   * back to the front. Never on a clock while nothing was changed — an open window read every 4 s, answered as before.
+   */
+  useEffect(() => {
+    if (!open || scope === 'kehikko' || saved === 0) return
+    const after = SYNC_SETTLES_MS.map((ms) => setTimeout(() => void read(), ms))
+    return () => after.forEach(clearTimeout)
+  }, [open, read, scope, saved])
   useEffect(() => {
     if (!open || scope === 'kehikko') return
-    const every = setInterval(() => void read(), 4000)
-    return () => clearInterval(every)
+    const back = () => void read()
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
   }, [open, read, scope])
 
   const name = scopeName(scope, project, kehikko)
@@ -466,11 +493,12 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? (
         <>
           <ProjectSettings project={project} door={baseBranch} />
-          <ProjectParents project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
           <CheckoutCareSettings answer={answer} onChange={onChange} />
         </>
       ) : null
+    case 'runs':
+      return project ? <ProjectParents project={project} /> : null
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
     case 'computer':

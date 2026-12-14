@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  A module's page, as dev/visual/wk/probe.swift needs one: a long document scrolled in its own window, on another
+  origin than the host page. It answers its frame: `{ probe: 'scroll', top }` scrolls to top, `{ probe: 'by', top }`
+  scrolls by top, `{ probe: 'where' }` asks; each is answered `{ probe: 'at', top, height, client }`.
+-->
+<html lang="en" style="background:#0a0a0a;color:#f5f5f5;color-scheme:dark">
+<head>
+<meta charset="utf-8">
+<title>A long module page</title>
+<style>
+  body { margin: 0; padding: 12px 16px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif }
+  h2 { font-size: 16px; margin: 18px 0 4px }
+  p { margin: 0 0 8px }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<script>
+  const main = document.getElementById('main')
+  for (let i = 1; i <= 120; i++) {
+    const h = document.createElement('h2')
+    h.textContent = `Step ${i}: what has to become true for a person`
+    const p = document.createElement('p')
+    p.textContent = `Paragraph ${i}. A journey is one document a person reads top to bottom; each step says what it waits on, who acts, and what done looks like, in words long enough to wrap over several lines of a narrow container.`
+    main.append(h, p)
+  }
+  const box = document.scrollingElement
+  addEventListener('message', (event) => {
+    const said = event.data || {}
+    if (said.probe === 'scroll') box.scrollTop = said.top
+    else if (said.probe === 'by') box.scrollTop += said.top
+    else if (said.probe !== 'where') return
+    setTimeout(() => parent.postMessage({ probe: 'at', top: box.scrollTop, height: box.scrollHeight, client: box.clientHeight }, '*'), 50)
+  })
+</script>
+</body>
+</html>

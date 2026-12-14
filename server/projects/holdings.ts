@@ -18,6 +18,7 @@ import { edited, listedIn, partsHeld, type Part, type PartsEdit } from '../../sr
 import { EPICS_REL, epicFile, epicFileSlugs, epicsDir, keepsEpics, newEpicFile, stateFile } from '../base/hostData.ts'
 import { syncTree } from '../base/hostTree.ts'
 import { spaceStore } from '../base/spaceStore.ts'
+import { partHeld } from './heldParts.ts'
 import { epicPlans, stepsAnswer } from './plans.ts'
 import { spaceChanged } from './spaceChanges.ts'
 import { isReadOnlyRoot, makeUnderRoot, MISSING_SAID, projectRootExists, READ_ONLY_SAID, refusedSaid, sayMissing, sayReadOnly } from '../base/projectRoot.ts'
@@ -172,8 +173,11 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 
 export function listEpics(dir: string): EpicSummary[] {
   /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps. The caller's own copy. */
-  return structuredClone(spaceStore.derive(dir, 'epics', () => readListing(dir)))
+  return structuredClone(listEpicsView(dir)) as EpicSummary[]
 }
+/** The same listing, shared by every reader of this version: for a reader that only looks. Never change it. */
+export const listEpicsView = (dir: string): readonly EpicSummary[] => spaceStore.derive(dir, 'epics', () => readListing(dir))
+export const epicsListAnswer = (dir: string) => spaceStore.derive(dir, 'epics.list answer', () => ({ epics: listEpicsView(dir) }))
 
 function readListing(dir: string): EpicSummary[] {
   /* A space marked deleted keeps its file, and is no space anybody is told of until it is restored (`spaceDeleted.ts`). */
@@ -399,10 +403,11 @@ function epicOf(
  * for an epic whose steps are kept where nobody publishes them. `null` when
  * there is no such epic: whether an epic exists is this host's alone.
  */
-export function readStepsAnswer(dir: string, slug: string): Record<string, unknown> | null {
+export function readStepsAnswer(dir: string, slug: string): Readonly<Record<string, unknown>> | null {
   if (!SLUG.test(slug)) return null
-  const own = read(epicFile(dir, slug))
-  return own ? stepsAnswer(epicPlans(dir, slug, own)) : null
+  /* Once per version and epic, shared (the spaces' states and links ask it per epic of the project). Never change it. */
+  const answer = (own: Record<string, unknown> | null) => (own ? stepsAnswer(epicPlans(dir, slug, own)) : null)
+  return spaceStore.derive(dir, `steps answer\n${slug}`, () => answer(read(epicFile(dir, slug))))
 }
 
 /**
@@ -939,8 +944,8 @@ export function editEpicRef(root: string | null | undefined, slug: unknown, ref:
   }
   const own = parse(raw)
   if (!own) return declined(`${slug}.json could not be read as JSON, and this host will not overwrite a file it cannot read.`)
-  const known = new Set(epicPartIds(root, slug) ?? [])
-  for (const part of parts) if (!known.has(part)) return declined(`The epic ${slug} has no part ${part}.`)
+  const known = partHeld(root, slug, readParts(root, slug)?.map((part) => part.id) ?? null)
+  for (const part of parts) if (!known(part)) return declined(`The epic ${slug} has no part ${part}.`)
 
   const refs = Array.isArray(own.refs) ? own.refs.filter((one): one is string => typeof one === 'string') : []
   const partRefs: Record<string, string[]> = {}
@@ -985,11 +990,6 @@ function adoptedRefs(record: Record<string, unknown>, own: Record<string, unknow
   if (!Array.isArray(own.refs) || !own.refs.length) return {}
   const theirs = Array.isArray(record.refs) ? record.refs : []
   return { refs: [...theirs, ...own.refs.filter((one) => !theirs.includes(one))] }
-}
-
-/** The ids of an epic's parts, as its list or record gives them; null for no such epic. */
-function epicPartIds(root: string, slug: string): string[] | null {
-  return readParts(root, slug)?.map((part) => part.id) ?? null
 }
 
 /**

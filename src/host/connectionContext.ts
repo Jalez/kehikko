@@ -1,7 +1,7 @@
 import type { ContentChange, ContextAgent, Disposition, EpicPart, SharedAddress, SharedLocation, TrackerSignal } from 'kehikot-module-protocol'
 
 import { toWireContext, type Subject, type WireContext } from './context.ts'
-import { withheldFor, type ConnectionsSetting } from '../shared/connections.ts'
+import { readersFor, withheldFor, type ConnectionsSetting } from '../shared/connections.ts'
 import { passageOn, pointedBy, type Said } from './said.ts'
 import { containersOf, type Arranged } from './showing.ts'
 
@@ -37,6 +37,10 @@ export interface ContextFacts {
   parts: readonly EpicPart[]
   location: SharedLocation | null
   address: SharedAddress | null
+  /** 2.166.0. The newest address per sender and slot: each held back from a receiver that does not take its sender's pages. */
+  addresses?: readonly SharedAddress[]
+  /** 2.166.0. The branch the open space works on (`context.space.branch`). */
+  spaceBranch?: string | null
   /** The kehikko's agent (protocol 2.148.0). Never withheld: it is the kehikko's, not a module's word. */
   agent?: ContextAgent | null
 }
@@ -76,6 +80,8 @@ export function receiverContext(
     parts: withheld.parts ? facts.parts.map((part) => ({ ...part, picked: false })) : facts.parts,
     location: withheld.location ? null : facts.location,
     address: withheld.address ? null : facts.address,
+    addresses: (facts.addresses ?? []).filter((one) => readersFor(setting, one.by ?? null, [receiver]).length > 0),
+    ...(facts.spaceBranch === undefined ? {} : { spaceBranch: facts.spaceBranch }),
     ...(facts.agent === undefined ? {} : { agent: facts.agent }),
   })
 }

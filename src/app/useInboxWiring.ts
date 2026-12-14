@@ -6,7 +6,7 @@ import type { Here, Target } from '@/host/goToPlace.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
-import { forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
+import { batchesDoor, forgetAdoptions, onAdoptionsForgotten, postUntrack, undoLast } from '@/host/adoptClient.ts'
 import { SETTINGS_INBOX_MODULE, nextChordSaid } from '@/shared/agentSettings.ts'
 import { PARENT_INBOX_MODULE, parentItemInSpace } from '@/shared/orchestrator.ts'
 
@@ -29,6 +29,7 @@ import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClien
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
+import { useInboxGo } from './inboxGo.ts'
 import { treeOf, type Epics as HeldEpics, type Project } from '@/shared/projects.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import type { Origin } from '@/shared/jump.ts'
@@ -265,8 +266,7 @@ export function useInboxRecord({
       element.setAttribute('data-activity-flash', '')
       window.setTimeout(() => element.removeAttribute('data-activity-flash'), 1600)
     }
-    /* Once the kehikko it is on is shown: lit while it is still being
-       prepared out of sight, the light would be spent before anybody saw it. */
+    /* Once the kehikko it is on is shown: lit while it is still being prepared out of sight, the light would be spent before anybody saw it. */
     const whenShown = () => whenShownRef.current(flash)
     if (later) window.setTimeout(whenShown, 300)
     else whenShown()
@@ -543,6 +543,7 @@ export function useInboxWiring({
     focusInbox()
     presses.inbox(inboxModule.id, { kind: 'next', rev: inbox.rev, next })
   }
+  useInboxGo({ inboxModule, placedHere: inboxPlacedHere, projectId, rev: inbox.rev, presses, focusInbox, setInboxOpen, nextToldRef })
   /* Alt+Shift+N. By `code`, so the Option key's dead keys on a Mac do not
      matter; not in a text field. The host keeps the chord; the Inbox module
      goes to the item (`chordGoes`). The desktop app's menu item does the same
@@ -600,8 +601,7 @@ export function useInboxWiring({
     () => [...inbox.muted].map((id) => ({ id, name: moduleName(id) })).sort((a, b) => a.name.localeCompare(b.name)),
     [inbox.muted, moduleName],
   )
-  /* "Add <Inbox> to this kehikko": placed at once when it is registered, else installed from the
-     list and placed when the registry has it. */
+  /* "Add <Inbox> to this kehikko": placed at once when it is registered, else installed from the list and placed when the registry has it. */
   const [placing, setPlacing] = useState<string | null>(null)
   const [installing, setInstalling] = useState<string | null>(null)
   useEffect(() => {
@@ -695,8 +695,8 @@ export function useInboxWiring({
     },
     /* The person's Undo of what an agent closed or a proposal cleared (`clearing.ts`). */
     clearing: clearingDoor(projectId),
-    /* The person's Take back of a parent space's act, on its own item (`parentActItem`). */
-    parents: parentActsDoor(projectId),
+    /* The person's Take back of a parent space's act (`parentActItem`); several refs as one act with one Undo (2.172.0). */
+    parents: parentActsDoor(projectId), batches: batchesDoor(projectId),
     adopting: {
       afters: (inProject) => (inProject === undefined || inProject === projectId ? afters : (aftersElsewhere[inProject] ?? new Map())),
       untrack: (key, inProject) => postUntrack(inProject ?? projectId ?? 0, key),

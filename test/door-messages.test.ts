@@ -215,7 +215,7 @@ describe('the delivery knock', () => {
     const settle = () => new Promise((done) => setTimeout(done, 5))
     /* A minute of traffic as Monitor saw it: a message to one of B's sessions every 2 s. */
     for (let s = 0; s < 60; s += 2) {
-      knocker.knock(project.id, 'messages', [B])
+      knocker.knock(project.id, 'messages', [{ module: B }])
       await settle()
       now += 2000
     }

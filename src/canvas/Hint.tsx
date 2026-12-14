@@ -1,4 +1,4 @@
-import { useState, type MutableRefObject, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactElement, type ReactNode, type Ref } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 
@@ -93,7 +93,7 @@ export function Hint({
   label: ReactNode
   /**
    * The one focus it does not open for: a menu handing focus back to its trigger as it closes (`returning` in
-   * `HeaderMenus.tsx`). Nobody asked what the trigger is — they have just used it. Marking the focus event as handled
+   * `menuFocus.ts`). Nobody asked what the trigger is — they have just used it. Marking the focus event as handled
    * is how a Radix handler is told to stand down. A trigger can say the same of itself, with `data-quiet-focus`.
    */
   quiet?: MutableRefObject<boolean>
@@ -105,22 +105,134 @@ export function Hint({
   said?: { text: ReactNode; tone?: string } | null
   className?: string
 }) {
-  const [hovered, setHovered] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const element = useRef<HTMLElement | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pointerDown = useRef(false)
+  const close = useRef(() => {})
+  close.current = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    setOpen(false)
+  }
+  const show = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    if (shownNow && shownNow !== close) shownNow.current()
+    shownNow = close
+    setOpen(true)
+  }
   const controlled = said !== undefined
+  const shown = (controlled && said !== null) || open
+  /* Where the control is, read as it opens, so the tooltip is put beside it. */
+  useLayoutEffect(() => {
+    if (shown && element.current) setAt(element.current.getBoundingClientRect())
+  }, [shown])
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+    if (shownNow === close) shownNow = null
+  }, [])
+  useEffect(() => {
+    if (!open) {
+      if (shownNow === close) {
+        shownNow = null
+        closedAt = performance.now()
+      }
+      return
+    }
+    /* Radix closes its tooltip on a scroll that moves the trigger; so does this one. */
+    const scrolled = (event: Event) => {
+      if (element.current && event.target instanceof Node && event.target.contains(element.current)) close.current()
+    }
+    window.addEventListener('scroll', scrolled, { capture: true })
+    return () => window.removeEventListener('scroll', scrolled, { capture: true })
+  }, [open])
+
+  /* The control's own ref, kept, beside ours: React reads a ref callback by identity. */
+  const own = (children.props as { ref?: Ref<HTMLElement> }).ref
+  const ownRef = useRef(own)
+  ownRef.current = own
+  const ref = useCallback((node: HTMLElement | null) => {
+    element.current = node
+    const theirs = ownRef.current
+    if (typeof theirs === 'function') theirs(node)
+    else if (theirs) (theirs as MutableRefObject<HTMLElement | null>).current = node
+  }, [])
+
+  const child = children.props as Record<string, ((event: never) => void) | undefined>
+  const trigger = cloneElement(children, {
+    ref,
+    onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+      child.onPointerEnter?.(event as never)
+      if (event.pointerType === 'touch' || pointerDown.current) return
+      if (timer.current) clearTimeout(timer.current)
+      /* Radix's skip: moving from one control to the next opens the next at once. */
+      if (performance.now() - closedAt < SKIP_DELAY) return show()
+      timer.current = setTimeout(show, OPEN_DELAY)
+    },
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+      child.onPointerLeave?.(event as never)
+      close.current()
+    },
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      child.onPointerDown?.(event as never)
+      close.current()
+      pointerDown.current = true
+      document.addEventListener('pointerup', () => (pointerDown.current = false), { once: true })
+    },
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      child.onClick?.(event as never)
+      close.current()
+    },
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      child.onFocus?.(event as never)
+      /* Also a trigger that marks itself (`data-quiet-focus`): focus handed back as a dialog closes. */
+      if (event.defaultPrevented || pointerDown.current) return
+      if (quiet?.current || (event.currentTarget as HTMLElement).dataset.quietFocus) return
+      show()
+    },
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      child.onBlur?.(event as never)
+      close.current()
+    },
+  } as Partial<unknown>)
+
+  /*
+   * ## Why Radix's tooltip is drawn only while it is open
+   *
+   * Radix's tooltip is about a dozen components per control — a provider, a root, a popper and its anchor, a slot, a
+   * presence — and the page has dozens of these controls on the strip and in every container's header. Wrapped around
+   * the control, all of them were drawn again on every render of whatever held it: dragging one container drew about
+   * nine hundred components a frame, most of them tooltips nobody was looking at (`dev/perf/renders.mjs`).
+   *
+   * So the control is drawn alone, always in the same place in the tree — arming a tooltip around it would make it a
+   * new element, and a focused button that is made again loses the focus — and the tooltip is drawn beside it only
+   * while it is open: Radix's own, anchored to an empty box laid exactly over the control. The opening and closing
+   * Radix's trigger did is done on the control here, the same way: after the delay while the pointer stays (at once
+   * when another tooltip has just closed), at once on focus unless the pointer is down or the focus is quiet, closed by
+   * a leave, a press, a click, a blur or a scroll, and Escape through Radix's content.
+   */
   return (
-    <Tooltip disableHoverableContent {...(controlled ? { open: said !== null || hovered, onOpenChange: setHovered } : {})}>
-      <TooltipTrigger
-        asChild
-        onFocus={(event) => {
-          /* Also a trigger that marks itself (`data-quiet-focus`): focus handed back as a dialog closes. */
-          if (quiet?.current || (event.currentTarget as HTMLElement).dataset.quietFocus) event.preventDefault()
-        }}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side={side} align={align} className={className} data-word={said?.tone}>
-        {said ? said.text : label}
-      </TooltipContent>
-    </Tooltip>
+    <>
+      {trigger}
+      {shown && at ? (
+        <Tooltip disableHoverableContent open onOpenChange={(next) => (next ? show() : close.current())}>
+          <TooltipTrigger asChild>
+            <span aria-hidden style={{ position: 'fixed', left: at.left, top: at.top, width: at.width, height: at.height, pointerEvents: 'none' }} />
+          </TooltipTrigger>
+          <TooltipContent side={side} align={align} className={className} data-word={said?.tone}>
+            {said ? said.text : label}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+    </>
   )
 }
+
+/* Radix's own timings on this host (`TooltipProvider` in `components/ui/tooltip.tsx`, the strip's in `Bar.tsx`). */
+const OPEN_DELAY = 400
+const SKIP_DELAY = 300
+/* The one tooltip open on the page, and when the last one closed: one at a time, as Radix's provider keeps them. */
+let shownNow: MutableRefObject<() => void> | null = null
+let closedAt = -Infinity

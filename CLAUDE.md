@@ -31,15 +31,19 @@
   enforces it. Nobody bumps the app's version by hand; you declare the kind.
 - Every PR's `## Release note` starts with one line:
   `Kind: breaking` (something removed, or no longer working the same way),
-  `Kind: feature` (something new), `Kind: fix`, or `Kind: none` (nothing a
-  person notices; no line after it). Then the one release-note line. The
-  `release note` check fails a PR without a valid kind.
+  `Kind: feature` (something a person can now do or see that they could not
+  before), `Kind: fix` (something that should already have worked now does),
+  or `Kind: none` (nothing a person notices; no line after it). Then the one
+  release-note line. The `release note` check fails a PR without a valid kind,
+  and warns at a fix whose words say something new ("can now", "adds"): a
+  feature filed as a fix gets a patch and is listed under "Fixed".
 - The app's next version is the largest kind among the merged PRs: while 0.x,
-  breaking → next minor (0.1.x → 0.2.0), feature or fix → next patch; from 1.0,
-  breaking → major, feature → minor, fix → patch. Removing something a person
-  or a module relies on — even moving it out to a module — is `breaking`.
-- Rules and the planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow
-  semver".
+  breaking or feature → next minor (0.7.100 → 0.8.0), fix → next patch; from
+  1.0, breaking → major, feature → minor, fix → patch. Removing something a
+  person or a module relies on — even moving it out to a module — is `breaking`.
+- The rule is the protocol's `bumpFor` (its release-notes doc), which the
+  desktop's planner and every module's version check use. Rules and the
+  planner: Jalez/kehikko-desktop, CLAUDE.md "Versions follow semver".
 
 ## Merge requests
 
@@ -178,7 +182,7 @@
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
   `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_UPDATE_FEED` (a URL or `off`; the suite sets `off`), `KEHIKOT_UPDATE_FEED_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
-  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
+  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_TRY_DIR` (Try it's store, protocol 2.169.0; the host never writes it), `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
   module asks and builds its agents' doors on — `server/modules/launch.ts`),
@@ -255,6 +259,14 @@
   (once, idempotent).
 - Every agent changing UI behaviour runs the browser tests on bee before its
   PR, and says the result in it.
+- They also run in GitHub Actions on every PR and on main (`.github/workflows/browser.yml`,
+  GitHub's runners, Chromium and WebKit, three shards, the files bee picks). Before it, only bee
+  ran them, by hand, and nine drives went stale against the breadcrumbs and the tree of spaces
+  with main failing them unseen. A red `browser` check is a real failure: fix the drive or the app.
+- A scratch host's spaces are made through the host's door (`fixtureEpic` in
+  `dev/scratch-host.mjs`, `POST /host/spaces`), never by writing files: a scratch project is on
+  the tree of spaces (protocol 2.136.0), where the old `.kehikot/host/epics/` is not read. A drive
+  that edits an epic's record finds it at `.kehikot/spaces/<id>/modules/host/epic.json`.
 - Everything on bee is under `~/kehikko-ci/` of its WSL user, which also runs
   another project's GitHub Actions runner: that runner, `~/.bun` and
   `~/.cache/ms-playwright` are not ours. Kehikko gets no self-hosted runner —
@@ -476,9 +488,12 @@
 
 - Nobody bumps, writes notes or tags by hand. Every host pull request carries a
   `## Release note` section (`.github/pull_request_template.md`): one line for
-  the app's release page (`**Short bold lead.** One plain sentence.`), or
-  `none` when nothing changes for the person. The `release note` check
-  (`.github/workflows/release-note.yml`) fails a PR without it, or whose line
+  the app's release page (`**Headline of 2-4 words.** One plain sentence.`), or
+  `none` when nothing changes for the person. The headline is what What's new
+  and the Updates menu show (`src/host/noteChange.ts`); the sentence is folded
+  under it. The format is the protocol's (its release-notes doc). The `release note` check
+  (`.github/workflows/release-note.yml`) fails a PR without it, whose headline
+  is over 6 words, or whose line
   names a module or a vendor.
 - kehikko-desktop's `auto-release.yml` runs hourly from its `main`: it compares
   this repository's `main` with the commit the latest app release was built from
@@ -602,6 +617,23 @@
   re-read the menu and What's new. What's new tells an install from before the
   switch once (`NOTES`, `record.told`; a first run records them as told).
 
+## The kehikko reel (the app's footer)
+
+- The kehikko switcher is the app footer's, never the header's: beside the
+  project and space crumbs it read as one more of them. `KehikkoFooter`
+  (`src/canvas/KehikkoReel.tsx`) is one 28-pixel row under the canvas; every
+  rule is `src/host/kehikkoReel.ts` and is what to test.
+- The reel: the previous kehikko and the next, smaller and dimmed, either side
+  of the open one, which is the kehikko menu (`Canvases.tsx`). ‹ and ›, a press
+  on a neighbour, or Alt+Shift+[ / Alt+Shift+] (`reelChord`; not ⌘[ / ⌘], not
+  Alt+Shift+N or P) switch. It WRAPS at the ends. Under 300 pixels only the open
+  one and the arrows (`reelMode`). The order is the menu's, held through a
+  visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
+- It draws and switches only: which pages stay mounted is the frames layer's.
+- Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
+  Settings › Appearance's border choice in the same rules as `.container-frame`.
+  Never a `border-t` or a colour of its own (`test/app-edge.test.ts`).
+
 ## Switching kehikot is warm
 
 - A module on the open kehikko is NEEDED; one on another kehikko of a project a
@@ -610,7 +642,7 @@
   at a time in kehikko order (`toWarm`), and are never stopped while warm; the
   ordinary idle rule (`GRACE_MS`, `keep`, only what the host started) applies
   once the project closes. Watch and tether stay on the open kehikko's.
-- Settings › Project › "Keep this project's modules running" (default on; one
+- Project settings › Running modules › "Keep this project's modules running" (default on; one
   row per project in `frame.sqlite`, `project_keep_running`, never in the
   project's own `.kehikot/` because that is shared with everyone working on it
   and this is one person's memory choice; `server/modules/keepRunning.ts`,
@@ -1091,6 +1123,21 @@
   with the name and gives it a tooltip. In a container's header it goes first
   under 240 pixels, so the row still fits at 200 and folded.
 
+## A module's cover while its page is on its way
+
+- Every cover draws the module's own icon moving its own way: `CoverIcon` (`src/canvas/CoverMotion.tsx`),
+  one of six motions (`COVER_MOTIONS`) picked by `motionOf` (`src/host/coverMotion.ts`) from a hash of
+  the icon key and the id — never a table of ids. The CSS is `src/waiting.css`.
+- Only `transform` and `opacity` animate, no timer drives anything, and `prefers-reduced-motion` stills
+  it all (`test/cover-motion.test.ts` reads the CSS). A stopped or failed module never moves.
+- The line is the host's phase (`coverSentence`, `src/host/standing.ts`): "Connecting…" while the
+  server answers and the page has not said `ready` (`connecting` on the cover); the module's own words win.
+- The cover gives way to the page in one cross-fade (`useCoverLeaving`, `src/canvas/useCoverLeaving.ts`):
+  the page is shown at once beneath it, and the cover goes on its own `animationend`; under reduced
+  motion it is a cut. Never hold the page back for the fade.
+- `dev/visual/waiting.shots.mjs` (`visual.yml`, `waiting-shots`) draws every motion and phase at 380,
+  280 and 200, light and dark, and records the hand-over in WebKit.
+
 ## A module's settings (protocol 2.15.0)
 
 - A module declares its settings (`declares.settings`) and is the ONLY writer
@@ -1142,7 +1189,7 @@
   Epic, Part or Kehikko. The module lists the scopes it can work at as `modes`,
   its default first. Every rule is in `src/shared/scope.ts` (`scopeOfContainer`,
   `scopeToKeep`, `scopeToTell`, `coveredForScope`); `src/canvas/Scope.tsx` only
-  draws it (header label, modules-menu chip, the settings window's control).
+  draws it (the Container menu's row icon, the settings window's control).
 - The person picks among the module's own scopes, per container, in its settings
   window. The pick is `scope` on the placement, shared in `kehikot.json`, and
   written only when it is not the default (an older host's strict schema refuses
@@ -1150,8 +1197,9 @@
   `read_canvas`; no MCP tool changes it. Never offer a scope the module does not
   list, and never add a second switch for it: a module's own "this epic / all
   epics" toggle is this setting.
-- The header row has no scope chip: the scope is the Container menu's "Scope:"
-  row at every width, which opens the settings window.
+- Neither the header row nor a modules-menu row has a scope chip: the scope is
+  said where it is changed — the Container menu's "Scope:" row at every width,
+  which opens the settings window, and that window's Scope control.
 
 ## A container shown large
 
@@ -1479,6 +1527,11 @@
   which item (`kehikot.opened`, protocol 2.35.0: `arrived` in `useGoToPlace`,
   `Conversation.sendOpened`). `attention` still ends only by the module's word;
   the message is how a module learns the person came for it.
+- A line of Kehikot's own that waits for the person (Move it, Clear them) is never pressed by an agent. The door says
+  where it is (`buttonWhere` in `src/shared/inboxLine.ts`), and `jump` with `inbox: { module, id }`
+  (`server/mcp/tools/jumpInbox.ts`) opens the person's Inbox at it, buttons lit, by the same `next` Next sends
+  (`src/app/inboxGo.ts`). The Inbox module's `HOST_ANSWERS` must list every list `HOST_QUESTIONS` answers with
+  `answer`, or that line shows no buttons at all (Jalez/kehikko#743).
 - Next that needs me is `Alt+Shift+N` (`src/app/useInboxWiring.ts`). Do not take that chord. The host
   keeps it, and so does the window event `kehikot:next` (`src/host/nextEvent.ts`, the desktop shell's menu
   item): with an Inbox module on the kehikko it focuses it and sends it
@@ -1630,7 +1683,7 @@
 - The bar's Trackers menu (`src/canvas/TrackerReading.tsx`) only says what was
   read: the time, Refresh all, a line per source with Try again / Change limit,
   and "Tracker settings…". Every control — sources, reads, schedule, remotes,
-  tracker news — is Settings › Project › Trackers, and the GitHub share (one
+  tracker news — is Project settings › Trackers, and the GitHub share (one
   per machine) is Settings › This computer › Trackers
   (`src/canvas/TrackerSettings.tsx`); a link to one is `openSettings` with a
   `SETTINGS_TARGETS.tracker*` entry. Do not put a control back in the menu.
@@ -1703,40 +1756,31 @@
   `https:` only and open through `openExternal` (the desktop shell hands a
   new-window request to the default browser).
 
-## What's new after an update
+## What's new
 
-- One dialog for Kehikot and every module that moved (`src/canvas/WhatsNew.tsx`,
-  rules in `src/shared/whatsNew.ts`). What was last ACKNOWLEDGED — the app
-  version, each installed copy's release (or commit, on `main`) and the "Show
-  What's new after updates" setting — is one `settings` row in `frame.sqlite`
-  (`server/settings/whatsNew.ts`), never browser storage. `GET /host/whats-new` reads it
-  beside each copy (no network; `?only=record` for the setting alone); the
-  POST (`baseline`, `acknowledge`, `read`, `show`) is in `PAGE_ONLY`.
-- No record is the first run: what is here is recorded and nothing is shown.
-  A module the record does not name yet is recorded the same way. Nothing is
-  ever acknowledged backwards.
-- It never opens by itself. When anything is news, the bar's notice
-  (`WhatsNewNotice`, drawn in `Bar.tsx`; words by `noticeSaid`: "What's new in
-  0.1.61", "What's new · 3 modules", "What's new" at 1100 px, its icon at 900)
-  stands at once — never gated on GitHub's release list, which is read in the
-  background for the notes — takes no focus, and shows with focus in a module.
-  Pressing it opens the dialog and acknowledges what it shows; closing
-  acknowledges again. Do not bring back a quiet-moment or first-run gate.
-- A module the server is still updating (`updating`) is a "Preparing…" row,
-  counted by the notice, never acknowledged, filled in on `pokeWhatsNew` or
-  the re-read every `pollMs` while one stands (`mergeItems` drops one whose
-  update came to nothing). A failed update is left out. `show: false` means no
-  notice: what moved is acknowledged as it is. Settings → About and the
-  Updates menu open it by hand (`openWhatsNew`), everything installed listed.
-- The Updates menu reports notes read there (`readInUpdates`), which count as
-  acknowledged.
+- A viewer of release notes: Kehikot and every installed module, each at its
+  installed release (`src/canvas/WhatsNew.tsx`, rules in
+  `src/shared/whatsNew.ts`). It opens only when asked — Help, Settings ›
+  About, the Updates menu, a module's notes, an Inbox mention
+  (`openWhatsNew`). `GET /host/whats-new` lists the installed copies (no
+  network); there is no POST.
+- Nothing is kept about what the person read, and nothing tells of an update
+  by itself: the person asked for the header's "What's new" out, and its
+  notice, record, announcement and "Show What's new after updates" switch went
+  with it. The old `whats-new` row of `settings` in `frame.sqlite` is deleted on
+  start (`forgetWhatsNew`). Update news is the modules menu's: "Updated" on a
+  module that moved, a border on one that can. Do not bring a notice back.
+- A module the server is still updating (`updating`) is a "Preparing…" row
+  while the dialog is open, filled in on `pokeWhatsNew` or the host's news of
+  that update's steps, that module's copy alone read again.
 - Notes are drawn by `ReleaseSections` (`ReleaseNotes.tsx`), the same
   Markdown-only drawing; a failure that hit every release is said once.
 
 ## You're mentioned in What's new
 
-- When the notes of a release the person gets (What's new's news rows, plus the
-  app version the desktop app is downloading) mention their GitHub login as
+- When the notes of a release the person has (each installed module's release
+  and Kehikot's, plus the app version the desktop app is downloading — asked
+  again on every read and restart) mention their GitHub login as
   `@login` (any case, whole handle), the Inbox says so once: the host's own list
   `kehikko.whatsnew` (by-line "Kehikot"), one `done` item per release and handle
   (`mentionId`). Rules and words: `src/shared/whatsNewMentions.ts`; the store side:
@@ -1765,6 +1809,16 @@
   (`RECORDED_PLACE_PATH`, `server/agents/placeRoutes.ts`). An MCP session with no token
   is recorded by the host (`door_sessions`) only by `set_my_place` or the
   person's press on the Inbox ask. Never add a third place that keeps a place.
+- A session its module placed is MOVED by that module, asked by the host with
+  `conversations.finder`'s `bring` (compare-and-set; `server/agents/refile.ts`,
+  rules and words in `src/shared/refile.ts`, #817). Three may ask: the session
+  itself (`set_my_place`, anywhere in its project), a parent space's conversation
+  (`move_session`, from and to strictly below its space) and the person ("Move to
+  space…" in the Container menu, `POST /host/sessions/move`, `PAGE_ONLY`). Never
+  into another project, only under a space the project has. The host's own
+  `agent_starts.space` follows (`refiledStarts`); Inbox items and parent
+  wakes follow the module's re-report. Every refusal says the three ways
+  (`REFILE_WAYS`).
 - The token travels as `?kehikot-place=` on every Kehikot door URL, in a 0600
   per-session `--mcp-config` the Claude module writes. It is a pointer, not a
   credential.
@@ -1870,7 +1924,10 @@
 - App: the gear in the strip (`SettingsGear`, `src/canvas/Bar.tsx`), `⌘,` /
   `Ctrl+,` (`isSettingsChord`, listened for in `AgentSettingsHost`), a module's
   Tools or Skills window, and the sync's Inbox line. Do not take that chord.
-- Project: "project settings…" in the projects menu.
+- Project: the gear on each row of the projects menu (`openProjectSettings`),
+  the open project's or another's. A message naming a place in it says
+  `projectSettingsAt(heading)` (`src/shared/settingsPlaces.ts`), never a path
+  written by hand.
 - Kehikko: the gear on each row of the kehikko menu (`openKehikkoSettings`).
 - Module: the gear and the Container menu's "Settings…" in its container's
   header, and `openModuleSettings(module)` from anywhere (its row in Kehikko
@@ -1901,6 +1958,16 @@
   records each switch and fails on a dark flash or a page left unsharp.
 - An epic switch (`changeSubject` with `movesEpic`) goes through the same
   switch, and the pages being left keep their context while they fade.
+- A switch between two kehikot of one project and space that share modules GLIDES
+  (`host/glide.ts`): a page on both stays drawn and moves to its new box, its chrome
+  moves in the still copy over the incoming container (the incoming grid is never
+  animated: `useRects` must read where it is), and only what comes or goes fades.
+  Never fade a page that is on both, and never animate the incoming grid's items.
+  While pages are held they keep what they were told (`toldAt`): one context each.
+  `dev/keep-frames.drive.mjs` (`test/keep-frames.test.ts`, on bee) is the gate.
+- A switch still preparing after `slowMs` shows a 2 px bar along the top of the canvas (`Arranging` in
+  `src/app/CanvasSurface.tsx`, `.switch-bar` in `src/skeleton.css`): no room, no pointer, still under reduced
+  motion. A list being read is `SkeletonList` (`src/components/ui/skeleton.tsx`), its words for a screen reader.
 - A switch must not fidget: `host/switching.ts` holds the rule and the
   measurements, `canvas/useCalmSwitch.ts` drives it, and
   `dev/calm-switch.drive.mjs` measures it in a browser (visible moves per
@@ -2276,11 +2343,16 @@
 
 - The host draws no map. The Map is a module (`kehikot.map`, on `modules.json`); everything it reads
   and edits goes through the protocol, so it stays out of the host: no `/host/map*` route, no Map
-  setting, no map tool on the door. Do not add host UI for links or a space's state.
+  setting, no map drawing on the door. Do not add host UI for links or a space's state.
+- The links are the host's data, not the map's: "Map is just the visual representation of the
+  underlying connections" (the person). The door's `link_spaces` (`server/mcp/tools/linkSpaces.ts`)
+  lets an agent link any two spaces at any depth, siblings or not, with `why`, through
+  `SpaceMap.byAgent` — the one agent edit a module's server reaches with `spaces.link` too. Never
+  a second path to the links for agents.
 - Links live in `<project>/.kehikot/host/space-links.json`, committed. Its ONE
   writer is `editSpaceLinks` in `server/projects/spaceLinks.ts` (and
-  `followSpaceLinks` for a space's move or removal); a module's `spaces.link`
-  (`server/answers/spaceMap.ts`) and a parent space's log Take back reach it. A file that will not
+  `followSpaceLinks` for a space's move or removal); a module's `spaces.link`, the door's
+  `link_spaces` (`server/answers/spaceMap.ts`) and a parent space's log Take back reach it. A file that will not
   read is never written over. A test reads the source to hold this.
 - A module reads and edits the spaces through the protocol (2.132.0): `spaces.tree`, `spaces.links`,
   `spaces.states` (`spaces:read`), `spaces.link` and `spaces.parent` (`spaces:links`), all in
@@ -2311,17 +2383,32 @@
   row, else the nearest space above it with one, else (page) stay where you are or (server) the project's
   first. Rows live in `space_kehikot` (`frame.sqlite`, `server/projects/spaceKehikot.ts`, following
   `spaceChanges.ts`), never in the project: a teammate's pull never moves the person's canvas.
-- A row is written by the space's creator once and by the person's swap, nothing else. `edit_space`
+- A row is written by the space's creator once, by the person's swap, and by a parent's `edit_space` swap, nothing else. `edit_space`
   create and the space picker's new space choose it (`server/projects/newSpaceKehikko.ts`: `{ use }`,
-  `{ from, take?, name? }` through `copyKehikko`, or a new empty kehikko named as the space when none is
-  chosen; the choice is checked before the space is made). The person swaps in the header (`Canvases.tsx`:
+  `{ from, take?, name? }` through `copyKehikko`, `{ name? }` a new empty one (the page sends that when none is
+  chosen; at the door none chosen makes none)). The choice is checked before the space is made. The person swaps in the header (`Canvases.tsx`:
   "This space's kehikko", "Use another kehikko here"), or by taking a jump, pin or Inbox item that names
   another kehikko: once shown, `useSpaceKehikot` keeps it when it is not the one the space uses
   (`swapsSpace`), and never writes a row for a space that only uses its parent's.
-- Only the person swaps. An agent's `jump` naming another kehikko than the target space uses is refused
-  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`. No MCP tool
-  writes `space_kehikot`; `POST /host/space-kehikot` stays `pageOnly`. The older `create_epic`/`set_parts`
+- A jump never swaps. An agent's `jump` naming another kehikko than the target space uses is refused
+  (`swapRefusal` in `server/mcp/tools/jump.ts`), naming the spaces that use it and `offer_jump`.
+  `POST /host/space-kehikot` stays `pageOnly`.
+- A parent space's conversation swaps a sub-space's kehikko (Jalez/kehikko#726): `edit_space` swap
+  (`server/mcp/tools/swapSpaceKehikko.ts`), only for a space strictly under its own, never while its running is
+  stopped, not paced (the person: no swap limit). `paths` swaps several in one act: one Inbox item, one Take back
+  that puts back each space's own (`{ swaps: [...] }`, `swapUndosOf`). It writes through `SpaceKehikot.remember`
+  (`server/projects/swapSpaceKehikko.ts`, no second path), and is logged as the parent's act `kehikko`: an Inbox
+  item whose Take back puts back exactly the row that was there, or none (`forget`), unless it was changed since.
+  A host that cannot log it (`door.parentLog` absent) makes no swap. The older `create_epic`/`set_parts`
   and module-made spaces get no row: they use their parent's until swapped.
+- A project's kehikot at the door (Jalez/kehikko#731): `read_kehikot` lists them with the spaces using each
+  (`kehikotLines` in `server/projects/kehikotTidy.ts`; a space with no row up to Root counts for the project's
+  first). `edit_kehikko` (`server/mcp/tools/kehikot.ts`) renames or removes one: Root's conversation for any; a
+  parent renames one only its subtree uses, and removes an unused one only after its own logged swap moved a
+  sub-space off it. A removal is refused while a space uses it or a page shows it, and keeps what it held in
+  `removed_kehikot` (`frame.sqlite`); Take back (`undoKehikkoAct`, acts `kehikko-name` / `kehikko-removed`)
+  makes it again under its key. `kehikot: [...]` with remove removes several as one act (`{ many: [...] }`); neither
+  rename nor remove is paced. `edit_space` create with no `kehikko` makes none: the space uses its parent's.
 - The server's defaults follow it: a parent's `start_in_space` and an adoption place the conversation on
   the target space's kehikko (`kehikkoAt(project, key, space)` → `kehikkoOf`), `set_my_place` with a space
   and no kehikko records the space's, and a call naming a project and nothing else answers about its root
@@ -2352,8 +2439,13 @@
   Every write is a page-only route (`ORCHESTRATOR_ROUTES`). No MCP tool may
   change them; a test reads `tools/orchestrator.ts` for it. Every space's
   switch, Root's by the same rule, is in that space's own menu in the space
-  picker (`SpaceRowActions.parent`); the limits are in Settings › Project,
-  always shown. A module may switch one through `spaces.parent`. Nothing about
+  picker (`SpaceRowActions.parent`); the limits are Project settings › Sub-space runs
+  (section `runs`, #700), a page of their own. An agent opens it for the person with `jump` settings
+  (`server/mcp/tools/jumpSettings.ts`, `src/shared/settingsJump.ts`), a field lit; only the person edits it.
+  The same page holds `send_message`'s limits a minute and an hour (#776, `server/messages/messageLimits.ts`,
+  table `message_limits`): Off or any whole number from 1, no fixed most; only kept messages count, and a
+  refusal says when the next send goes through (`retryAfterMs`). Every other agent pace counts successes only.
+  A module may switch one through `spaces.parent`. Nothing about
   parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
   (`call` in `mcp.ts`) before any tool and holds ONLY runs a parent started

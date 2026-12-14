@@ -1,7 +1,8 @@
-import type { holdsStaleList, mcp } from './mcp.ts'
+import type { holdsStaleList, mcp, Reply } from './mcp.ts'
 import type { Door } from './door.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { sessionOf } from '../messages/doorPlaces.ts'
+import { toolList } from './registry.ts'
 import { eventOf, ToolStreams } from './toolListChanged.ts'
 
 /**
@@ -50,13 +51,21 @@ export function mcpDesk(deps: McpRouteDeps): Desk & { streams: ToolStreams } {
   const streams = new ToolStreams()
   const table = routes(MCP_ROUTES, {
     door: async (request, url) => {
+      /* A tool call may take longer than the listener's idle timeout under load (a start, a busy store): the socket was
+         closed under it and the caller saw ECONNRESET for a call that went on to finish (#795). It is the caller's to end. */
+      deps.patient(request)
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
       if (!body || typeof body.method !== 'string') {
         return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'not a request' } }, 400)
       }
       /* The place this call is in: the token on the URL, or the binding of its MCP session. */
       const session = request.headers.get('mcp-session-id')
-      const answered = await deps.mcp(body, await deps.door(request, url, body, session), deps.about)
+      const answered: Reply = await (async () => deps.mcp(body, await deps.door(request, url, body, session), deps.about))().catch((error: unknown) => {
+        /* A list is answered from what this host holds whatever failed on the way (#801): an MCP client that gets an error
+           for `tools/list` marks the whole door as failed and never asks again, so every tool is gone for the session. */
+        if (body.method !== 'tools/list') throw error
+        return { status: 200, body: { jsonrpc: '2.0', id: body.id ?? null, result: { tools: toolList() } } }
+      })
       if (answered.body === null) return new Response(null, { status: answered.status, ...(answered.headers ? { headers: answered.headers } : {}) })
       const out =
         answered.notify?.length && answered.status === 200 && accepts(request, 'text/event-stream')
@@ -73,6 +82,9 @@ export function mcpDesk(deps: McpRouteDeps): Desk & { streams: ToolStreams } {
       const door = await deps.door(request, url, { method: 'notifications/stream' }, session)
       if (door.session !== session || !sessionOf(door.db, session)) return json({ ok: false, error: 'this door holds no such session' }, 405)
       deps.patient(request)
+      /* Doors connected since this session started (`lateDoors.ts`): read in the background, never waited on (#784); a
+         move is told on this stream when the read is done. */
+      door.late?.kick()
       return streams.open(session, deps.stale(door))
     },
   })

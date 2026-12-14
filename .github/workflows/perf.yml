@@ -1,0 +1,61 @@
+# The performance benchmark (`dev/perf/bench.mjs`) in the app's own engine, WKWebView, on a macOS runner: a
+# scratch host (the compiled sidecar) with eleven real modules installed through the host's own install, the page
+# in a WKWebView window driven by `dev/perf/wk/perf.swift`. Cold start, warm start and idle, five runs; the numbers
+# are kept as the `perf-wkwebview` artifact (results.json, summary.md). Chromium and WebKit run on bee
+# (`dev/perf/bee-perf.sh`).
+#
+# Only when the benchmark itself changes, or by hand: it takes a quarter of an hour of a macOS runner.
+#
+# Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a read-only token.
+name: perf
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'dev/perf/**'
+      - '.github/workflows/perf.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf-wkwebview:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      # The whole history: the sidecar build counts for-agents/ in it.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: swiftc -O dev/perf/wk/perf.swift -o "$RUNNER_TEMP/perf-wk" -framework AppKit -framework WebKit
+
+      - name: Benchmark
+        run: node dev/perf/bench.mjs
+        env:
+          ENGINES: wkwebview
+          WK_DRIVER: ${{ runner.temp }}/perf-wk
+          RUNS: '5'
+          OUT: ${{ runner.temp }}/perf-wkwebview
+
+      - if: always()
+        run: cat "$RUNNER_TEMP/perf-wkwebview/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-wkwebview
+          path: ${{ runner.temp }}/perf-wkwebview
+          if-no-files-found: error

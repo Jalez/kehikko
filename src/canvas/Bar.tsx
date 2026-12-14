@@ -1,5 +1,5 @@
 import { LayoutGrid, Settings as Gear } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -14,16 +14,13 @@ import { modulesButton } from '@/host/moduleMenu.ts'
 import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
-import { Canvases } from './Canvases.tsx'
-import { SpacePicker, type SpacePickerProps } from './SpacePicker.tsx'
+import type { SpacePickerProps } from './SpacePicker.tsx'
+import { PlaceCrumbs } from './PlaceCrumbs.tsx'
+import { PlaceNav, useWidthOf, type PlaceNavView } from './PlaceNav.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
 import { Updates, UpdatesProvider, useUpdates } from './Updates.tsx'
-import { WhatsNewNotice } from './WhatsNew.tsx'
 import { HelpMenu } from './Help.tsx'
-import { AppVersion } from './AppVersion.tsx'
-import { Projects } from './Projects.tsx'
 import { ToolsMark } from './Tools.tsx'
-import { KehikkoMark } from './Mark.tsx'
 import { Trouble } from './Trouble.tsx'
 import { TrackerReading } from './TrackerReading.tsx'
 import type { StorageViews } from './Storage.tsx'
@@ -34,9 +31,11 @@ import { IconButton } from './IconButton.tsx'
 /**
  * The whole of the host's own interface.
  *
- * One hairline strip, thirty-two pixels tall. On the left, three controls in
- * the order the things themselves nest in — the PROJECT you are in, the EPIC
- * inside it, and then the KEHIKKO, which is a layout over both. On the right, a
+ * One hairline strip, thirty-two pixels tall. On the left, the controls in
+ * the order the things themselves nest in — the PROJECT you are in, then the
+ * SPACE inside it. The KEHIKKO, a layout over both, was third here; it is the
+ * app footer's reel now (`KehikkoReel.tsx`), because beside the crumbs it read
+ * as one more of them. On the right, a
  * way to change how the canvas is drawn and a way to put a module on it.
  *
  * The order is the argument. A project is a folder, its epics live inside it,
@@ -67,7 +66,6 @@ import { IconButton } from './IconButton.tsx'
  */
 export function Bar({
   registry,
-  canvases,
   open,
   placed,
   subject,
@@ -79,9 +77,6 @@ export function Bar({
   onForgetProject,
   onLocateProject,
   storageViews,
-  onOpen,
-  onCreate,
-  onDelete,
   onPlace,
   onUnplace,
   onTools,
@@ -94,11 +89,13 @@ export function Bar({
   inbox = null,
   pinned = null,
   spaces,
+  nav,
   orchestrator = null,
 }: {
+  /** Back, Forward and "Reload this kehikko", before the breadcrumbs (`PlaceNav.tsx`). */
+  nav: PlaceNavView
   registry: RegistryView | null
-  /** This project's kehikot, and no others. See `inProject`. */
-  canvases: readonly Canvas[]
+  /** The open kehikko: its switcher is the footer's (`KehikkoReel.tsx`); Help names it. */
   open: Canvas | null
   placed: readonly string[]
   subject: Subject
@@ -114,11 +111,8 @@ export function Bar({
   onLocateProject?(id: number): void
   /** Which modules on the open kehikko offer their own storage view (the projects menu's Storage). */
   storageViews?: StorageViews
-  onOpen(id: number): void
-  onCreate(): void
-  onDelete(id: number): void
-  /** The space picker (`SpacePicker.tsx`): the project's spaces, at any depth. */
-  spaces: Omit<SpacePickerProps, 'project'>
+  /** The project's spaces, at any depth: the breadcrumbs' parts and the list of every space (`PlaceCrumbs.tsx`). */
+  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'naming' | 'anchor'>
   onPlace(id: string): void
   onUnplace(id: string): void
   /** Open the window about the host's own MCP door. See the plug below. */
@@ -143,6 +137,8 @@ export function Bar({
   /** The space's Start sub-spaces / Stop (protocol 2.128.0), or null where there is none. See `SubSpaces.tsx`. */
   orchestrator?: ReactNode
 }) {
+  const strip = useRef<HTMLElement | null>(null)
+  const width = useWidthOf(strip)
   const presences = registry?.presences ?? []
   const onCanvas = new Set(placed)
   const modules = modulesButton(presences)
@@ -158,63 +154,39 @@ export function Bar({
       <UpdatesProvider>
       {/*
        * In a narrow window the strip gives up decoration before names, and
-       * names before the picked part. At 640 px and under, the word "Kehikot",
-       * the chevrons and the icons inside the project, epic and kehikko
-       * controls go — each tooltip still says what its control is. At 480 and
-       * under, the mark, the dividers and the part's ✕ go too ("the whole
-       * epic" is the first row of its menu). Then the controls shrink: the
-       * epic's long title first, down to a floor; then the project's and the
-       * kehikko's names; the picked part only to the cap its own control sets.
+       * names before the picked part. At 640 px and under, the chevrons and the
+       * icons inside the controls go — each tooltip still says what its control
+       * is. At 480 and under, the dividers go too. Then the controls shrink:
+       * the breadcrumbs first, down to their floors; then the kehikko's name.
        * Each truncates with an ellipsis rather than squeezing to an icon, and
        * the strip stays thirty-two pixels at every width.
+       *
+       * The app's name and version, and "What's new", are not here: the person
+       * asked for them out of the header. The version is in Settings › About and
+       * the Updates menu; "What's new" opens from Help, the Inbox and a module's
+       * notes.
        */}
-      <header data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
-        {/* Whose window this is, before anything it holds. The mark is the same
-            one the update panel draws, still. */}
-        <span className="text-foreground flex shrink-0 items-center gap-1.5 pr-1 text-xs font-medium select-none max-[480px]:hidden">
-          <KehikkoMark working={false} className="size-4" />
-          <span className="max-[640px]:hidden">Kehikot</span>
-          {/* Its version, as a module's sits beside its name; the first thing
-              the strip lets go of. Pressed, Kehikot's releases and their notes.
-              See `AppVersion.tsx`. */}
-          <AppVersion />
-        </span>
-        <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
+      <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
+
+        {/* Back, Forward and "Reload this kehikko"; one "⋯" at the narrowest. See `PlaceNav.tsx`. */}
+        <PlaceNav view={nav} width={width} />
 
         {/*
-         * The project. Everything else on this strip is inside it, so it comes
-         * first — see `Projects.tsx`, and the essay above on why the order is
-         * an argument rather than a preference.
+         * Where the page stands: the project, then one space of its tree at
+         * any depth, for every kehikko in it (`host/context.ts` argues for
+         * exactly one) — `Project › Space › Sub-space`, every part a place to
+         * go. The project comes first because everything else on this strip is
+         * inside it: the essay above on why the order is an argument rather
+         * than a preference. See `PlaceCrumbs.tsx`.
          */}
-        <Projects
-          projects={projects}
-          open={project}
-          onOpen={onProject}
-          onAdd={onAddProject}
-          onShare={onShareProject}
-          onForget={onForgetProject}
-          onLocate={onLocateProject}
-          storageViews={storageViews}
+        <PlaceCrumbs
+          width={width}
+          projects={{ projects, open: project, onOpen: onProject, onAdd: onAddProject, onShare: onShareProject, onForget: onForgetProject, onLocate: onLocateProject, storageViews }}
+          spaces={spaces}
         />
 
-        {/*
-         * What the project is about: one space of its tree, at any depth, for
-         * every kehikko in it (`host/context.ts` argues for exactly one). It
-         * sits between the project and the kehikko and depends on only the
-         * first: switching kehikko changes the layout and leaves this where it
-         * is. See `SpacePicker.tsx`.
-         */}
-        <SpacePicker {...spaces} project={project ? { id: project.id, name: project.name } : null} />
-
-        <span className="bg-border mx-1 h-4 w-px shrink-0 max-[480px]:hidden" />
-
-        <Canvases
-          canvases={canvases}
-          open={open}
-          onOpen={onOpen}
-          onCreate={onCreate}
-          onDelete={onDelete}
-        />
+        {/* The kehikko switcher is not here: beside the crumbs it read as one more of them. It is the footer's reel
+            (`KehikkoReel.tsx`). */}
 
         {/*
          * The person's pinned places, right after the breadcrumb they are
@@ -232,12 +204,6 @@ export function Bar({
         {orchestrator}
 
         <span className="flex-1" />
-
-        {/* "What's new in 0.1.61": there from the moment anything updated
-            until it is pressed, and pressing it is the only way the dialog
-            opens by itself — it never interrupts. "What's new" at 1100
-            pixels, its icon at 900. See `WhatsNew.tsx`. */}
-        <WhatsNewNotice />
 
         <Trouble trouble={trouble} onLookAgain={onLookAgain} looking={looking} />
 
@@ -286,8 +252,8 @@ export function Bar({
 
         {/* Settings, always here: how Kehikot works with the person's agents
             and what the Inbox tells them, for every project at once. Icon-only
-            like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too, and so does
-            "settings…" in the projects menu. See `Settings.tsx`. */}
+            like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too. A project's
+            own settings are the gear on its row in the projects menu. See `Settings.tsx`. */}
         <SettingsGear />
 
         {/* Help: the introduction, the tour, What's new and feedback on Kehikot

@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import { memo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { ComponentProps } from 'react'
 import { Responsive, type Layout } from 'react-grid-layout'
 import { Absent } from '@/canvas/Arriving.tsx'
@@ -90,9 +90,11 @@ export interface CanvasWiring {
   askedFor: number | null
   restarts: ReturnType<typeof useRestarts>
   setGenerations: Dispatch<SetStateAction<Record<string, number>>>
+  /** Not read here: a change of it draws the containers again, for `staleOf`, which reads what the page found after its last draw. */
+  generations: Readonly<Record<string, number>>
   /** A sweep; `true` asks every manifest again. */
   look: (fresh: boolean) => unknown
-  open: { id: number; name: string } | null
+  open: { id: number; name: string; project?: number | null } | null
   openId: number | null
   about: ReturnType<typeof subjectOf>
   drawn: ReturnType<typeof useAppearance>
@@ -119,7 +121,8 @@ export interface CanvasWiring {
   onPin: ForModule<'onPin'>
   onCollapse: ForModule<'onCollapse'>
   onTile: ForModule<'onTile'>
-  onPressItem: ForModule<'onPress'>
+  /** A press of a header item; `byPerson`: the person's own click, so a run carries its pass (protocol 2.170.0). */
+  onPressItem: (id: string, press: Parameters<ForModule<'onPress'>>[1], byPerson?: boolean) => ReturnType<ForModule<'onPress'>>
   onFooterPressItem: ForModule<'onFooterPress'>
   onChooseFilter: ForModule<'onChoose'>
   onEverything: ForModule<'onEverything'>
@@ -217,8 +220,30 @@ export function CanvasGrid({
   )
 }
 
+/**
+ * Drawn again only when its placement or something it reads from the wiring changed.
+ *
+ * The page above is drawn again for many things a container shows none of — the tree of spaces on the host's news,
+ * a switch's phases, the strip's menus — and every one of them drew every container and its header and menus
+ * again (`dev/perf/renders.mjs`: most of what a space switch or the host's news drew). What a container draws is
+ * its placement and the wiring's parts, read in the render alone, so the same placement and the same parts draw the
+ * same container. The wiring is a new object every time; its parts are compared one by one, the dialogs' openers
+ * too. A part made anew on every render of the page draws the containers as before, never fewer than needed.
+ */
+const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
+  if (was.placement !== now.placement) return false
+  for (const key of Object.keys(now.wiring) as (keyof CanvasWiring)[]) {
+    if (key === 'dialogs') continue
+    if (was.wiring[key] !== now.wiring[key]) return false
+  }
+  if (Object.keys(was.wiring).length !== Object.keys(now.wiring).length) return false
+  const a = was.wiring.dialogs
+  const b = now.wiring.dialogs
+  return (Object.keys(b) as (keyof CanvasWiring['dialogs'])[]).every((key) => a[key] === b[key])
+})
+
 /** One placement: its module's container, or what stands in for a module this computer does not have. */
-function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: CanvasWiring }) {
+function CanvasContainerNow({ placement, wiring }: { placement: Placement; wiring: CanvasWiring }) {
   const {
     byId, registry, lastModules, pinViews, live, staleOf, drawing, loadingCovers, askedFor, restarts, setGenerations, look,
     open, openId, about, drawn, signed, arrangeMark, body, headers, footerStore, reveals, presses, pressNotes, reloadMarks, clearReloadMark,
@@ -281,7 +306,7 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
       header={headers[presence.id] ?? NO_HEADER}
       /* A press on whichever frame is standing, judged against
          what is declared now — see `onPressItem`. */
-      onPress={(press) => onPressItem(presence.id, press)}
+      onPress={(press) => onPressItem(presence.id, press, true)}
       /* Its declared footer (protocol 2.38.0), pressed the same way with `place: 'footer'`. */
       footerSource={footerStore.source(presence.id)}
       onFooterPress={(press) => onFooterPressItem(presence.id, press)}
@@ -363,6 +388,8 @@ function CanvasContainer({ placement, wiring }: { placement: Placement; wiring: 
           ? { on: !messagesMuted.has(presence.id), onChange: (on) => muteMessages(presence.id, !on) }
           : undefined
       }
+      /* "Move to space…" (#817): one of its sessions open in this project's Inbox filed under another space. */
+      moveSessions={open?.project != null && inbox.open.some((one) => one.module === presence.id && one.session) ? { project: open.project } : undefined}
       /* "Expand": shown large over the canvas for a while, and put back (`host/expand.ts`). */
       expand={
         open

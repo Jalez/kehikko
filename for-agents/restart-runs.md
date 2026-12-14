@@ -1,0 +1,2 @@
+- After a restart of an agent module that runs its sessions in its own process, the runs started before it no longer count toward the at-work limit, until the module reports them working again.
+- close_run { start } also closes a run you started whose state is unknown, or that stalled. A run a turn of which runs, or that waits for the person, is still refused; the person may undo the close in their Inbox.

@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { cn } from '@/lib/utils'
 import { ago, isCheckout } from '@/host/updates.ts'
 import { moduleRow } from '@/host/updateModel.ts'
-import { needsNewerSaid, releaseSaid } from '@/shared/moduleReleases.ts'
+import { hasNotes, needsNewerSaid, releaseSaid } from '@/shared/moduleReleases.ts'
 import { UpdateAllButton, UpdateRows, WhatsNew } from './UpdateRow.tsx'
 import type { UpdatesEngine } from './useUpdatesEngine.tsx'
 
@@ -53,14 +53,17 @@ export function ModuleUpdateDetail({ engine, id }: { engine: UpdatesEngine; id: 
 
 /**
  * How a module's update shows on its row: `plain` is only an Update (one press, and the version change
- * said beside it); `detail` has more to read or decide — a failure, a kept module, a pin, a release
- * that needs a newer Kehikot, what is running — and gets the whole update row (`ModuleUpdateDetail`).
+ * said beside it); `updated` was just updated, said by the row's "Updated" badge (`ModuleUpdateUnder.tsx`);
+ * `detail` has more to read or decide — a failure, a kept module, a pin, a release that needs a newer
+ * Kehikot, what is running — and gets the whole update row (`ModuleUpdateDetail`).
  */
-export function updateKindOf(engine: UpdatesEngine, id: string): 'plain' | 'detail' | null {
+export function updateKindOf(engine: UpdatesEngine, id: string): 'plain' | 'updated' | 'detail' | null {
   const one = engine.attention.find((it) => it.id === id)
   if (!one) return null
   const running = engine.updating && engine.mine(id) ? engine.updating.running[id]! : null
   const { pins, told, outcomes } = engine
+  const outcome = outcomes[id]
+  if (outcome?.kind === 'updated' && !running && outcome.restart === null && !outcome.installFailed && !Object.hasOwn(told, id)) return 'updated'
   const row = moduleRow(one, outcomes[id] ?? null, running, Object.hasOwn(pins, id) ? pins[id] : undefined, Object.hasOwn(told, id) ? told[id] : undefined)
   const release = isCheckout(one) ? one.release : undefined
   const needsNewer = release !== undefined && needsNewerSaid(release, { app: engine.app?.current ?? null, protocol: engine.check?.protocol ?? null }) !== null
@@ -99,7 +102,7 @@ export function ModuleVersionLine({ engine, id }: { engine: UpdatesEngine; id: s
           {one.branch ?? 'detached'} @ {one.commit}
         </span>
       )}
-      {one.release?.repo && one.release.notes.length ? (
+      {hasNotes(one.release) ? (
         <WhatsNew release={one.release} onShow={(opener) => showModuleNotes(id, one.name, one.release!, opener)} />
       ) : null}
     </p>

@@ -66,6 +66,12 @@ export interface SpaceCheckoutDeps {
    * made only when the person was asked (`CheckoutAsk.beyond`). Absent: no limit.
    */
   care?: { limit(): number; crowd(project: Project & { uid: string }): CareFolder[]; now?(): number }
+  /**
+   * A space's worktree was made (or finished, or made again): told with the project's id, so the pages read the
+   * space's branch again (`context.space.branch`, protocol 2.166.0). However it was asked: a start, the person's
+   * Start dialog, or a conversation's `my_worktree`, which all go through this one maker.
+   */
+  made?(projectId: number): void
 }
 
 export interface CheckoutAsk {
@@ -340,7 +346,9 @@ export class SpaceCheckouts {
     const { place } = asked
     return this.#held(place.repository.common, async () => {
       const row = this.deps.rows.get(place.project.uid, place.space, place.repository.key)
-      return row ? this.#again(row, place) : this.#make(place, ask)
+      const out = await (row ? this.#again(row, place) : this.#make(place, ask))
+      if (out.outcome === 'made') this.deps.made?.(projectId)
+      return out
     })
   }
 

@@ -4,7 +4,7 @@ import { idOfHost } from '../../src/shared/moduleAddress.ts'
 import { nameFromId } from '../../src/shared/skills.ts'
 import { anonymousBudget, budgetRows, type githubAccount } from '../git/githubAccount.ts'
 import type { githubGateway } from '../git/github.ts'
-import { PeerLookup, type Root } from '../base/callers.ts'
+import { PeerLookup, type FrontDeps, type Root } from '../base/callers.ts'
 import { trafficDoor, type ReceivedFrom, type TrafficRecord } from '../base/traffic.ts'
 import { ListenerTable, ProcessSampler } from '../base/trafficProcesses.ts'
 import type { Nursery } from './launch.ts'
@@ -18,9 +18,6 @@ export function placeSaid(here: { canvas: { name: string } | null; key: string |
 /** The most the first request on an unnamed connection waits for its process to be found. */
 export const HOLD_MS = 250
 
-/** How long a row a place token already named waits for its process, to say which it was; it is filed without it after. */
-export const NAMED_MS = 500
-
 /** How long a row of what was received waits for its caller's process to be found before it is filed without it. */
 export const FIND_MS = 3000
 
@@ -29,6 +26,8 @@ export interface TrafficWiringDeps {
   traffic: TrafficRecord
   /** The port this host's API listens on. */
   port: number
+  /** The desktop shell's front, when it holds the public port (`server/base/front.ts`). */
+  front?: FrontDeps | null
   /** This host's own page's origins. */
   pageOrigins: readonly string[]
   book: Pick<ModuleBook, 'callers' | 'registered'>
@@ -91,10 +90,11 @@ export function trafficWiring(deps: TrafficWiringDeps) {
 
   /*
    * Who sent each request this host receives, by the process at the other end of its connection
-   * (`callers.ts`): looked up as the request arrives, filed when it has been answered.
+   * (`callers.ts`): looked up once the route has answered and named nobody, filed after.
    */
   const peers = new PeerLookup({
     port: deps.port,
+    ...(deps.front ? { front: deps.front } : {}),
     listeners: () => portListeners.read(),
     started: startedRoots,
     unstarted: () => {

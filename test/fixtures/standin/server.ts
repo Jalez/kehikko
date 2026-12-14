@@ -136,6 +136,9 @@ Bun.serve({
         return Response.json({ ok: true })
       })
     if (pathname === '/healthz') return new Response('ok')
+    /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */
+    if (pathname === '/mcp' && request.method === 'POST')
+      return request.json().then((call: { id?: unknown }) => Response.json({ jsonrpc: '2.0', id: call.id ?? null, result: { module: id, pid: process.pid } }))
     if (pathname === '/app') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     return new Response('not here', { status: 404 })
   },

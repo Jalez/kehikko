@@ -306,7 +306,6 @@ test('for a step: its space, the worktree’s folder, branch and base with how o
     title: 'Wire the login',
     space: { ids: ['auth', 'login', 'wire-the-login'], names: ['Auth', 'Login', 'Wire the login'], there: false },
     checkout: { outcome: 'none', folder, branch: 'space/auth--login--wire-the-login', base: { branch: 'main', of: 'origin', commit: 'abcdef0123456789', fetchedAt }, notes: ['<b>A note</b> as text.'] },
-    takes: [],
   }
   const seen = host({ start: () => state({ making: true, session: null }), now: () => state({ making: true, session: null }) })
   await draw(asking({ step }))
@@ -317,18 +316,18 @@ test('for a step: its space, the worktree’s folder, branch and base with how o
   expect(get('[data-start-base]')!.textContent).toBe('It starts from main (abcdef0) as last fetched, 3 days ago. Nothing was fetched for it.')
   expect(text('worktree')).toContain('<b>A note</b> as text.')
   expect(document.querySelector('[data-start-row="worktree"] b')).toBeNull()
-  expect(text('works in')).toContain('One cannot be given a folder of its own yet, so it works in the project folder')
+  expect(text('works in')).toContain('One starts in the project folder. The space’s own worktree is made the first time it asks for it')
   expect(text('kept')).toBe('KeptOn Wide, in Auth › Login › Wire the login.')
   /* Nothing is made by opening it. */
   expect(seen).toEqual([])
   await press('[data-start-go]')
   /* The press, then the start read again while it is making. */
   expect(seen[0]!.body).toMatchObject({ module: 'stand.planner', agent: 'stand.one' })
-  expect(get('[data-start-state="starting"]')!.textContent).toContain('Kehikot is making the step’s space and its worktree.')
+  expect(get('[data-start-state="starting"]')!.textContent).toContain('Kehikot is making the step’s space.')
   act(() => unmount?.())
   document.body.innerHTML = ''
-  /* No repository: none, in words; an agent that takes a folder is told the project folder all the same. */
-  await draw(asking({ step: { ...step, checkout: { outcome: 'no-git', why: 'This project has no git repository of its own in its folder, so its spaces have no worktree.' }, takes: ['stand.one'] } }))
+  /* No repository: none, in words; it works in the project folder. */
+  await draw(asking({ step: { ...step, checkout: { outcome: 'no-git', why: 'This project has no git repository of its own in its folder, so its spaces have no worktree.' } } }))
   expect(text('worktree')).toContain('None')
   expect(text('works in')).toContain('It works in the project folder')
 })

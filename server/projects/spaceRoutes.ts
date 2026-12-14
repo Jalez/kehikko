@@ -2,12 +2,13 @@ import type { Database } from 'bun:sqlite'
 import { marksOf } from './dispositions.ts'
 import { epicsIn } from './holdings.ts'
 import { projectById } from './projects.ts'
-import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
+import { json, jsonText, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { summaryRefusal } from 'kehikot-module-protocol'
 import { spaceEditIn, spaceTree, type SpaceDescribeEdit, type SpaceEdit, type SpaceEdited } from './spaces.ts'
 import { describeEditIn } from './spaceSummary.ts'
 import { giveSpaceKehikko, kehikkoChoiceIn, kehikkoPlanOf } from './newSpaceKehikko.ts'
 import { spacesUnreadSaid } from './spacesFile.ts'
+import { spaceStore } from '../base/spaceStore.ts'
 
 /**
  * One project's epics, its tree of spaces, and the marks on its refs:
@@ -33,8 +34,12 @@ export interface SpaceRouteDeps {
   spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceDescribeEdit): SpaceEdited
 }
 
-/** A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after. */
+/**
+ * A new space with its one kehikko, chosen by the person making it (`newSpaceKehikko.ts`): checked first, made after.
+ * None chosen: no row, so it uses its parent's kehikko (Jalez/kehikko#731); `{}` asks for a new empty one.
+ */
 function createdWithKehikko(deps: SpaceRouteDeps, project: { id: number; path: string }, edit: Extract<SpaceEdit, { create: unknown }>, asked: unknown) {
+  if (asked === undefined || asked === null) return { ...deps.spacesEdited(project, edit), kehikko: null }
   const choice = kehikkoChoiceIn(asked)
   const plan = choice.ok ? kehikkoPlanOf(deps.db, project.id, choice.choice) : choice
   if (!plan.ok) return { outcome: 'declined', why: plan.why, path: null, tree: [] }
@@ -47,8 +52,12 @@ function createdWithKehikko(deps: SpaceRouteDeps, project: { id: number; path: s
   return { ...done, kehikko: { id: given.canvas.id, key: given.canvas.key, name: given.canvas.name } }
 }
 
+/** Each desk's own name for what it keeps (`GET /host/epics`). */
+let desks = 0
+
 export function spaceDesk(deps: SpaceRouteDeps): Desk {
   const { db, listEpics, spacesEdited } = deps
+  const desk = ++desks
   return routes(SPACE_ROUTES, {
     /*
      * One project's epics, for the host's own header.
@@ -67,12 +76,18 @@ export function spaceDesk(deps: SpaceRouteDeps): Desk {
       const asked = Number(url.searchParams.get('project') ?? '')
       const project = Number.isInteger(asked) ? projectById(db, asked) : null
       if (!project) return json({ error: 'There is no project with that id.' }, 404)
-      const dir = epicsIn(project.path)
-      const epics = dir ? listEpics(dir) : []
-      /* The tree of spaces beside the epics it is made from (`server/projects/spaces.ts`), read off the same listing.
-         A `spaces.json` that will not read is said, as `unread`, in place of a tree (`spacesFile.ts`). */
-      const unread = spacesUnreadSaid(project.path)
-      return json({ holds: dir !== null, epics, spaces: dir ? spaceTree(project.path, epics) : [], ...(unread ? { unread } : {}) })
+      /* Written once per version of the project (`spaceStore.derive`; big-projects): the page asks on every change it is
+         told of, and on a project of a thousand spaces the listing, the tree and the check of the file were each a copy
+         of all of it per ask. Per desk, so two desks reading through different listings never share an answer. */
+      const text = spaceStore.derive(project.path, `GET /host/epics\n${desk}`, () => {
+        const dir = epicsIn(project.path)
+        const epics = dir ? listEpics(dir) : []
+        /* The tree of spaces beside the epics it is made from (`server/projects/spaces.ts`), read off the same listing.
+           A `spaces.json` that will not read is said, as `unread`, in place of a tree (`spacesFile.ts`). */
+        const unread = spacesUnreadSaid(project.path)
+        return JSON.stringify({ holds: dir !== null, epics, spaces: dir ? spaceTree(project.path, epics) : [], ...(unread ? { unread } : {}) })
+      })
+      return jsonText(text)
     },
 
     /*

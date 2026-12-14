@@ -33,7 +33,7 @@ import { VERSION, type FileStored, type Stored, type StoredBoards, type StoredBr
 import { detailCurrent, detailVersion } from './itemDetail.ts'
 import { EVERY_DEFAULT, listSources, readConfig, remotesNamed, refAt, remotesOf, rowKeys, sourceKey, sourcesOf, type Source, type TrackerConfig } from './sources.ts'
 import { readSince, type ReadSince } from '../../src/shared/trackerAge.ts'
-import { MODE_REFUSED, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
+import { MODE_REFUSED, NO_SOURCE_SAID, trackerModeOf, type TrackerListing, type TrackerMode } from '../../src/shared/trackerSources.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 import { writtenReads } from '../../src/shared/trackerReads.ts'
 import { basename } from 'node:path'
@@ -1437,7 +1437,7 @@ export class Trackers {
         outcome: 'declined',
         at: held.stored.at,
         why: config.ok
-          ? 'This project has no GitHub or GitLab remote and has no source added, so there is nothing to read. Add one in Settings › Trackers.'
+          ? NO_SOURCE_SAID
           : `${config.file} will not read (${config.why}).`,
       }
     }

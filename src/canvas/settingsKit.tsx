@@ -79,12 +79,13 @@ interface RowLook {
 }
 
 /** One setting: its label and one line about it on the left, its control on the right. */
+/* Under 300 pixels the control goes under its words, so a number field never runs past the window (#700's shots). */
 function SettingLine({ label, description, disabled, compact = false, attrs, control }: RowLook & { control(id: string, about: string | undefined): ReactNode }) {
   const id = useId()
   const about = description ? `${id}-about` : undefined
   const { className, ...rest } = attrs ?? {}
   return (
-    <div className={cn('flex min-w-0 items-start justify-between gap-4', compact ? 'py-2.5' : 'py-3.5', className)} data-disabled={disabled ? 'true' : undefined} {...rest}>
+    <div className={cn('flex min-w-0 items-start justify-between gap-4 max-[300px]:flex-col max-[300px]:gap-2', compact ? 'py-2.5' : 'py-3.5', className)} data-disabled={disabled ? 'true' : undefined} {...rest}>
       <div className={cn('min-w-0 space-y-1', disabled && 'opacity-60')}>
         <Label htmlFor={id} className={cn('leading-snug', compact ? 'text-xs font-normal' : 'text-sm')}>
           {label}

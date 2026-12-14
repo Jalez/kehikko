@@ -509,7 +509,9 @@ describe('who may do any of it', () => {
     }
   })
 
-  test('the host’s MCP door has no tool that adds, installs or removes a module', async () => {
+  /* Removing has ONE door tool, `uninstall_module` (#693): on the person's quoted word, marked in their
+     Inbox with Reinstall, never stopping a process Kehikot did not start. Adding and installing have none. */
+  test('the host’s MCP door has no tool that adds or installs a module, and removes one only through uninstall_module', async () => {
     const db = new Database(':memory:')
     const reply = await mcp(
       { id: 1, method: 'tools/list' },
@@ -519,7 +521,8 @@ describe('who may do any of it', () => {
     db.close()
     const tools = (reply.body as { result: { tools: { name: string; description?: string }[] } }).result.tools
     expect(tools.length).toBeGreaterThan(0)
-    for (const tool of tools) {
+    expect(tools.filter((tool) => /uninstall/i.test(tool.name)).map((tool) => tool.name)).toEqual(['uninstall_module'])
+    for (const tool of tools.filter((one) => one.name !== 'uninstall_module')) {
       /* `\badopt`: adopting a MODULE; `adopt_item` adopts a tracker item into a space, never a module. */
       expect(tool.name === 'adopt_item' ? 'a tracker item' : tool.name).not.toMatch(/install|repositor|mine|\badopt|uninstall/i)
       expect(tool.description ?? '').not.toMatch(/\/host\/mine|my modules/i)

@@ -1,0 +1,1 @@
+- A module's door no longer answers "Still waiting for …" for every module at once when many conversations hold their doors open; that answer now means the one module is busy, so try it again in a moment.

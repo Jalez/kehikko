@@ -149,9 +149,14 @@ export class Reorganizations {
       return out
     }
 
-    if ('move' in edit) {
-      const from = edit.move.path
-      const to = [...(edit.move.parent ?? from.slice(0, -1)), from.at(-1)!]
+    if ('addParent' in edit || 'removeParent' in edit) {
+      /* Listed under one more parent, or unlinked there (#675): that parent's sub-spaces changed; nothing moved. */
+      touch(('addParent' in edit ? edit.addParent : edit.removeParent).parent, { children: true })
+    } else if ('move' in edit || 'rehome' in edit) {
+      /* A rehome is a move to one of its other parents (`spaceParents.ts`). */
+      const move = 'move' in edit ? edit.move : edit.rehome
+      const from = move.path
+      const to = [...(move.parent ?? from.slice(0, -1)), from.at(-1)!]
       if (key(from.slice(0, -1)) === key(to.slice(0, -1))) return this.#later(slot, organizer)
       for (const ids of subtree(from)) touch(ids, { path: true })
       touch(from.slice(0, -1), { children: true })

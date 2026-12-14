@@ -175,14 +175,23 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exi
 
 /* What the last `bootHost` started, for a drive that needs more than the page's URL. */
 /**
- * A top-level space in a scratch project as an older host or a person's hand would leave it: its epic file and nothing
- * else (no kehikko of its own), which the host reads into the tree. The host has no route that writes an epic alone —
- * every space is made by the one writer (`POST /host/spaces`) — and a drive's world wants exactly the epic.
+ * A top-level space (an epic) in a project of the scratch host, made through the host's own door
+ * (`POST /host/spaces`, the one writer of the tree of spaces) — never by writing its file. A fresh
+ * project is born on the tree of spaces (protocol 2.136.0), where the old `.kehikot/host/epics/` this
+ * once wrote is not read: every drive that stood on Methods or jumped to Plan stood at Root instead.
  */
-export function fixtureEpic(project, slug, title) {
-  const dir = join(project, '.kehikot', 'host', 'epics')
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, `${slug}.json`), `${JSON.stringify({ slug, title, written: new Date().toISOString().slice(0, 10) }, null, 2)}\n`, { flag: 'wx' })
+export async function fixtureEpic(project, slug, title) {
+  const api = `http://127.0.0.1:${scratch.api}`
+  const listed = await (await fetch(`${api}/host/canvases`)).json()
+  const id = listed.projects.find((one) => one.path === project)?.id
+  if (id === undefined) throw new Error(`fixtureEpic: the host holds no project at ${project}`)
+  const response = await fetch(`${api}/host/spaces`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+    body: JSON.stringify({ project: id, create: { parent: [], id: slug, name: title, summary: `The ${title} of a scratch project` } }),
+  })
+  const said = await response.json().catch(() => null)
+  if (!response.ok || said?.outcome !== 'changed') throw new Error(`fixtureEpic ${slug}: ${response.status} ${JSON.stringify(said)}`)
 }
 
 export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [], launch: '', cookie: null }
@@ -203,7 +212,7 @@ export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [], laun
  * once the stand-ins are registered and before the host starts, for registrations of modules the
  * HOST is to start (`dev/cold-start.drive.mjs`): nothing waits for those.
  */
-export async function bootHost(name = 'kehikko-drive', { traffic = false, env: more = {}, modules: others = null, before = null, standin = null } = {}) {
+export async function bootHost(name = 'kehikko-drive', { traffic = false, env: more = {}, modules: others = null, before = null, standin = null, preview = false } = {}) {
   ROOT = realpathSync(mkdtempSync(join(tmpdir(), `${name}-`)))
   for (const dir of ['home', 'project-a', 'project-b', 'modules', 'versions', 'installed', 'logs', 'claude']) mkdirSync(at(dir), { recursive: true })
   writeFileSync(at('project-a/README.md'), 'a\n')
@@ -283,7 +292,9 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   if (sidecar) run(sidecar, [], 'api.log')
   else {
     run(BUN, ['run', 'server/server.ts'], 'api.log')
-    run(join(HOST, 'node_modules/.bin/vite'), ['--port', String(page), '--strictPort', '--host', '127.0.0.1'], 'vite.log')
+    /* `preview`: the built page (`dist/`, built beforehand) served by `vite preview`, which proxies `/host` as the
+       development server does (`preview.proxy` is `server.proxy`) — production React, for a measurement. */
+    run(join(HOST, 'node_modules/.bin/vite'), [...(preview ? ['preview'] : []), '--port', String(page), '--strictPort', '--host', '127.0.0.1'], 'vite.log')
   }
 
   /* Until it answers; a process that ended first is named with what it said, rather than waited
@@ -349,8 +360,8 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   for (const canvas of own) await send('PATCH', `/host/canvases/${canvas.id}`, { name: 'Wide', placements: tall })
   if (own.length === 0) await send('POST', '/host/canvases', { name: 'Wide', project: b, placements: tall })
   /* Two epics in project-a, and the project on the first. */
-  fixtureEpic(at('project-a'), 'methods', 'Methods')
-  fixtureEpic(at('project-a'), 'results', 'Results')
+  await fixtureEpic(at('project-a'), 'methods', 'Methods')
+  await fixtureEpic(at('project-a'), 'results', 'Results')
   await send('PATCH', '/host/subject', { project: a, epic: 'methods' })
   return `http://127.0.0.1:${page}/`
 }

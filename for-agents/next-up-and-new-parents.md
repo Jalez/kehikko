@@ -1,0 +1,2 @@
+- "Next up" is said only when a space's sub-spaces are linked into a chain, and never names a sub-space a run or a conversation is already live in. Unlinked sibling areas get no next up.
+- A conversation that becomes a parent hears no old messages as sub-space news, and a tool module's message (a queue's, a monitor's) is never sub-space news: only conversations placed in its sub-spaces are.

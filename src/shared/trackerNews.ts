@@ -48,7 +48,7 @@ import { happenings, namesSaid, type Happening, type QuietBot, type Seen } from 
 /** Who the news is from, as the messages record stamps it. The host names no module and no vendor. */
 export const TRACKER_NEWS_FROM = { module: 'kehikot.host', name: 'Trackers' } as const
 
-/** The person's switch, in Settings › Trackers and on the news itself. */
+/** The person's switch, in Project settings › Trackers and on the news itself. */
 export const TRACKER_NEWS_WORDS = {
   title: 'Tracker news to agents',
   lead: 'Tell the agent sessions in a space when somebody else reviews, comments, pushes, merges or closes one of its issues or changes, or its CI fails or recovers. Your own actions are never told.',
@@ -244,8 +244,8 @@ export function newsReport(items: readonly NewsItem[]): { tells: NewsTell[]; qui
       else perEpic.set(one.epic, new Set([...(was ?? []), ...one.parts]))
     }
     for (const [epic, parts] of perEpic) {
-      /* With the space it is about (protocol 2.89.0): news for a space reaches the sessions in that space or above
-         it. Several parts are no one space, and are told as before (the sessions at any of them, or the whole epic). */
+      /* With the space it is about (protocol 2.89.0): news for a space reaches the sessions in that space or under
+         it (`isFor`, #744). Several parts are no one space, and are told as before (the sessions at any of them, or the whole epic). */
       const place =
         parts === null
           ? { epic, space: [epic] }

@@ -1,0 +1,2 @@
+- A run you started that waits on a permission prompt is said as "blocked on a permission prompt: <command>" in your wake and read_orchestration. Only the person can answer it: tell them, and do not start it again.
+- start_in_space with the same brief in the same space is refused while your last run of it is blocked on a permission prompt or stalled. It starts again once the person answered the prompt, or took that start back.

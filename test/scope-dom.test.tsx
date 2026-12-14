@@ -184,7 +184,7 @@ describe('the settings window', () => {
 describe('the modules menu', () => {
   if (!inChild) return
 
-  test('each registered module’s row shows its scope with its icon, and the line and the others in its tooltip', async () => {
+  test('a module’s row shows no scope: it is said where it can be changed, the settings window and the Container menu', async () => {
     const presence = (id: string, name: string, module: object): Presence =>
       ({ id, name, at: 'http://127.0.0.1:7870', condition: 'ready', reached: true, line: '', module }) as unknown as Presence
     const registry: RegistryView = {
@@ -193,16 +193,8 @@ describe('the modules menu', () => {
       protocol: 2,
     }
     await render(<Lists.ModuleList registry={registry} onCanvas={new Set()} onPlace={() => {}} onUnplace={() => {}} />)
-    const chips = [...document.querySelectorAll<HTMLElement>('[data-testid="module-scope"]')]
-    expect(chips.map((one) => [one.getAttribute('data-scope'), one.textContent])).toEqual(
-      expect.arrayContaining([
-        ['epic', 'Space'],
-        ['project', 'Project'],
-      ]),
-    )
-    for (const chip of chips) expect(chip.querySelector('svg')).not.toBeNull()
-    const kanbanChip = chips.find((one) => one.getAttribute('data-scope') === 'epic')!
-    expect(kanbanChip.getAttribute('aria-label')).toBe('Scope: Space. The open epic’s issues and changes. Can also work for: Project.')
-    expect(kanbanChip.tabIndex).toBe(0)
+    expect(document.querySelectorAll('[data-module-row]').length).toBe(2)
+    expect(document.querySelector('[data-testid="module-scope"], [data-module-row] [data-scope]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Scope:')
   })
 })

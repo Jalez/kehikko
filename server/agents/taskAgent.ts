@@ -2,6 +2,8 @@ import { AGENT_TASKS, type ServiceProvider } from 'kehikot-module-protocol'
 
 import { taskAgentFor } from '../../src/shared/adoption.ts'
 
+export { startAgentRefusal } from './startAgentHere.ts'
+
 /** An agent module that can do a task, by the name the person knows it by. */
 export interface Agent {
   module: string

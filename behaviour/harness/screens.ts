@@ -10,12 +10,14 @@
  * A space is named the way the person names it, by its path of names from Root (`Space`); these objects turn
  * that into ids. Every request goes through `Host.fetch`, so a 500 behind any step fails the scenario.
  */
+import { kehikkoOfSpace } from '../../src/shared/spaceKehikot.ts'
 import { expect } from 'bun:test'
 import { skillPath } from 'kehikot-module-protocol'
 
 import { subSpacesControl, type ParentsView, type SubSpacesControl } from '../../src/shared/orchestrator.ts'
 
 import type { Host } from './host.ts'
+import { mcpAnswer } from './mcpAnswer.ts'
 
 /** A space by its path of ids from Root; `[]` is Root itself. */
 export type Path = readonly string[]
@@ -86,14 +88,13 @@ export class Person {
   /** The kehikko each space uses, by the space's path key (`''` is Root): the kehikko's name. */
   async kehikkoOf(path: Path): Promise<string | null> {
     const project = await this.project()
-    const remembered = (await body(await this.host.fetch('/host/space-kehikot'))).remembered?.[String(project.id)] ?? {}
-    const key = remembered[path.join('/')]
-    if (!key) return null
-    return (await this.kehikot()).find((one) => one.key === key)?.name ?? null
+    /* The rule the page and the server keep: its own, else the nearest space above it with one. */
+    const remembered = (await body(await this.host.fetch('/host/space-kehikot'))).remembered ?? {}
+    return kehikkoOfSpace(remembered, project.id, path.join('/'), await this.kehikot())?.name ?? null
   }
 
   /** The project's kehikot: id, key and name. */
-  async kehikot(): Promise<{ id: number; key: string; name: string }[]> {
+  async kehikot(): Promise<{ id: number; key: string; name: string; project: number }[]> {
     const project = await this.project()
     return ((await body(await this.host.fetch('/host/canvases'))).canvases as { id: number; key: string; name: string; project: number }[]).filter((one) => one.project === project.id)
   }
@@ -302,7 +303,8 @@ export class Agent {
   /** One tool call, and its answer. */
   async call(name: string, args: Record<string, unknown> = {}): Promise<Answer> {
     if (!this.session && !this.connected) await this.connect()
-    const answered = await body(await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
+    const response = await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+    const answered = mcpAnswer(await response.text(), 1, response.headers.get('content-type') ?? '')
     if (!answered?.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
     return { text: (answered.result.content as { text: string }[]).map((one) => one.text).join('\n'), failed: answered.result.isError === true }
   }

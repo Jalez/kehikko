@@ -258,6 +258,16 @@ export interface Pressing {
   carried?: 'copy' | 'open'
   /** Protocol 2.46.0: the text submitted in a footer field; absent for every other press. */
   text?: string
+  /** Protocol 2.170.0: the one-time pass proving the person's own press of a run (`server/page/pressPasses.ts`). */
+  pass?: string
+}
+
+/**
+ * Whether a press is one the person's pass goes with (protocol 2.170.0): a run of the module's header, pressed by the
+ * person's own click. Never an agent's press, whatever it presses.
+ */
+export function wantsPressPass(items: readonly HeaderItem[], press: Pressing, byPerson: boolean): boolean {
+  return byPerson && press.place !== 'footer' && items.some((item) => item.id === press.item && item.kind === 'run')
 }
 
 /** What became of a press: taken, or not — and then `why` is a sentence a person can read. */

@@ -13,6 +13,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Ran, Runner } from '../git/feedback.ts'
+import { answeredReviews, lastPushOf } from './gitlabReview.ts'
 import {
   chunks,
   clip,
@@ -202,13 +203,8 @@ export function pipelineAtOf(head: unknown, pipeline: PipelineState | undefined)
   return instant(h.finishedAt ?? h.finished_at) ?? instant(h.startedAt ?? h.started_at) ?? instant(h.createdAt ?? h.created_at) ?? undefined
 }
 
-/** The later of the newest commit's time and the head pipeline's creation. */
-export function lastPushOf(commits: unknown, pipeline: unknown): string | undefined {
-  const times = [instant(obj(nodes(commits)[0]).committedDate), instant(obj(pipeline).createdAt)].filter(
-    (t): t is string => t !== null,
-  )
-  return times.sort().at(-1)
-}
+/* The last push and a review answered by the reviewer's own note: `gitlabReview.ts` (#785; never a pipeline's time). */
+export { lastPushOf } from './gitlabReview.ts'
 
 /*
  * Branches and last activity (protocol 2.8.0).
@@ -407,9 +403,9 @@ export function mergeRow(source: Source, raw: unknown, now: string): TrackerRow 
     pipelineUrl: pipelineUrlOf(head, url, pipeline),
     pipelineAt: pipelineAtOf(head, pipeline),
     /* GraphQL only (see "People" above): the REST list's `reviewers` say nobody's state. */
-    reviewers: connection(r.reviewers) || connection(r.approvedBy) ? reviewersOf(r.reviewers, r.approvedBy, r.notes) : undefined,
+    reviewers: connection(r.reviewers) || connection(r.approvedBy) ? answeredReviews(reviewersOf(r.reviewers, r.approvedBy, r.notes), r.notes, lastPushOf(r.commits, r.notes)) : undefined,
     discussions: discussionsOf(r.resolvableDiscussionsCount, r.resolvedDiscussionsCount),
-    lastPushAt: lastPushOf(r.commits, r.headPipeline),
+    lastPushAt: lastPushOf(r.commits, r.notes),
     baseBranch: branchOf(r.targetBranch ?? r.target_branch),
     headBranch: ownBranch ? branchOf(r.sourceBranch ?? r.source_branch) : undefined,
     lastActivity: activityOf(r.notes, r.author, r.created_at ?? r.createdAt),

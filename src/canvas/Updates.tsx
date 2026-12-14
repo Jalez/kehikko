@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { CloudDownload, ScrollText } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -106,7 +107,7 @@ export { changeSaid, ModuleUpdateDetail, ModuleUpdatesBar, ModuleVersionLine, up
  */
 
 /** The Updates menu: the page's engine when there is one, else one of its own (a test that draws it alone). */
-export function Updates({ markMs, disarmMs }: { markMs?: number; disarmMs?: number } = {}) {
+function UpdatesNow({ markMs, disarmMs }: { markMs?: number; disarmMs?: number } = {}) {
   const shared = useUpdates()
   if (shared) return <UpdatesMenu engine={shared} />
   return (
@@ -402,3 +403,6 @@ function ChangelogButton({ name, disabled, onShow }: { name: string; disabled: b
 
 /* The engine's words, kept importable from here (`host/updatesEngine.ts` has them). */
 export { summaryOf, tooltipFor, updatingStatus } from '@/host/updatesEngine.ts'
+
+/* Drawn again only when its own props change, not on every render of the page around it (`dev/perf/renders.mjs`). */
+export const Updates = memo(UpdatesNow)

@@ -14,7 +14,7 @@ import {
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
   toStart,
-  toStop,
+  toStop, GRACE_MS,
   toWarm,
   toWatch,
   WATCH_EVERY_MS,
@@ -25,14 +25,16 @@ import {
 } from '../modules/lifecycle.ts'
 import type { Idleness } from '../modules/idleness.ts'
 import { probe, type ManifestCache } from '../modules/manifests.ts'
+import { answersNow } from './answersNow.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../modules/registrations.ts'
-import { Tethers } from '../modules/tether.ts'
+import { Tethers, type TetherHold } from '../modules/tether.ts'
 import { because } from '../base/traffic.ts'
 import type { Place } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
+import { WatchRounds } from './watchRound.ts'
 
 /** How long after the open kehikko is up the timeline is written, and when it is written anyway. */
 export const TIMELINE_AFTER_UP_MS = 15_000
@@ -57,7 +59,7 @@ export interface SupervisorDeps<V extends Seen = Seen> {
   /** What each module was when the page last looked. */
   lastPresences: ReadonlyMap<string, Presence>
   manifests: Pick<ManifestCache, 'wait' | 'forget' | 'read' | 'readAt' | 'stampOf'>
-  idleness: Pick<Idleness, 'noted' | 'since' | 'forgetAllBut'>
+  idleness: Pick<Idleness, 'noted' | 'since' | 'forgetAllBut' | 'usedWithin'>
   /** Which modules run older code than their checkout (`stale.ts`): forgotten for a module whose registration is gone. */
   staleness: { forgetAllBut(ids: Iterable<string>): void }
   /**
@@ -133,7 +135,7 @@ export interface SupervisorDeps<V extends Seen = Seen> {
   /** A module's health door asked (`probe` in `manifests.ts`). */
   probe?: (url: string) => Promise<{ reached: boolean; stamp: string | null }>
   /** The held connections to the modules this host did not start (`tether.ts`). */
-  tethers?: (dropped: (id: string, quick: boolean) => void) => { sync(want: ReadonlyMap<string, string>): void }
+  tethers?: (dropped: (id: string, quick: boolean) => void) => TetherHold
 }
 
 /**
@@ -154,9 +156,10 @@ export class Supervisor<V extends Seen = Seen> {
   readonly #logs: NonNullable<SupervisorDeps['logs']>
   readonly #answersAt: (url: string) => Promise<boolean>
   readonly #probe: (url: string) => Promise<{ reached: boolean; stamp: string | null }>
-  readonly #tethers: { sync(want: ReadonlyMap<string, string>): void }
+  readonly #tethers: TetherHold
   /** One watch at a time. A slow port must not have two rounds asking about it. */
   #watching = false
+  readonly #rounds: WatchRounds
 
   constructor(deps: SupervisorDeps<V>) {
     this.#deps = deps
@@ -168,6 +171,7 @@ export class Supervisor<V extends Seen = Seen> {
     this.#answersAt = deps.answersAt ?? ((url) => fetchManifest(url).then((got) => (got.ok ? true : got.reached), () => false))
     this.#probe = deps.probe ?? ((url) => probe(url))
     this.#tethers = (deps.tethers ?? ((dropped) => new Tethers(dropped)))((id, quick) => this.#dropped(id, quick))
+    this.#rounds = new WatchRounds(this.#now, (id) => deps.nursery.holds(id) || this.#tethers.live?.(id) === true)
   }
 
   /**
@@ -259,7 +263,7 @@ export class Supervisor<V extends Seen = Seen> {
           const said = silentSaid({ ...presence, name: presence.name ?? nameFromId(presence.id) }, {
             failed: failures.get(presence.id) ?? null,
             theirs: theirs.has(presence.id),
-            held: nursery.holds(presence.id),
+            held: nursery.holds(presence.id) && (states.starting.has(presence.id) || !presence.reached),
             log,
             printed: () => this.#logs.tail(log),
           })
@@ -401,7 +405,7 @@ export class Supervisor<V extends Seen = Seen> {
     if (place) boot.checkWhenUp(place)
     /* Under its own reason: it is started from whatever request decided to start it (a page's
        report, a page's read of the modules), and its asks were filed under that, as the page's. */
-    void because('the host waits for a module it started', () => this.#untilAnswered(id, can.run.url))
+    void because('the host waits for a module it started', () => this.#untilAnswered(id, can.run.url, ran.handed))
   }
 
   /**
@@ -411,13 +415,13 @@ export class Supervisor<V extends Seen = Seen> {
    * there is room. Bounded by `STARTING_FOR_MS`, after which the host has
    * stopped saying "starting" anyway.
    */
-  async #untilAnswered(id: string, url: string): Promise<void> {
+  async #untilAnswered(id: string, url: string, handed?: string): Promise<void> {
     const { runs } = this.#deps.states
     const at = runs.get(id)
     const registration = this.#deps.registered.get(id)
     if (!registration || registration.url !== url) return
-    /* The one asker of a module the host started: every sweep meanwhile reads what this found. */
-    const waited = await this.#deps.manifests.wait(registration, STARTING_FOR_MS)
+    /* The one asker of a module the host started: every sweep meanwhile reads what this found. Where it was handed a port (`Started.handed`). */
+    const waited = await this.#deps.manifests.wait(handed ? { ...registration, url: handed } : registration, STARTING_FOR_MS)
     /* Replaced, stopped or ended meanwhile: whoever did that decides, and tells. */
     if ((!waited.up && waited.cancelled) || runs.get(id) !== at) return
     try {
@@ -566,7 +570,7 @@ export class Supervisor<V extends Seen = Seen> {
        looked for the grace period. See `versionRuns.ts`. */
     this.#deps.reconcileVersions(now, mayStart)
 
-    for (const id of toStop(standing, now)) {
+    for (const id of toStop(standing, now).filter((one) => !this.#deps.idleness.usedWithin(one, GRACE_MS, this.#now()))) {
       const was = this.#deps.processes.halt(id)
       if (was !== 'stopped') continue
       states.sleeping.set(id, now)
@@ -637,17 +641,7 @@ export class Supervisor<V extends Seen = Seen> {
    * workspace's recurring failure shape. See `WATCH_EVERY_MS` in `lifecycle.ts`
    * for why this is a check and not a heartbeat, and for the numbers.
    *
-   * ## What it asks
-   *
-   * The module's health door (its manifest's `health`, `/healthz` on the
-   * protocol's doors), not its manifest: `probe` in `manifests.ts`. The two
-   * cases that matter are the same — a connection REFUSED is nothing running, a
-   * connection accepted and then silent is something running badly — and the
-   * health door's `x-module-build` header says which process answered, which is
-   * all the manifest was asked for here. A module that names no health door is
-   * asked for its manifest, through `manifests`, so the answer is kept. A module
-   * whose manifest was read within the last half tick is not asked at all on the
-   * timer's round: that read is the answer. A tether's drop (`only`) always asks.
+   * What a round asks, and whom it leaves be (a module whose going is pushed): `watchRound.ts`.
    *
    * What it finds goes to `manifests`: a module that went, came back or answers
    * from another build is forgotten there, so the sweep below reads it again.
@@ -666,7 +660,9 @@ export class Supervisor<V extends Seen = Seen> {
     const { manifests, registered } = this.#deps
     const ids = toWatch(standing).filter((id) => !only || only.has(id))
     if (ids.length === 0) return
-    const believed = new Map(standing.map((s) => [s.id, s.answering]))
+    const believed = new Map(standing.map((s) => [s.id, answersNow(s.answering, this.#deps.lastPresences.get(s.id))]))
+    const leaves = this.#rounds.begin(only, believed)
+    if (ids.every(leaves)) return
     /* And WHICH process answered, where the module says: another one at the same
        address is a restart nobody told this host about, and the page framed from
        the old one is older than its server. See `stampOf`. */
@@ -680,15 +676,14 @@ export class Supervisor<V extends Seen = Seen> {
       const found = await Promise.all(
         ids.map(async (id) => {
           const registration = registered.get(id)
-          /* Unregistered since the standings were gathered. `standings` will
-             forget it on the next tick; there is nothing to ask. */
-          if (!registration) return null
+          /* Unregistered since the standings were gathered: nothing to ask, and `standings` forgets it next tick. */
+          if (!registration || leaves(id)) return null
           const read = manifests.readAt(id)
           if (!only && read !== null && this.#now() - read < WATCH_EVERY_MS / 2) return { id, reached: true, stamp: manifests.stampOf(id) }
           const health = this.#deps.lastPresences.get(id)?.module?.health ?? null
           if (health) return { id, ...(await this.#probe(health)) }
           const presence = await manifests.read(registration, { fresh: true })
-          return { id, reached: presence.reached, stamp: presence.module?.build ? buildStamp(presence.module.build) : null }
+          return { id, reached: answersNow(presence.reached, presence), stamp: presence.module?.build ? buildStamp(presence.module.build) : null }
         }),
       )
 

@@ -20,6 +20,20 @@ export function isMcpDoor(route: ModuleRoute): boolean {
 }
 
 /**
+ * Whether a request at a module's program address is an agent at work, which wakes a module the host stopped and
+ * is held while it starts, as a door call is (Jalez/kehikko#766): its MCP door, and anything a program POSTs
+ * there — an agent module's session hooks (a guard before each command, the notes between tool calls), which
+ * reach it through the host's stable address. A GET (a manifest or a health look) is not use and wakes nothing.
+ * Before this, only the MCP door woke a module: once an agent's client had given up on its doors after a
+ * restart, nothing that session did woke its module again, and every hook said Kehikot did not answer, for hours,
+ * while the host was up.
+ */
+export function wakesModule(route: ModuleRoute, method: string): boolean {
+  if (route.kind !== 'machine' || route.version) return false
+  return isMcpDoor(route) || method.toUpperCase() === 'POST'
+}
+
+/**
  * `answer` as it is sent on, with `end` called once when its body has been sent whole, when the
  * client went away (the stream is cancelled) or when the module's side failed — at once for an
  * answer with no body. The bytes pass as they come, one read per pull: an event stream is not held

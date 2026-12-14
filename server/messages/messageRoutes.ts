@@ -1,3 +1,4 @@
+import { sendKeyed, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
   messageMineParams,
@@ -16,10 +17,13 @@ import {
 } from 'kehikot-module-protocol'
 import { TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 
-import { OUTSIDE, OUTSIDE_BODY } from '../../src/shared/outside.ts'
+import { OUTSIDE, OUTSIDE_BODY, OUTSIDE_LIMIT_SAID } from '../../src/shared/outside.ts'
 
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
+import { whomFor, type Whom } from './knockWhom.ts'
+import { byToken } from './knockNames.ts'
+import { peekAnswer } from './peekAnswer.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -77,6 +81,8 @@ import { projectById, type Project } from '../projects/projects.ts'
  */
 
 export interface MessageDeps {
+  /** What a sending session's message keys became (`messageKeys.ts`, protocol 2.174.0, #795). Absent: keys are not kept. */
+  keys?: Pick<MessageKeys, 'sent' | 'keep'>
   db: Database
   messages: AgentMessages
   /** The place behind a token, as its module's record says now (`placeDesk.resolve`). */
@@ -85,10 +91,10 @@ export interface MessageDeps {
   nameOf(module: string): string | null
   /**
    * The project's messages changed: pages read them again, and the modules that deliver are knocked on — only
-   * `modules`, when given: the modules whose sessions a message is for (#548: a message to one session knocked every
-   * agent module in the project, and each re-read every session it runs). `[]`: knock nobody (nothing to deliver).
+   * `whom`, when given: the modules, and the one session of each where a message was for one (#548, `knockWhom.ts`).
+   * `[]`: knock nobody (nothing to deliver).
    */
-  changed(project: number, modules?: readonly string[]): void
+  changed(project: number, whom?: readonly Whom[]): void
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean
   /** Whether a module is registered here (the last sweep's callers). */
@@ -106,16 +112,9 @@ export interface MessageDeps {
    * conversation): true working, false not, null when nothing says. Absent: nothing says.
    */
   working?(project: number, session: SessionKey): boolean | null
+  /** The question a session waits on the person for, as the Inbox holds it (`decisionAnswers.ts`, #694); null for none. */
+  decision?(project: number, session: SessionKey): string | null
 }
-
-/**
- * The modules a message is for, to knock on: one session's or one module's; every one (undefined) for a place. None
- * (`[]`) for the whole project — a message to everyone wakes no session unless the person wrote it (the protocol's
- * `shouldWake`), and the person's own (`say`) knocks every module itself. #548: each knock has every delivering module
- * ask the host about each of its sessions there, and the host check that module's pass behind every ask.
- */
-export const modulesFor = (to: { session?: { module: string } | null; module?: string | null; place?: unknown } | null | undefined): readonly string[] | undefined =>
-  to?.session ? [to.session.module] : to?.module ? [to.module] : to?.place ? undefined : []
 
 /** Who the host's own word to one session is from (`hostSay`): Kehikot, under the host's id. */
 export const ORCHESTRATION_FROM = { module: 'kehikot.host', name: 'Kehikot' } as const
@@ -146,7 +145,7 @@ export const MESSAGE_ROUTE_SAYS = {
   noPress: 'A message as the person goes only on their press in this module, and none came with it. Nothing was sent.',
   outsideGone: 'No conversation outside Kehikot is held at that address any more (it ended, connected again, or the address is mistyped). Nothing was sent.',
   outsideEach: 'Conversations outside Kehikot are each reached at their own address (to: { session }), never all at once. Nothing was sent.',
-  outsideLong: `A message from a conversation outside Kehikot is at most ${OUTSIDE_BODY} characters: Kehikot says before it whose it is not. Nothing was sent.`,
+  outsideLong: `${OUTSIDE_LIMIT_SAID} Nothing was sent.`,
   unknownSession: 'This host has not seen an agent session by that id lately: no module that runs agent sessions has filed it. Nothing was sent.',
 } as const
 
@@ -236,7 +235,9 @@ function placeIn(here: Here, project: Project): Pick<Sender, 'epic' | 'parts' | 
   return { epic: here.epic, parts: here.parts, kehikko: here.key, space: here.space ?? null }
 }
 
-export function messageDesk(deps: MessageDeps) {
+export function messageDesk(given: MessageDeps) {
+  /* A knock names a session also by each token the host holds for it (`knockNames.ts`). */
+  const deps: MessageDeps = { ...given, changed: (project, whom) => given.changed(project, byToken(given.db, whom)) }
   const { messages, db } = deps
   const mutes = new MessageMutes(db)
   /** A muted module's own message, declined: nothing kept, nothing woken. */
@@ -303,7 +304,7 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true },
     )
-    if (sent.ok) deps.changed(here.project.id, [here.module])
+    if (sent.ok) deps.changed(here.project.id, [to.session])
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -340,7 +341,7 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true, observed: true },
     )
-    if (sent.ok) deps.changed(here.project.id, [here.module])
+    if (sent.ok) deps.changed(here.project.id, [{ module: here.module, session: id }])
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -402,6 +403,7 @@ export function messageDesk(deps: MessageDeps) {
     if (method === 'messages.notify') return notify(module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
+    if (method === 'messages.peek') return peekAnswer((token, limit) => serverAnswer(module, 'messages.read', { token, limit }, root, into), params)
     if (method === 'messages.send') {
       const asked = messageSendParams.safeParse(params ?? {})
       if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.send: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
@@ -412,7 +414,9 @@ export function messageDesk(deps: MessageDeps) {
       const project = projectFor(here, into)
       const address = await addressedIn(deps, saw, project, readerIn(here, asked.data.token, project), asked.data)
       if ('why' in address) return { ok: true, data: messageSendResult.parse({ outcome: 'declined', why: address.why }) }
-      const sent = messages.send(
+      /* Its own key (protocol 2.174.0, #795): sent already with it from this session, said and not sent again. */
+      const sender = `${module}\n${sessionIdOf(here.conversation, asked.data.token)}`
+      const sent = sendKeyed(deps.keys, project.id, sender, asked.data.key, () => messages.send(
         project.id,
         {
           module,
@@ -424,9 +428,9 @@ export function messageDesk(deps: MessageDeps) {
         address.to,
         asked.data.thread ?? null,
         extrasOf(asked.data),
-      )
-      if (sent.ok) deps.changed(project.id, modulesFor(address.to))
-      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+      ))
+      if (sent.ok) deps.changed(project.id, whomFor(address.to))
+      return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id, repeated: sent.repeated } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.read: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
@@ -480,7 +484,7 @@ export function messageDesk(deps: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(project.id, modulesFor(asked.data.to))
+      if (sent.ok) deps.changed(project.id, whomFor(asked.data.to))
       return sent.ok ? { ok: true, data: messageSendResult.parse({ outcome: 'sent', id: sent.id }) } : declined(sent.why)
     },
 
@@ -551,8 +555,8 @@ export function messageDesk(deps: MessageDeps) {
       asked.data.thread ?? null,
       extrasOf(asked.data),
     )
-    /* Knocks only the modules whose sessions it may wake (`modulesFor`). */
-    if (sent.ok) deps.changed(project, modulesFor(asked.data.to))
+    /* Knocks only the sessions it may wake (`whomFor`). */
+    if (sent.ok) deps.changed(project, whomFor(asked.data.to))
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
   }
 
@@ -655,7 +659,7 @@ export function messageDesk(deps: MessageDeps) {
  */
 function hostSay(deps: Pick<MessageDeps, 'messages' | 'changed'>, project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
   const sent = deps.messages.send(project, { ...ORCHESTRATION_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { session: { module: to.module, session: to.session } }, null, { kind: 'report', notice: true })
-  if (sent.ok) deps.changed(project, [to.module])
+  if (sent.ok) deps.changed(project, [to])
   return sent
 }
 
@@ -673,8 +677,8 @@ function hostNote(
 ): { ok: true; id: number } | { ok: false; why: string } {
   const sent = deps.messages.tell(project, { ...ORCHESTRATION_FROM }, {}, body, { kind: 'report', session: { module: to.module, session: to.session } })
   if (sent.ok) {
-    /* For one session: only its module is knocked on. */
-    deps.changed(project, [to.module])
+    /* For one session: only it is knocked for. */
+    deps.changed(project, [to])
     wakeWhenDue(project, ORCHESTRATION_FROM.module)
   }
   return sent

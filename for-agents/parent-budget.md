@@ -1,0 +1,2 @@
+- The budget in read_orchestration and in a wake counts runs started by spaces while a turn of theirs runs: not finished runs, not runs waiting for the person, never conversations the person started. read_orchestration lists the counted runs (space, conversation, since when).
+- The hourly start limit counts only starts that ran: a queued start, or one that failed with nothing started, uses none of it.

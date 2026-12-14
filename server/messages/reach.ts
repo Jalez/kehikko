@@ -9,13 +9,20 @@ export interface ReachDeps {
   db: Database
   messages: Pick<AgentMessages, 'one' | 'shown'>
   working?(project: number, session: SessionKey): boolean | null
+  /** The question a session waits on the person for (`needs-decision`), as the Inbox holds it; null for none (#694). */
+  decision?(project: number, session: SessionKey): string | null
 }
 
 /** Who a kept message is for and whether each was handed it yet (#557): what `send_message` and `read_messages` say. */
 export interface Reach {
   project: Project
-  /** Each session of the project it is for that was heard from lately: handed it yet, and whether it is in a turn now. */
-  sessions: { module: string; session: string; shown: boolean; working: boolean | null }[]
+  /** When the message was sent (ISO 8601). */
+  at: string
+  /**
+   * Each session of the project it is for that was heard from lately: handed it yet, whether it is in a turn now, and,
+   * for a message to it alone, the question it waits on the person for (#694).
+   */
+  sessions: { module: string; session: string; shown: boolean; working: boolean | null; decides?: string | null }[]
 }
 
 /**
@@ -28,10 +35,16 @@ export function reachOf(deps: ReachDeps, project: Project, id: number, sender: S
   const shown = (one: SessionKey) => deps.messages.shown(project.id, one, id)
   /* A conversation outside Kehikot is held by its connection, not a token: it is its own one recipient. */
   const outsider = message.to.session?.module === OUTSIDE.module ? message.to.session : null
-  if (outsider) return { project, sessions: [{ ...outsider, shown: shown(outsider), working: null }] }
+  if (outsider) return { project, at: message.at, sessions: [{ ...outsider, shown: shown(outsider), working: null }] }
   const isSender = (one: KnownSession) => sender?.module === one.module && sender.session === one.session
   const sessions = knownIn(deps.db, project.uid)
     .filter((one) => !isSender(one) && isFor(message.to, one.reader))
-    .map((one) => ({ module: one.module, session: one.session, shown: shown(one), working: deps.working?.(project.id, one) ?? null }))
-  return { project, sessions }
+    .map((one) => ({
+      module: one.module,
+      session: one.session,
+      shown: shown(one),
+      working: deps.working?.(project.id, one) ?? null,
+      decides: message.to.session ? (deps.decision?.(project.id, one) ?? null) : null,
+    }))
+  return { project, at: message.at, sessions }
 }

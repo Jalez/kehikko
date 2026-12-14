@@ -9,6 +9,7 @@ import { CHECKOUT_ROUTES } from './trackers/checkouts.ts'
 import { CARE_ROUTES } from './projects/checkoutCare.ts'
 import { DEVELOPMENT_ROUTES } from './modules/developmentRoutes.ts'
 import { HEADER_ROUTES } from './page/headers.ts'
+import { PRESS_PASS_ROUTES } from './page/pressPasses.ts'
 import { HOST_ROUTES } from './page/hostRoutes.ts'
 import { INBOX_ROUTES } from './inbox/inboxRoutes.ts'
 import { CLEARING_ROUTES } from './inbox/clearing.ts'
@@ -22,6 +23,7 @@ import { PERF_ROUTES } from './page/perfRoutes.ts'
 import { PERSON_ROUTES } from './settings/personRoutes.ts'
 import { NOTICE_ROUTES } from './notices/noticeRoutes.ts'
 import { ORCHESTRATOR_ROUTES } from './agents/orchestrator/routes.ts'
+import { REFILE_ROUTES } from './agents/refile.ts'
 import { VISIT_ROUTES } from './projects/pickerOrder.ts'
 import { PROJECT_ROUTES } from './projects/projectRoutes.ts'
 import { RESTART_MODULE_ROUTES } from './modules/restartModule.ts'
@@ -52,6 +54,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   AGENT_RELOAD_ROUTES,
   AGENT_RESTART_ROUTES,
   AGENT_ROUTES,
+  REFILE_ROUTES,
   AGENT_SETTINGS_ROUTES,
   ANYWAY_ROUTES,
   ARRANGING_ROUTES,
@@ -62,6 +65,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   CLEARING_ROUTES,
   DEVELOPMENT_ROUTES,
   HEADER_ROUTES,
+  PRESS_PASS_ROUTES,
   HOST_ROUTES,
   INBOX_ROUTES,
   KEHIKKO_ROUTES,

@@ -27,6 +27,14 @@ import { availability, type LayoutContainer, type OfficialEntry } from './layout
  * kehikko, so none of them can travel. No project data is read or written: only the frame's rows and
  * the kehikko's skills.
  *
+ * ## A copy in the same project ("Duplicate this kehikko")
+ *
+ * The kehikko menu's "duplicate this kehikko…" is the same writer with the kehikko's own project as
+ * `into`: every group taken, and each container keeps its pins, filters and version pin as well, since
+ * nothing there names another project. The original is read and never written. What a module keeps for
+ * a container is filed by the SPACE (protocol 2.133.0, `instance`), not by the kehikko, so the copy
+ * shown in the same space shows the same module state — nothing is copied and nothing starts fresh.
+ *
  * ## Modules that are not here
  *
  * Kept, never dropped: the new kehikko has their containers where they were, drawn as the canvas
@@ -73,19 +81,33 @@ export interface CopyablePlacement {
 /**
  * The arrangement as the new kehikko gets it: every container kept, with the other project's
  * particulars cleared. Nothing is dropped, a module this computer lacks included.
+ *
+ * `sameProject`: "Duplicate this kehikko" — a copy in the kehikko's own project, where nothing names
+ * another project's things, so each container keeps its pins, its filters and its version pin too. Which
+ * containers are picked out is a moment's aim, not the arrangement, and is never copied.
  */
-export function copiedPlacements<T extends CopyablePlacement>(placements: readonly T[]): T[] {
+export function copiedPlacements<T extends CopyablePlacement>(placements: readonly T[], sameProject = false): T[] {
   return placements.map((p) => {
     const { foldRows: _drawn, tiled, ...rest } = p
     return {
       ...rest,
       ...(tiled === true && p.collapsed !== true ? { tiled: true } : {}),
-      pinned: false,
       selected: false,
-      filters: {},
-      version: null,
+      ...(sameProject ? {} : { pinned: false, filters: {}, version: null }),
     } as unknown as T
   })
+}
+
+/**
+ * The name a duplicate is offered: "<name> (copy)", then "(copy 2)", "(copy 3)"… — the first not among
+ * `taken` (the project's kehikot's names). Duplicating a copy names it after the copy, as a file manager does.
+ */
+export function copyName(name: string, taken: readonly string[]): string {
+  const names = new Set(taken)
+  for (let n = 1; ; n += 1) {
+    const one = `${name} (copy${n === 1 ? '' : ` ${n}`})`
+    if (!names.has(one)) return one
+  }
 }
 
 /** One kehikko of another project, as the dialog and the door read it. */

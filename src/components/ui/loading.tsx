@@ -35,9 +35,13 @@ export function Loading({
   )
 }
 
-/** A pulsing placeholder bar in the muted token; still under reduced motion. */
+/**
+ * A placeholder bar in the muted token, one sheen crossing it (`src/skeleton.css`: transform only);
+ * still under reduced motion. A list of them in a list's own shape is `SkeletonList`
+ * (`components/ui/skeleton.tsx`).
+ */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden data-skeleton className={cn('bg-muted rounded-md motion-safe:animate-pulse', className)} />
+  return <div aria-hidden data-skeleton className={cn('skeleton rounded-md', className)} />
 }
 
 /** How long a wait runs before it is said to be slow. */

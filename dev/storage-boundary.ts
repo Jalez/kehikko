@@ -144,6 +144,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'my-modules.json (Application Support/Kehikot) is the person\'s own list of modules added from a repository: this machine\'s alone, never published (host server/base/machineDirs.ts `myModulesFile`)',
   },
   {
+    id: 'try-store',
+    match: /KEHIKOT_TRY_DIR/,
+    reason: 'Application Support/Kehikot/try is Try it\'s machine-level store: step timings per repository (hashed), the build caches it shares between tries of a repository, and the recipes it keeps for the person; never a project\'s data (host server/base/machineDirs.ts `tryDir`, kehikko-try server/timings.ts)',
+  },
+  {
     id: 'my-layouts',
     match: /KEHIKOT_LAYOUTS_DIR/,
     reason: 'Application Support/Kehikot/layouts holds the person\'s own suggested layouts, for every project on this machine; a project\'s own layouts are in its .kehikot/host/layouts/ (host server/base/machineDirs.ts `layoutsDir`)',

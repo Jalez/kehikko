@@ -29,7 +29,8 @@ import { Wakes } from '../server/page/wake.ts'
 import { editParts, listEpics, readEpic, readParts, retitleEpic, withMember } from '../server/projects/holdings.ts'
 import { epicFile, epicFileSlugs, epicsDir } from '../server/base/hostData.ts'
 import { ANSWERED_BY_THE_SERVER, unanswered } from '../src/shared/division.ts'
-import { readableBy, toWireContext } from '../src/host/context.ts'
+import { toWireContext } from '../src/host/context.ts'
+import { readableBy } from '../src/host/readableBy.ts'
 import { edited, listedIn, partsHeld, partsOnWire, pickedIn, stepTo, type Part, type PartsEdit } from '../src/shared/parts.ts'
 
 /**

@@ -107,6 +107,44 @@ try {
   const unnamed = median(Array.from({ length: 9 }, () => timed([])))
   const asPage = median(Array.from({ length: 9 }, () => timed(['-H', `origin: ${page}`])))
 
+  /*
+   * SOAK=<seconds>: a steady mix for that long, as a person's machine has it — the two modules' servers
+   * asking every second, plus every second a new curl (a new connection nothing names) and a call from
+   * this script on a connection kept alive — and what it cost the host: its CPU time, and the window's
+   * start and end, for counting the programs it ran (a PATH shim that logs each `ps`, `netstat`, `lsof`).
+   */
+  const soak = Number(process.env.SOAK ?? 0)
+  if (soak > 0) {
+    const hostPid = Number(execFileSync('lsof', ['-t', `-iTCP:${scratch.api}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n')[0])
+    const cpu = () => {
+      const [m, s] = execFileSync('ps', ['-o', 'time=', '-p', String(hostPid)], { encoding: 'utf8' }).trim().split(':')
+      return Number(m) * 60 + Number(s)
+    }
+    const cpu0 = cpu()
+    /* PERF=1: the host's own performance recording over the window, as `record_performance` makes it. */
+    const perf = process.env.PERF === '1'
+    const asPage = { origin: page, 'content-type': 'application/json' }
+    if (perf) await fetch(`${api}/host/perf/record`, { method: 'POST', headers: asPage, body: JSON.stringify({ seconds: soak }) })
+    const t0 = Date.now()
+    say(`soak from ${Math.floor(t0 / 1000)}, host pid ${hostPid}`)
+    while (Date.now() - t0 < soak * 1000) {
+      execFileSync('curl', ['-s', '-o', '/dev/null', `${api}/host/health`])
+      await fetch(`${api}/host/hello?module=kehikot.alpha`).catch(() => {})
+      await pause(1000)
+    }
+    say(`soak to ${Math.floor(Date.now() / 1000)}: ${soak} s, host CPU ${(cpu() - cpu0).toFixed(2)} s`)
+    if (perf) {
+      for (let i = 0; i < 12; i++) {
+        const state = await (await fetch(`${api}/host/perf?wait=20000`, { headers: { origin: page } })).json()
+        const saved = state.data ?? state
+        if (saved.state === 'saved' || saved.state === 'failed') {
+          say(`recording ${saved.state}: ${saved.dir ?? saved.error ?? ''}`)
+          break
+        }
+      }
+    }
+  }
+
   await pause(4000)
   const rows = []
   let since = from

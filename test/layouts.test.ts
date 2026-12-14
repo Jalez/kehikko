@@ -51,7 +51,8 @@ describe('the built-in layouts', () => {
     expect(modulesOf('design')).toEqual(['browser', 'map', 'claude', 'notes', 'references'])
     expect(modulesOf('research')).toEqual(['paper', 'browser', 'notes', 'citations', 'references', 'claude'])
     expect(modulesOf('development')).toEqual(['journeys', 'references', 'checklist', 'claude', 'review', 'factory'])
-    expect(modulesOf('review')).toEqual(['references', 'checklist', 'diff', 'review', 'browser', 'claude'])
+    /* The Diff Viewer is part of Review now: one container for the change and its review. */
+    expect(modulesOf('review')).toEqual(['references', 'checklist', 'review', 'browser', 'claude'])
     expect(modulesOf('learning')).toEqual(['paper', 'learning', 'notes', 'slides', 'claude'])
     for (const layout of BUILT_IN_LAYOUTS) expect(layout.summary.length).toBeGreaterThan(20)
     const listed = new Set(OFFICIAL.map((one) => one.id))

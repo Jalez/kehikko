@@ -74,10 +74,15 @@ export interface Appearance {
   border: Border
   /** On: the card surface behind the chrome and the module's page. Off: transparent over the canvas. */
   background: boolean
+  /**
+   * On: a switch of space or kehikko is a cut once the place arriving is drawn, instead of a crossfade or a
+   * glide (`INSTANT`, `host/switching.ts`). Still never shown half-drawn: it is prepared out of sight as before.
+   */
+  instantSwitch: boolean
 }
 
 /** Headers drawn, dark, one-row folds, rounded borders, the card surface: what the app looked like before this tab. */
-export const APPEARANCE_DEFAULT: Appearance = { rows: 'always', foldRows: 1, collapse: 'fold', collapseEach: {}, collapseBase: 'fold', theme: 'dark', border: 'rounded', background: true }
+export const APPEARANCE_DEFAULT: Appearance = { rows: 'always', foldRows: 1, collapse: 'fold', collapseEach: {}, collapseBase: 'fold', theme: 'dark', border: 'rounded', background: true, instantSwitch: false }
 
 export type AppearancePatch = Partial<Appearance>
 
@@ -93,6 +98,7 @@ const FIELDS: { [K in keyof Appearance]: (value: unknown) => value is Appearance
   theme: (value): value is ThemeChoice => one(THEME_CHOICES, value),
   border: (value): value is Border => one(BORDERS, value),
   background: (value): value is boolean => typeof value === 'boolean',
+  instantSwitch: (value): value is boolean => typeof value === 'boolean',
 }
 
 /** What the ^ button makes of one module: the module's own answer under `each`, else the one answer. */
@@ -168,6 +174,7 @@ export const ASKED = {
   theme: 'Theme:',
   border: 'Container border:',
   background: 'Container background:',
+  instantSwitch: 'When you switch space or kehikko:',
 } as const
 
 export const ROWS_SAID: Readonly<Record<ShowRows, { label: string; line: string }>> = {
@@ -208,6 +215,14 @@ export const BORDER_SAID: Readonly<Record<Border, string>> = {
   rounded: 'Rounded',
   dotted: 'Dotted',
   dashed: 'Dashed',
+}
+
+/** Switching, as the two answers to "When you switch space or kehikko:". `instant` is `instantSwitch: true`. */
+export const SWITCHES = ['calm', 'instant'] as const
+export type SwitchChoice = (typeof SWITCHES)[number]
+export const SWITCH_SAID: Readonly<Record<SwitchChoice, { label: string; line: string }>> = {
+  calm: { label: 'Fade and glide', line: 'The place you leave fades out and the one you go to fades in; containers on both glide to their new places.' },
+  instant: { label: 'Switch instantly', line: 'The place you go to replaces the one you leave as soon as it is drawn, with no fade. About a quarter of a second sooner.' },
 }
 
 /** The background, as the two answers to "Container background:". `card` is `background: true`. */

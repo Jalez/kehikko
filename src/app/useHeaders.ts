@@ -3,9 +3,11 @@ import type { SharedAddress, SharedLocation } from 'kehikot-module-protocol'
 import type { PressNote } from '@/canvas/HeaderMenus.tsx'
 import type { StorageViews } from '@/canvas/Storage.tsx'
 import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
-import { agentFooterRefusal, footerPressing, footerShape, readoutsWait, type Footers as HeldFooters } from '@/shared/footer.ts'
+import { agentFooterRefusal, footerPressing, type Footers as HeldFooters } from '@/shared/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { agentRefusal, headerPosting, NO_HEADER, NOTHING_POSTED, pressing, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { agentRefusal, NO_HEADER, pressing, wantsPressPass, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { mintPressPass } from '@/host/pressPassClient.ts'
+import { PostingGate, postingKey } from '@/shared/headerPostings.ts'
 import type { Presses } from '@/host/presses.ts'
 import type { Presence } from '@/host/registry.ts'
 import { storageViewOf } from '@/shared/storage.ts'
@@ -38,23 +40,37 @@ export interface HeaderPressInputs {
   orderedRef: MutableRefObject<((order: PressOrder) => void) | null>
   /** A run was pressed in a module's header or footer, or text was submitted in its footer: its page may now hold or run something (`host/frameUse.ts`). */
   onUse?(id: string): void
+  /** Mints the pass for a person's own press of a run (protocol 2.170.0). Tests pass their own. */
+  mintPass?(module: string, item: string): Promise<string | null>
 }
 
 /** Whether a press may leave something in the page: a run, or text submitted. A switch, a toggle and a jump leave a view. */
 const leavesSomething = (items: readonly { id: string; kind: string }[], press: Pressing): boolean =>
   press.text !== undefined || items.some((item) => item.id === press.item && item.kind === 'run')
 
+/** A press with the host's pass for the person's own press of a run (protocol 2.170.0); as it was otherwise. */
+async function withPressPass(items: Parameters<typeof wantsPressPass>[0], press: Pressing, byPerson: boolean, mint: () => Promise<string | null>): Promise<Pressing> {
+  if (!wantsPressPass(items, press, byPerson)) return press
+  const pass = await mint()
+  return pass ? { ...press, pass } : press
+}
+
 /** A press on a header or footer item, the person's or an agent's. It runs no effect. */
-export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse }: HeaderPressInputs) {
+export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse, mintPass = mintPressPass }: HeaderPressInputs) {
   const onUseRef = useRef(onUse)
   onUseRef.current = onUse
+  /**
+   * A press of a module's header item. `byPerson`: the person's own click (the menus, a pinned run), never an agent's
+   * `press_item`: then a run carries the host's one-time pass proving it was theirs (protocol 2.170.0).
+   */
   const onPressItem = useCallback(
-    (id: string, press: Pressing): Promise<Pressed> => {
+    async (id: string, press: Pressing, byPerson = false): Promise<Pressed> => {
       const items = headersRef.current[id] ?? NO_HEADER
       if (leavesSomething(items, press)) onUseRef.current?.(id)
-      return pressing(items, press, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
+      const sent = await withPressPass(items, press, byPerson, () => mintPass(id, press.item))
+      return pressing(items, sent, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
     },
-    [presses],
+    [presses, mintPass],
   )
   /* A press on a footer item: the same road, judged against the footer and sent with `place: 'footer'`. */
   const onFooterPressItem = useCallback(
@@ -186,26 +202,14 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
     }
     return JSON.stringify(on)
   }, [open, footerStore])
-  /* What this page last posted: a posting that says what the server already holds is not made
-     (`headerPosting`), unless the stream reopened and the server may have forgotten it. */
-  const postedRef = useRef(NOTHING_POSTED)
-  /* And what it said less its footers' readouts (`footerShape`), and when: a change to readouts
-     alone is posted at most every `READOUTS_POSTED_EVERY_MS` (`readoutsWait`). */
-  const shapePostedRef = useRef(NOTHING_POSTED)
-  const postedAtRef = useRef(0)
-  /** Post what is declared now; or, for a change to readouts alone that came too soon, how many ms until it may be. */
-  const postDeclared = useCallback((again = false): number => {
-    if (openId === null || declaredHere === null) return 0
+  /* What this page last posted, by what the server uses of it: a posting is made only when that
+     moved — never for a footer's readout alone — or when the stream reopened (`headerPostings.ts`). */
+  const gate = useRef(new PostingGate()).current
+  /** Post what is declared now, when it says something the server does not hold. */
+  const postDeclared = useCallback((again = false): void => {
+    if (openId === null || declaredHere === null) return
     const footedHere = footedNow()
-    const base = headerPosting(openId, declaredHere, codeAt, addressAt)
-    const said = footedHere === '[]' ? base : JSON.stringify([base, footedHere])
-    if (!again && said === postedRef.current) return 0
-    const shape = footedHere === '[]' ? base : JSON.stringify([base, footerShape(footedHere)])
-    const wait = again ? 0 : readoutsWait(shape === shapePostedRef.current, Date.now() - postedAtRef.current)
-    if (wait > 0) return wait
-    postedRef.current = said
-    shapePostedRef.current = shape
-    postedAtRef.current = Date.now()
+    if (!gate.take(postingKey(openId, declaredHere, footedHere, codeAt, addressAt), again)) return
     void postHeaders(
       openId,
       Object.fromEntries(JSON.parse(declaredHere) as [string, Headers[string]][]),
@@ -213,7 +217,6 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
       addressAt ? (JSON.parse(addressAt) as SharedAddress) : null,
       Object.fromEntries(JSON.parse(footedHere) as [string, HeldFooters[string]][]),
     )
-    return 0
   }, [openId, declaredHere, footedNow, codeAt, addressAt])
   /* A moment after the last change: the modules of a kehikko greet one after another, and each
      greeting is a change, but one posting of the whole map says all of them. */
@@ -221,8 +224,7 @@ export function useHeaderPosting({ open, openId, headers, footerStore, codeAt, a
     let later: ReturnType<typeof setTimeout> | null = null
     const post = () => {
       later = null
-      const wait = postDeclared()
-      if (wait > 0) later = setTimeout(post, wait)
+      postDeclared()
     }
     const soon = () => {
       if (later) clearTimeout(later)

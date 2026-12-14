@@ -158,6 +158,11 @@ export function worksSaid(release: ModuleRelease, tag: string | null): string | 
   return worksWithSaid(release.works[tag]!)
 }
 
+/** Whether a release reading has notes to show ("What's new"): it says where they are published, and which releases. */
+export function hasNotes(release: ModuleRelease | null | undefined): release is ModuleRelease & { repo: string } {
+  return Boolean(release?.repo && release.notes.length)
+}
+
 /** The release a row speaks of: the one an update moves to, else the one it runs, else the newest. */
 export function releaseInView(release: ModuleRelease): string | null {
   return release.target ?? release.installed ?? release.newest

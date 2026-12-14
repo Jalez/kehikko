@@ -2,16 +2,19 @@ import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
 import { createKehikko } from './tools/createKehikko.ts'
+import { editKehikko, readKehikot } from './tools/kehikot.ts'
 import { finishSpace, tidyWorktrees } from './tools/finishSpace.ts'
 import { createEpicTool, editSpace, reorganizationComplete, setParts } from './tools/editSpace.ts'
 import { foldModules } from './tools/foldModules.ts'
 import { jump, offerJump } from './tools/jump.ts'
 import { kehikkoSkills } from './tools/kehikkoSkills.ts'
+import { linkSpaces } from './tools/linkSpaces.ts'
 import { markDisposition } from './tools/markDisposition.ts'
 import { messageTools } from './tools/messages.ts'
 import { moduleSettings } from './tools/moduleSettings.ts'
 import { noticeBoardTools } from './tools/notices.ts'
 import { orchestratorTools } from './tools/orchestrator.ts'
+import { moveSessionTool } from './tools/moveSession.ts'
 import { myPlaceTool, setMyPlaceTool } from './tools/myPlace.ts'
 import { openAddress } from './tools/openAddress.ts'
 import { placeModules } from './tools/placeModules.ts'
@@ -26,8 +29,10 @@ import { storage } from './tools/storage.ts'
 import { moveToTree } from './tools/moveToTree.ts'
 import { reloadContainer } from './tools/reloadContainer.ts'
 import { restartModule } from './tools/restartModule.ts'
+import { uninstallModule } from './tools/uninstallModule.ts'
 import { readTracker, setTrackerSource } from './tools/tracker.ts'
 import { moduleVersions, pinVersion } from './tools/versions.ts'
+import { myWorktreeTool } from './tools/myWorktree.ts'
 
 /**
  * Every tool of the host's door, each in a module of its own under `tools/` (one per tool or per small
@@ -55,16 +60,24 @@ const REGISTERED: readonly Tool[] = [
   pressItem,
   reloadContainer,
   restartModule,
+  /* A module uninstalled on the person's word, marked in their Inbox with Reinstall. `agentUninstalls.ts`. */
+  uninstallModule,
   jump,
   offerJump,
   openAddress,
   selectModules,
   placeModules,
   createKehikko,
+  readKehikot,
+  editKehikko,
   editSpace,
+  /* Links between spaces, any two at any depth: the host's data, through the one edit a module's server asks too. `linkSpaces.ts`. */
+  linkSpaces,
   reorganizationComplete,
   finishSpace,
   tidyWorktrees,
+  /* A space's worktree, made the first time its conversation asks: a start works in the project folder. `myWorktree.ts`. */
+  myWorktreeTool,
   createEpicTool,
   setParts,
   markDisposition,
@@ -82,6 +95,7 @@ const REGISTERED: readonly Tool[] = [
   ...noticeBoardTools,
   /* The project orchestrator's own (protocol 2.122.0): listed to all, answered for it alone. `tools/orchestrator.ts`. */
   ...orchestratorTools,
+  moveSessionTool,
 ]
 
 const BY_NAME: ReadonlyMap<string, Tool> = new Map(REGISTERED.map((tool) => [tool.name, tool]))

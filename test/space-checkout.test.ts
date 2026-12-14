@@ -126,6 +126,16 @@ const files = (dir: string): string[] =>
 const trees = (dir: string): number => git(dir, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).length
 
 describe('made', () => {
+  test('says so with the project, so the pages read the space’s branch again; a second ask for the same one does not', async () => {
+    const one = world()
+    const told: number[] = []
+    const checkouts = one.other({ made: (project) => void told.push(project) })
+    made(await checkouts.spaceCheckout(one.project.id, ['auth'], { by: 'person' }))
+    expect(told).toEqual([one.project.id])
+    await checkouts.spaceCheckout(one.project.id, ['auth'], { by: 'person' })
+    expect(told).toEqual([one.project.id])
+  })
+
   test('beside the repository, on a branch of its own, from the base as last fetched, with no upstream, whole, clean and unlocked', async () => {
     const one = world()
     const fetched = git(one.dir, 'rev-parse', 'origin/main').trim()

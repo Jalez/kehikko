@@ -188,7 +188,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-tour="space"]'],
         title: 'Spaces hold spaces — if you like',
-        body: 'A space can be divided into spaces of its own. Open this menu and press + on a row to make one. This one is optional.',
+        body: 'A space can be divided into spaces of its own. Open this list and press + on a row to make one. This one is optional.',
         side: 'bottom',
         align: 'start',
       },
@@ -226,9 +226,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
       {
         selectors: ['[data-tour="kehikko"]'],
         title: 'Your kehikot live here',
-        body: 'A kehikko is a set of modules side by side, all on this project and space; each space has its own. Open this menu.',
-        side: 'bottom',
-        align: 'start',
+        body: 'A kehikko is a set of modules side by side, all on this project and space; each space has its own. It is in the footer. Open this menu.',
+        side: 'top',
+        align: 'center',
       },
     ],
   },
@@ -237,10 +237,10 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="project"]', 'button[aria-label="switch project"]'],
+        selectors: ['[data-tour="project"]'],
         title: 'Your projects',
         body:
-          'Switch project here, or add another folder with add a project…. Order the list A–Z or by Recent.',
+          'The path starts with the project: its name goes to the project itself, its arrow switches project or adds another folder with add a project…. Order the list A–Z or by Recent.',
         side: 'bottom',
         align: 'start',
       },
@@ -251,10 +251,10 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="space"]', 'button[aria-label="the space this project is on"]'],
+        selectors: ['[data-tour="space"]'],
         title: 'Where you are',
         body:
-          'The path to the space you are in. Every module works in the space picked here. Open it to go into any space — the project itself holds them all — and see the spaces inside it, the latest first.',
+          'The path to the space you are in. Every module works in the space picked here. A name goes there, an arrow lists the spaces beside it, and where you are opens your space: its spaces by when each was last touched, and a search that finds any of them.',
         side: 'bottom',
         align: 'start',
       },
@@ -265,7 +265,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="space-add"]', '[data-tour="space"]', 'button[aria-label="the space this project is on"]'],
+        selectors: ['[data-tour="space-add"]', '[data-tour="space"]'],
         title: 'Spaces inside spaces',
         body:
           'Any space can hold spaces of its own: + on a row makes one inside it, and the arrow on a row goes into it. Pick one or a few side by side and every module narrows to them.',
@@ -282,9 +282,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="kehikko"]', 'button[aria-label="switch kehikko"]'],
         title: 'This space’s kehikko',
         body:
-          'Each space has one kehikko: its arrangement of modules. This names it; use another kehikko here to swap it, or choose new kehikko… to make one.',
-        side: 'bottom',
-        align: 'start',
+          'Each space has one kehikko: its arrangement of modules. The footer names it between the one before and after; ‹ and › (Alt+Shift+[ and ]) switch, and its menu swaps it or makes a new one.',
+        side: 'top',
+        align: 'center',
       },
     ],
   },
@@ -296,8 +296,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
         selectors: ['[data-tour="kehikko"]', 'button[aria-label="switch kehikko"]'],
         title: 'Kehikko settings',
         body: 'The gear on a kehikko’s row in this menu opens its settings: its name, skills of your own that every agent on it follows, and which agent is primary when it has more than one.',
-        side: 'bottom',
-        align: 'start',
+        side: 'top',
+        align: 'center',
       },
     ],
   },

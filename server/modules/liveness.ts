@@ -18,7 +18,12 @@
  * machine, of a module a person was typing to at that moment, and dropped the call.
  *
  * There is no per-module timeout and no exemption here: every module is judged by the same rule.
+ *
+ * Every such question is asked by the same client too, `ownFetch`: a connection of its own, so an
+ * answer never waits behind the streams the host relays and a queue is never read as a slow module (#685).
  */
+
+export { ownFetch } from './ownConnection.ts'
 
 /** What an unanswered question says about a module: it is there and slow, or nothing is there. */
 export type Silence = 'slow' | 'down'

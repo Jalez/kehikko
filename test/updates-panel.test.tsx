@@ -762,7 +762,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect(indicatorText()).toBe('Restarting a')
     await stream.next()
     await settle()
-    expect(text()).toContain('Updated and restarted. Anything it was running was ended.')
+    expect(text()).toContain('Updated and restarted; anything it was running was ended.')
     /* No second press: nothing was asked of `/host/start`, and nothing offers to. */
     expect(posts.map((one) => one.url)).toEqual(['/host/updates'])
     expect(buttons().some((label) => /restart/i.test(label ?? ''))).toBe(false)
@@ -858,7 +858,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
     await act(async () => again.click())
     await settle()
     expect(posts.filter((one) => one.url === '/host/start').map((one) => one.body)).toEqual([{ module: 'a' }])
-    expect(text()).toContain('Updated and restarted. Anything it was running was ended.')
+    expect(text()).toContain('Updated and restarted; anything it was running was ended.')
   })
 
   test('what the server still knows is shown by a page that did nothing: an update running, a module left on old code', async () => {
@@ -978,7 +978,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
       { module: 'kehikot.terminal', press: 'arm' },
       { module: 'kehikot.terminal', press: 'confirm', token: 'tok-1' },
     ])
-    expect(text()).toContain('Updated and restarted. Anything it was running was ended.')
+    expect(text()).toContain('Updated and restarted; anything it was running was ended.')
     expect(buttons().some((label) => /anyway|press again/i.test(label ?? ''))).toBe(false)
     expect(document.querySelector('[data-testid="updates-armed"]')).toBeNull()
   })

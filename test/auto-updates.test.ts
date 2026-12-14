@@ -5,7 +5,6 @@ import { settingsRoute } from '../server/settings/agentSettings.ts'
 import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/modules/autoUpdates.ts'
 import type { Checkout } from '../server/modules/updatePlaces.ts'
 import {
-  AUTO_UPDATES_NOTE,
   decide,
   holdsShells,
   isMajor,
@@ -15,7 +14,6 @@ import {
 } from '../src/shared/autoUpdates.ts'
 import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
 import { indicator, moduleRow, restartNowWord } from '../src/host/updateModel.ts'
-import { acknowledged, ackFor, baselined, newsItems, noticeSaid, notesDue, type WhatsNewAnswer } from '../src/shared/whatsNew.ts'
 
 /**
  * "Keep modules up to date automatically": the decision table, and the one
@@ -474,39 +472,6 @@ describe('the switch is stored on this machine, on by default', () => {
     await post({ updates: { auto: false } })
     expect(heard).toEqual([false])
     expect((await post({ updates: { auto: 'yes' } }))!.status).toBe(400)
-  })
-})
-
-describe("What's new tells of it", () => {
-  const at = (release: string | null) => ({ release, commit: release ? null : 'abc1234' })
-  const module = (id: string, position: ReturnType<typeof at>) => ({ id, name: id, repo: null, follows: 'release' as const, position, range: [position.release!], works: {} })
-
-  test('an install from before the switch is told once that modules update themselves; a new install is not', () => {
-    const old = { app: '0.1.60', modules: {}, show: true }
-    expect(notesDue(old, { [AUTO_UPDATES_NOTE]: true })).toEqual([AUTO_UPDATES_NOTE])
-    /* Turned off before it was read: there is nothing to announce. */
-    expect(notesDue(old, { [AUTO_UPDATES_NOTE]: false })).toEqual([])
-    const fresh = baselined(null, '0.1.61', {})
-    expect(notesDue(fresh, { [AUTO_UPDATES_NOTE]: true })).toEqual([])
-
-    const answer: WhatsNewAnswer = { record: old, modules: [], updating: [], notes: [AUTO_UPDATES_NOTE] }
-    const items = newsItems({ answer, app: null, appTags: null })
-    expect(items).toMatchObject([{ kind: 'note', name: 'Modules now update themselves', news: true }])
-    expect(noticeSaid(items)).toEqual({ text: 'What’s new', label: 'What’s new: modules now update themselves — press to read' })
-    /* Read once, never again. */
-    const told = acknowledged(old, ackFor(items))
-    expect(notesDue(told, { [AUTO_UPDATES_NOTE]: true })).toEqual([])
-  })
-
-  test('what updated automatically is listed as news, a major one by name in the bar', () => {
-    const record = { app: null, modules: { 'kehikot.paper': at('v1.4.0') }, show: true }
-    const answer: WhatsNewAnswer = { record, modules: [module('kehikot.paper', at('v2.0.0'))], updating: [], auto: ['kehikot.paper'] }
-    const items = newsItems({ answer, app: null, appTags: null })
-    expect(items).toMatchObject([{ id: 'kehikot.paper', news: true, major: true, auto: true, from: '1.4.0', to: '2.0.0' }])
-    expect(noticeSaid(items)).toEqual({
-      text: 'What’s new · kehikot.paper 2.0.0',
-      label: 'What’s new: 1 module; kehikot.paper 2.0.0 is a major update — press to read',
-    })
   })
 })
 

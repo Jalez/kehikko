@@ -181,7 +181,12 @@ export function RowPencil({ label, onStart }: { label: string; onStart(): void }
 
 /**
  * A button on a row, like the pencil: revealed on hover or focus, its own
- * press and not the row's. The kehikko menu's gear is one (`Canvases.tsx`).
+ * press and not the row's. The kehikko menu's gear is one (`Canvases.tsx`), and
+ * each project's gear (`Projects.tsx`).
+ *
+ * Focused (a row's Tab, `tabToRowButton`), Enter or Space presses it and not the
+ * row: the key is kept from the menu item, which would pick the row. Shift+Tab
+ * goes back to the row.
  */
 export function RowButton({
   label,
@@ -202,11 +207,22 @@ export function RowButton({
       <span
         role="button"
         tabIndex={-1}
-        className={`text-muted-foreground hover:text-foreground pointer-events-auto ${HIT} shrink-0 opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100`}
+        className={`text-muted-foreground hover:text-foreground focus:text-foreground focus:ring-ring pointer-events-auto ${HIT} shrink-0 rounded-sm opacity-0 outline-none group-hover/row:opacity-100 group-focus/row:opacity-100 group-focus-within/row:opacity-100 focus:ring-1`}
         onClick={(event) => {
           event.preventDefault()
           event.stopPropagation()
           onPress()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            event.stopPropagation()
+            onPress()
+          } else if (event.key === 'Tab' && event.shiftKey) {
+            event.preventDefault()
+            event.stopPropagation()
+            event.currentTarget.closest<HTMLElement>('[role^="menuitem"]')?.focus()
+          }
         }}
         {...data}
       >
@@ -214,6 +230,20 @@ export function RowButton({
       </span>
     </IconButton>
   )
+}
+
+/**
+ * A row's `onKeyDown` that moves focus to its button on Tab (`RowButton`, found by `selector`). In a menu Tab
+ * does nothing otherwise, so this is a second stop on the row, not a way out of the menu.
+ */
+export function tabToRowButton(selector: string) {
+  return (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Tab' || event.shiftKey || event.target !== event.currentTarget) return
+    const button = event.currentTarget.querySelector<HTMLElement>(selector)
+    if (!button) return
+    event.preventDefault()
+    button.focus()
+  }
 }
 
 /** One line where the list would be, when there is nothing else to pick. */

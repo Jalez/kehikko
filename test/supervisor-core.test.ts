@@ -9,6 +9,8 @@ import {
   GRACE_MS,
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
+  WATCH_EVERY_MS,
+  WATCH_PUSHED_EVERY_MS,
 } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
 import type { Waited } from '../server/modules/manifests.ts'
@@ -230,6 +232,31 @@ describe('the reaper', () => {
     expect(w.nursery.holds(ID)).toBe(true)
   })
 
+  /* #770: the standings are read a moment before the stop. A call that began in between keeps the module. */
+  test('a call that arrived after the stop was decided keeps the module', async () => {
+    const real = new Idleness()
+    let calledSince = false
+    const idleness = {
+      noted: real.noted.bind(real),
+      since: real.since.bind(real),
+      forgetAllBut: real.forgetAllBut.bind(real),
+      usedWithin: (id: string, grace: number, at?: number) => calledSince || real.usedWithin(id, grace, at),
+    }
+    const w = world({ overrides: { idleness: idleness as unknown as SupervisorDeps['idleness'] } })
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    w.setNeeded([])
+    await w.advance(GRACE_MS)
+    calledSince = true
+    await w.supervisor.tick()
+    expect(w.said).not.toContain(STOPPED)
+    expect(w.nursery.holds(ID)).toBe(true)
+    calledSince = false
+    await w.supervisor.tick()
+    expect(w.said).toContain(STOPPED)
+  })
+
   test('decides nothing before the first sweep', async () => {
     const w = world()
     await w.supervisor.tick()
@@ -369,6 +396,32 @@ describe("somebody else's module", () => {
     expect(w.wakes.length).toBeGreaterThan(0)
   })
 
+  test('a module of ours that was busy is told answering again when it answers, without a press', async () => {
+    /* Last seen busy: it took the connection and did not answer its manifest in time. */
+    const last = new Map<string, Presence>([[ID, { id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent' } as Presence]])
+    const w = world({ overrides: { lastPresences: last } })
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    const told = w.wakes.length
+    const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent' } as Presence], w.now())
+    await w.supervisor.watch(standing)
+    expect(w.said).toContain(`kehikko: ${ID} is answering again — an open kehikko has it, so the host looked`)
+    expect(w.wakes.length).toBeGreaterThan(told)
+    expect(w.spawned).toHaveLength(1)
+  })
+
+  test('busy after answering: said as busy, never as a start that did not answer', async () => {
+    const w = world()
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    const busy = { id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent', line: 'A is running but did not answer within 2.5 s. It is busy, not stopped.' } as Presence
+    const said = w.supervisor.told({ presences: [busy] }).presences[0]!
+    expect(said.line).toBe(busy.line)
+    expect(said.line).not.toContain('has not answered')
+  })
+
   test('back inside the window: let go, and not started', async () => {
     const w = world()
     await theirsWent(w)
@@ -379,5 +432,79 @@ describe("somebody else's module", () => {
     expect(w.wakes).toEqual([null])
     await w.advance(THEIRS_TO_RESTART_MS)
     expect(w.spawned).toHaveLength(0)
+  })
+})
+
+describe('the watch leaves a module be whose going is pushed', () => {
+  /** A world whose module names a health door, counting every time that door is asked. */
+  function counted(options: { live?: boolean; condition?: 'ready' | 'silent' } = {}) {
+    const asked: string[] = []
+    const last = new Map<string, Presence>([
+      [ID, { id: ID, name: 'A', at: URL_A, reached: true, condition: options.condition ?? 'ready', module: { health: `${URL_A}/healthz` } } as unknown as Presence],
+    ])
+    const w = world({
+      overrides: {
+        lastPresences: last,
+        probe: (url) => {
+          asked.push(url)
+          return Promise.resolve({ reached: true, stamp: null })
+        },
+        tethers: () => ({ sync: () => {}, live: () => options.live === true }),
+      },
+    })
+    const round = async () => {
+      const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence], w.now())
+      await w.supervisor.watch(standing)
+    }
+    return { w, asked, round }
+  }
+
+  test('a child of this host that answers: asked on the first round, then only every WATCH_PUSHED_EVERY_MS', async () => {
+    const { w, asked, round } = counted()
+    await w.look()
+    w.setReached(true)
+    await w.look()
+    expect(w.nursery.holds(ID)).toBe(true)
+    await round()
+    expect(asked).toHaveLength(1)
+    for (let at = WATCH_EVERY_MS; at < WATCH_PUSHED_EVERY_MS; at += WATCH_EVERY_MS) {
+      await w.advance(WATCH_EVERY_MS)
+      await round()
+    }
+    expect(asked).toHaveLength(1)
+    await w.advance(WATCH_EVERY_MS)
+    await round()
+    expect(asked).toHaveLength(2)
+  })
+
+  test('somebody else’s module with a live tether is left be; without one it is asked every round', async () => {
+    const tethered = counted({ live: true })
+    await tethered.round()
+    await tethered.w.advance(WATCH_EVERY_MS)
+    await tethered.round()
+    expect(tethered.w.nursery.holds(ID)).toBe(false)
+    expect(tethered.asked).toHaveLength(1)
+
+    const loose = counted({ live: false })
+    await loose.round()
+    await loose.w.advance(WATCH_EVERY_MS)
+    await loose.round()
+    expect(loose.asked).toHaveLength(2)
+  })
+
+  test('a module believed busy is asked every round, pushed or not', async () => {
+    const { w, asked, round } = counted({ live: true, condition: 'silent' })
+    await round()
+    await w.advance(WATCH_EVERY_MS)
+    await round()
+    expect(asked).toHaveLength(2)
+  })
+
+  test('a tether’s drop asks at once, whatever the round', async () => {
+    const { w, asked, round } = counted({ live: true })
+    await round()
+    const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence], w.now())
+    await w.supervisor.watch(standing, new Set([ID]))
+    expect(asked).toHaveLength(2)
   })
 })

@@ -1,0 +1,2 @@
+- A message sent with no placeToken, as a conversation outside Kehikot, is shorter than 2000 characters, because Kehikot puts a header before it. send_message says the exact number.
+- Where a project setting is, Kehikot names the real place: Project settings, from the gear on the project's row in the projects menu.

@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   header-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
 
       - run: node dev/visual/sub-spaces.shots.mjs
         env:
@@ -54,7 +54,7 @@ jobs:
   # Agents empty and with three, and the question, at 380, 280 and 200 pixels, light and dark
   # (`dev/visual/primary-agent.shots.mjs`). Fails when something does not fit; kept as `primary-agent-shots`.
   primary-agent-shots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
 
       - run: node dev/visual/primary-agent.shots.mjs
         env:
@@ -80,9 +80,144 @@ jobs:
           path: ${{ runner.temp }}/primary-agent-shots
           if-no-files-found: error
 
-  # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
-  # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
-  perf-recording-shots:
+  # A module's cover while its page is on its way: the six motions, the line and the folded chip, and one module
+  # through every phase, at 380, 280 and 200 pixels, light and dark, moving and under reduced motion; the hand-over
+  # into the page as frames and a WebKit recording (`dev/visual/waiting.shots.mjs`). Fails when a cover does not fit,
+  # says other words than the host's phase, animates anything but transform and opacity, moves under reduced motion,
+  # or does not give way to the page. Kept as `waiting-shots`.
+  waiting-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      # The app's engine as well: the pictures and the recording are drawn in WebKit when it installs.
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit || echo "::warning::WebKit did not install; drawn in Chromium"
+
+      - run: node dev/visual/waiting.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/waiting-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waiting-shots
+          path: ${{ runner.temp }}/waiting-shots
+          if-no-files-found: error
+
+  # A page blank until it is scrolled, in the real engine (`dev/visual/wk/probe.swift`): a WKWebView in an on-screen
+  # window shows one page placed, sized and hidden by the host's own rule (`src/host/frameBox.ts`) with a long page on
+  # another origin, takes it off screen and back while scrolled down, and captures the window as composited before
+  # any scroll. Two pages: a plain long document, and a module's real page (React, Tailwind) — the fixture page of a
+  # public module repository at a pinned commit, built here. Fails when the rule leaves a page blank, or when the
+  # fault set by hand is no longer seen. Then prices the rule: WebKit's CPU and memory, idle, with 12 pages hidden at
+  # full size by opacity, by visibility, and with none. Kept as `frames-wkwebview`.
+  frames-wkwebview:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # A module's real page: its fixture, from a commit that answers `{ fixture: 'scroll' | 'where' }`.
+      - uses: actions/checkout@v4
+        with:
+          repository: Jalez/kehikko-journeys
+          ref: 188fc8e2e0e324449f654718183211020cfda17a
+          path: module-page
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
+
+      - name: Build the module's page
+        working-directory: module-page
+        run: |
+          bun install --frozen-lockfile
+          bunx vite build --config visual/vite.config.ts
+
+      - run: swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit
+
+      # Three origins, as the host page and its modules are: one port each.
+      - name: Serve the host page and the two pages
+        run: |
+          nohup python3 -m http.server 8711 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/host.log" 2>&1 &
+          nohup python3 -m http.server 8712 --bind 127.0.0.1 --directory dev/visual/wk > "$RUNNER_TEMP/plain.log" 2>&1 &
+          nohup python3 -m http.server 8713 --bind 127.0.0.1 --directory module-page/visual/out > "$RUNNER_TEMP/module.log" 2>&1 &
+          for url in http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html; do
+            for i in $(seq 1 50); do curl -sf "$url" > /dev/null && break; sleep 0.2; done
+          done
+
+      - name: Probe
+        run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" 3'
+
+      - name: Price the rule
+        if: always()
+        run: |
+          # Three rounds, each in another order, so that what ran before weighs on each the same.
+          for order in "none opacity visibility" "visibility none opacity" "opacity visibility none"; do
+            for hide in $order; do
+              "$RUNNER_TEMP/probe" cost http://127.0.0.1:8711/cost.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" "$hide" 12 30
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-wkwebview
+          path: ${{ runner.temp }}/frames-wkwebview
+          if-no-files-found: error
+
+  # A space under two parents in the space picker (#675): "also under …", "home: …" with Remove from here, and Also show
+  # under… open, at 380, 280 and 200 pixels, light and dark (`dev/visual/space-parents.shots.mjs`). Fails when something
+  # does not fit; kept as `space-parents-shots`.
+  space-parents-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/space-parents.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/space-parents-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: space-parents-shots
+          path: ${{ runner.temp }}/space-parents-shots
+          if-no-files-found: error
+
+  # Project settings › Sub-space runs (#700): the run limits on a page of their own, and as an agent's jump opens it with a
+  # field lit, at 900, 380, 280 and 200 pixels, light and dark (`dev/visual/subspace-runs.shots.mjs`). Fails when a tab's
+  # title is cut short or something does not fit; kept as `subspace-runs-shots`.
+  subspace-runs-shots:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -96,7 +231,36 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/subspace-runs.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/subspace-runs-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: subspace-runs-shots
+          path: ${{ runner.temp }}/subspace-runs-shots
+          if-no-files-found: error
+
+  # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
+  # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
+  perf-recording-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
 
       - run: node dev/visual/perf-recording.shots.mjs
         env:
@@ -107,4 +271,146 @@ jobs:
         with:
           name: perf-recording-shots
           path: ${{ runner.temp }}/perf-recording-shots
+          if-no-files-found: error
+
+  # A module's update in the module list: the offer with its gist and "What's new", several releases, reading, a
+  # failed read, the "Updated" badge, a long headline and its What's new open, at 380, 280 and 200 pixels, light and
+  # dark (`dev/visual/module-updates.shots.mjs`). Fails when the update is not inside its module's row, does not fit,
+  # or a line of the notes is cut instead of wrapped; kept as `module-updates-shots`.
+  module-updates-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/module-updates.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/module-updates-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-updates-shots
+          path: ${{ runner.temp }}/module-updates-shots
+          if-no-files-found: error
+
+      # The rows side by side: one with an update (its blue border) and one just updated (its "Updated" badge on the
+      # name's line where it fits), at 380, 280 and 200 pixels, light and dark (`dev/visual/module-rows.shots.mjs`).
+      # Fails when "Updated" drops under the name with room beside it, or the border is missing or moves the row.
+      - run: node dev/visual/module-rows.shots.mjs
+        if: always()
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/module-rows-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-rows-shots
+          path: ${{ runner.temp }}/module-rows-shots
+          if-no-files-found: error
+
+  # The bar's navigation: Back, Forward, "Reload this kehikko" and the breadcrumbs, three spaces down and at the root,
+  # at 380, 280 and 200 pixels (and 900), light and dark, with their menus, Back's tooltip and the list of every space
+  # (`dev/visual/header-nav.shots.mjs`). Fails when the bar is not one row or a menu leaves the window; kept as
+  # `header-nav-shots`.
+  header-nav-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/header-nav.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/header-nav-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: header-nav-shots
+          path: ${{ runner.temp }}/header-nav-shots
+          if-no-files-found: error
+
+  # The app's footer: the kehikko reel with four, two, one and long-named kehikot, after ›, with Next's tooltip and
+  # with the kehikko menu, at 900, 380, 280 and 200 pixels, light and dark (`dev/visual/kehikko-reel.shots.mjs`).
+  # Fails when the footer is not one row, a name or arrow is cut off, or the neighbours show where they must not;
+  # kept as `kehikko-reel-shots`.
+  kehikko-reel-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/kehikko-reel.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/kehikko-reel-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kehikko-reel-shots
+          path: ${{ runner.temp }}/kehikko-reel-shots
+          if-no-files-found: error
+
+  # What is shown while something is read or drawn: the modules list and a release's notes as skeleton rows, and
+  # the bar along the canvas while a switch prepares, at 380, 280 and 200 pixels, light and dark, moving and under
+  # reduced motion (`dev/visual/skeletons.shots.mjs`). Fails on overflow, on anything animated but transform and
+  # opacity, on motion under reduced motion, or a wait without words. Kept as `skeleton-shots`.
+  skeleton-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      # The app's engine as well, when it installs; Chromium otherwise.
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit || echo "::warning::WebKit did not install; drawn in Chromium"
+
+      - run: node dev/visual/skeletons.shots.mjs
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/skeleton-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skeleton-shots
+          path: ${{ runner.temp }}/skeleton-shots
           if-no-files-found: error

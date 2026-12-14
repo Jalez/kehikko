@@ -4,6 +4,7 @@ import { MANIFEST_TIMEOUT_MS, type Presence } from './discover.ts'
 import { ASK_FIRST_MS, nextAsk } from './launch.ts'
 import type { Registration } from './registrations.ts'
 import { silenceOf } from './liveness.ts'
+import { ownFetch } from './ownConnection.ts'
 
 /**
  * What each module's manifest said, kept: ONE cache per module, so a sweep is not a request to
@@ -112,6 +113,8 @@ export class ManifestCache {
   readonly #waiting = new Map<string, Waiting>()
   readonly #sleep: (ms: number) => Promise<void>
   readonly #reading = new Map<string, { url: string; read: Promise<Presence> }>()
+  /** What wakes each wait's sleep between two asks early (`nudge`), with the id it waits for. */
+  readonly #wakers = new Map<() => void, string>()
   /** Bumped by `forget`, so a read that was out when the module changed is not kept as fresh. */
   readonly #generation = new Map<string, number>()
 
@@ -227,14 +230,36 @@ export class ManifestCache {
           if (presence) this.#keep(id, url, presence)
           return { up: false, presence, cancelled: false }
         }
-        /* Widening, but never past the deadline: the last ask is still made at it. */
-        await this.#sleep(Math.max(0, Math.min(wait, left)))
+        /* Widening, but never past the deadline: the last ask is still made at it. A nudge asks at once. */
+        await this.#napped(Math.max(0, Math.min(wait, left)), id)
         wait = nextAsk(wait)
         if (!current()) return { up: false, presence: mine.last, cancelled: true }
         asking = this.#look(registration)
       }
     } finally {
       if (current()) this.#waiting.delete(id)
+    }
+  }
+
+  /**
+   * Something says a module may have come up — a registration was written, which a module started on any
+   * port does the moment it listens: the wait for `id` (every wait, with none) asks now instead of at its next widening interval. The
+   * intervals reach a second (`ASK_LONGEST_MS`), and a module that listened just after an ask was seen
+   * up to that much later (`dev/perf/bench.mjs`).
+   */
+  nudge(id: string | null = null): void {
+    for (const [wake, of] of [...this.#wakers]) if (id === null || of === id) wake()
+  }
+
+  /** `#sleep`, or less when `id` (or everything) is nudged. */
+  async #napped(ms: number, id: string): Promise<void> {
+    let wake = () => {}
+    const nudged = new Promise<void>((done) => (wake = done))
+    this.#wakers.set(wake, id)
+    try {
+      await Promise.race([this.#sleep(ms), nudged])
+    } finally {
+      this.#wakers.delete(wake)
     }
   }
 
@@ -298,9 +323,10 @@ export class ManifestCache {
  * The cheap question "is the same process still answering there": one GET of the module's health
  * door (its manifest's `health`, `/healthz` for every module built on the protocol's doors),
  * bounded like a manifest. Any answer is "reached" — a 404 is still a program holding the port —
- * and the build it names is read off the header, never the body.
+ * and the build it names is read off the header, never the body. Over a connection of its own
+ * (`ownFetch`): never queued behind the streams the host relays (#685).
  */
-export async function probe(url: string, fetchImpl: typeof fetch = fetch, timeoutMs = MANIFEST_TIMEOUT_MS): Promise<Probed> {
+export async function probe(url: string, fetchImpl: typeof fetch = ownFetch, timeoutMs = MANIFEST_TIMEOUT_MS): Promise<Probed> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeoutMs)
   try {

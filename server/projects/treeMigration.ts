@@ -4,7 +4,6 @@ import { join, relative } from 'node:path'
 
 import { HOST_FOLDER, KEHIKOT_DIR, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
 
-import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { epicFileSlugs, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../base/hostData.ts'
 import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
 import { spaceStore } from '../base/spaceStore.ts'
@@ -12,6 +11,7 @@ import { kehikotInGit } from '../base/projectIdentity.ts'
 import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
 import { MOVES_BACKUP, SPACES_BACKUP, SPACES_FILE, keptTree, migrateSpaces } from './spaces.ts'
 import { readSpaces } from './spacesFile.ts'
+import { hashes, readBackFailure } from './treeReadBack.ts'
 
 /**
  * A project's own data moved into the tree (protocol 2.136.0, `TREE_MODULES`): once per project, at start and
@@ -19,12 +19,15 @@ import { readSpaces } from './spacesFile.ts'
  *
  *  1. The whole tree is built in `.kehikot/.tree-staging-<stamp>/` from the old one as this host reads it
  *     (`keptTree`: `spaces.json` with the epics, their stamps and marks): a folder per space with its
- *     `space.json`; each epic's record and old tracker state, byte for byte, in the folder of the space that
- *     holds it; every other file of `.kehikot/host/` (the project's files) in `modules/host/`.
- *  2. Read back: the staged tree is the same tree (ids, names, order, stamps, marks) and every copied file
- *     has the bytes it had. Anything else and nothing moves.
- *  3. `spaces/` and `modules/host/` are renamed into `.kehikot/`, `migrated.json` (when, and a hash of every
- *     old file) is written, and Root's `space.json` LAST: that file is the switch (`treeSwitched`), so a
+ *     `space.json`, Root's included (its top-level order, like every space's order of its children); each
+ *     epic's record and old tracker state, byte for byte, in the folder of the space that holds it; every other
+ *     file of `.kehikot/host/` (the project's files) in `modules/host/`.
+ *  2. Read back (`treeReadBack.ts`): the staged tree is the same tree (ids, names, order at every level, stamps,
+ *     marks) and every copied file has the bytes it had. Anything else and nothing moves; the refusal names the
+ *     level or space that differs, or the copied file.
+ *  3. `spaces/` and `modules/host/` are renamed into `.kehikot/` (Root's staged `space.json` held back),
+ *     `migrated.json` (when, and a hash of every old file) is written, and Root's `space.json` — the one that
+ *     read back — renamed in LAST: that file is the switch (`treeSwitched`), so a
  *     crash part-way leaves the project reading the old layout, and the next run starts again (what a
  *     crashed run left is put aside as `.kehikot/.tree-abandoned-<stamp>/`, never removed).
  *  0. Not moved by itself: a `.kehikot` git tracks (opening a project never changes what git tracks). It is read
@@ -41,8 +44,11 @@ import { readSpaces } from './spacesFile.ts'
 /** The record of a move, in Root's host folder. */
 export const MIGRATED_FILE = 'migrated.json'
 
-/** What of `.kehikot/host/` is not carried as a project file: the epics and state go to their spaces, the tree is the folders, the backups stay. */
-const NOT_CARRIED = new Set(['epics', 'state', SPACES_FILE, SPACES_BACKUP, MOVES_BACKUP])
+/**
+ * What of `.kehikot/host/` is not carried as a project file: the epics and state go to their spaces, the tree is the
+ * folders, the backups stay. Root's own `space.json` and `migrated.json` are what the move writes there, never a copy.
+ */
+const NOT_CARRIED = new Set(['epics', 'state', SPACES_FILE, SPACES_BACKUP, MOVES_BACKUP, SPACE_FILE, MIGRATED_FILE])
 
 /** Files of the old folder a host rewrites on its own (a cache: the tracker reading, as one file or its shelf): changes there are no news. */
 const NOT_WATCHED = { has: (rel: string) => rel === 'tracker-reading.json' || rel.startsWith('tracker-reading/') }
@@ -50,7 +56,7 @@ const NOT_WATCHED = { has: (rel: string) => rel === 'tracker-reading.json' || re
 /** Who is told of an older Kehikot's changes after a project moved. Set by the server. */
 export const treeNotices: {
   tell?: (root: string, sentence: string) => void
-  /** A project left flat because git tracks its `.kehikot`: the server offers the person the move (`treeOffer.ts`). */
+  /** Whether a project waits for its move (`treeWait`) may have changed: the server says its Inbox line again (`treeOffer.ts`). */
   waits?: (root: string) => void
 } = {}
 
@@ -76,38 +82,44 @@ export interface TreeMigrated {
   tracked?: true
 }
 
-/** Whether a project waits for the person's word to move: git tracks its `.kehikot`, which is not on the tree yet. */
-export function waitsForTreeMove(root: string): boolean {
-  return !treeSwitched(root) && existsSync(join(root, KEHIKOT_DIR)) && projectRootExists(root) && !isReadOnlyRoot(root) && kehikotInGit(root)
+/** Why a project is still flat and waits for the person's word to move: git tracks its `.kehikot`, or its last move was refused (and why). */
+export type TreeWait = { kind: 'tracked' } | { kind: 'refused'; why: string }
+
+/* The last refusal of each project's move, this run: a refused move is tried again at every start, so it is known again then. */
+const refusals = new Map<string, string>()
+
+/**
+ * Whether a project waits for the person's word to move, and why, or null: the ONE answer to "this project waits for
+ * its move", read by its Inbox line (`treeOffer.ts`) and the door's `move_to_tree`.
+ */
+export function treeWait(root: string): TreeWait | null {
+  if (treeSwitched(root) || !existsSync(join(root, KEHIKOT_DIR)) || !projectRootExists(root) || isReadOnlyRoot(root)) return null
+  const why = refusals.get(root)
+  if (why !== undefined) return { kind: 'refused', why }
+  return kehikotInGit(root) ? { kind: 'tracked' } : null
+}
+
+/** The project's Inbox line may have changed: said now, or once the server listens. */
+function sayWait(root: string): void {
+  if (treeNotices.waits) treeNotices.waits(root)
+  else unheard.set(`waits ${root}`, () => treeNotices.waits?.(root))
+}
+
+/** What a move met, kept as what the project waits for: a refusal (said when its reason is new), or none (said when one is cleared, and on a move). */
+function noteOutcome(root: string, out: TreeMigrated): void {
+  const was = refusals.get(root)
+  if (out.outcome === 'refused') {
+    refusals.set(root, out.why ?? 'it did not read back as it was')
+    if (was !== refusals.get(root)) sayWait(root)
+    return
+  }
+  refusals.delete(root)
+  /* A move clears a line a run before this one raised; one known here is cleared when it goes. */
+  if (out.outcome === 'moved' || was !== undefined) sayWait(root)
 }
 
 /** Projects already said to stay flat for a committed `.kehikot`, once per start. */
 const committedSaid = new Set<string>()
-
-const sha = (file: string): string => createHash('sha1').update(readFileSync(file)).digest('hex')
-
-/** Every regular file under a folder, relative to it, by hash. Links are not followed. */
-function hashes(dir: string, skip: (rel: string) => boolean = () => false): Record<string, string> {
-  const out: Record<string, string> = {}
-  const walk = (at: string): void => {
-    let names: string[]
-    try {
-      names = readdirSync(at).sort()
-    } catch {
-      return
-    }
-    for (const name of names) {
-      const full = join(at, name)
-      const rel = relative(dir, full)
-      if (skip(rel)) continue
-      const found = lstatSync(full, { throwIfNoEntry: false })
-      if (found?.isDirectory()) walk(full)
-      else if (found?.isFile()) out[rel] = sha(full)
-    }
-  }
-  walk(dir)
-  return out
-}
 
 function copyTree(from: string, to: string): void {
   const found = lstatSync(from, { throwIfNoEntry: false })
@@ -118,10 +130,6 @@ function copyTree(from: string, to: string): void {
     copyFileSync(from, to)
   }
 }
-
-/** A tree as a comparable text: ids, names, stamps, marks and order. */
-const shape = (nodes: readonly HeldNode[]): unknown =>
-  nodes.map((node) => [node.id, node.name || node.id, node.held ?? null, node.deleted ?? null, shape(node.children)])
 
 const readJson = (path: string): Record<string, unknown> | null => {
   try {
@@ -181,16 +189,23 @@ export function moveTreeNow(root: string, log: (line: string) => void, how: 'aut
 
 /**
  * Move one project's own data into the tree: see the essay at the top. Idempotent; never deletes an old
- * file; never throws. `today` and `stamp` are parameters for tests.
+ * file; never throws. `today` and `stamp` are parameters for tests. What it met is what the project waits for
+ * (`treeWait`): a refused move raises the project's Inbox line with the reason, a later move clears it.
  */
 export function migrateTree(
   root: string,
   log: (line: string) => void = (line) => console.warn(line),
   today: string = new Date().toISOString().slice(0, 10),
   stamp: string = String(Date.now()),
-  /** `asked`: the person's press on the offer for a `.kehikot` git tracks (`treeOffer.ts`); the move then goes ahead. */
+  /** `asked`: the person's press on the project's Inbox line (`treeOffer.ts`); the move then goes ahead even where git tracks the `.kehikot`. */
   how: 'auto' | 'asked' = 'auto',
 ): TreeMigrated {
+  const out = moveTree(root, log, today, stamp, how)
+  noteOutcome(root, out)
+  return out
+}
+
+function moveTree(root: string, log: (line: string) => void, today: string, stamp: string, how: 'auto' | 'asked'): TreeMigrated {
   try {
     if (!projectRootExists(root) || isReadOnlyRoot(root)) return { outcome: 'skipped' }
     const base = join(root, KEHIKOT_DIR)
@@ -209,8 +224,7 @@ export function migrateTree(
         committedSaid.add(root)
         log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
       }
-      if (treeNotices.waits) treeNotices.waits(root)
-      else unheard.set(`waits ${root}`, () => treeNotices.waits?.(root))
+      sayWait(root)
       return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
     }
     if (old !== join(base, HOST_FOLDER) && existsSync(old)) {
@@ -226,7 +240,8 @@ export function migrateTree(
     const kept = keptTree(root)
     const staging = join(base, `.tree-staging-${stamp}`)
     rmSync(staging, { recursive: true, force: true })
-    writeTreeAt(staging, kept, { rootFile: false })
+    /* The whole tree, Root's record with its top-level order included: read back like every other level, and the switch. */
+    writeTreeAt(staging, kept, { migrated: today })
     const copied: [string, string][] = []
     for (const slug of epicFileSlugs(root) ?? []) {
       const owner = epicOwnerPath(kept, slug)
@@ -253,13 +268,11 @@ export function migrateTree(
     }
 
     /* 2. Read back. */
-    const back = readTreeFolders(staging)
-    const same = JSON.stringify(shape(back)) === JSON.stringify(shape(kept))
-    const bytes = copied.every(([from, to]) => JSON.stringify(hashes(from)) === JSON.stringify(hashes(to)) && (lstatSync(from).isDirectory() || sha(from) === sha(to)))
-    if (!same || !bytes) {
+    const failed = readBackFailure(kept, readTreeFolders(staging), copied, base)
+    if (failed) {
       rmSync(staging, { recursive: true, force: true })
-      log(`kehikko: the data of ${root} did not read back from the tree as it was, so it stays where it was`)
-      return { outcome: 'refused', why: same ? 'a copied file did not read back' : 'the tree did not read back' }
+      log(`kehikko: the data of ${root} did not read back from the tree as it was (${failed}), so it stays where it was`)
+      return { outcome: 'refused', why: failed }
     }
 
     /* 3. Into place: what a crashed run left goes aside first, then the switch last. */
@@ -272,10 +285,13 @@ export function migrateTree(
     }
     if (existsSync(join(staging, TREE_SPACES))) renameSync(join(staging, TREE_SPACES), join(base, TREE_SPACES))
     makeDir(join(base, TREE_MODULES))
+    /* Root's record that read back is held out of the folder renamed in, to be renamed in last: the switch. */
+    const switchFile = join(staging, SPACE_FILE)
+    renameSync(join(host, SPACE_FILE), switchFile)
     renameSync(host, treeHostDir(root))
     const files = existsSync(join(base, HOST_FOLDER)) ? hashes(join(base, HOST_FOLDER), (rel) => NOT_WATCHED.has(rel)) : {}
     writeFileSync(join(treeHostDir(root), MIGRATED_FILE), `${JSON.stringify({ version: 1, at: new Date().toISOString(), from: `${KEHIKOT_DIR}/${HOST_FOLDER}`, files }, null, 2)}\n`)
-    writeAtomic(join(treeHostDir(root), SPACE_FILE), `${JSON.stringify({ version: 1, migrated: today, order: kept.map((node) => node.id) }, null, 2)}\n`)
+    renameSync(switchFile, join(treeHostDir(root), SPACE_FILE))
     /* Whole folders were renamed into place: the store of the tree reads the project again on its next ask. */
     spaceStore.forget(root)
     rmSync(staging, { recursive: true, force: true })

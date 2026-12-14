@@ -11,7 +11,6 @@ import {
   coveredForScope,
   onlyScopeSaid,
   scopeOfContainer,
-  scopeRowTooltip,
   scopeToKeep,
   scopeToTell,
   scopeTooltip,
@@ -64,8 +63,6 @@ describe('a container’s scope', () => {
   test('the tooltips say the name, default or changed, and the module’s line', () => {
     expect(scopeTooltip(scopeOfContainer(kanban, null))).toBe('Scope: Space (default). The open epic’s issues and changes.')
     expect(scopeTooltip(scopeOfContainer(kanban, 'project'))).toBe('Scope: Project (changed). Every epic’s issues and changes, each labelled.')
-    expect(scopeRowTooltip(scopeOfContainer(kanban, null))).toBe('Scope: Space. The open epic’s issues and changes. Can also work for: Project.')
-    expect(scopeRowTooltip(scopeOfContainer(runs, null))).toBe('Scope: This computer. Every project’s test runs, whatever is open here.')
     expect(onlyScopeSaid(scopeOfContainer(runs, null))).toBe('This module only works for This computer.')
     expect(Object.keys(SCOPE_ICONS)).toEqual(['machine', 'project', 'epic', 'part', 'kehikko'])
   })

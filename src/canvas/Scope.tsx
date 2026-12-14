@@ -2,15 +2,14 @@ import { Flag, Folder, Laptop, LayoutGrid, Puzzle, type LucideIcon } from 'lucid
 import type { ModuleScope } from 'kehikot-module-protocol'
 
 import { cn } from '@/lib/utils.ts'
-import { onlyScopeSaid, scopeRowTooltip, type ContainerScope } from '@/shared/scope.ts'
-import { Hint } from './Hint.tsx'
+import { onlyScopeSaid, type ContainerScope } from '@/shared/scope.ts'
 
 /**
  * A module's scope, drawn (protocol 2.29.0): what its content belongs to — This
  * computer, Project, Epic, Part or Kehikko — as a small label with its icon.
  * Every rule (which scope is active, what the tooltip says) is in
- * `shared/scope.ts`; this file only draws it — the Container menu's row icon, the
- * modules-menu chip and the settings window's control (not the header row). The scope is said in words in the
+ * `shared/scope.ts`; this file only draws it — the Container menu's row icon and
+ * the settings window's control (not the header row, nor a modules-menu row). The scope is said in words in the
  * label, its tooltip and its accessible name, never only by its icon.
  */
 
@@ -26,29 +25,6 @@ const ICONS: Record<ModuleScope, LucideIcon> = {
 export function ScopeIcon({ scope, className }: { scope: ModuleScope; className?: string }) {
   const Icon = ICONS[scope]
   return <Icon aria-hidden="true" className={cn('size-3 shrink-0', className)} />
-}
-
-/**
- * The scope on a module's row where modules are picked (the modules menu, My
- * modules): the default's icon and name, and a tooltip with the module's line
- * and the other scopes it can work at.
- */
-export function ScopeChip({ scope, className }: { scope: ContainerScope; className?: string }) {
-  const said = scopeRowTooltip(scope)
-  return (
-    <Hint label={said} side="bottom" align="start">
-      <span
-        data-testid="module-scope"
-        data-scope={scope.active}
-        tabIndex={0}
-        aria-label={said}
-        className={cn('text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded border px-1 text-[10px] leading-4', className)}
-      >
-        <ScopeIcon scope={scope.active} />
-        <span className="whitespace-nowrap">{scope.name}</span>
-      </span>
-    </Hint>
-  )
 }
 
 /**

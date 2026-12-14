@@ -2,15 +2,17 @@
 /* First: the host's own log captures everything after it (`hostLogStart.ts`). */
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
+import { LateDoors } from './mcp/lateDoors.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
-import { isOwnEdit, ownEditAbout } from './projects/spaceEdit.ts'
+import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
+import { homeEdit, spaceEditPath } from './projects/spaceParents.ts'
 import { spacesDescribeAt } from './projects/spaceSummary.ts'
 import { previewOf, spaceLifeDesk, type PreviewDeps } from './projects/spaceLifecycle.ts'
-import { deletePreviewSaid, SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
+import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
-import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, QUIET_MODULE, readCare } from './projects/checkoutCare.ts'
+import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, readCare } from './projects/checkoutCare.ts'
 import { pullOf } from './projects/finishWorktrees.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
@@ -21,8 +23,6 @@ import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
 import { followSpaceLinks } from './projects/spaceLinks.ts'
-import { StepFolders } from './agents/stepFolders.ts'
-import { changedIn } from './git/ownCheckout.ts'
 import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
@@ -38,7 +38,7 @@ import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
 import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
-import { epicOwnRefs, refsOf } from './trackers/spaceRefs.ts'
+import { refsOf } from './trackers/spaceRefs.ts'
 import { desks, json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
 import { trackerDesk } from './trackers/trackerRoutes.ts'
@@ -49,11 +49,14 @@ import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
 import { projectDesk } from './projects/projectRoutes.ts'
 import { spaceDesk } from './projects/spaceRoutes.ts'
 import { checkoutDesk } from './trackers/checkouts.ts'
+import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
+import { agentsWiring } from './agentsWiring.ts'
+import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
 import { callDesk } from './answers/callRoutes.ts'
 import { personDesk } from './settings/personRoutes.ts'
@@ -81,13 +84,12 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { editEpicRef, epicSlugs, epicsIn, listEpics, readParts, readStepsAnswer } from './projects/holdings.ts'
+import { epicsIn, listEpics, readStepsAnswer } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
 import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
-import { agentKnows } from './agents/agents.ts'
+import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { HOLD_CHECK_MS, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
@@ -98,51 +100,43 @@ import { own as ownAddress } from './guard.ts'
 import { openLaunch } from './hostLaunch.ts'
 import { takesAnyPort } from './base/anyPort.ts'
 import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type Upgrader } from './modules/moduleProxy.ts'
+import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
 import { systemProcesses } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
-import { inboxDesk } from './inbox/inboxRoutes.ts'
-import { clearingDesk } from './inbox/clearing.ts'
-import { CLEARING_MODULE } from '../src/shared/clearing.ts'
-import { ModuleQuiet } from './inbox/moduleQuiet.ts'
-import { Adoption, kehikkoOf } from './agents/adoption.ts'
-import { wakeForTask } from './agents/agentWake.ts'
-import { adoptRoutes } from './agents/adoptRoutes.ts'
-import { AgentStarts } from './agents/agentStarts.ts'
+import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { Orchestration } from './agents/orchestrator/orchestration.ts'
-import { orchestratorDesk } from './agents/orchestrator/routes.ts'
-import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
-import { retractUnshown } from './messages/retract.ts'
-import { ParentStore } from './agents/orchestrator/store.ts'
-import { conversationAsker, orchestratorWatching } from './agents/orchestrator/wiring.ts'
+import { decidingDesk } from './messages/decisionAnswers.ts'
+import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
+import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
-import { PARENT_INBOX_BY, PARENT_INBOX_MODULE } from '../src/shared/orchestrator.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
-import { atWork } from './agents/atWork.ts'
-import { StepNews, StepStatus, askFacts, hasStepRuns } from './agents/stepStatus.ts'
+import { StepNews, StepStatus, askFactsAnswer, hasStepRuns } from './agents/stepStatus.ts'
+import { FactsCache } from './agents/factsCache.ts'
+import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
-import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
-import { ServiceCalls, taskAgentOn, type TaskAgentDeps } from './agents/serviceCalls.ts'
-import { serviceCallDesk } from './agents/serviceCallRoutes.ts'
+import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
 import { readStartsRule } from './settings/startsRule.ts'
-import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
+import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
-import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
+import { BY as HOST_BY, RETIRED_INBOX_MODULE, retiredOffer, retiredStill } from './modules/retired.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
+import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
+import { storedDoors } from './agents/storedDoors.ts'
 import { changesOfCopy, hostChangesWhenRead } from './agents/agentChanges.ts'
 import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
-import { moduleDir, skillPrefixOf, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
+import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { AgentMessages } from './messages/agentMessages.ts'
+import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
 import { noticeDesk } from './notices/noticeRoutes.ts'
 import { Notices } from './notices/notices.ts'
@@ -151,15 +145,11 @@ import { NOTICES_BY, NOTICES_FROM, NOTICES_MODULE, proposalItem } from '../src/s
 import { PersonGrants } from './settings/personGrants.ts'
 import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
 import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
-import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
-import {
-  doorWake,
-  personStoppedDoorLine,
-} from './modules/lifecycle.ts'
+import { doorWaking } from './modules/doorWaking.ts'
 import { Idleness } from './modules/idleness.ts'
 import { ensureKeepRunning } from './modules/keepRunning.ts'
 import { ensurePickerOrder, visitsRoute } from './projects/pickerOrder.ts'
@@ -183,10 +173,9 @@ import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
-import { moved, watchRegistry } from './modules/registryWatch.ts'
+import { moved, SETTLE_MS, watchRegistry } from './modules/registryWatch.ts'
 import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
-import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { spaceStore } from './base/spaceStore.ts'
@@ -194,7 +183,7 @@ import { epicFile } from './base/hostData.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
-import { TREE_INBOX_MODULE, treeOfferDesk } from './inbox/treeOffer.ts'
+import { treeOfferDesk } from './inbox/treeOffer.ts'
 import { hostNeedsRestart, readCheckout, update } from './modules/updates.ts'
 import type { Place } from './modules/updatePlaces.ts'
 import { isBundle } from './modules/moduleBundles.ts'
@@ -210,15 +199,15 @@ import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { logsDir } from './base/machineDirs.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
+import { frontOf } from './base/front.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
-import { FIND_MS, HOLD_MS, NAMED_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
+import { FIND_MS, HOLD_MS, placeSaid, trafficWiring } from './modules/trafficWiring.ts'
 import { readLogs } from './base/readLogs.ts'
 import { HOST_LINES, type DiagnosticFacts } from './git/feedbackDiagnostics.ts'
 import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
 import { exeName, type Found } from './base/callers.ts'
 import { HOST_REPO } from './modules/official.ts'
 import { catalogOf } from './modules/catalog.ts'
-import { readFileSync } from 'node:fs'
 import { githubAccountFile, githubCacheFile, installsDir, myModulesFile, versionsDir } from './base/machineDirs.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser } from './modules/versionRuns.ts'
@@ -231,7 +220,7 @@ import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSetti
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
 import { ensurePinnedPlaces } from './projects/pinnedPlaces.ts'
-import { ensureWhatsNew } from './settings/whatsNew.ts'
+import { forgetWhatsNew } from './settings/whatsNew.ts'
 import { appVersionsIn } from '../src/shared/worksWith.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps } from './base/jobSteps.ts'
@@ -244,8 +233,9 @@ import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
 
-/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. */
-const startup = new StartupTimeline()
+/* When each step of this start happened, from the process's own start: `startupTimeline.ts`. What it does next is
+   said on stdout (`NEXT_SAID`), for the desktop app's waiting room. */
+const startup = new StartupTimeline(undefined, undefined, undefined, (line) => console.log(line))
 startup.mark('server code loaded')
 /* When the timeline is written anyway; after the open kehikko is up, `TIMELINE_AFTER_UP_MS` (`supervisor/supervisor.ts`). */
 setTimeout(() => startup.write('two minutes passed'), 120_000).unref?.()
@@ -299,6 +289,8 @@ const account = githubAccount({
 /* 4170 bundled, so the app's host and a development host on 4180 can run side
    by side on one machine without either claiming the other's port. */
 const PORT = Number(process.env.PORT ?? (BUNDLED ? 4170 : 4180))
+/* Behind the desktop shell's front, this host listens on a private port and `PORT` stays the public one (`base/front.ts`). */
+const FRONT = frontOf(process.env, PORT)
 /* Where this host's own page is, so a module it starts allows exactly that
    page in its `frame-ancestors` as well as the defaults — see `originEnv`. */
 const PAGE_ORIGINS = [`http://127.0.0.1:${BUNDLED ? PORT : PORT + 1}`, `http://localhost:${BUNDLED ? PORT : PORT + 1}`]
@@ -432,6 +424,8 @@ const spaceCheckouts = new SpaceCheckouts({
   log: (line) => console.log(line),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+  /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */
+  made: (project) => wakes.mapChanged(project),
 })
 /* Each project's notice board (protocol 2.114.0): what is true there for a while. `notices.ts`. */
 const noticeBoard = new Notices(db)
@@ -446,7 +440,8 @@ ensureSettings(db)
 ensureKeepRunning(db)
 ensurePickerOrder(db)
 ensureOnboarding(db)
-ensureWhatsNew(db)
+/* "What's new" keeps nothing now: the row it kept goes. `settings/whatsNew.ts`. */
+forgetWhatsNew(db)
 /* The person's pinned places, across projects. `pinnedPlaces.ts`. */
 ensurePinnedPlaces(db)
 
@@ -602,13 +597,19 @@ const stepRecords = new StepRecords({
     return space ? { space, session: here.conversation ?? null, project: here.project.id } : null
   },
 })
+/**
+ * What the agent modules say of their conversations, asked through one cache that holds an answer until the module's
+ * own Inbox report says that conversation moved (`factsCache.ts`): whose turn a step is and the parents' watcher both
+ * read through it, so a reread on news that moved nothing asks no module.
+ */
+const factsCache = new FactsCache((one, ms) => askFactsAnswer({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms))
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
   /* Protocol 2.138.0: the loose steps of a space's plans, at any depth. */
   stepsOf: (root, space) => spaceStepsOf(root, space),
   refStates: (root, refs) => trackers.statesAmong(root, refs),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
   /* A start whose row has no token yet: looked for and bound as the relay of a call does. `serviceCalls` is made below; asked only later. */
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
@@ -678,11 +679,11 @@ setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
 
-/* A project whose `.kehikot` git tracks is not moved by itself: its Inbox offers the move, the person's press (`treeOffer.ts`). */
+/* A project that waits for its move (git tracks its `.kehikot`, or its move was refused): its Inbox line, the person's press (`treeOffer.ts`). */
 const treeOffer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: (project, rev) => wakes.inboxChanged(project, rev), by: HOST_BY.name })
 /* What the moves at start met is said now, once there is an Inbox to say it in (`hearTreeNotices`): an older Kehikot that
    changed the old files after a project moved to the tree, said once in that project's Inbox by the host, and a project
-   whose `.kehikot` git tracks, offered the move. */
+   that waits for its move (`treeWait`), its line. */
 hearTreeNotices({
   tell: (root, sentence) => {
     const project = listProjects(db).find((one) => one.path === root)
@@ -743,8 +744,10 @@ function spacesSections(root: string, params: unknown): SpacesSectionsResult {
  * its spaces again (`epicsChanged`), every container showing the top-level space is told (as for an
  * epic), and a project standing in a space that was removed moves up to what holds it.
  */
-function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
+function spacesEdited(project: { id: number; path: string }, asked: SpaceEdit | SpaceLifeEdit | SpaceOwnEdit): SpaceEdited {
   const before = spaceTree(project.path)
+  /* Either path of a space listed under several parents names it: its home from here on (`spaceParents.ts`). */
+  const edit = homeEdit(before, asked)
   const done = editSpaces(project.path, edit)
   /* The first press of Delete space…: what is filed under it, counted per kind (`spaceLifecycle.ts`). */
   if (done.outcome === 'confirm' && 'remove' in edit) {
@@ -755,7 +758,7 @@ function spacesEdited(project: { id: number; path: string }, edit: SpaceEdit | S
   if (done.outcome !== 'changed') return done
   /* The person's own edit on the page: the spaces it changed are told at once (`reorganize.ts`). */
   if (!('restore' in edit) && !('purge' in edit) && !isOwnEdit(edit)) reorganizations.edited(project, null, edit, before)
-  const about = 'create' in edit ? (done.path ?? edit.create.parent) : 'rename' in edit ? edit.rename.path : 'move' in edit ? edit.move.path : 'remove' in edit ? edit.remove.path : 'restore' in edit ? edit.restore.path : isOwnEdit(edit) ? ownEditAbout(edit) : edit.purge.path
+  const about = 'create' in edit ? (done.path ?? edit.create.parent) : spaceEditPath(edit)
   if ('remove' in edit) {
     const now = readSubject(db, project.id)
     const here = now ? spaceOfSubject(now) : null
@@ -995,6 +998,7 @@ async function doorOf(id: string): Promise<{ ok: true; door: Door } | NoDoor> {
  * Sweep the registry and ask every registered program what it is, into the book (`agents/survey.ts`).
  * `manifests` is made further down, so it is handed over as a getter, read at each sweep.
  */
+let sourcesTold: ReturnType<typeof setTimeout> | null = null
 const survey = surveyor({
   db,
   book,
@@ -1007,6 +1011,18 @@ const survey = surveyor({
   describe: (dir) => describeFolder(dir),
   own,
   doorUrl: (id, url) => agentDoorUrl(id, url),
+  /* Where a module runs from, read again beside a sweep, changed: the pages look again, once for a burst. */
+  sourcesMoved: () => {
+    if (sourcesTold) return
+    sourcesTold = setTimeout(() => {
+      sourcesTold = null
+      /* With the reading itself, as the host's wait sends its news: no page asks for it again (`registryIn`). */
+      void because('where a module runs from was read again', async () => {
+        const view = await sweep({ kept: true })
+        wakes.registryChanged(await pageView(view))
+      }).catch(() => wakes.registryChanged())
+    }, 250)
+  },
   saw: (presences) => {
     /* The retired modules still installed: one Inbox item, put up or taken down. `retired.ts`. */
     offerRetired()
@@ -1097,7 +1113,8 @@ const versionNursery = new Nursery()
    the door `traffic.read`/`traffic.note` answer (`modules/trafficWiring.ts`). */
 const { portListeners, peers, receivedFrom, trafficReading } = trafficWiring({
   traffic,
-  port: PORT,
+  port: FRONT.listen,
+  front: FRONT.deps,
   pageOrigins: OWN.origins,
   book,
   nursery,
@@ -1339,7 +1356,7 @@ const {
   startable,
   auto,
   boot,
-  builds,
+  builds, buildProblems,
   buildPlace,
   copiesPass,
   halt,
@@ -1351,6 +1368,12 @@ const {
   startup,
   manifests,
   idleness,
+  /* Read when a stop happens, long after the proxy below exists. */
+  stopping: (id) => moduleProxy.forget(id),
+  /* A restart of a module that runs sessions ends the runs started before it: the watcher looks, and drains what that frees (#790). */
+  moduleStarted: (id) => {
+    if (holdsShells({ id, holds: lastPresences.get(id)?.module?.holds ?? sweeper.holdsSaid.get(id) })) for (const one of listProjects(db)) if (!one.missing) watching?.watcher.soon(one.id, `${id} started`)
+  },
   restartEnv,
   wakes,
   jobSteps,
@@ -1415,7 +1438,8 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
 /**
  * A registration rewritten on disk — a module that moved itself off a taken
  * port — is followed at once: the pages are pointed at the new address without
- * waiting for a focus or a reload. See `registryWatch.ts`.
+ * waiting for a focus or a reload. See `registryWatch.ts`. And a module started on any port writes its
+ * registration as it listens, so every change at once wakes the host's waits to ask (`ManifestCache.nudge`).
  */
 watchRegistry(registryDir(), () => {
   void because('a registration changed on disk', async () => {
@@ -1431,18 +1455,22 @@ watchRegistry(registryDir(), () => {
       /* Nothing found out; the next sweep reads the registry anyway. */
     }
   })
-})
+}, SETTLE_MS, (file) => manifests.nudge(file?.endsWith('.json') ? file.slice(0, -'.json'.length) : null))
 
 /**
  * What `/host/modules` answers, from a sweep in hand: the host's words on it (`told`) and what each
  * pinned version is doing. Also what the host's wait for a module it started sends with its news.
  */
+/** One watch of how modules answer the host's checks, the door's and the sweep's: one host-wide line when they all go silent. */
+const hostChecks = new ProbeWatch((line) => console.log(line))
+
 async function pageView(view: Swept, press = false): Promise<Swept & { pins: Awaited<ReturnType<typeof pins.views>> }> {
   const open = new Set(openness.every())
   pins.recordLatest(open, view.presences)
   /* The pinned versions' manifests are kept as the registered modules' are (`Pins`): this
      answer is read on every look, and every look used to ask every running version. */
-  const page = supervisor.told(view)
+  /* Every module silent at once is the host's, said once and on each container (#685, `probeWatch.ts`). */
+  const page = hostChecks.view(view.presences, supervisor.told(view))
   const pinned = await pins.views(open, press)
   return {
     ...page,
@@ -1519,299 +1547,83 @@ const headerDesk = headersDesk({
   sendFrame: (order) => wakes.frame(order),
 })
 
-/* Which modules are not running, for their items in the Inbox to say so; never what closes one. `moduleQuiet.ts`. */
-const moduleQuiet = new ModuleQuiet({
-  modules: () => registered.keys(),
-  /* The latest, or a version a container is pinned to. */
-  answering: (id) => {
-    const presence = lastPresences.get(id)
-    if (!presence) return null
-    return presence.condition !== 'silent' || versionRuns.all().some((one) => one.id === id && one.state === 'running')
-  },
-  inFlight: moduleInFlight,
-  asleep: (id) => sleeping.has(id),
-  stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
-  changed: (ids) => {
-    for (const one of inbox.quietChanged(ids)) wakes.inboxChanged(one.project, one.rev)
-  },
-})
-inbox.freshBy({
-  quiet: (id) => moduleQuiet.is(id),
-  trackersRead: (project) => {
-    const root = projectById(db, project)?.path
-    return root ? trackers.fullyReadAt(root) : null
-  },
-})
-moduleQuiet.start()
-
-const inboxRoutes = inboxDesk({
-  inbox,
-  pathOf: (project) => projectById(db, project)?.path,
-  /* What an entry's module and place are checked against: what is installed (as of the last
-     sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */
-  present: (project) => {
-    const kehikot = listCanvases(db).filter((one) => one.project === project)
-    const root = projectById(db, project)?.path
-    return {
-      modules: book.lastRegistry,
-      kehikot: new Set(kehikot.map((one) => one.key)),
-      epics: epicSlugs(root),
-      placed: new Set(kehikot.flatMap((one) => one.placements.map((p) => p.i))),
-      /* The spaces at every depth: a place naming one the project does not have is unknown (#561). */
-      tree: spaceTreeView(root),
-    }
-  },
-  /* What a module's items may name as an event: its manifest's, as last seen. */
-  eventsOf: (module) => lastPresences.get(module)?.module?.events,
-  /* A module that relays other sessions' questions may name their sessions in an item's question. */
-  relays: (module) => declared(module, 'messages:as-person'),
-  /* The person's answer from the Inbox goes to the session as their message (protocol 2.55.0). */
-  messages: agentMessages,
-  messagesChanged: (project) => wakes.messagesChanged(project),
-  changed: (project, rev) => wakes.inboxChanged(project, rev),
-  /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
-  linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
-  /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
-  /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
-  hostAnswer: (project, entry, text) =>
-    isHostQuestion(entry, 'answer') && entry.module === CLEARING_MODULE
-      ? clearing.answer(project, entry, text)
-      : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
-        ? retiredOffers.answer(text)
-        : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
-          isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
-          ? checkoutCare.answer(project, entry.id, text)
-          : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
-            isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
-            ? checkoutCare.answerFinished(project, entry.id, text)
-            : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
-              isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
-              ? treeOffer.answer(project, entry.id, text)
-            : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
-              isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
-              ? agentRestarts.answer(project, entry, text)
-              : null,
-})
-
 /*
- * An agent clearing Inbox items, in the two ways the person allowed: its own conversation's
- * (`close_my_items`), or a proposal the person answers (`propose_clearing`). `clearing.ts`.
+ * The Inbox (`inboxWiring.ts`): which modules are not running, the desk the page posts to with the
+ * host's own questions it answers, and an agent's clearing of items. What is made further down is
+ * reached through functions.
  */
-const clearing = clearingDesk({
+const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   db,
+  reported: (module, items) => factsCache.reported(module, items as unknown as Record<string, unknown>[]),
+  book,
   inbox,
-  nameOf: (module) => {
-    const presence = lastPresences.get(module)
-    return presence?.module?.name ?? presence?.name ?? null
-  },
-  changed: (project, rev) => wakes.inboxChanged(project, rev),
+  wakes,
+  trackers,
+  trackerNotices,
+  agentMessages,
+  versionRuns,
+  treeOffer,
+  moduleInFlight,
+  sleeping,
+  stoppedByPerson,
+  failures,
+  checkoutCare: () => checkoutCare,
+  agentRestarts: () => agentRestarts,
+  retiredOffers: () => retiredOffers,
+  agentUninstalls: () => agentUninstalls,
 })
-/* What outlived a restart is said again; what is past its Undo leaves the list. */
-clearing.restate()
-setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
 /*
- * Tasks an agent module accepted from `agent.tasks` and is still starting (protocol 2.99.0): what it
- * reports of one (`tasks.report`) is answered, and a failure goes in the person's Inbox in words.
+ * The agents' work (`agentsWiring.ts`): tasks an agent module accepted, waking an agent's module for
+ * one, adopting tracker items, a module's call of another module's service, and parent spaces running
+ * their sub-spaces. What is made further down is reached through functions.
  */
-const acceptedTasks = new AcceptedTasks()
-
-/** What became of an accepted task, from its module's server: a failure said in the project's Inbox, by the module's name. */
-function taskReported(module: string, report: import('kehikot-module-protocol').TasksReportParams): import('kehikot-module-protocol').TasksReportResult {
-  /* And one started for a module that asked, whichever run of this host started it (`serviceCalls.ts`). */
-  const called = serviceCalls.reported(module, report)
-  const task = acceptedTasks.take(module, report.session)
-  if (called && !task) return { outcome: 'told', why: '' }
-  if (!task) return { outcome: 'unknown', why: 'This host started no such task with this module, or no longer waits for it.' }
-  const message = reportSaid(task, report)
-  const project = message ? (listProjects(db).find((one) => one.path === task.root) ?? null) : null
-  if (message && project) {
-    const out = inbox.notice(project.id, module, task.name, { epic: '', message, level: 'attention', refs: [] })
-    wakes.inboxChanged(project.id, out.rev)
-  }
-  return { outcome: 'told', why: '' }
-}
-
-/** Bring an agent's module up for a task, when it is not running. `agentWake.ts`. */
-const wakeAgent = (module: string, why: string, within?: number) =>
-  wakeForTask(
-    {
-      nameOf: personName,
-      ready: answering,
-      stoppedByPerson: (id) => stoppedByPerson.has(id),
-      startable: (id) => startable(registered.get(id) ?? null),
-      begin: (id) => {
-        idleness.noted([id])
-        begin(id, why)
-      },
-      starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
-      look: async () => void (await sweepSince(Date.now())),
-    },
-    module,
-    within,
-  )
-
-/*
- * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0): an
- * agent with the `/kehikko-spaces` skill, at the door (`read_unadopted`, `adopt_item`); the person's Undo,
- * from the page only. `adoption.ts`.
- */
-const adoption = new Adoption({
+const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, runningSaid, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes } = agentsWiring({
   db,
-  notices: trackerNotices,
-  entry: (project, module, id) => inbox.entry(project, module, id),
-  open: (project) => inbox.open(project),
-  pathOf: (project) => projectById(db, project)?.path ?? null,
-  epics: (root) => {
-    const dir = epicsIn(root)
-    if (!dir) return []
-    return listEpics(dir).map((one) => {
-      let repo: string | undefined
-      try {
-        const own = JSON.parse(readFileSync(epicFile(root, one.slug), 'utf8')) as { repo?: unknown }
-        if (typeof own.repo === 'string') repo = own.repo
-      } catch {
-        /* No repository named. */
-      }
-      return {
-        epic: one.slug,
-        title: one.title ?? one.slug,
-        parts: (readParts(root, one.slug) ?? []).map((part) => ({ id: part.id, name: part.heading || part.id })),
-        refs: epicOwnRefs(root, one.slug),
-        ...(repo ? { repo } : {}),
-      }
-    })
-  },
-  rows: (root) => trackers.rowsHeld(root),
-  editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
-  providers: (service, root) => servicesHere(service, root, null),
-  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
-  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
-  changed: (project) => {
-    const root = projectById(db, project)?.path
-    const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
-    wakes.inboxChanged(project, out.rev)
-    wakes.readsChanged(project, 'afters')
-  },
+  book,
+  inbox,
+  wakes,
+  trackerNotices,
+  trackers,
+  agentMessages,
+  spaceKehikot,
+  stepNews,
+  spaceCheckouts,
+  spaceCheckoutRows,
+  stepSpaces,
+  idleness,
+  sweepSince,
+  personName,
+  answering,
+  restingAgents,
+  agentModulesOfCanvas,
+  servicesHere: (service, root, kehikko) => servicesHere(service, root, kehikko),
+  placeRoutes: () => placeRoutes,
+  messageRoutes: () => messageRoutes,
+  spaceMap: () => spaceMap,
+  watching: () => watching,
+  watchedMessages,
+  drainSoon,
+  restarts: { startedAt: (id) => nursery.startedAt(id), endsSessions: (id) => holdsShells({ id, holds: lastPresences.get(id)?.module?.holds ?? sweeper.holdsSaid.get(id) }) },
+  supervisor,
+  begin,
+  startable,
+  theirs,
+  stoppedByPerson,
+  spokenName,
+  knownName,
 })
-/** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
-const taskAgentDeps: TaskAgentDeps = {
-  providers: (service, root) => servicesHere(service, root, null),
-  agentsOn: (project, key) => {
-    const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
-    const agents = canvas ? agentModulesOfCanvas(canvas) : []
-    const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
-    return { agents, primary: readKehikkoSettings(db, project, key).primary, names, kehikko: canvas?.name ?? null }
-  },
-  resting: restingAgents,
-}
-const adoptDesk = adoptRoutes({
-  adoption,
-  untracked: (project) => trackerNotices.untracked(project),
-  hasProject: (project) => projectById(db, project) !== null,
-})
-
-/*
- * A module's call of another module's service, relayed (protocol 2.116.0): from a page on the person's
- * press and Start in the dialog, from a module's server for a conversation, within limits. `serviceCalls.ts`.
- */
-/* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
-const agentStarts = new AgentStarts(db)
-const serviceCalls: ServiceCalls = new ServiceCalls({
-  starts: agentStarts,
-  /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
-  parentOf: (parent) => orchestration.of(parent),
-  /* Stacked starts: a blocks link marked so lets a parent's next step start on the blocker's unmerged branch. */
-  stackOn: (project, spaces) => watching?.watcher.stackedOn(project, spaces) ?? null,
-  stacked: (project, start, blocker, branch) => watching?.watcher.stacked(project, start, blocker, branch),
-  known: (module) => callers.has(module),
-  may: (module, capability) => declared(module, capability),
-  nameOf: personName,
-  pathOf: (project) => {
-    const at = projectById(db, project)
-    return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
-  },
-  kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
-  taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
-  providers: (service, root) => servicesHere(service, root, null),
-  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
-  wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
-  resolve: (token) => placeRoutes.resolve(token, null),
-  uidOf: (project) => projectById(db, project)?.uid ?? null,
-  rule: () => readStartsRule(db),
-  atWork: (one) => atWork({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one),
-  list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items, { origin: 'host' }).rev),
-  failed: (row, why) => {
-    const out = inbox.notice(row.project, row.agent.module, row.agent.name, { epic: row.place?.epic ?? '', message: why, level: 'attention', refs: [] }, row.place?.kehikko ?? undefined)
-    wakes.inboxChanged(row.project, out.rev)
-  },
-  news: (project) => {
-    /* A turn of the Inbox (`onTurned`): the parents' view, the spaces' map and the steps' turns are told it. */
-    wakes.inboxChanged(project, inbox.touched(project))
-    wakes.readsChanged(project, 'drafts')
-    /* A start's row moved, one for a step among them: whose turn that step is may have too (protocol 2.119.0). */
-    const root = projectById(db, project)?.path
-    if (root) stepNews.moved(root, null)
-    /* A run a parent started may have ended: what waits in its queue may start now. */
-    drainSoon(project)
-  },
-  steps: new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) }),
-})
-/*
- * Parent spaces (protocol 2.128.0): a space's conversation runs its sub-spaces — the person's limits and switches,
- * the tools, its acts in the Inbox with Take back, Start and Stop, kept in frame.sqlite. Its writes are the page's alone. `server/agents/orchestrator/`.
- */
-const orchestratorStore = new ParentStore(db)
-const orchestration: Orchestration = new Orchestration({
-  store: orchestratorStore,
-  starts: agentStarts,
-  calls: serviceCalls,
-  projectById: (id) => projectById(db, id),
-  rule: () => readStartsRule(db),
-  /* Asked once per line of a view: the shared tree of this version, never a copy each time (`spaceTreeView`). */
-  tree: (root) => spaceTreeView(root),
-  entries: (project) => inbox.open(project),
-  nameOf: spokenName,
-  changed: (project) => wakes.mapChanged(project),
-  log: (line) => console.info(line),
-  /* An act of a parent's after a wake: its heartbeat does not back off. */
-  acted: (parent) => watching?.watcher.acted(parent),
-  /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
-  inbox: (project, items) => wakes.inboxChanged(project, inbox.report(project, PARENT_INBOX_MODULE, PARENT_INBOX_BY, items, { origin: 'host' }).rev),
-  /* Start sub-spaces tells the space's conversation; the messages desk is made below, and this is called only after. */
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
-  /* How each space's sub-spaces are chained, from the one reading of `spaces.links` (made below; called only after). */
-  edges: (project) => (spaceMap.links(project.path)?.edges ?? []).filter((edge) => edge.kind === 'blocks'),
-  /* Plan sub-spaces and Organize name the spaces skill as the conversation's program spells skills. */
-  skillPrefixOf: (module) => skillPrefixOf(lastPresences.get(module)?.module),
-  /* With no conversation in the space, they start one with the kehikko's agent: the person's own start. */
-  startIn: (ask) => serviceCalls.byHost(ask),
-})
-/* Each project's parents' acts said once on start: what was said before this host ran is said as it stands now. */
-for (const one of listProjects(db)) orchestration.sayInbox(one.id)
-/* Plan sub-spaces and Organize requests in hand, until proposed, cancelled or failed. `orchestrator/planning.ts`. */
-const planning = new Plannings({
-  ask: (project, raw, kind, kehikko) => orchestration.ask(project, raw, kind, kehikko),
-  store: orchestratorStore,
-  retract: (project, id, to) => retractUnshown(db, project, id, to),
-  shown: (project, to, id) => agentMessages.shown(project, to, id),
-  /* The messages desk is made below, and this is called only after. */
-  say: (project, to, body) => messageRoutes.hostSay(project, to, body),
-  liveIn: (project, space) => orchestration.liveIn(project, space),
-  alive: (project, to) => aliveIn(inbox.open(project), to),
-  changed: (project) => wakes.mapChanged(project),
-})
-const orchestratorRoutes = orchestratorDesk({ db, orchestration, planning })
 /* What wakes a parent space's conversation, and every space's notes: made once the messages desk is, below. `orchestrator/wiring.ts`. */
 let watching: ReturnType<typeof orchestratorWatching> | null = null
-/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue. */
+/** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
   watching?.watcher.soon(project, 'a start moved')
+  orchestration.sayInbox(project)
 }
-const serviceCallRoutes = serviceCallDesk({ calls: serviceCalls, hasProject: (project) => projectById(db, project) !== null })
 
-/* Uninstall, for any module, on a person's press (`/host/uninstall`): everything Kehikot put on this
-   computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
+const registryMoved = async (): Promise<void> => void (await sweepSince(Date.now()).catch(() => null), wakes.registryChanged())
+/* Uninstall, for any module, on a person's press (`/host/uninstall`) or their word (`uninstall_module`): everything
+   Kehikot put on this computer for it, its own clean-up run, and a summary in words. See `uninstall.ts`. */
 const uninstalling = uninstallDesk({
   db,
   installed: installsDir(),
@@ -1829,12 +1641,7 @@ const uninstalling = uninstallDesk({
     starting.delete(id)
     failures.delete(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
-    if (!nursery.holds(id)) {
-      if (registration && (await look(registration)).reached) {
-        return { ok: false, why: `${spokenName(id)} answers at ${registration.url} and Kehikot did not start it: stop it where it runs, then press Uninstall again` }
-      }
-      return { ok: true }
-    }
+    if (!nursery.holds(id)) return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     halt(id)
     if (registration) await gone(registration.url, WELL_KNOWN)
     return { ok: true }
@@ -1845,10 +1652,7 @@ const uninstalling = uninstallDesk({
     return runCleanUp(dir, own.bun, { ...process.env, ...originEnv(process.env), ...own.env, ...hostEnv() })
   },
   agentModule: (id) => declared(id, 'agents:message'),
-  registryChanged: async () => {
-    await sweepSince(Date.now()).catch(() => null)
-    wakes.registryChanged()
-  },
+  registryChanged: () => registryMoved(),
   /* The host's own entries in the agent for a module no longer registered: removed by the agent sync,
      and what it said is said with the summary. */
   agentTidy: async () => {
@@ -1882,6 +1686,11 @@ const retiredOffers = retiredOffer({
       wakes.inboxChanged(project, out.rev)
     }
   },
+  ...retiredStops((id) => lastPresences.get(id)?.reached ?? null, (id) => registered.get(id), systemProcesses),
+})
+const agentUninstalls = agentUninstallsDesk({
+  db, inbox, where: settingsProjects, registry: registryDir(), registryChanged: registryMoved, changed: (project, rev) => wakes.inboxChanged(project, rev),
+  registrations: readRegistrations, nameOf: spokenName, uninstalling, official: (id) => installs.install(id), own: (id) => mine.install(id),
 })
 offerRetired = () => void retiredOffers.offer().catch(() => undefined)
 offerRetired()
@@ -1917,18 +1726,17 @@ tellUpdates = (presences) => {
 
 const placeRoutes = placeDesk({
   db,
+  inDoubt: (one) => agentStarts.inDoubt(one),
   inbox,
   hostUrl: () => own.url,
   doorHeaders: () => LAUNCH.doorHeaders(),
-  doors: async () =>
-    (await sweep()).presences.flatMap((presence) =>
-      presence.module?.mcp
-        ? [{ module: presence.id, declared: presence.module.mcp.as ?? null, url: agentDoorUrl(presence.id, presence.module.mcp.url), transport: presence.module.mcp.transport === 'sse' ? ('sse' as const) : ('http' as const) }]
-        : [],
-    ),
-  /* Asked right after `doors`: that sweep's presences, not thirteen more requests. */
-  modules: async () =>
-    (await (sweeper.seen ?? sweep())).presences.map((presence) => ({
+  /* What is kept of each module's door, never a sweep: an agent module waits 1.5 s for this answer (#691, `storedDoors.ts`). */
+  doors: async () => storedDoors(db, (await readRegistrations()).registrations, agentDoorUrl),
+  /* The last sweep that ended, never one waited for (#691); before the first has ended, not said. */
+  modules: async () => {
+    const seen = sweeper.seen
+    if (!seen) return null
+    return (await seen).presences.map((presence) => ({
       id: presence.id,
       name: presence.module?.name ?? presence.name ?? null,
       summary: presence.module?.summary ?? presence.summary,
@@ -1941,11 +1749,14 @@ const placeRoutes = placeDesk({
       skills: presence.module?.declares.skills ?? [],
       /* What a skill's needs are matched against (protocol 2.21.0). */
       ...(presence.module ? { manifest: presence.module } : {}),
-    })),
-  /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). */
+    }))
+  },
+  /* What the Settings sync keeps installed for every conversation, told to a module that installs skills for its own agent (2.23.0). The last sweep that ended, as `modules`. */
   everywhere: async (asker) => {
+    const seen = sweeper.seen
+    if (!seen) return null
     const settings = readSettings(db)
-    const presences = (await (sweeper.seen ?? sweep())).presences
+    const presences = (await seen).presences
     return everywhereFor(
       asker,
       [
@@ -1960,7 +1771,7 @@ const placeRoutes = placeDesk({
       (module) => automatic(settings, 'skills', module),
     )
   },
-  known: () => agentKnows(),
+  known: () => agentKnowsRead(),
   open: () => {
     const open = openness.open()
     return open.ok ? open.id : null
@@ -1984,19 +1795,22 @@ const placeRoutes = placeDesk({
  * module that runs a session, through its server; read whole by the person.
  * See `messageRoutes.ts`.
  */
+/* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
+const messageKeys = new MessageKeys(db)
 const messageRoutes = messageDesk({
+  keys: messageKeys,
   db,
-  /* The person's Stop of a parent space holds its tree's messages (protocol 2.128.0). `heldMessages.ts`. */
-  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
+  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
+  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, modules) => {
+  changed: (project, whom) => {
     wakes.messagesChanged(project)
-    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only those a message is for. */
-    knocker.knock(project, 'messages', modules)
+    /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
+    knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: (module) => callers.has(module),
@@ -2024,7 +1838,7 @@ const reorganizations = new Reorganizations({
 const askConversation = conversationAsker({
   tokens: (project) => (project.uid ? tokensOf(db, project.uid) : []),
   resolve: (token) => placeRoutes.resolve(token, null),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
 })
 const steer = new Steer({
   projectById: (id) => projectById(db, id),
@@ -2055,12 +1869,14 @@ watching = orchestratorWatching({
   db,
   store: orchestratorStore,
   starts: agentStarts,
+  runningSaid,
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
-  facts: (one, ms) => askFacts({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms),
+  facts: (one, ms) => factsCache.facts(one, ms),
   messages: (project) => watchedMessages(project),
   shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
+  runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
   say: (project, to, body) => messageRoutes.hostSay(project, to, body),
   moduleUp: answering,
@@ -2072,16 +1888,7 @@ watching = orchestratorWatching({
      out every space of the project, and a look asked it of every parent, on every move of a live conversation. A chain
      reads only which sub-spaces are done, which depends on nothing else of the space asked. */
   chain: async (project, space, reads) => {
-    const states = reads
-      ? {
-          states: (root: string, asked?: readonly string[]) => {
-            const key = `states\n${root}\n${asked?.[0] ?? ''}`
-            let held = reads.get(key) as ReturnType<typeof spaceMap.states> | undefined
-            if (!held) reads.set(key, (held = spaceMap.states(root, asked)))
-            return held
-          },
-        }
-      : spaceMap
+    const states = { states: (root: string, asked?: readonly string[]) => readOnce(reads, `states\n${root}\n${asked?.[0] ?? ''}`, () => spaceMap.states(root, asked)) }
     return chainAt({ spaceLinks: spaceMap, spaceStates: states }, project.path, space)
   },
   projectById: (id) => projectById(db, id),
@@ -2096,10 +1903,11 @@ watching = orchestratorWatching({
     return done !== null
   },
 })
-/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`. */
+/* Its triggers: only what may be its business, a burst looked at once (`watch.ts`). Never a stream of everything to it: the rule is `concernsOf`.
+   The Inbox is its business when it turned (`inbox.onTurned`), never when an agent's words alone moved (#548). */
 wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; inbox?: number; messages?: number; tracker?: number; refreshing?: boolean }
-  const project = said.map ?? said.epics ?? said.inbox ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
+  const said = news as { map?: number; epics?: number; messages?: number; tracker?: number; refreshing?: boolean }
+  const project = said.map ?? said.epics ?? said.messages ?? (said.tracker !== undefined && said.refreshing === false ? said.tracker : undefined)
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
@@ -2445,6 +2253,7 @@ const moduleProxy = new ModuleProxy({
   fetch: LAUNCH.relayingFetch,
   port: PORT,
   check: ADDRESS_CHECK,
+  watch: hostChecks,
   async target(wanted, fresh) {
     if (wanted.version) {
       const tag = wanted.version
@@ -2466,13 +2275,16 @@ const moduleProxy = new ModuleProxy({
   starting: (id) => supervisor.isStarting(id, Date.now()) || theirs.has(id),
   /* Nothing answers at the door and nothing is bringing it up: one this host can start is started for
      the request (held until it answers); one the person stopped is refused in words. See `doorWake`. */
-  wake: (id) => {
-    const rule = doorWake({ personStopped: stoppedByPerson.has(id), failed: failures.has(id), registered: registered.has(id), startable: startable(registered.get(id) ?? null).ok })
-    if (rule === 'refuse') return { ok: false, why: personStoppedDoorLine(lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)) }
-    if (rule !== 'start') return null
-    begin(id, 'an agent used its tools')
-    return supervisor.isStarting(id, Date.now()) ? { ok: true } : null
-  },
+  wake: doorWaking({
+    registered,
+    registrationOf,
+    personStopped: (id) => stoppedByPerson.has(id),
+    failure: (id) => failures.get(id),
+    startable,
+    name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
+    begin,
+    isStarting: (id) => supervisor.isStarting(id, Date.now()),
+  }),
   /* An agent using a module's tools keeps it from the idle stop, as an open kehikko does, for as long as its request is open. */
   using: (id) => idleness.began(id),
   /* A caller-step tool is listed through the door only to a conversation started for a step (protocol 2.124.0): the host's own record says. */
@@ -2569,7 +2381,7 @@ const updateRoutes = updateDesk({
   pinned: () => pinSummary(listCanvases(db)),
   keptAndRunning,
   holds: () => [...registered.keys()].filter((id) => holdsShells({ id, holds: sweeper.holdsSaid.get(id) })),
-  builds,
+  builds: buildProblems,
   registrationOf,
   isInstalled,
   buildOf: copiesPass.buildOf,
@@ -2587,6 +2399,7 @@ const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
 /* Finish and Reopen (`checkoutCare.ts`), then deleted spaces: the routes of a space's lifecycle, asked in that order. */
 const lifecycleRoutes = { route: async (request: Request, url: URL) => (await checkoutCare.route(request, url)) ?? spaceLifeRoutes.route(request, url) }
+const parentRoutes = { route: async (request: Request, url: URL) => (await orchestratorRoutes.route(request, url)) ?? refileRoutes.route(request, url) }
 /* Which agent modules' conversation view the page can frame (a draft's conversation, `DraftConversation.tsx`). */
 const agentViewRoutes = agentViewsDesk(() => agentViews([...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))))
 /* What the spaces' states are worked out from (protocol 2.121.0): on each read, from what the host holds. `spaceStates.ts`. */
@@ -2633,29 +2446,48 @@ const spaceMap = new SpaceMap({
   parentRefusal: (here) => orchestration.editRefusal(here),
   linkedBy: (here, link) => orchestration.linkedBy(here, link),
 })
-/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary (2.159.0). */
-const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited) }
-const spaceMapRoutes = spaceMapDesk({ map: spaceMap, known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+/* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary
+   (2.159.0); the runs spaces started (2.161.0, `spaceRuns.ts`), and the person's cancel of a waiting start on their press. */
+const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space), runsEverywhere: (root: string | null) => spaceRuns.everywhere(root) }
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
+/* Protocol 2.168.0: what a reader of every project's runs (`spaces.runs { everywhere: true }`) follows, `CONTENT_SPACES_EVERYWHERE`:
+   moved in EVERY project's content whenever any project's spaces move, so it is heard whichever project the reader stands in.
+   At most once a second per project, as every topic; in memory only. */
+const everywhereNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES_EVERYWHERE)
+/** A project's spaces moved: its own news, and every project's machine-wide one. */
+const spacesMoved = (root: string): void => {
+  spacesNews.moved(root, null)
+  for (const one of listProjects(db)) if (!one.missing) everywhereNews.moved(one.path, null)
+}
 /* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
    page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
 const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
+/* The page's parents view (`reads` of `parents`): told only when what it reads moved (`ParentsNews`, `orchestrator/routes.ts`). */
+const parentsNews = new ParentsNews(
+  (project) => {
+    const at = projectById(db, project)
+    return at && !at.missing ? parentsViewOf(orchestration, planning, at) : null
+  },
+  (project) => wakes.readsChanged(project, 'parents'),
+)
 /* A turn of the Inbox, more than an agent's words: the parents' view, the spaces' map and, where a conversation was started for a
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
-  wakes.readsChanged(project, 'parents')
+  parentsNews.moved(project)
+  watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
-  if (root) spacesNews.moved(root, null)
+  if (root) spacesMoved(root)
   if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
 }
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; messages?: number }
   const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
-  if (typeof said.epics === 'number') wakes.readsChanged(said.epics, 'parents')
+  if (typeof said.epics === 'number') parentsNews.moved(said.epics)
   const root = rootOf(said.map ?? said.epics)
-  if (root) spacesNews.moved(root, null)
+  if (root) spacesMoved(root)
   const messagesRoot = rootOf(said.messages)
   if (messagesRoot) messagesNews.moved(messagesRoot, null)
 })
@@ -2706,6 +2538,8 @@ const workingIn = workOf({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   now: Date.now,
 })
+/* Passes for the person's own presses of a module's run (`page/pressPasses.ts`). */
+const pressPassRoutes = pressPassDesk(new PressPasses())
 const checkoutRoutes = checkoutDesk({
   db,
   worktrees: new Worktrees(),
@@ -2714,6 +2548,8 @@ const checkoutRoutes = checkoutDesk({
   run: spawnRunner,
   sessions: async (project) => (await workingIn(project)).map((one) => ({ ...one, space: one.space && keyOf(one.space) })),
 })
+/* Asked as one, so the request's road gains no turn (`desks`). */
+const checkoutAndPressRoutes = desks(checkoutRoutes, pressPassRoutes)
 const moduleRoutes = moduleDesk({
   startup,
   sweep,
@@ -2767,7 +2603,7 @@ const stepPageRoutes = stepPageDesk({
     return out
   },
 })
-const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, auto, mentions, wakes })
+const personRoutes = personDesk({ db, intros, installedCopies, follower, progress, mentions, wakes })
 const settingsRoutes = settingsRouteDesk({ db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync })
 const developmentRoutes = developmentRouteDesk({
   uninstalling,
@@ -2810,6 +2646,9 @@ async function programsOf(id: string): Promise<string[] | null> {
  * What the host's own door is handed for one call (`mcpRoutes.ts`, `mcp.ts`): this host's state,
  * and the place the call is in — the token on the URL, or the binding of its MCP session.
  */
+/* Module doors connected after a conversation started, relayed through this door until it restarts (`lateDoors.ts`, #773). */
+const lateDoors = new LateDoors(db)
+
 async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>, session: string | null): Promise<McpDoor> {
   return {
     db,
@@ -2818,7 +2657,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       /* The conversation's key: on the URL, or passed once as `placeToken` and bound to this connection (protocol 2.95.0, `doorToken`). */
       const args = body.method === 'tools/call' ? (body.params as { arguments?: unknown } | undefined)?.arguments : undefined
       const token = doorToken(db, url.searchParams.get(PLACE_PARAM), session, args)
-      const { here, unrecorded, settled } = await placeRoutes.resolve(token, session, body.method === 'tools/call')
+      /* A list needs the place only to know whether its conversation only reads: never a module asked for it otherwise (#801). */
+      const listing = body.method === 'tools/list' && !anyPreparing(db)
+      const { here, unrecorded, settled } = listing ? { here: null, unrecorded: null, settled: false } : await placeRoutes.resolve(token, session, body.method === 'tools/call')
       /* Who is asking, for the record of traffic: a session its place token names is that module's, in that place. */
       const place = here ? placeSaid(here) : null
       if (here?.via === 'token' && here.module) {
@@ -2826,11 +2667,13 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       } else if (place) tag(request, { place })
       /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
       const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
-      return { here, unrecorded, settled: settled === true, readsOnly }
+      return { here, unrecorded, settled: settled === true, readsOnly, placeToken: token }
     })()),
     session: session && /^[A-Za-z0-9_-]{16,64}$/.test(session) ? session : null,
     places: placeRoutes.places,
+    late: lateDoors,
     messaging: {
+      keys: messageKeys,
       serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,
@@ -2846,12 +2689,14 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     jumps: paces.jumps,
     /* Parent spaces: the guard on what they started and their three tools (protocol 2.128.0). `orchestratorGuard.ts`. */
     orchestration,
+    parentLog: orchestratorStore,
     refWatches,
     reorganizations,
     /* What a delete would take, and an agent's Finish (`spaceLifecycle.ts`, `checkoutCare.ts`). */
     spacePreview: (project, path) => previewOf(previewDeps, project, path),
     finishSpace: (project, path, module) => checkoutCare.finishBy(project, path, module ? spokenName(module) : 'A conversation'),
     tidyWorktrees: (project, within) => checkoutCare.tidy(project, within),
+    worktree: worktreeOnDemand, // a space's worktree, made when its conversation asks (`my_worktree`)
     epicsChanged: (project) => wakes.epicsChanged(project),
     spaceKehikotChanged: () => wakes.spaceKehikotChanged(),
     epicWritten: (project, slug) => {
@@ -2867,6 +2712,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     },
     headers: headerDesk.door,
     restarts: { desk: agentRestarts, module: restartOurs },
+    uninstalls: { desk: agentUninstalls, nameOf: spokenName },
     reloads: {
       record: agentReloads,
       module: reloadSeen,
@@ -2880,12 +2726,9 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* An agent closing its own conversation's Inbox items, or proposing clearing others to the person. `clearing.ts`. */
     clearing,
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
-    adoption: {
-      unadopted: (project) => adoption.unadopted(project),
-      idOf: (project, ref) => trackerNotices.idOfRef(project, ref),
-      adopt: (project, id, epic, parts, kehikko, also, space) => adoption.adopt(project, TRACKER_NOTICES_MODULE, id, epic, parts, kehikko, also, space),
-      untrack: (project, id) => adoption.untrack(project, TRACKER_NOTICES_MODULE, id),
-    },
+    adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
+    /* A session re-filed under another space by its module, asked here: set_my_place's own, move_session's for a parent (#817). `refile.ts`. */
+    refile: refiles,
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -2895,7 +2738,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Whose turn each step is (protocol 2.119.0), for read_canvas and my_place. `stepStatus.ts`. */
     stepTurns: stepStatus,
     spaceStates: { states: (root: string, space?: readonly string[]) => spaceMap.states(root, space) },
-    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who) },
+    spaceLinks: { links: (root) => spaceMap.links(root), edit: (project, raw, who) => spaceMap.edit(project, raw, who), byAgent: (project, params, who, here) => spaceMap.byAgent(project, params, who, here) },
     versions: {
       list: (module, kehikko) => pins.list(module, kehikko, true),
       pin: (kehikko, module, version) => pins.pin(kehikko, module, version),
@@ -2949,6 +2792,8 @@ const hostRoutes = hostDesk({
   watchOpenProjects,
 })
 const mcpRoutes = mcpDesk({ mcp, stale: holdsStaleList, door: mcpDoor, patient, about: { name: HOST_ID, version: HOST_VERSION } })
+/* A late door's tools moved in a background read: the sessions it touches are told on their streams (#784). */
+lateDoors.onMoved = (at) => mcpRoutes.streams.tell((session) => lateDoors.touched(at, session))
 const restartRoutes = restartDesk({
   db,
   restartFile: RESTART_FILE,
@@ -2983,28 +2828,32 @@ const serving = {
   async fetch(request: Request, srv: import('bun').Server<SocketData>): Promise<Response | undefined> {
     const at = Date.now()
     const began = performance.now()
-    /* Who is at the other end, looked up now, as it arrives: a short-lived program (curl) is gone soon after its answer. */
+    /* Who is at the other end: looked up once the route has answered, and only when the route named nobody (`callers.ts`). */
     const client = srv.requestIP(request)
     if (client) clientPorts.set(request, client.port)
-    const fresh = client !== null && !peers.known(client.port)
-    const finding: Promise<Found | null> | null = needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : null
     /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`): only under the scratch drive or a recording. */
     const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null
     const heard = async (response: Response) => {
       const ms = performance.now() - began
       const answer = question ? answerOf(response) : null
       /*
-       * The one wait: the first request on a connection nothing else names — not the page, not a
-       * module's page, not a route, not a place token — is answered once its process is found (a
-       * few milliseconds, at most `HOLD_MS`), because a program that has its answer may exit before
-       * a lookup after it. A connection kept alive is looked up once; every other request never waits.
+       * A request the route named — a module's server by its pass, the page, a place token — is never
+       * looked up: a session its token named takes its process from what is already known of its
+       * connection, if anything (`peek`), and asks nothing. Only a request nothing names is.
+       *
+       * The one wait: the first request on a connection nothing names is answered once its process
+       * is found (a few milliseconds, at most `HOLD_MS`), because a program that has its answer may
+       * exit before a lookup after it. A connection kept alive is looked up once; every other
+       * request never waits.
        */
       const said = tagOf(request)
-      if (finding && fresh && !said.caller && !said.by && !said.skip) await Promise.race([finding, new Promise((done) => setTimeout(done, HOLD_MS))])
+      const unnamed = !said.caller && !said.by && !said.skip
+      const fresh = client !== null && !peers.known(client.port)
+      const peeked = said.caller && client ? peers.peek(client.port) : undefined
+      const finding: Promise<Found | null> | null = unnamed && needsLookup(request, receivedFrom, client) ? peers.find(client!.port).catch(() => null) : peeked !== undefined ? Promise.resolve(peeked) : null
+      if (finding && fresh && unnamed) await Promise.race([finding, new Promise((done) => setTimeout(done, HOLD_MS))])
       void (async () => {
-        /* A session its token named is filed by its token, with its process if that is found soon. */
-        const named = tagOf(request).caller !== undefined
-        const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), named ? NAMED_MS : FIND_MS))]) : client ? undefined : null
+        const found = finding ? await Promise.race([finding, new Promise<undefined>((done) => setTimeout(() => done(undefined), FIND_MS))]) : client ? undefined : null
         const row = receivedRow(request, response, at, ms, receivedFrom, client, found)
         if (row) traffic.add(row)
         if (row && question && answer) heardRead(repeats, request, question, answer, row)
@@ -3033,7 +2882,7 @@ const serving = {
   },
 }
 
-const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: PORT, ...serving })
+const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: FRONT.listen, ...serving })
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
@@ -3066,7 +2915,9 @@ listeners.push(server)
  * this host holds both, nothing else can answer a frame's address. When `::1` cannot be held,
  * frames are not given those addresses (`moduleAddresses`).
  */
-if (ADDRESSES) {
+/* Behind the front the shell holds `::1` at the public port too, and passes it on here. */
+if (ADDRESSES && FRONT.deps) moduleAddresses.held(PORT)
+else if (ADDRESSES) {
   try {
     listeners.push(Bun.serve<SocketData>({ hostname: '::1', port: PORT, ...serving }))
     moduleAddresses.held(PORT)
@@ -3127,7 +2978,8 @@ async function answerRequest(request: Request): Promise<Response> {
     if (stepPageAnswer) return stepPageAnswer
 
     /* Parent spaces' limits, switches, Stop, Resume and Take back: the page's alone. `orchestrator/routes.ts`. */
-    const orchestratorAnswer = await orchestratorRoutes.route(request, url)
+    /* And the person's "Move to space…" for a session (#817): its module asked to re-file it. `agents/refile.ts`. */
+    const orchestratorAnswer = await parentRoutes.route(request, url)
     if (orchestratorAnswer) return orchestratorAnswer
 
     /* A space's own worktree, made. `projects/spaceCheckout.ts`. */
@@ -3139,8 +2991,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const careAnswer = await lifecycleRoutes.route(request, url)
     if (careAnswer) return careAnswer
 
-    /* Which git checkouts each space has. `trackers/checkouts.ts`. */
-    const checkoutsAnswer = await checkoutRoutes.route(request, url)
+    /* Which git checkouts each space has (`trackers/checkouts.ts`), and a person's press, proven: a pass minted on the
+       page's own press, vouched for any program (`page/pressPasses.ts`, protocol 2.170.0). */
+    const checkoutsAnswer = await checkoutAndPressRoutes.route(request, url)
     if (checkoutsAnswer) return checkoutsAnswer
 
     /* A project's tracker reading, its sources, and Refresh all. `trackerRoutes.ts`. */

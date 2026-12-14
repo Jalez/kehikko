@@ -12,12 +12,13 @@ import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import { cn } from '@/lib/utils'
 import { active, heldSays, SKILL_STATE_SAYS, skillsSaid, START_HOOK_WHERE, toolSays, toolsSaid, type SettingsAnswer, type SetupHolder, type SkillState, type ToolState } from '@/shared/agentSettings.ts'
 import { GITHUB_SHARE, GITHUB_SHARE_TARGET, SHARE_PERCENT, shareFromInput } from '@/shared/githubShare.ts'
-import { STARTS_COUNTS, STARTS_MOST, STARTS_MOST_DEFAULT, STARTS_RULES, STARTS_WORDS, startsCountFromInput, type StartsCount, type StartsMost, type StartsRule } from '@/shared/serviceCalls.ts'
+import { STARTS_COUNTS, STARTS_MOST, STARTS_MOST_DEFAULT, STARTS_RULES, STARTS_WORDS, type StartsCount, type StartsMost, type StartsRule } from '@/shared/serviceCalls.ts'
+import { startsCountRead } from '@/shared/countRead.ts'
 import { OWN_SKILLS_MODULE } from '@/shared/skills.ts'
 import { NOTICE_EVENTS, NOTICE_WORDS, type NoticeEvent, type NoticeScope, type NoticeSettings } from '@/shared/trackerNotices.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
-import { Heading, NumberInSentence, NumberRow, Rows, Summary, SwitchRow } from './settingsKit.tsx'
+import { Heading, NumberInSentence, NumberRow, Rows, SettingTrouble, Summary, SwitchRow } from './settingsKit.tsx'
 import { SkillsDialog } from './Skills.tsx'
 
 /* The app window's pages drawn from the agent setup's answer (`Settings.tsx` draws the window): Module tools,
@@ -219,17 +220,26 @@ function AgentStartsRule({ rule, most, onChange }: { rule: StartsRule; most?: St
 /** "At most N at work at once", "At most N an hour": the sentence is the field's label. */
 function StartsCountField({ which, value, onChange }: { which: StartsCount; value: number; onChange(count: number): void }) {
   const words = STARTS_WORDS.counts[which]
+  const [refused, setRefused] = useState<string | null>(null)
   return (
-    <NumberInSentence
-      before={words.before}
-      after={words.after}
-      about={STARTS_WORDS.countAbout(which)}
-      value={value}
-      bounds={STARTS_MOST[which]}
-      read={(text) => startsCountFromInput(which, text)}
-      onChange={onChange}
-      inputAttrs={{ 'data-agent-starts-count': which }}
-    />
+    <div className="min-w-0 space-y-2">
+      <NumberInSentence
+        before={words.before}
+        after={words.after}
+        about={STARTS_WORDS.countAbout(which)}
+        value={value}
+        bounds={STARTS_MOST[which]}
+        read={(text) => {
+          /* Past the bounds is refused in words, never clamped and saved (#741); the field goes back to what is kept. */
+          const got = startsCountRead(which, text)
+          setRefused(got.ok ? null : got.why)
+          return got.ok ? got.value : null
+        }}
+        onChange={onChange}
+        inputAttrs={{ 'data-agent-starts-count': which }}
+      />
+      {refused ? <SettingTrouble>{refused}</SettingTrouble> : null}
+    </div>
   )
 }
 

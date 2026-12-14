@@ -47,9 +47,9 @@ export function rootRecordOf(raw: Record<string, unknown> | null): { migrated: s
   }
 }
 
-/** A space's own marks as its record says them — sections, section and summary — read leniently by the protocol's rules. */
+/** A space's own marks as its record says them — sections, section, summary, other parents — read leniently by the protocol's rules. */
 export function marksInRecord(raw: Record<string, unknown>): OwnMarks {
-  return ownMarksOf({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section), summary: summaryRead(raw.summary) })
+  return ownMarksOf({ sections: sectionsRead(raw.sections), section: childSectionSchema.parse(raw.section), summary: summaryRead(raw.summary), alsoUnder: Array.isArray(raw.alsoUnder) ? raw.alsoUnder : undefined })
 }
 
 /**

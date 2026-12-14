@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
-import { doorWake, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
+import { doorWake, failedDoorLine, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
 
@@ -26,6 +26,7 @@ function aModule() {
     async fetch(request): Promise<Response> {
       const path = new URL(request.url).pathname
       if (path === WELL_KNOWN) return Response.json({ id: ID })
+      if (path === '/api/guard') return new Response(null, { status: 204 })
       if (path === '/mcp') {
         const body = (await request.json()) as { id: number; method: string }
         return Response.json({ jsonrpc: '2.0', id: body.id, result: { method: body.method, port } })
@@ -168,6 +169,46 @@ describe('a request at the MCP door of a stopped module', () => {
     expect(lines[0]).toContain('forwarded to')
   })
 
+  /* #707: a host that has not swept yet reads the registration before it answers. */
+  test('a wake that answers later (the registration read first) still starts the module and holds the call', async () => {
+    const state = { target: { origin: deadOrigin(), token: null } as ProxyTarget, starting: false }
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: async () => {
+        await Bun.sleep(30)
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 60)
+        return { ok: true }
+      },
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    const answer = await proxy.answer(rpc('tools/call', 5), route())
+    expect(answer.status).toBe(200)
+    expect(((await answer.json()) as { id: number }).id).toBe(5)
+  })
+
+  test('a module whose start failed is refused in words saying what failed, never a bare "nothing answers"', async () => {
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: deadOrigin(), token: null }),
+      starting: () => false,
+      wake: () => ({ ok: false, why: failedDoorLine('Example', 'Example stopped on its own (exit code 1).') }),
+      holdMs: 2_000,
+      pollMs: 20,
+    })
+    const body = (await (await proxy.answer(rpc('tools/list', 3), route())).json()) as { error: { message: string } }
+    expect(body.error.message).toContain('exit code 1')
+    expect(body.error.message).toContain('presses Start or Restart')
+    expect(body.error.message).not.toContain('nothing answers')
+  })
+
   test('a module the host does not wake is refused at once, as before', async () => {
     const proxy = new ModuleProxy({ port: 4170, target: () => ({ origin: deadOrigin(), token: null }), starting: () => false, wake: () => null, holdMs: 2_000, pollMs: 20 })
     const answer = await proxy.answer(rpc('tools/list'), route())
@@ -271,5 +312,127 @@ describe('door traffic counts as use', () => {
     })
     await proxy.answer(new Request(`http://127.0.0.1:4170/m/${ID}/api/x`), routeOf(null, `/m/${ID}/api/x`)!)
     expect(used).toEqual([])
+  })
+})
+
+/*
+ * #766: once an agent's client had given up on its doors after a restart, only its session hooks still reached its
+ * module — through the host's stable address — and a hook never woke a module the host had stopped. Every hook
+ * said "Kehikot did not answer (it may be restarting)" for hours while the host was up.
+ */
+describe('an agent session’s hook at a stopped module’s stable address', () => {
+  function sleeping() {
+    const state = { target: { origin: deadOrigin(), token: null } as ProxyTarget | null, starting: false, asleep: true }
+    const woken: string[] = []
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: (id) => {
+        if (!state.asleep) return null
+        woken.push(id)
+        state.asleep = false
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 100)
+        return { ok: true }
+      },
+      log: () => {},
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    return { proxy, woken }
+  }
+  const hook = (method: string) =>
+    new Request(`http://127.0.0.1:4170/m/${ID}/api/guard?session=s`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) })
+
+  test('a POST wakes it, is held while it starts, and is answered by the new process', async () => {
+    const { proxy, woken } = sleeping()
+    const answer = await proxy.answer(hook('POST'), routeOf(null, `/m/${ID}/api/guard`)!)
+    expect(woken).toEqual([ID])
+    expect(answer.status).toBe(204)
+  })
+
+  test('a GET is no agent at work: it wakes nothing', async () => {
+    const { proxy, woken } = sleeping()
+    const answer = await proxy.answer(hook('GET'), routeOf(null, `/m/${ID}/api/guard`)!)
+    expect(woken).toEqual([])
+    expect(answer.status).not.toBe(204)
+  })
+})
+
+/*
+ * #770: a call sent to a module that was stopped a moment ago (an idle stop between the host's look and the send)
+ * found nothing taking the connection. Nothing of it was sent, so it is held while the module is woken and sent to the
+ * new process, once, instead of failing.
+ */
+describe('a call whose module went just before it was sent', () => {
+  test('is woken, held and answered by the new process — not refused, not reset', async () => {
+    const old = aModule()
+    stops.push(old.stop)
+    const state = { target: { origin: old.origin, token: null } as ProxyTarget | null, starting: false }
+    const woken: string[] = []
+    let sends = 0
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => state.target,
+      starting: () => state.starting,
+      wake: (id) => {
+        woken.push(id)
+        state.starting = true
+        setTimeout(() => {
+          const fresh = aModule()
+          stops.push(fresh.stop)
+          state.target = { origin: fresh.origin, token: null }
+        }, 100)
+        return { ok: true }
+      },
+      /* The first send finds the old process gone: refused, as a socket nothing listens on is. */
+      fetch: (async (url: string, init?: RequestInit) => {
+        sends += 1
+        if (sends === 1) throw Object.assign(new Error('Unable to connect. Is the computer able to access the url?'), { code: 'ConnectionRefused' })
+        return fetch(url, init)
+      }) as typeof fetch,
+      log: () => {},
+      holdMs: 5_000,
+      pollMs: 20,
+    })
+    const sent = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call' })
+    /* With its length, as an agent's client sends a call: read whole, so it can be sent again. */
+    const call = new Request(`http://127.0.0.1:4170${DOOR}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'content-length': String(sent.length) },
+      body: sent,
+    })
+    const answer = await proxy.answer(call, route())
+    expect(woken).toEqual([ID])
+    expect(answer.status).toBe(200)
+    expect(((await answer.json()) as { id: number }).id).toBe(7)
+    expect(sends).toBe(2)
+  })
+
+  test('a send that failed after it may have reached the module is not sent again', async () => {
+    const live = aModule()
+    stops.push(live.stop)
+    let sends = 0
+    const proxy = new ModuleProxy({
+      port: 4170,
+      target: () => ({ origin: live.origin, token: null }),
+      starting: () => false,
+      wake: () => ({ ok: true }),
+      fetch: (async () => {
+        sends += 1
+        throw Object.assign(new Error('The socket connection was closed unexpectedly.'), { code: 'ECONNRESET' })
+      }) as unknown as typeof fetch,
+      log: () => {},
+      holdMs: 500,
+      pollMs: 20,
+    })
+    const answer = await proxy.answer(rpc('tools/call', 8), route())
+    expect(sends).toBe(1)
+    expect(answer.status).not.toBe(200)
   })
 })

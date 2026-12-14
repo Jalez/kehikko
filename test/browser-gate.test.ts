@@ -55,7 +55,7 @@ describe('the browser gate', () => {
   const names = drives()
 
   test('knows the drives', () => {
-    for (const drive of ['pages-take-input.drive.mjs', 'whats-new-notice.drive.mjs', 'place-in-gaps.drive.mjs', 'traffic-counts.drive.mjs', 'layout-chips.drive.mjs', 'tooltips.mjs', 'viewport.mjs']) {
+    for (const drive of ['pages-take-input.drive.mjs', 'place-in-gaps.drive.mjs', 'traffic-counts.drive.mjs', 'layout-chips.drive.mjs', 'tooltips.mjs', 'viewport.mjs']) {
       expect(names).toContain(drive)
     }
   })
@@ -70,7 +70,7 @@ describe('the browser gate', () => {
     }
     const ungated = Object.entries(seen).filter(([, said]) => said === 'ungated').map(([at]) => at)
     expect(ungated).toEqual([])
-    for (const at of ['pages-take-input', 'whats-new-notice', 'place-in-gaps', 'traffic-counts', 'layout-chips-fit']) {
+    for (const at of ['pages-take-input', 'place-in-gaps', 'traffic-counts', 'layout-chips-fit']) {
       expect(seen[`test/${at}.test.ts`]).toBe('gated')
     }
   })

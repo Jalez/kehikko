@@ -10,7 +10,7 @@ import type { SettingsScope } from '@/shared/agentSettings.ts'
 
 /**
  * The one settings window, drawn for each scope: the app's (`AgentSettingsHost`, from the gear in
- * the strip), a project's (from the projects menu), one kehikko's (the gear on its row in the
+ * the strip), a project's (the gear on its row in the projects menu), one kehikko's (the gear on its row in the
  * kehikko menu) and one module's (`ModuleSettingsDialog`, from its container's menu). The person's
  * words: settings live with what they are about. Each window holds only its own scope's settings
  * and its title says whose they are; there are no tabs between scopes.

@@ -264,7 +264,8 @@ describe('adopting, bringing along, Undo and untrack', () => {
 
   test('adopting into a space deeper than a part: the ref goes where refs are kept, the conversation under the space itself', async () => {
     const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
-    const got = await make(f).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', [], 'k1', [], ['auth', 'login', 'errors'])
+    /* The door names where refs are kept: the space's holding key in the tree (`refsHeldAt`), here auth › login. */
+    const got = await make(f).adopt(project, TRACKER_NOTICES_MODULE, id, 'auth', ['login'], 'k1', [], ['auth', 'login', 'errors'])
     expect(got.outcome).toBe('adopted')
     /* Refs are kept at the top two levels: the depth-2 space that holds the chosen one. */
     expect(edits).toEqual(['+auth:!4721:login'])
@@ -347,6 +348,7 @@ describe('adopting, bringing along, Undo and untrack', () => {
         adopt: (p: number, item: string, epic: string, parts: readonly string[], kehikko: string | null, also: readonly string[], space: readonly string[] | null) =>
           adoption.adopt(p, TRACKER_NOTICES_MODULE, item, epic, parts, kehikko, also, space),
         untrack: (p: number, item: string) => adoption.untrack(p, TRACKER_NOTICES_MODULE, item),
+        move: (p: number, item: string, epic: string, parts: readonly string[], where: string) => adoption.move(p, item, epic, parts, where),
       },
     }) as unknown as Door
   const canvasOf = () => ({ id: 1, key: 'k1', name: 'K', project }) as never
@@ -374,14 +376,42 @@ describe('adopting, bringing along, Undo and untrack', () => {
     }
     await refused({}, 'needs ref')
     await refused({ ref: '!1', space: ['auth'] }, 'not waiting to be adopted')
-    await refused({ ref: '!4721', space: ['nowhere'] }, 'has no space nowhere')
+    await refused({ ref: '!4721', space: ['nowhere'] }, 'There is no space nowhere')
     await refused({ ref: '!4721' }, 'needs space')
-    await refused({ ref: '!4721', space: [] }, 'needs space')
+    await refused({ ref: '!4721', space: [] }, 'holds no items of its own')
     await refused({ ref: '!4721', space: ['auth'], track: false }, 'not both')
     await refused({ ref: '!4721', space: ['auth'], track: true }, 'track takes false')
     await refused({ ref: '!4721', space: ['auth'], conversations: 'x' }, 'conversations is a list')
     expect(edits).toEqual([])
     expect((await adoptAt({ db } as unknown as Door, canvasOf(), { ref: '!4721', space: ['auth'] })).text).toContain('does not adopt')
+  })
+
+  test('adopt_item with move: an adopted item goes down into a sub-space, said on its line; Undo puts it back (#703)', async () => {
+    const f = fakes([])
+    const adoption = make(f)
+    const door = doorOf(adoption)
+    expect((await adoptAt(door, canvasOf(), { ref: '!4721', space: ['auth'] })).failed).toBe(false)
+    /* Placed already: adopting again is refused, and says how to move it. */
+    const again = await adoptAt(door, canvasOf(), { ref: '!4721', space: ['auth', 'login'] })
+    expect(again.text).toContain('moves with move: true')
+    const moved = await adoptAt(door, canvasOf(), { ref: '!4721', space: 'auth/login', move: true })
+    expect(moved.failed).toBe(false)
+    expect(moved.text).toContain('!4721 is in Auth › Login now')
+    expect(edits).toEqual(['+auth:!4721:', '-auth:!4721:', '+auth:!4721:login'])
+    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Moved to Auth › Login', undo: true }])
+    expect((await adoption.undo(project, TRACKER_NOTICES_MODULE, id)).outcome).toBe('done')
+    expect(edits.slice(3)).toEqual(['-auth:!4721:', '+auth:!4721:'])
+    /* The adopt it replaced stands again, with its own Undo. */
+    expect(adoption.afters(project)).toEqual([{ module: TRACKER_NOTICES_MODULE, id, said: 'Added to Auth', undo: true }])
+    expect(epicsByRef(root).get('!4721')).toBe('auth')
+  })
+
+  test('adopt_item with move refuses an item no adopt placed, and a move that is not true', async () => {
+    const f = fakes([])
+    const door = doorOf(make(f))
+    expect((await adoptAt(door, canvasOf(), { ref: '!4721', space: ['auth'], move: true })).text).toContain('not placed in a space by adoption')
+    expect((await adoptAt(door, canvasOf(), { ref: '!4721', space: ['auth'], move: 'yes' })).text).toContain('move takes true')
+    expect(edits).toEqual([])
   })
 
   test('adopt_item with track: false: not tracked, said, and undone by the person', async () => {

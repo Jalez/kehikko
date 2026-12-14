@@ -12,7 +12,8 @@ import { join } from 'node:path'
  *
  *  - `kehikot.ready`    installed, not running, nothing stamped: built.
  *  - `kehikot.fails`    installed; its build ends with code 4.
- *  - `kehikot.wanted`   installed, on the open kehikko, so running: not built, not slimmed.
+ *  - `kehikot.wanted`   installed, on the open kehikko, so running — from source, its build missing: built beside
+ *                       it at once (#782, `unbuiltStarts.ts`), never by the pass; not slimmed.
  *  - `kehikot.checkout` registered from somebody's own folder: never touched.
  */
 
@@ -165,8 +166,10 @@ describe('the pass over the installed copies, from outside', () => {
     expect(log).toContain('kehikko: built 1 installed module that had no build of their release')
     expect(log).toContain("kehikko: kehikot.fails runs from source; its build didn't finish: bun run build exited with code 4")
     expect(existsSync(at('installed', 'kehikot.ready', 'dist', 'index.html'))).toBe(true)
-    /* Running, and somebody's own: neither built. */
-    expect(existsSync(at('installed', 'kehikot.wanted', 'dist'))).toBe(false)
+    /* Started from source, its build missing: said, and built beside it at once — not at a stop that may never come (#782). */
+    expect(await until(() => existsSync(at('installed', 'kehikot.wanted', 'dist', '.kehikot-built')), 20000)).toBe(true)
+    expect(existsSync(at('installed', 'kehikot.wanted', 'dist', 'index.html'))).toBe(true)
+    /* Somebody's own: never built. */
     expect(existsSync(at('checkouts', 'kehikot.checkout', 'dist'))).toBe(false)
 
     /* Vite's cache goes from the built copy alone. */

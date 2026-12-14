@@ -80,7 +80,7 @@ function machine(options: { heads?: Record<string, string>; scripts?: string[]; 
     head: async (dir) => heads.get(dir) ?? null,
     stamp: (dir, commit) => stamps.get(dir) === commit,
     hasScript: (dir) => scripts.has(dir),
-    running: async (id) => running.has(id),
+    running: async ({ id }) => running.has(id),
     log: (line) => lines.push(line),
     logOf: (id) => `/logs/${id}.log`,
     finished: (id, built) => finished.push({ id, built }),

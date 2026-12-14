@@ -1,4 +1,4 @@
-import { epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
+import { alsoUnderOf, epicPartsOf, nodeAt, spaceFromEpicParts, type SpaceNode, type SpaceSection } from 'kehikot-module-protocol'
 
 /**
  * Where a space's material is HELD, at any depth, after any move.
@@ -48,21 +48,29 @@ export interface HeldNode extends SpaceNode {
   section?: string
   /** Protocol 2.159.0: what it provides, in at most 10 words (`space-summary.ts`). Absent: none (a space made before summaries). */
   summary?: string
+  /**
+   * Protocol 2.160.0 (#675): the ids of the other parents it is listed under, besides its home (the parent it is a
+   * child of here). Kept on its own record; edited only by `addParent`, `removeParent` and `rehome`. Absent: none.
+   */
+  alsoUnder?: string[]
   children: HeldNode[]
 }
 
-/** The marks a space's own record keeps beside its name: its sections, the section it is in, and its summary. */
-export type OwnMarks = Pick<HeldNode, 'sections' | 'section' | 'summary'>
+/** The marks a space's own record keeps beside its name: its sections, the section it is in, its summary, its other parents. */
+export type OwnMarks = Pick<HeldNode, 'sections' | 'section' | 'summary' | 'alsoUnder'>
 
 /**
- * A node's own marks as a record keeps them — sections, section (protocol 2.158.0) and summary (2.159.0): present only
- * when it has them, each the caller's own copy. The one list of what a space's record carries for itself. Pure.
+ * A node's own marks as a record keeps them — sections, section (protocol 2.158.0), summary (2.159.0) and the other
+ * parents it is listed under (`alsoUnder`, 2.160.0, #675): present only when it has them, each the caller's own copy.
+ * The one list of what a space's record carries for itself. Pure.
  */
-export function ownMarksOf(node: { sections?: readonly SpaceSection[]; section?: string | null; summary?: string | null }): OwnMarks {
+export function ownMarksOf(node: { sections?: readonly SpaceSection[]; section?: string | null; summary?: string | null; alsoUnder?: readonly unknown[] | null }): OwnMarks {
+  const alsoUnder = alsoUnderOf(node)
   return {
     ...(node.sections?.length ? { sections: node.sections.map((one) => ({ ...one })) } : {}),
     ...(node.section ? { section: node.section } : {}),
     ...(node.summary ? { summary: node.summary } : {}),
+    ...(alsoUnder.length ? { alsoUnder } : {}),
   }
 }
 

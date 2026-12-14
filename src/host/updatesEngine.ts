@@ -115,6 +115,8 @@ export type EngineAction =
   | { type: 'checkEnded'; loud: boolean; now: Date }
   | { type: 'opened' }
   | { type: 'closed' }
+  /** The module list closed on these modules' "Updated" badges: the person has seen them. */
+  | { type: 'updatesSeen'; ids: readonly string[] }
   | { type: 'openSet'; open: Next<boolean> }
   /** A press elsewhere whose remedy is an update (`openUpdates`), for one module or none. */
   | { type: 'askedFor'; module: string | null }
@@ -188,6 +190,11 @@ export function updatesReducer(state: EngineState, action: EngineAction): Engine
       }
     case 'closed':
       return { ...state, armed: null, asked: null, open: false }
+    case 'updatesSeen': {
+      const seen = new Set(action.ids)
+      const kept = Object.entries(state.outcomes).filter(([id, outcome]) => !(seen.has(id) && outcome.kind === 'updated' && !awaitsRestart(outcome)))
+      return kept.length === Object.keys(state.outcomes).length ? state : { ...state, outcomes: Object.fromEntries(kept) }
+    }
     case 'openSet':
       return { ...state, open: settle(action.open, state.open) }
     case 'askedFor':

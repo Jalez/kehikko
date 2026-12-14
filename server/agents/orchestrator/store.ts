@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
+import { messageLimitsOf, setMessageLimits } from '../../messages/messageLimits.ts'
 
 import { PARENT_DEFAULTS, type ParentLogAct, type ParentSettings } from '../../../src/shared/orchestrator.ts'
 
@@ -293,11 +294,18 @@ export class ParentStore {
 
   settings(project: number): ParentSettings {
     const row = this.db.query<{ running: number; hour: number; depth: number; answers_for_me: number }, [number]>('select * from parent_limits where project = ?').get(project)
-    return row ? { atWork: row.running, startsAnHour: row.hour, depth: row.depth, answersForMe: row.answers_for_me === 1 } : { ...PARENT_DEFAULTS }
+    const limits = row ? { atWork: row.running, startsAnHour: row.hour, depth: row.depth, answersForMe: row.answers_for_me === 1 } : { ...PARENT_DEFAULTS }
+    return { ...limits, ...messageLimitsOf(this.db, project) }
   }
 
   setSettings(project: number, change: Partial<ParentSettings>): void {
-    const next = { ...this.settings(project), ...change }
+    /* The message limits are kept apart (`messageLimits.ts`), read by the message store. */
+    const { messagesPerMinute, messagesPerHour, ...rest } = change
+    if (messagesPerMinute !== undefined || messagesPerHour !== undefined) {
+      setMessageLimits(this.db, project, { ...(messagesPerMinute !== undefined ? { messagesPerMinute } : {}), ...(messagesPerHour !== undefined ? { messagesPerHour } : {}) }, this.clock())
+    }
+    if (!Object.keys(rest).length) return
+    const next = { ...this.settings(project), ...rest }
     this.db
       .query(
         'insert into parent_limits (project, running, hour, depth, answers_for_me, at) values (?, ?, ?, ?, ?, ?) on conflict (project) do update set running = excluded.running, hour = excluded.hour, depth = excluded.depth, answers_for_me = excluded.answers_for_me, at = excluded.at',

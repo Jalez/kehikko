@@ -10,7 +10,12 @@ import { spaceTreeView } from './spaces.ts'
  * for a top-level space, the older epic-keyed plans too (`readStepsAnswer`), which come first. Root (`[]`) is a space
  * like any other. Null when the project has no such space.
  */
-export function readSpaceSteps(root: string, space: readonly string[]): Record<string, unknown> | null {
+export function readSpaceSteps(root: string, space: readonly string[]): Readonly<Record<string, unknown>> | null {
+  /* Once per version of the project and space (`spaceStore.derive`): shared by every asker, never changed. */
+  return spaceStore.derive(root, `space steps\n${space.join('/')}`, () => spaceStepsNow(root, space))
+}
+
+function spaceStepsNow(root: string, space: readonly string[]): Readonly<Record<string, unknown>> | null {
   const dir = epicsIn(root)
   const older = space.length === 1 && dir ? readStepsAnswer(dir, space[0]!) : null
   /* From the store of the tree (`plansUnder`), never a walk of the disk per ask (#611). */

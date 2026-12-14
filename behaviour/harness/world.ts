@@ -34,7 +34,8 @@ export async function makeStartingTree(agent: Agent, project: string): Promise<v
     [['billing'], 'Invoices', 'Invoices sent to customers'],
     [['billing', 'invoices'], 'Overdue', 'Reminders for unpaid invoices'],
   ] as const) {
-    await agent.must('edit_space', { project, create: { parent, name, summary } })
+    /* Each with a new kehikko of its own (`{}`), so a scenario can tell them apart. */
+    await agent.must('edit_space', { project, create: { parent, name, summary, kehikko: {} } })
   }
 }
 

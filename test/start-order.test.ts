@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { bootReadsNow, DEFER_FOR_MS, deferredMayRun } from '../server/modules/startOrder.ts'
-import { pageStep, StartupTimeline } from '../server/base/startupTimeline.ts'
+import { NEXT_SAID, pageStep, StartupTimeline } from '../server/base/startupTimeline.ts'
 
 const wanted = (needed: string[], warm: [string, number][] = []) => ({ needed: new Set(needed), warm: new Map(warm) })
 
@@ -89,6 +89,28 @@ describe('StartupTimeline', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('startup timeline (settled)')
     expect(lines[0]).toContain('listening')
+  })
+
+  test('what the start does next is said once per step, in order, until it listens', () => {
+    const said: string[] = []
+    const t = new StartupTimeline(() => 1, () => {}, () => 0, (line) => said.push(line))
+    for (const step of ['server code loaded', 'database open', 'database open', 'git asked about the projects', 'projects adopted', 'projects moved to the tree', 'trees of spaces read', 'listening']) t.mark(step)
+    expect(said).toEqual([
+      'kehikot step: Opening the database.',
+      'kehikot step: Asking git about each project.',
+      'kehikot step: Bringing each project up to date.',
+      'kehikot step: Reading the spaces of each project.',
+      'kehikot step: Getting ready to answer.',
+    ])
+  })
+
+  test('every step that says what comes next is marked by the server, in that order, before it listens', async () => {
+    const server = await Bun.file(new URL('../server/server.ts', import.meta.url)).text()
+    const at = (step: string) => server.indexOf(`startup.mark('${step}')`)
+    const steps = [...Object.keys(NEXT_SAID), 'listening']
+    for (const step of steps) expect(at(step)).toBeGreaterThan(-1)
+    expect(steps.map(at)).toEqual(steps.map(at).toSorted((a, b) => a - b))
+    for (const sentence of Object.values(NEXT_SAID)) expect(sentence).toMatch(/^[A-Z][^\n]{0,198}\.$/)
   })
 
   test('a page reports only its own steps', () => {

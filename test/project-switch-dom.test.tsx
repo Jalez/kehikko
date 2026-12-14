@@ -8,10 +8,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  *
  *   - an agent's `jump` within the project moves the kehikko and the epic,
  *     answers the press once the screen is there, and leaves a mark whose
- *     Go back restores the person's place exactly and takes the mark away;
+ *     Go back — the page's Back — restores the person's place exactly and
+ *     takes the mark away; Back and Forward are disabled at their ends;
+ *   - two jumps are two steps of the history, one Back each;
+ *   - ⌘[ and ⌘] (Ctrl off a Mac) press Back and Forward, not from a field;
  *   - a jump into another project waits for that project's epics: not while
  *     the project left's epics still stand, not while the new ones are read,
- *     only once they land;
+ *     only once they land — and is one step of the history;
  *   - a second jump while one into another project waits answers the first
  *     as declined.
  *
@@ -19,7 +22,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.PROJECT_SWITCH_DOM === '1'
-const TESTS = 3
+const TESTS = 5
 
 if (!inChild) {
   test('going places, in a process of its own', () => {
@@ -105,7 +108,10 @@ async function mount() {
     const [projectId, setProjectId] = React.useState<number | null>(1)
     const [openId, setOpenId] = React.useState<number | null>(1)
     const [subjects, setSubjects] = React.useState<import('../src/shared/subject.ts').Subjects>({})
-    const [held, setHeld] = React.useState<HeldEpics | null>(EPICS)
+    /* The epics and which project they are of, as `useHeld` says them (`heldFor`). */
+    const [heldOf, setHeldOf] = React.useState<{ held: HeldEpics | null; project: number | null }>({ held: EPICS, project: 1 })
+    const held = heldOf.held
+    const setHeld = (next: HeldEpics | null) => setHeldOf({ held: next, project: next ? projectRef.current : null })
     const [, setSelectedBy] = React.useState<Record<number, string | null>>({})
     const [, setShownTo] = React.useState<import('../src/shared/navigate.ts').HeldShow | null>(null)
     const [, setTrouble] = React.useState<string | null>(null)
@@ -148,6 +154,7 @@ async function mount() {
       open,
       about,
       held,
+      heldFor: heldOf.project,
       spaceTree: [],
       projects: PROJECTS,
       subjects,
@@ -189,16 +196,65 @@ describe.if(inChild)('useProjectSwitch', () => {
     expect([page.openId, page.epic]).toEqual([2, 'beta'])
     expect(answered).toEqual([expect.objectContaining({ id: 'j1', ok: true })])
     const mark = page.hook.shownJumpMark!
-    expect(mark.back).toMatchObject({ project: 1, kehikko: 'main', epic: null })
+    /* Go back is the history's step before: where the person was. */
+    expect(page.hook.history.previous?.place).toMatchObject({ project: 1, kehikko: 'main', epic: null })
+    expect(page.hook.history.canBack).toBe(true)
+    expect(page.hook.history.canForward).toBe(false)
     expect(mark.to).toMatchObject({ project: 1, kehikko: 'side', epic: 'beta' })
     /* The same order again is not made twice. */
     await act(async () => page.jumpedRef.current!({ id: 'j1', kehikko: 'side', epic: 'beta' }))
     expect(answered).toHaveLength(1)
 
-    await act(async () => page.hook.jumpBack())
+    await act(async () => page.hook.history.back())
     await arrive()
     expect([page.openId, page.epic]).toEqual([1, null])
     expect(page.hook.shownJumpMark).toBeNull()
+    /* At the first step: Back has nowhere to go, Forward goes to the jump again. */
+    expect(page.hook.history.canBack).toBe(false)
+    expect(page.hook.history.canForward).toBe(true)
+    await act(async () => page.hook.history.forward())
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([2, 'beta'])
+    expect(page.hook.history.canForward).toBe(false)
+    await unmount()
+  })
+
+  test('two jumps in a row are two steps: Back undoes one jump per press', async () => {
+    host()
+    const { page, unmount } = await mount()
+    await act(async () => page.jumpedRef.current!({ id: 'k1', kehikko: 'side', epic: 'beta' }))
+    await arrive()
+    await act(async () => page.jumpedRef.current!({ id: 'k2', kehikko: 'main', epic: 'alpha' }))
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([1, 'alpha'])
+    await act(async () => page.hook.history.back())
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([2, 'beta'])
+    await act(async () => page.hook.history.back())
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([1, null])
+    await unmount()
+  })
+
+  test('⌘[ and ⌘] (Ctrl off a Mac) press Back and Forward, and not from a field', async () => {
+    host()
+    const { page, unmount } = await mount()
+    await act(async () => page.jumpedRef.current!({ id: 'c1', kehikko: 'side', epic: 'beta' }))
+    await arrive()
+    const key = (init: KeyboardEventInit, target: EventTarget = window) => act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
+    const mod = /Mac/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }
+    const field = document.createElement('input')
+    document.body.append(field)
+    await key({ key: '[', code: 'BracketLeft', ...mod }, field)
+    await arrive()
+    expect(page.epic).toBe('beta')
+    await key({ key: '[', code: 'BracketLeft', ...mod })
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([1, null])
+    await key({ key: ']', code: 'BracketRight', ...mod })
+    await arrive()
+    expect([page.openId, page.epic]).toEqual([2, 'beta'])
+    field.remove()
     await unmount()
   })
 
@@ -215,7 +271,9 @@ describe.if(inChild)('useProjectSwitch', () => {
     await act(async () => page.setHeld(EPICS))
     await arrive()
     expect(answered).toEqual([expect.objectContaining({ id: 'j2', ok: true })])
-    expect(page.hook.shownJumpMark?.back).toMatchObject({ project: 1 })
+    expect(page.hook.shownJumpMark).not.toBeNull()
+    /* One step for the whole jump, the switch's moments on the way not among them. */
+    expect(page.hook.history.previous?.place).toMatchObject({ project: 1 })
     expect(page.hook.agentArrival.current).toBeNull()
     await unmount()
   })

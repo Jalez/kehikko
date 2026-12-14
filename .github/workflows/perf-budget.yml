@@ -1,0 +1,57 @@
+# The performance budgets (`dev/perf/budgets.json`) on every pull request: the benchmark's browserless cold start
+# (`ENGINES=http`, `dev/perf/bench.mjs`) on a scratch host with the official modules installed through the host's own
+# install, five runs, judged by `dev/perf/budget.mjs`. A change that puts the network back in front of a module's start,
+# or makes the host notice a started module late again, fails here. The numbers are kept as the `perf-budget` artifact.
+#
+# Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a read-only token.
+name: perf budget
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-budget-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # The whole history: the sidecar build counts for-agents/ in it.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - name: Benchmark (no browser)
+        run: node dev/perf/bench.mjs
+        env:
+          ENGINES: http
+          RUNS: '5'
+          ANATOMY: '0'
+          OUT: ${{ runner.temp }}/perf-budget
+
+      - name: Budgets
+        run: node dev/perf/budget.mjs "$RUNNER_TEMP/perf-budget/results.json"
+
+      - if: always()
+        run: cat "$RUNNER_TEMP/perf-budget/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-budget
+          path: ${{ runner.temp }}/perf-budget
+          if-no-files-found: ignore

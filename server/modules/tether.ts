@@ -48,6 +48,9 @@ interface Socketish {
 
 export type Connect = (port: number, host: string) => Socketish
 
+/** What the supervisor holds of the tethers: which to hold, and whether one is connected (`live`; optional for a stand-in). */
+export type TetherHold = { sync(want: ReadonlyMap<string, string>): void; live?(id: string): boolean }
+
 interface Tether {
   url: string
   socket: Socketish
@@ -71,6 +74,11 @@ export class Tethers {
   /** Which modules are tethered right now. */
   get ids(): string[] {
     return [...this.#held.keys()]
+  }
+
+  /** Whether a module's tether is connected: its going would be heard now. One still connecting is not. */
+  live(id: string): boolean {
+    return (this.#held.get(id)?.openedAt ?? null) !== null
   }
 
   /**

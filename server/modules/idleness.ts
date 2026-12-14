@@ -67,6 +67,18 @@ export class Idleness {
     return Math.max(last, startedAt)
   }
 
+  /**
+   * Whether an agent (or a page) has used it within `grace` of `now`, or has a request at its door open now: asked
+   * again at the very moment of an idle stop, so a call that arrived after the stop was decided keeps the module
+   * (Jalez/kehikko#770). The standings the stop was decided from are read a moment earlier, while the host asked
+   * every module how it stands.
+   */
+  usedWithin(id: string, grace: number, now = Date.now()): boolean {
+    if (this.#open.has(id)) return true
+    const last = this.#lastNeeded.get(id)
+    return last !== undefined && now - last < grace
+  }
+
   /** A module that is no longer registered stops being remembered. */
   forgetAllBut(ids: Iterable<string>): void {
     const keep = new Set(ids)

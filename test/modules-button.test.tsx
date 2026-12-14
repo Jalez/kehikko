@@ -21,7 +21,6 @@ function bar(presences: Presence[]): string {
   return renderToStaticMarkup(
     <Bar
       registry={{ presences, sweep: { dir: '/x', rejected: [] } } as unknown as RegistryView}
-      canvases={[canvas]}
       open={canvas}
       placed={[]}
       subject={{ epic: 'one', project } as never}
@@ -31,15 +30,13 @@ function bar(presences: Presence[]): string {
       onAddProject={nothing}
       onShareProject={nothing}
       onForgetProject={nothing}
-      onOpen={nothing}
-      onCreate={nothing}
-      onDelete={nothing}
       onPlace={nothing}
       onUnplace={nothing}
       onTools={nothing}
       trouble={null}
       onLookAgain={nothing}
       looking={false}
+      nav={{ back: nothing, forward: nothing, canBack: false, canForward: false, onReload: nothing, canReload: false }}
       spaces={{ tree: [], here: null, all: false, onPick: nothing, onPickAll: nothing, onEdit: null }}
     />,
   )

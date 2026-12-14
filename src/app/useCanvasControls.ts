@@ -55,6 +55,11 @@ export interface CanvasControlInputs {
   }
 }
 
+/* An address's optional words, only those given: a key left out rather than set to undefined. */
+function givenOf(title: string | undefined, intent: 'show' | undefined, slot: string | undefined) {
+  return { ...(title === undefined ? {} : { title }), ...(intent === undefined ? {} : { intent }), ...(slot === undefined ? {} : { slot }) }
+}
+
 /**
  * What a module may ask the canvas to do (`CanvasControls`, `host/ask.ts`), and
  * the page's half of each ask: an address shown (`address.open`, an agent's
@@ -104,10 +109,10 @@ export function useCanvasControls({
    * an offer to the person when a module asked and there is none, and a
    * refusal for an agent. See `shared/address.ts`. Through a ref for `filterRef`'s reason.
    */
-  const handAddressRef = useRef<(asker: Asker, url: string, title: string | undefined, intent: 'show' | undefined, kehikko?: number) => ReturnType<CanvasControls['openAddress']>>(
+  const handAddressRef = useRef<(asker: Asker, url: string, title: string | undefined, intent: 'show' | undefined, kehikko?: number, slot?: string) => ReturnType<CanvasControls['openAddress']>>(
     () => ({ outcome: 'declined', why: 'This host is not ready to show an address yet.' }),
   )
-  handAddressRef.current = (asker, url, title, intent, kehikko) => {
+  handAddressRef.current = (asker, url, title, intent, kehikko, slot) => {
     if (openId === null || !open) return { outcome: 'declined', why: 'No kehikko is open, so there is nowhere to show an address.' }
     if (kehikko !== undefined && kehikko !== openId) {
       return { outcome: 'declined', why: `This page does not have kehikko ${kehikko} open any more, so nothing was opened.` }
@@ -118,8 +123,7 @@ export function useCanvasControls({
     const out = handed(addressesRef.current, {
       kehikko: openId,
       url,
-      ...(title === undefined ? {} : { title }),
-      ...(intent === undefined ? {} : { intent }),
+      ...givenOf(title, intent, slot),
       asker,
       at: new Date().toISOString(),
       /* Only the readers that take this asker's pages here (`readersFor`): with none, it is an offer. */
@@ -407,7 +411,7 @@ export function useCanvasControls({
       /* Through a ref: the open kehikko and the selection are this render's. */
       locate: (from, next, intent) => locateRef.current(from, next, intent),
       /* `from` out of the registration, and the address's `by`. Through a ref: the open kehikko is this render's. */
-      openAddress: (from, url, title, intent) => handAddressRef.current({ by: from }, url, title, intent),
+      openAddress: (from, url, title, intent, slot) => handAddressRef.current({ by: from }, url, title, intent, undefined, slot),
       /* `from` arrives already decided — `makeAsk` supplies it out of the
          registration the conversation was built on, and nothing the frame said
          can reach it. This end only adds where the canvas is. */

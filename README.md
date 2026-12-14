@@ -52,7 +52,7 @@ out the rest.
 | [Checklist](https://github.com/Jalez/kehikko-checklist) | what a change has to meet before it is done |
 | [Notes](https://github.com/Jalez/kehikko-notes) | notes pinned to a passage of any document |
 | [Terminal](https://github.com/Jalez/kehikko-terminal) | a real shell, right on the canvas |
-| [Diff](https://github.com/Jalez/kehikko-diff) | the changes in whatever you have selected |
+| [Review](https://github.com/Jalez/kehikko-review) | the changes you have selected, with every review comment under its line |
 | [References](https://github.com/Jalez/kehikko-references) | your project's issues and pull requests |
 | [Paper](https://github.com/Jalez/kehikko-paper) | your paper or thesis, as real pages |
 | [Queue](https://github.com/Jalez/kehikko-queue) | test suites, builds and other heavy work, started when there's room |

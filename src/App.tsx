@@ -2,11 +2,13 @@ import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
 import { spaceHere } from './shared/spaces.ts'
+import { reloadedAll } from './host/kehikkoReload.ts'
 
 import { Bar } from './canvas/Bar.tsx'
+import { KehikkoFooter } from './canvas/KehikkoReel.tsx'
 import type { Framing } from './host/framing.ts'
 import { useCalmSwitch } from './canvas/useCalmSwitch.ts'
-import { held as heldPages } from './host/switching.ts'
+import { held as heldPages, released } from './host/switching.ts'
 import { Picking } from './canvas/Picking.tsx'
 import { Prompts } from './canvas/Prompts.tsx'
 import { setSettingsFileOpener } from './canvas/ModuleSettings.tsx'
@@ -303,7 +305,7 @@ export function App() {
 
   /* Where each container's body ended up, measured. The module pages are positioned
      over these from a layer that outlives the containers. */
-  const { rects, room, width, surface, surfaceRef, body, measure, remeasure, settle } = useRects()
+  const { rects, room, width, surface, surfaceRef, body, measure, remeasure, settle, live: liveRects, hold } = useRects()
 
   /*
    * How tall a row is DRAWN: the room, divided into `CANVAS_ROWS` of them.
@@ -531,6 +533,8 @@ export function App() {
     settle,
     writer,
   })
+  /* While a hand moves a container, the pages follow it from `LiveRects` and the page is not drawn again every frame. */
+  useLayoutEffect(() => hold(moving !== null), [moving, hold])
 
 
   /**
@@ -602,7 +606,7 @@ export function App() {
    * (`toSpace`); and the kehikko a switch into a project opens (`kehikkoFor`). See
    * `app/useSpaceKehikot.ts` and `shared/spaceKehikot.ts`.
    */
-  const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
+  const { toSpace, kehikkoFor, openKehikko } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
   /* What every module on the open kehikko is told, and the pointing it is made of: who said what,
      the code location, the address, and each receiver's own context. See `app/useModuleContext.ts`. */
@@ -810,9 +814,9 @@ export function App() {
   /* What the grid reports after a drag, a resize or a fold: `onLayoutChange`, from `useDragResize`. */
   /* "new kehikko…" opens the layout picker (`Layouts.tsx`), whose first card
      is Blank; the picker makes the kehikko — in the project that is open, since
-     a kehikko in no project is one no dropdown lists — and hands it here. */
+     a kehikko in no project is one no dropdown lists — and hands it here. A duplicate comes again renamed. */
   const onMade = useCallback((made: Canvas) => {
-    setCanvases((was) => [...was, made])
+    setCanvases((was) => [...was.filter((one) => one.id !== made.id), made])
     setOpenId(made.id)
   }, [])
 
@@ -930,7 +934,6 @@ export function App() {
   /* An agent's `reload_container`, judged again here and made by this page: `app/useAgentReloads.ts`. */
   const { reloadMarks, clearReloadMark } = useAgentReloads({ uses: frameUses, headersRef, byIdRef, openRef, expandedRef, setGenerations, framedRef })
 
-
   /**
    * An agent's `open_address`, made by this page: into a container that shows
    * pages on the kehikko, and nowhere else — never an offer, never the person's
@@ -944,14 +947,15 @@ export function App() {
     void answerPress(order.id, out.outcome === 'shown' ? { ok: true, why: '' } : { ok: false, why: out.why })
   }
 
-  /* Going places — where the person is, `goPlace`, `gotoHere`, an agent's jump and Go back:
-     see `app/useProjectSwitch.ts`. */
-  const { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
+  /* Going places — where the person is, `goPlace`, `gotoHere`, an agent's jump, and Back and Forward
+     (`history`, which the jump mark's Go back is): see `app/useProjectSwitch.ts`. */
+  const { placeNow, goPlace, gotoHere, agentArrival, origin, leaveMark, shownJumpMark, shownJumpGone, history, jumpBack, setJumpMark, takeOfferRef } = useProjectSwitch({
     projectId,
     openId,
     open,
     about,
     held,
+    heldFor: heldProject,
     spaceTree,
     projects,
     subjects,
@@ -1136,10 +1140,10 @@ export function App() {
         : { on: !messagesMuted.has(TRACKER_NEWS_FROM.module), onChange: (on: boolean) => muteMessages(TRACKER_NEWS_FROM.module, !on) },
     [projectId, messagesMuted, muteMessages],
   )
-  /* An edit in Settings › Trackers is kept by the page, not by the panel (which closing Settings
+  /* An edit in Project settings › Trackers is kept by the page, not by the panel (which closing Settings
      unmounts), and the panel's opening reads what the host holds: `onTrackerListing` and
      `onTrackerOpen`, from `useTrackerReading`. */
-  /* Settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
+  /* Project settings › Trackers: the open project's reading, "Refresh all" and the news switch (`TrackerSettings.tsx`). */
   const trackersDoor = useMemo(
     () => (projectId === null ? null : { tracker, onRefresh: onRefreshTrackers, news: trackerNews, onListing: onTrackerListing, onOpen: onTrackerOpen }),
     [projectId, tracker, onRefreshTrackers, trackerNews, onTrackerListing, onTrackerOpen],
@@ -1191,19 +1195,18 @@ export function App() {
   const expandedNow = useExpandedNow(expanded, setExpanded, open, framings)
 
   /*
-   * A switch of kehikko or project, without the fidget: the kehikko being left
-   * stays on screen, still, while the next is drawn out of sight at its final
-   * size, and the two cross once it has settled. See `host/switching.ts` for
-   * what moved before, and `canvas/useCalmSwitch.ts` for how. Ready once the
-   * canvas has a width — before that there is nothing to draw a grid in. A move
-   * into another project is one switch: it waits for what it goes to there (a
-   * module's `view.goto`, an agent's jump, an item of the Inbox), as long as
-   * the cap lets it.
+   * A switch of kehikko or project, without the fidget: the kehikko being left stays on screen, still, while
+   * the next is drawn out of sight at its final size, and the two cross (or cut, "Switch instantly") once it
+   * has settled. See `host/switching.ts` for what moved before, and `canvas/useCalmSwitch.ts` for how. Ready
+   * once the canvas has a width — before that there is nothing to draw a grid in. A move into another project
+   * is one switch: it waits for what it goes to there (a module's `view.goto`, an agent's jump, an item of
+   * the Inbox), as long as the cap lets it.
    */
   const calm = useCalmSwitch({
     ready: width !== null,
     waits: () => arrivalPending(projectRef.current, jumping, agentArrival, goElsewhere),
     framings,
+    instant: drawn.instantSwitch,
   })
   leavingRef.current = calm.leaving
   whenShownRef.current = calm.whenShown
@@ -1211,13 +1214,13 @@ export function App() {
   useSpaceKehikot({ projectId, about, open, shown: calm.phase === 'shown', canvasesRef })
   /* While a switch holds them, the pages that were seen stay where they were
      seen and the rest wait, hidden, at their new places. */
-  const drawnFramings = useMemo(() => heldPages(framings, calm.seen), [framings, calm.seen])
+  const drawnFramings = useMemo(() => heldPages(framings, calm.seen, calm.told), [framings, calm.seen, calm.told])
   /* Released: the pages go to where the incoming containers ARE, read now, before the browser paints. The rects
      are otherwise read on the frame after a change (`useRects`), and where frames come slower than the fade in —
      a busy machine, bee's WebKit — the pages arrived at the old rects and were put in their new places a frame
      later, after the switch was shown, at full opacity, in sight. */
   useLayoutEffect(() => {
-    if (calm.phase === 'arriving') measure()
+    if (released(calm.phase)) measure()
   }, [calm.phase, measure])
   /* And what the pages being left are told, held with them: while they are on
      screen fading out, they go on showing what they showed. An epic switch is
@@ -1284,34 +1287,26 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden">
       <Bar
         registry={registry}
-        /* This project's kehikot, and no others. The rest are still held in
-           `canvases` — see `fetchCanvases` — because the frames layer needs the
-           union of every kehikko to know which pages to keep alive. */
-        canvases={here}
         open={open}
         placed={placed}
         subject={subject}
-        projects={projects}
-        project={project}
+        projects={projects} project={project}
         onProject={onProject}
         onAddProject={(path) => void onAddProject(path)}
         onShareProject={(id, shared) => void onShareProject(id, shared)}
         onForgetProject={(id) => void onForgetProject(id)}
         onLocateProject={setLocating}
         storageViews={storageViews}
-        onOpen={setOpenId}
-        onCreate={() => openLayouts('new')}
-        onDelete={(id) => void onDelete(id)}
-        onPlace={onPlace}
-        onUnplace={onUnplace}
+        onPlace={onPlace} onUnplace={onUnplace}
         trouble={trouble}
         onLookAgain={() => void look(true)}
         onIntro={(id, about) => openIntro(id, about, true)}
         looking={looking}
         tracker={projectId === null ? null : tracker}
         onRefreshTrackers={onRefreshTrackers}
-        inbox={inboxCount}
-        pinned={pinned}
+        inbox={inboxCount} pinned={pinned}
+        /* Back, Forward (`history`) and "Reload this kehikko": a new document for every page on it (`host/kehikkoReload.ts`). */
+        nav={{ ...history, canReload: placements.length > 0, onReload: () => { placements.forEach((one) => clearReloadMark(one.i)); setGenerations((was) => reloadedAll(was, placements.map((one) => one.i))) } }}
         spaces={{
           tree: spaceTree,
           unread: held !== null && heldProject === projectId ? (held.unread ?? null) : null,
@@ -1375,6 +1370,7 @@ export function App() {
         watcherFor={watcherFor}
         onDocument={onDocument}
         reveals={reveals}
+        liveRects={liveRects}
         expandedNow={expandedNow}
         byId={byId}
         body={body}
@@ -1394,6 +1390,7 @@ export function App() {
           askedFor,
           restarts,
           setGenerations,
+          generations,
           look,
           open,
           openId,
@@ -1429,6 +1426,8 @@ export function App() {
           onSelect,
         }}
       />
+      {/* The app's footer: the kehikko reel, over this project's kehikot only (`here`; the frames layer keeps the union). See `KehikkoReel.tsx`. */}
+      <KehikkoFooter canvases={here} open={open} onOpen={openKehikko} onCreate={() => openLayouts('new')} onDelete={(id) => void onDelete(id)} />
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
@@ -1491,8 +1490,8 @@ export function App() {
         />
       ) : null}
 
-      {/* The lines at the foot of the page: one column, so that none covers another. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-50 flex flex-col items-center gap-2">
+      {/* The lines at the foot of the page, above the footer (28 px): one column, so that none covers another. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-2">
         {/* A project whose folder was renamed or moved, followed there by the
             host itself; said once. See `Followed.tsx`. */}
         <Followed projects={projects} />
@@ -1505,7 +1504,7 @@ export function App() {
         />
         <WentTo note={placeGo.note} onClose={placeGo.clearNote} />
         {/* An agent's jump, signed, or a go from the Inbox, with Go back. See `JumpMark.tsx`. */}
-        <JumpMark mark={shownJumpMark} gone={shownJumpGone} onBack={jumpBack} onClose={() => setJumpMark(null)} />
+        <JumpMark mark={shownJumpMark} back={history.previous} gone={shownJumpGone} onBack={jumpBack} onClose={() => setJumpMark(null)} />
       </div>
 
       {/* The project picker a module gets instead of a listing. Owned by the
@@ -1538,12 +1537,12 @@ export function App() {
         onPlace={(id) => onPlaceRef.current(id)}
       />
 
-      {/* The host's settings windows, one per scope: the app's (the gear in
-          the strip, ⌘,), the open project's (the projects menu) and a
-          kehikko's (the gear on a kehikko menu row). A module's own settings
-          are its own window (`ModuleDialogs`). */}
+      {/* The host's settings windows, one per scope: the app's (the gear in the strip, ⌘,), a project's
+          (the gear on its row in the projects menu) and a kehikko's (the gear on a kehikko menu row).
+          A module's own settings are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
         project={project}
+        projects={projects}
         trackers={trackersDoor}
         modules={
           registry?.presences.map((p) => ({
@@ -1575,8 +1574,8 @@ export function App() {
           See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost open={open} />
 
-      {/* "What's new" after Kehikot or a module updates: it never opens by
-          itself — the bar's notice (`WhatsNewNotice`) opens it. See `WhatsNew.tsx`. */}
+      {/* "What's new": it never opens by itself — Help, the Inbox and a
+          module's notes open it (`openWhatsNew`). See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
     </div>

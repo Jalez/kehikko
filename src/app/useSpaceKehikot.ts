@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { startTransition, useCallback, useEffect, useRef } from 'react'
 
 import type { Canvas } from '@/shared/canvases.ts'
 import { kehikkoOfSpace, placeSpaceKey, spaceKeyOf } from '@/shared/spaceKehikot.ts'
@@ -83,8 +83,11 @@ export function useSpaceMoves({
   const toSpace = useCallback(
     (edit: SubjectEdit) => {
       const there = projectId === null ? null : kehikkoForEdit(projectId, subjectsRef.current, edit, canvasesRef.current)
-      if (there) setOpenId(there.id)
-      changeSubject(edit)
+      /* A transition: the press paints at once (the list closes), and the switch is drawn right after it. */
+      startTransition(() => {
+        if (there) setOpenId(there.id)
+        changeSubject(edit)
+      })
     },
     [projectId, changeSubject],
   )
@@ -92,7 +95,9 @@ export function useSpaceMoves({
     (project: number) => kehikkoForSpace(project, subjectOf(subjectsRef.current, project), canvasesRef.current)?.id ?? null,
     [],
   )
-  return { toSpace, kehikkoFor }
+  /* The footer reel's switch, as a transition too: the press paints at once, the kehikko is drawn right after it. */
+  const openKehikko = useCallback((id: number) => startTransition(() => setOpenId(id)), [setOpenId])
+  return { toSpace, kehikkoFor, openKehikko }
 }
 
 /** Whether showing kehikko `key` in a space makes it the space's own: it is not the kehikko the space uses now. */

@@ -2,6 +2,8 @@ import type { Database } from 'bun:sqlite'
 
 import { isModuleIcon } from 'kehikot-module-protocol'
 
+import { changedOnly } from '../base/quietWrites.ts'
+
 /**
  * What a module called itself, the last time it was awake enough to say.
  *
@@ -234,11 +236,16 @@ export interface KnownDoor {
   as: string | null
 }
 
+/**
+ * Keep a module's door. Every sweep that reads a manifest calls this, so a door that did not change writes nothing
+ * (`changedOnly`): `seen` is when the door was first kept as it is now, and no row is rewritten per sweep.
+ */
 export function rememberDoor(db: Database, id: string, door: KnownDoor, now = Date.now()): void {
   if (!id || !door.path || !door.transport) return
   db.query(
     `insert into known_doors (id, path, transport, as_name, seen) values (?, ?, ?, ?, ?)
-     on conflict(id) do update set path = excluded.path, transport = excluded.transport, as_name = excluded.as_name, seen = excluded.seen`,
+     on conflict(id) do update set path = excluded.path, transport = excluded.transport, as_name = excluded.as_name, seen = excluded.seen
+     ${changedOnly('known_doors', ['path', 'transport', 'as_name'])}`,
   ).run(id, door.path, door.transport, door.as, now)
 }
 

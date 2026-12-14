@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { readsOf, readsSaid, readsSchema } from './trackerReads.ts'
+import { PROJECT_TRACKERS_AT } from './settingsPlaces.ts'
 
 /**
  * A project's tracker sources as a person is told about them, in one place.
@@ -83,8 +84,11 @@ export function trackerModeSaid(mode: TrackerMode, every: number): string {
 export const MODE_REFUSED: Readonly<Record<TrackerMode, string>> = {
   schedule: 'Tracker reading is on a schedule for this project: only its next scheduled read or a press of Refresh all reads it whole (an agent may refresh the refs it names). What was last read is shown.',
   manual: 'Tracker reading is set to manual for this project: only a press of Refresh all reads it. What was last read is shown.',
-  off: 'Tracker reading is off for this project, so nothing is read. What was last read is shown. Turn it on in Settings › Trackers.',
+  off: `Tracker reading is off for this project, so nothing is read. What was last read is shown. Turn it on in ${PROJECT_TRACKERS_AT}.`,
 }
+
+/** Why a project with no remote and no source added is not read, and where one is added. */
+export const NO_SOURCE_SAID = `This project has no GitHub or GitLab remote and has no source added, so there is nothing to read. Add one in ${PROJECT_TRACKERS_AT}.`
 
 export const trackerListingSchema = z.object({
   sources: z.array(listedSourceSchema),
@@ -127,7 +131,7 @@ export function isTimedOutSaid(text: string | null | undefined): boolean {
 /** The schedule's choices, in minutes. */
 export const EVERY_CHOICES = [0, 5, 15, 30, 60] as const
 
-/** What the whole thing is for, said once at the top of Settings › Trackers and in the tool's answer. */
+/** What the whole thing is for, said once at the top of Project settings › Trackers and in the tool's answer. */
 export const TRACKERS_ARE_FOR =
   'Where references like gh#41 or !7 are looked up. Every module that shows issues or changes reads from here.'
 

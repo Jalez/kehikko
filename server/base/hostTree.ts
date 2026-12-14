@@ -179,7 +179,7 @@ export interface TreeWrite {
 }
 
 /** The marks of a space's record a write drops when the node has none: the rest of what a record says is kept. */
-const NODE_MARKS = ['held', 'deleted', 'sections', 'section', 'summary'] as const
+const NODE_MARKS = ['held', 'deleted', 'sections', 'section', 'summary', 'alsoUnder'] as const
 
 /** Root's moves log, oldest first, from Root's host folder (`treeHostDir`). */
 export function readMovesLog(hostDir: string): KehikotMove[] {
@@ -237,7 +237,7 @@ export function writeTreeAt(base: string, kept: readonly HeldNode[], options: Tr
     const above = path.slice(0, -1)
     const folder = spaceFolderIn(base, path)
     const marks = ownMarksOf(node)
-    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section, summary: marks.summary }
+    const said = { name: node.name, order: node.children.map((one) => one.id), held: node.held ? { ...node.held } : undefined, deleted: node.deleted ?? undefined, sections: marks.sections, section: marks.section, summary: marks.summary, alsoUnder: marks.alsoUnder }
     if (!isDir(folder)) {
       const beside = join(spaceFolderIn(base, above), TREE_SPACES, `.${node.id}.new-${process.pid}`)
       rmSync(beside, { recursive: true, force: true })

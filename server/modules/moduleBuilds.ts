@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join } from 'node:path'
 
@@ -53,8 +53,8 @@ import { HOST_PATH_ENV } from 'kehikot-module-protocol/serve'
  * Builds are queued and run one after another, the ones a person is waiting
  * for (an install, an update) before the background pass. A build empties
  * `dist/` and takes the stamp off first, which a running built server would
- * answer with a 503, so a module that is running when its build comes up is
- * not built: it is marked, and built when it next stops. While one module's
+ * answer with a 503, so a module running its build when one comes up is marked, and built when it next
+ * stops (one that started from source never reads dist/: built at once, `unbuiltStarts.ts`). While one module's
  * build is running, that module is not started (`busy`); every other module
  * starts as it would.
  *
@@ -130,8 +130,8 @@ export interface BuildDeps {
   stamp(dir: string, commit: string): boolean
   /** Whether the copy has adopted ready-built copies (`adoptedReadyBuilt`): only those are built. */
   hasScript(dir: string): boolean
-  /** Whether the module is running now. A build never runs under it. */
-  running(id: string): Promise<boolean>
+  /** Whether a process serves THIS copy's build now (its folder: a staged copy runs nowhere; one running source does not count). */
+  running(copy: Copy): Promise<boolean>
   /** Why nothing may be built on this machine, or null. Asked once. */
   unable?(): Promise<string | null>
   /** Where the module's log is, for the one line that says a build failed. */
@@ -305,7 +305,7 @@ export class ModuleBuilds {
     }
     const failedBefore = this.#failed.get(copy.id)
     if (!job.retry && failedBefore?.commit === commit) return { kind: 'failed', why: failedBefore.why }
-    if (job.skip?.(copy.id) || (await this.#deps.running(copy.id))) {
+    if (job.skip?.(copy.id) || (await this.#deps.running(copy))) {
       this.#deferred.set(copy.id, copy)
       return { kind: 'deferred' }
     }
@@ -344,24 +344,8 @@ export class ModuleBuilds {
   }
 }
 
-/**
- * Whether `dir` is `root` or inside it, both read through their links. What
- * makes a registered module an installed copy (`installsDir`), and so the only
- * kind that is ever built here: a checkout somebody registered from their own
- * folder keeps its Vite.
- */
-export function isUnder(dir: string, root: string): boolean {
-  const real = (path: string) => {
-    try {
-      return realpathSync(path)
-    } catch {
-      return path
-    }
-  }
-  const inside = real(dir)
-  const under = real(root)
-  return inside === under || inside.startsWith(`${under}/`)
-}
+/* Whether `dir` is `root` or inside it, both read through their links (`realPaths.ts`). */
+export { isUnder } from './realPaths.ts'
 
 /**
  * The marker a module's `run.sh` writes after an install that succeeded, and

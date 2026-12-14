@@ -21,7 +21,9 @@ import { followInstances, settleSwap } from './instanceState.ts'
  *
  * The page, `POST /host/space-kehikot`, which is `pageOnly` (`kehikkoRoutes.ts`): the person's swap. And
  * the creation of a space, once, with the kehikko its creator chose (`newSpaceKehikko.ts`, reached by
- * `edit_space` create and the page's new space). No MCP tool swaps a space's kehikko: an agent offers a
+ * `edit_space` create and the page's new space). A parent space's conversation swaps one of its sub-spaces'
+ * through `edit_space` swap (`swapSpaceKehikko.ts`), by this same `remember`, logged as its act with Take back,
+ * which puts back exactly the row that was there (`forget` when there was none). Any other agent offers a
  * jump, and the person takes it. A space moved or removed by whoever edits the spaces (`spaceChanges.ts`)
  * takes its row along, or away (`follow`).
  */
@@ -81,6 +83,25 @@ export class SpaceKehikot {
          on conflict (project, space) do update set kehikko = excluded.kehikko, at = excluded.at`,
       )
       .run(project, space, kehikko, this.clock())
+    return true
+  }
+
+  /** The key of the kehikko a space has as its OWN (its row), or null when it uses the one above it. */
+  ownOf(project: number, space: string): string | null {
+    return this.db.query<{ kehikko: string }, [number, string]>('select kehikko from space_kehikot where project = ? and space = ?').get(project, space)?.kehikko ?? null
+  }
+
+  /**
+   * A space's own kehikko let go: it uses the one above it again. Its module instances are settled to that one, as
+   * `remember` settles a swap. False when it had none of its own.
+   */
+  forget(project: number, space: string): boolean {
+    if (this.ownOf(project, space) === null) return false
+    const path = space === '' ? [] : space.split('/')
+    const from = this.of(project, path)?.id ?? null
+    this.db.query('delete from space_kehikot where project = ? and space = ?').run(project, space)
+    const to = this.of(project, path)
+    if (to && from !== null) settleSwap(this.db, project, space, from, to.id, this.clock)
     return true
   }
 

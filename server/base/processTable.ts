@@ -55,14 +55,19 @@ export function parseListeners(text: string): Map<number, number> {
   return out
 }
 
-export async function runQuiet(argv: string[]): Promise<string | null> {
+/**
+ * Run a program and get what it printed, or null when it failed. With `printed`, what it printed is
+ * kept even when it exits with an error: `lsof -a -p <pids>` exits 1 when any one of the pids has no
+ * socket, which in a list of a hundred always one has.
+ */
+export async function runQuiet(argv: string[], how: { printed?: boolean } = {}): Promise<string | null> {
   return untraced(async () => {
     try {
       const child = Bun.spawn(argv, { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
       const timer = setTimeout(() => child.kill(), 5000)
       const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
       clearTimeout(timer)
-      return code === 0 ? text : null
+      return code === 0 || (how.printed && text) ? text : null
     } catch {
       return null
     }

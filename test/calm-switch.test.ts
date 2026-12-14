@@ -11,7 +11,9 @@ import {
   deadline,
   due,
   finish,
+  INSTANT,
   preparingMs,
+  released,
   foldsOnlyChanged,
   held,
   interactive,
@@ -189,16 +191,18 @@ describe('the switch, phase by phase', () => {
 
   test('the hook holds a timer of its own to the deadline, and the canvas wrapper never takes the pointer', () => {
     const hook = readFileSync(new URL('../src/canvas/useCalmSwitch.ts', import.meta.url), 'utf8')
-    expect(hook).toMatch(/return deadlineTimer\(stateRef, drawn, timing, move\)/)
-    expect(hook).toMatch(/const next = finish\(at, now\(\), timing\)\s*move\(next\)/)
+    expect(hook).toMatch(/return deadlineTimer\(stateRef, drawn, timing, move, glides\)/)
+    expect(hook).toMatch(/const next = finish\(at, now\(\), timing, glides\)\s*move\(next\)/)
     expect(hook).toMatch(/timer = setTimeout\(fire, Math\.max\(0, deadline\(at, timing\) - now\(\)\)\)/)
     /* An arriving not yet drawn is given a moment to be, once; then the timer finishes it whatever was drawn. */
     expect(hook).toMatch(/at\.phase === 'arriving' && drawn\.current !== 'arriving' && !waited/)
     /* A frame or a timer armed for a phase the switch has left, before that move was drawn, does nothing: no phase is skipped undrawn. */
     expect(hook).toMatch(/const tick = \(\) => \{[^}]*if \(stateRef\.current\.phase !== phase\) return/)
     const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-    /* Released pages go where the containers are now, measured before the paint, not a frame later. */
-    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(calm\.phase === 'arriving'\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
+    /* Released pages go where the containers are now, measured before the paint, not a frame later — arriving, and
+       shown, which a cut ("Switch instantly") goes to straight from preparing. */
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*if \(released\(calm\.phase\)\) measure\(\)\s*\}, \[calm\.phase, measure\]\)/)
+    expect((['preparing', 'leaving', 'arriving', 'shown'] as const).filter(released)).toEqual(['arriving', 'shown'])
     /* The layers themselves are drawn by `CanvasSurface`. */
     const surface = readFileSync(new URL('../src/app/CanvasSurface.tsx', import.meta.url), 'utf8')
     const wrapper = /<div\s+ref=\{calm\.incomingRef\}[^>]*>/.exec(surface)?.[0] ?? ''
@@ -306,6 +310,32 @@ describe('what each layer looks like', () => {
       const look = looks({ ...run.state, phase }, STILL)
       expect([look.incoming.blur, look.outgoing.blur, look.pages.blur]).toEqual([undefined, undefined, undefined])
     }
+  })
+
+  test('"Switch instantly": the same waiting, then a cut — preparing straight to shown, in a glide too', () => {
+    expect(timingFor(false, true)).toBe(INSTANT)
+    expect(timingFor(true, true)).toBe(INSTANT)
+    expect(INSTANT.capMs).toBe(TIMING.capMs)
+    expect(INSTANT.settledFrames).toBe(TIMING.settledFrames)
+    /* Not shown before it has settled… */
+    const run = frames(ask(shown(0), 0, true), 0, [null, 'a', 'a', 'a'], INSTANT)
+    expect(run.phases).toEqual(['preparing', 'preparing', 'preparing', 'shown'])
+    /* …nor a moment before, while the layout still moves. */
+    expect(frames(ask(shown(0), 0, true), 0, ['a', 'b', 'c', 'd'], INSTANT).phases).toEqual(['preparing', 'preparing', 'preparing', 'preparing'])
+    /* A glide is a cut as well: what is on both kehikot is put in its new place, with the chrome, at once. */
+    const glided = step({ ...ask(shown(0), 0, true), drawn: 0, last: 'a', still: 1 }, 40, 'a', INSTANT, () => true)
+    expect(glided.phase).toBe('shown')
+    /* The cap: held at most `capMs` from the press, then shown — never left preparing, never half-faded. */
+    const capped = finish(ask(shown(0), 0, true), INSTANT.capMs, INSTANT)
+    expect(capped.phase).toBe('shown')
+    expect(preparingMs({ outgoing: true }, INSTANT)).toBe(INSTANT.capMs)
+    expect(due(ask(shown(0), 0, true), 0, INSTANT)).toBe(INSTANT.capMs)
+    /* While preparing, what is on screen is the kehikko being left, whole and still; at shown every layer is plain. */
+    const preparing = looks(ask(shown(0), 0, true), INSTANT)
+    expect(preparing.outgoing.opacity).toBe(1)
+    expect(preparing.pages.opacity).toBe(1)
+    expect(preparing.incoming.opacity).toBe(0)
+    for (const layer of Object.values(looks(run.state, INSTANT)).filter((one) => 'opacity' in one)) expect(layer).toEqual(expect.objectContaining({ ms: 0 }))
   })
 
   test('as a style: a blur is a filter animated with the opacity, and no blur is no filter at all', () => {

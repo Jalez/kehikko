@@ -3,7 +3,7 @@ import type { Presence } from './registry.ts'
 
 /**
  * "Restart module", a row the host draws in every container's Container menu
- * (`FrameRows` in `canvas/HeaderMenus.tsx`, the `restart` entry of
+ * (`FrameRows` in `canvas/FrameMenu.tsx`, the `restart` entry of
  * `FRAME_ENTRIES`), and so in the one "⋯" when the header is narrow.
  *
  * It is the host's, for every module, whatever the module declared: the module
@@ -18,6 +18,8 @@ import type { Presence } from './registry.ts'
  */
 
 export const RESTART_LABEL = 'Restart module'
+/** The row after its first press: the second restarts, and what the module was busy with ends. */
+export const RESTART_ARMED = 'Press again: it ends what the module is doing'
 
 /** Said on the row of a module this host did not start. Also the server's sentence. */
 export const STARTED_OUTSIDE = 'Started outside Kehikot: restart it where it runs'

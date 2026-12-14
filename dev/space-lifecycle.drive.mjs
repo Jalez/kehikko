@@ -10,6 +10,7 @@
  * list stays on Results where it now is, while the project still stands on Methods. Then Results is deleted again,
  * and "Delete permanently…" asks once and deletes it for good.
  */
+import { hereName, openAllSpaces, openProjects, projectName, untilHere } from './bar-controls.mjs'
 import { bootHost, fixtureEpic, scratch } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -58,18 +59,16 @@ async function drive(kind, first) {
   page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  const picker = page.locator('button[aria-label="the space this project is on"]')
-  const projectName = await page.locator('button[aria-label="switch project"]').innerText()
-  if (!projectName.includes('project-a')) {
-    await page.locator('button[aria-label="switch project"]').click()
+  if (!(await projectName(page)).includes('project-a')) {
+    await openProjects(page, CEILING)
     await page.locator('[role="menuitem"]', { hasText: 'project-a' }).first().click()
   }
-  await page.waitForFunction(() => document.querySelector('button[aria-label="the space this project is on"]')?.textContent?.includes('Methods'), null, { timeout: CEILING })
+  await untilHere(page, 'Methods', CEILING)
   const shot = async (name) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${kind}.png` })
   }
   const open = async () => {
-    if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await picker.click()
+    if (!(await page.locator('[data-space-picker]').isVisible().catch(() => false))) await openAllSpaces(page, CEILING)
     await page.locator('[data-space-picker]').waitFor({ state: 'visible', timeout: CEILING })
     /* The list opens at the space the person is in; these rows are Root's, one step up. */
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
@@ -127,7 +126,9 @@ async function drive(kind, first) {
   const heads = await page.evaluate(() => (clearInterval(window.__headsTimer), window.__heads.map(([t, h]) => `${t} ${h}`).join(' → ')))
   expect(moved, `${kind}: after Move to… Methods the list stays on Results, now Methods › Results (${heads})`)
   expect(shape(await tree()) === 'methods(results)', `${kind}: the tree has Results under Methods (${shape(await tree())})`)
-  expect((await picker.innerText()).includes('Methods') && !(await picker.innerText()).includes('Results'), `${kind}: the project still stands on Methods (${(await picker.innerText()).trim()})`)
+  /* Where the page stands is the breadcrumbs' last part now (`bar-controls.mjs`), not the old picker's button. */
+  const here = (await hereName(page)).trim()
+  expect(here.includes('Methods') && !here.includes('Results'), `${kind}: the project still stands on Methods (${here})`)
   await shot('lifecycle-moved')
 
   /* Delete permanently…: only from Deleted, asking once. */
@@ -144,7 +145,7 @@ async function drive(kind, first) {
   expect(gone.deleted.length === 0, `${kind}: the host holds no deleted space (${JSON.stringify(gone.deleted)})`)
 
   /* For the next browser: Results again, beside Methods. */
-  fixtureEpic(a.path, 'results', 'Results')
+  await fixtureEpic(a.path, 'results', 'Results')
   await context.close()
   await browser.close()
 }

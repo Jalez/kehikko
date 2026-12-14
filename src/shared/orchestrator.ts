@@ -21,14 +21,20 @@ export type ParentCount = keyof typeof ORCHESTRATOR_SETTINGS
 
 /** What the person set, each inside its bounds: one set per project, for every parent's subtree. */
 export interface ParentSettings {
-  /** Runs parents started that are at work at once, counted under the topmost running parent (1–10, 3). */
+  /** Runs parents started that are at work at once, counted under the topmost running parent (bounds in `ORCHESTRATOR_SETTINGS`: 1–100, 3). */
   atWork: number
-  /** Starts by parents in an hour, counted the same way (1–30, 8). */
+  /** Starts by parents in an hour, counted the same way (1–300, 8). What the person types past the bounds is refused in words (`countRead.ts`). */
   startsAnHour: number
   /** How deep a start may start again (1–3, 2): 1 is only the parent itself; 2 lets what it started start once more. */
   depth: number
   /** "A space's conversation may answer questions its sub-spaces meant for me": off unless the person turns it on. */
   answersForMe: boolean
+  /**
+   * Messages one conversation may send a minute and an hour (`send_message`, #776): a whole number from 1 with no fixed
+   * most, or null for Off. Kept apart, in `message_limits` (`server/messages/messageLimits.ts`); absent from an older host.
+   */
+  messagesPerMinute?: number | null
+  messagesPerHour?: number | null
 }
 
 export const PARENT_DEFAULTS: ParentSettings = {
@@ -43,15 +49,6 @@ export function parentCountOf(which: ParentCount, value: unknown): number | null
   if (typeof value !== 'number' || !Number.isInteger(value)) return null
   const bounds = ORCHESTRATOR_SETTINGS[which]
   return value >= bounds.min && value <= bounds.max ? value : null
-}
-
-/** What the person typed, clamped inside the bounds, or null when it is not a number. */
-export function parentCountFromInput(which: ParentCount, text: string): number | null {
-  if (text.trim() === '') return null
-  const n = Number(text)
-  if (!Number.isFinite(n)) return null
-  const bounds = ORCHESTRATOR_SETTINGS[which]
-  return Math.min(bounds.max, Math.max(bounds.min, Math.round(n)))
 }
 
 /** A change the settings route takes: any of the three numbers, and the answering switch. Anything else is refused whole. */
@@ -69,13 +66,17 @@ export function parentChange(body: unknown): { ok: true; change: ParentChange } 
     } else if (key === 'answersForMe') {
       if (typeof value !== 'boolean') return { ok: false, why: 'answersForMe is true or false.' }
       change.answersForMe = value
+    } else if (key === 'messagesPerMinute' || key === 'messagesPerHour') {
+      /* Off (null), or any whole number from 1: no fixed most (#776, as #741 asked of the run limits). */
+      if (value !== null && !(typeof value === 'number' && Number.isSafeInteger(value) && value >= 1)) return { ok: false, why: `${key} is Off (null) or a whole number from 1.` }
+      change[key] = value
     } else return { ok: false, why: `${key.slice(0, 40)} is not a setting of spaces that run their sub-spaces.` }
   }
   return { ok: true, change }
 }
 
 /** The kinds of act a parent logs; every one but an answer can be taken back. */
-export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer'] as const
+export const PARENT_LOG_ACTS = ['start', 'link', 'watch', 'answer', 'close', 'cancel', 'kehikko', 'kehikko-name', 'kehikko-removed'] as const
 export type ParentLogAct = (typeof PARENT_LOG_ACTS)[number]
 
 /** An open watch, as the page lists it. */
@@ -326,7 +327,7 @@ const PARENT_SAYS_BACK = { answer: 'An answer cannot be taken back.' } as const
 
 /** The line under a parent's act in the Inbox, with Take back (`inbox.undo`): only the host's own `act:<n>` items. */
 export const parentActAfter = (entry: { module: string; id: string; origin?: string }): { said: string; undo: boolean } | undefined =>
-  entry.module === PARENT_INBOX_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Take back undoes it: a start stops its run, a link is removed, a watch ends.', undo: true } : undefined
+  entry.module === PARENT_INBOX_MODULE && isHostQuestion(entry, 'undo') ? { said: 'Take back undoes it: a start stops its run, a link is removed, a watch ends, a cancelled start goes back in the queue.', undo: true } : undefined
 
 /**
  * The host's own Inbox list of parents (`HOST_LISTS`): every act of a parent space's conversation (`parentActItem`,
@@ -336,7 +337,7 @@ export const parentActAfter = (entry: { module: string; id: string; origin?: str
 export const PARENT_INBOX_MODULE = 'kehikko.orchestrator'
 export const PARENT_INBOX_BY = 'Kehikot'
 
-/** What Settings › Project and a space's own menu in the space picker say of parent spaces. */
+/** What Project settings › Sub-space runs and a space's own menu in the space picker say of parent spaces. */
 export const PARENT_WORDS = {
   heading: 'Spaces that run their sub-spaces',
   lead:

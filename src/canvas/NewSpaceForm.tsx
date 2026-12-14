@@ -12,12 +12,19 @@ import type { NewSpaceKehikko, SpaceEditAsked } from './spaceEdits.ts'
  * check is the protocol's (`summaryRefusal`), the same one the server holds every way in to.
  */
 
-/** The choice of a new space's kehikko, as the select holds it: '' for a new empty one, `use:<key>`, `from:<key>`. */
+/**
+ * The choice of a new space's kehikko, as the select holds it: '' for its parent's (nothing is made), `new` for a new
+ * empty one, `use:<key>`, `from:<key>`.
+ */
 export function newSpaceKehikkoOf(value: string): NewSpaceKehikko | undefined {
+  if (value === NEW_EMPTY) return {}
   if (value.startsWith('use:')) return { use: value.slice(4) }
   if (value.startsWith('from:')) return { from: { kehikko: value.slice(5) } }
   return undefined
 }
+
+/** The select's value for a new empty kehikko. */
+export const NEW_EMPTY = 'new'
 
 /** A new space asked for: its parent, its name, what it provides, and its kehikko when one was chosen. */
 export function createAsked(parent: string[], name: string, summary: string, choice: string): SpaceEditAsked {
@@ -114,8 +121,8 @@ export function SummaryBox({
 }
 
 /**
- * Beside a new space's name: which kehikko it starts with — a new empty one (the default), one of the project's
- * kehikot, or a new one made from one of them (`newSpaceKehikkoOf`).
+ * Beside a new space's name: which kehikko it starts with — its parent's (the default: nothing is made), a new empty
+ * one, one of the project's kehikot, or a new one made from one of them (`newSpaceKehikkoOf`).
  */
 export function NewSpaceKehikkoSelect({
   value,
@@ -139,7 +146,8 @@ export function NewSpaceKehikkoSelect({
       data-new-space-kehikko=""
       className="border-input bg-background h-6 rounded-md border px-1 text-xs"
     >
-      <option value="">its kehikko: a new empty one</option>
+      <option value="">its kehikko: the parent space’s</option>
+      <option value={NEW_EMPTY}>a new empty one</option>
       {kehikot.length ? (
         <>
           <optgroup label="use one of this project’s">

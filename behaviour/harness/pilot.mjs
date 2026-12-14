@@ -29,7 +29,7 @@ const ops = {
   goto: async ({ url }) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     /* The bar is drawn once the page has heard from its host; a kehikko with nothing on it has no frames. */
-    await page.waitForSelector('button[aria-label="the space this project is on"]:not([disabled])', { timeout: 30_000 })
+    await page.waitForSelector('[data-crumb-current]:not([disabled])', { timeout: 30_000 })
   },
   click: async (said) => {
     await locate(said).click({ timeout: CEILING })

@@ -15,7 +15,7 @@ import { setSpaceChanges } from '../server/projects/spaceChanges.ts'
  * The links between spaces (protocol 2.121.0): `.kehikot/host/space-links.json`, its one writer, how it follows a
  * space's move and removal, a file that will not read left alone, the states worked out from it and the plans, what
  * `read_canvas` says of a space's links, and the source guard that only the host writes the file. An agent's links
- * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`); the door has no link tool.
+ * reach it through a module's server (`spaces.link`, `test/space-map.test.ts`) or the door's `link_spaces` (`test/link-spaces.test.ts`), one edit.
  */
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-links-')))
@@ -294,9 +294,9 @@ describe('only the host writes the links file', () => {
     expect(naming.sort()).toEqual(['server/base/treeReading.ts', 'server/projects/spaceLinks.ts'])
     expect(readFileSync(join(repo, 'server/base/treeReading.ts'), 'utf8')).not.toMatch(/\b(writeFile|rename|unlink|rm)(Sync)?\(/)
     const writing = sources.filter((path) => /\beditSpaceLinks\(|\bfollowSpaceLinks\(/.test(readFileSync(path, 'utf8'))).map((path) => relative(repo, path)).sort()
-    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route).
+    /* The orchestrator's log removes a link it made on the person's Take back (protocol 2.122.0, a page-only route; `takeBackLink.ts`).
        `spaceMap.ts`: a module's `spaces.link` (protocol 2.132.0), the person's from the page-only route, an agent's for its conversation. */
-    expect(writing).toEqual(['server/agents/orchestrator/orchestration.ts', 'server/answers/spaceMap.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
+    expect(writing).toEqual(['server/agents/orchestrator/takeBackLink.ts', 'server/answers/spaceMap.ts', 'server/projects/spaceLinks.ts', 'server/server.ts'])
     /* The page never writes it: it presses through the page-only route. */
     const page = sources.filter((path) => path.includes(`${join(repo, 'src')}`) && /writeFileSync|space-links/.test(readFileSync(path, 'utf8')))
     expect(page).toEqual([])

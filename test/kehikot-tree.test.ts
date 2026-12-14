@@ -292,7 +292,7 @@ describe('a .kehikot git tracks: offered, never moved by itself', () => {
     const { addProject, projectById } = await import('../server/projects/projects.ts')
     const { Inbox } = await import('../server/inbox/inbox.ts')
     const { TREE_INBOX_MODULE, TREE_OFFER_ID, TREE_OFFER_SAYS, treeOfferDesk } = await import('../server/inbox/treeOffer.ts')
-    const { waitsForTreeMove } = await import('../server/projects/treeMigration.ts')
+    const { treeWait } = await import('../server/projects/treeMigration.ts')
     const git = (cwd: string, ...args: string[]): string =>
       execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe', encoding: 'utf8' })
 
@@ -311,7 +311,7 @@ describe('a .kehikot git tracks: offered, never moved by itself', () => {
       expect(treeSwitched(dir)).toBe(false)
       /* (Adding it may have kept project.json out of git in .gitignore, as it always did; nothing under .kehikot moved.) */
       expect(git(dir, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((one) => one.includes('.kehikot/'))).toEqual([])
-      expect(waitsForTreeMove(dir)).toBe(true)
+      expect(treeWait(dir)).toEqual({ kind: 'tracked' })
       expect(waited).toContain(dir)
 
       const offer = treeOfferDesk({ inbox, projectById: (id) => projectById(db, id), changed: () => {}, by: 'Kehikot' })

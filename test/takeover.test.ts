@@ -55,9 +55,15 @@ function fake(over: Partial<World>): { os: Processes; world: World } {
     async groupOf(pid) {
       return world.groups[pid] ?? null
     },
+    async commandOf() {
+      return null
+    },
     signalGroup(pgid, signal) {
       world.signals.push([pgid, signal])
       if (signal === world.freesOn || signal === 'SIGKILL') world.listener = null
+    },
+    signal() {
+      throw new Error('takeOver signals a group, never one process')
     },
     async portFree() {
       return world.listener === null

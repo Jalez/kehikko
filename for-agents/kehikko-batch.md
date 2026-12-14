@@ -1,0 +1,2 @@
+- `edit_space` swap takes paths: [...] to swap several spaces to one kehikko in one act; `edit_kehikko` takes kehikot: [...] with remove: true. One Inbox item and one Take back each.
+- Neither swaps nor kehikko renames and removals are paced any more; every other guard holds.

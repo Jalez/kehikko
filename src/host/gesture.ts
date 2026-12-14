@@ -68,8 +68,43 @@ export class FramePresses {
     return at !== undefined && now >= at && now - at <= this.#ms
   }
 
+  /** When this page last saw a press into `id`'s frame, or nothing. */
+  lastAt(id: string): number | undefined {
+    return this.#at.get(id)
+  }
+
   forget(id: string): void {
     this.#at.delete(id)
+  }
+}
+
+/**
+ * The acts one press backs once (protocol 2.172.0's batch acts: several refs moved or untracked at a time). Any other
+ * request is fresh for as long as the press is, as before.
+ */
+export const ONE_ACT_METHODS: ReadonlySet<string> = new Set(['inbox.adoptMany', 'inbox.untrackMany'])
+
+/**
+ * How long a press spent on a one-act method stays spent: longer than either witness keeps a press fresh (the browser's
+ * transient activation, `FRESH_PRESS_MS`), so the same press can never back a second act. A new press seen since lifts it.
+ */
+export const SPENT_PRESS_MS = 10_000
+
+/**
+ * One press, one act. A request for a one-act method is taken on a fresh press only when that press was not spent on
+ * one already: a press this page saw into the frame after the last one-act request, or no such request within
+ * `SPENT_PRESS_MS`. It never makes a press fresher or longer-lived than `pressFreshFor` says; it only spends it.
+ */
+export class SpentPresses {
+  readonly #spent = new Map<string, number>()
+
+  take(id: string, method: string, pressed: boolean, presses: Pick<FramePresses, 'lastAt'> = framePresses, now: number = Date.now()): boolean {
+    if (!pressed || !ONE_ACT_METHODS.has(method)) return pressed
+    const spent = this.#spent.get(id)
+    const seen = presses.lastAt(id)
+    if (spent !== undefined && now - spent < SPENT_PRESS_MS && !(seen !== undefined && seen > spent)) return false
+    this.#spent.set(id, now)
+    return true
   }
 }
 

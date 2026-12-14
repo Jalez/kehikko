@@ -230,6 +230,19 @@ describe('reading and updating an installed bundle', () => {
     expect(reading.blocked).toBeNull()
   })
 
+  test('read without a fetch, as the host’s first look is, it asks nothing of GitHub: the installed need is in its bundle', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') } })
+    await installed(root, gh, 'v1.0.0')
+    gh.asked.length = 0
+    /* A fresh desk is a host just started: nothing it read before is kept. */
+    const reading = await readCheckout(placeIn(root, gh), false)
+    if ('error' in reading) throw new Error(reading.error)
+    expect(reading.release?.installed).toBe('v1.0.0')
+    expect(reading.release?.target).toBeNull()
+    expect(gh.asked).toEqual([])
+  })
+
   test('an update downloads and checks BEFORE the module is stopped, then swaps', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })

@@ -1,4 +1,6 @@
-import { LIMITS, epicPartsOf, spaceAt, spaceSaid } from 'kehikot-module-protocol'
+import { spaceSaid } from 'kehikot-module-protocol'
+
+import { refsHeldAt, spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 
 import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
@@ -73,7 +75,8 @@ export const adoptItem = kehikkoTool({
       + 'project, at any depth, by the space’s path of ids from read_canvas (e.g. ["auth", "login"]). The '
       + 'conversations that confidently worked on it (created it, pushed its branch, worked on that branch) and '
       + 'are filed nowhere come along by themselves; name others in conversations (their session ids) to bring '
-      + 'them too. One filed under another place is never moved. Or, only when the person said so, track: false: '
+      + 'them too. One filed under another place is never moved. An item already placed by adoption moves to another '
+      + 'space with move: true (e.g. down into a sub-space made after it was placed); its conversations stay where they are. Or, only when the person said so, track: false: '
       + 'Kehikot tells nothing more about the item. Each is said on the item’s line in the person’s Inbox, with '
       + 'an Undo that is theirs. Ask the person before placing an item you are not sure of; a space that does not '
       + 'exist yet is made with edit_space first, when the person agrees. Never write .kehikot files by hand.',
@@ -82,7 +85,8 @@ export const adoptItem = kehikkoTool({
       properties: {
         ...KEHIKKO_PROPERTY,
         ref: { type: 'string', description: 'The item’s ref, exactly as read_unadopted prints it.' },
-        space: { type: 'array', items: { type: 'string' }, description: 'The space’s path of ids from the top, as read_canvas prints it.' },
+        space: { type: ['array', 'string'], items: { type: 'string' }, description: 'The space’s path of ids from the top (["auth", "login"] or "auth/login"), or one id when it names one space, as read_canvas prints it. Root holds no items of its own.' },
+        move: { type: 'boolean', description: 'true: the item is already in a space by adoption, and moves to space. Leave out to adopt an item no space holds.' },
         conversations: { type: 'array', items: { type: 'string' }, description: 'Session ids of other conversations that worked on it, to bring along. Optional.' },
         track: { type: 'boolean', description: 'false: do not adopt, and tell nothing more about this item (only when the person said so). Leave out to adopt.' },
       },
@@ -101,8 +105,10 @@ export async function adoptAt(door: Door, canvas: Canvas, args: Record<string, u
   const ref = typeof args.ref === 'string' && args.ref.length <= 400 ? args.ref.trim() : ''
   if (!ref) return { text: 'adopt_item needs ref: the item’s ref, exactly as read_unadopted prints it.', failed: true }
   const id = door.adoption.idOf(project.id, ref)
+  if (args.move !== undefined && args.move !== true) return { text: 'move takes true (move an item already placed by adoption), or is left out to adopt one.', failed: true }
+  if (args.move === true) return moveAt(door, project, id, ref, args)
   if (!id || !door.adoption.unadopted(project.id).some((one) => one.id === id)) {
-    return { text: `${ref} is not waiting to be adopted in ${project.name}: read_unadopted lists the items that are, spelled as adopt_item takes them.`, failed: true }
+    return { text: `${ref} is not waiting to be adopted in ${project.name}: read_unadopted lists the items that are, spelled as adopt_item takes them. One already in a space moves with move: true.`, failed: true }
   }
   if (args.track !== undefined && args.track !== false) return { text: 'track takes false (do not track this item), or is left out to adopt it.', failed: true }
   if (args.track === false) {
@@ -110,13 +116,41 @@ export async function adoptAt(door: Door, canvas: Canvas, args: Record<string, u
     const out = door.adoption.untrack(project.id, id)
     return out.outcome === 'done' ? { text: `Not tracked: ${ref}. Kehikot tells nothing more about it here; the person can undo it on its line in the Inbox.`, failed: false } : { text: out.why, failed: true }
   }
-  const ids = Array.isArray(args.space) && args.space.every((one) => typeof one === 'string') ? (args.space as string[]) : null
-  if (!ids || !ids.length || ids.length > LIMITS.SPACE_DEPTH) return { text: 'adopt_item needs space: the path of ids of a space, from the top, as read_canvas prints it (the project itself holds no refs).', failed: true }
-  const path = spaceAt(spaceTree(project.path), ids)
-  if (!path) return { text: `${project.name} has no space ${ids.join(' › ')}. read_canvas lists the tree of spaces with each one’s path of ids; make a new one with edit_space when the person agrees.`, failed: true }
+  const at = spaceOfItem(project, args)
+  if (!at.ok) return { text: at.why, failed: true }
+  const { ids, path, held } = at
   const said: unknown[] | null = args.conversations === undefined ? [] : Array.isArray(args.conversations) ? args.conversations : null
   if (said === null || said.length > 20 || !said.every((one) => typeof one === 'string' && one.length > 0 && one.length <= 128)) return { text: 'conversations is a list of at most 20 session ids.', failed: true }
-  const out = await door.adoption.adopt(project.id, id, ids[0]!, epicPartsOf(ids).parts, canvas.key, said as string[], ids.length > 1 ? ids : null)
+  const out = await door.adoption.adopt(project.id, id, held.epic, held.parts, canvas.key, said as string[], ids)
   if (out.outcome !== 'adopted') return { text: out.why || `${ref} was not adopted.`, failed: true }
   return { text: `${ref} is in ${spaceSaid(path)} now. ${out.said}. The person can undo it on its line in the Inbox.`, failed: false }
+}
+
+/**
+ * The space an item goes to, by the tree (`spaceAddress.ts`): the `space` argument as every tool reads it, and where
+ * the tree keeps refs filed there — the space's holding key, so a space moved under another parent is reached by its
+ * path as read_canvas shows it (#701). Root holds no refs of its own.
+ */
+function spaceOfItem(project: { name: string; path: string }, args: Record<string, unknown>) {
+  const asked = spaceArgOf(args)
+  if (!asked) return { ok: false as const, why: 'adopt_item needs space: the path of ids of a space, from the top, as read_canvas prints it (the project itself holds no refs).' }
+  const tree = spaceTree(project.path)
+  const found = spaceNamed(tree, asked)
+  if (!found.ok) return { ok: false as const, why: `${found.why} read_canvas lists the tree of spaces with each one’s path of ids; make a new one with edit_space when the person agrees.` }
+  const held = refsHeldAt(tree, found.ids)
+  if (!held) return { ok: false as const, why: `Root, ${project.name} itself, holds no items of its own: name the space under it that the item belongs to.` }
+  return { ok: true as const, ids: found.ids, path: found.path, held }
+}
+
+/** `adopt_item` with move: an item an adopt placed, moved to another space (#703), said on its line with an Undo. */
+function moveAt(door: Door, project: { id: number; name: string; path: string }, id: string | null, ref: string, args: Record<string, unknown>): { text: string; failed: boolean } {
+  if (!door.adoption?.move) return { text: 'This host does not move adopted items.', failed: true }
+  if (!id) return { text: `${ref} names no tracker item Kehikot holds in ${project.name}.`, failed: true }
+  if (args.track !== undefined || args.conversations !== undefined) return { text: 'move takes ref and space only: the conversations brought with it stay where they are.', failed: true }
+  const at = spaceOfItem(project, args)
+  if (!at.ok) return { text: at.why, failed: true }
+  const where = spaceSaid(at.path)
+  const out = door.adoption.move(project.id, id, at.held.epic, at.held.parts, where)
+  if (out.outcome !== 'adopted') return { text: out.why || `${ref} was not moved.`, failed: true }
+  return { text: `${ref} is in ${where} now. ${out.said}. Its conversations stay where they are filed. The person can undo it on its line in the Inbox.`, failed: false }
 }

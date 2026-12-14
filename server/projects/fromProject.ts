@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { containersOf } from '../../src/shared/layouts.ts'
-import { copiedPlacements, takeIn, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '../../src/shared/fromProject.ts'
+import { copiedPlacements, copyName, takeIn, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '../../src/shared/fromProject.ts'
 import { projectVisitKey } from '../../src/shared/pickerOrder.ts'
 import { createCanvas, editCanvas, listCanvases, type Canvas } from './canvases.ts'
 import { editKehikkoSettings, readKehikkoSettings } from './kehikkoSettings.ts'
@@ -69,7 +69,8 @@ export interface Copied {
 
 /**
  * Make a kehikko in project `into` from kehikko `from`, with the groups `take` ticks. `name` empty is
- * the source's name. Refused with a sentence when either end is not there; nothing is written then.
+ * the source's name — or, in the source's own project, "<name> (copy)" (`copyName`). Refused with a
+ * sentence when either end is not there; nothing is written then. The source is never written.
  */
 export function copyKehikko(
   db: Database,
@@ -83,10 +84,13 @@ export function copyKehikko(
   const take = takeIn(ask.take)
   const fromProject = source.project === null ? null : projectById(db, source.project)
   const fromPath = fromProject && !fromProject.missing ? fromProject.path : null
-  const name = typeof ask.name === 'string' && ask.name.trim() ? ask.name : source.name
+  /* "Duplicate this kehikko": a copy beside the original, named as one (`copyName`), arrangement whole. */
+  const same = source.project === into.id
+  const taken = () => listCanvases(db).filter((one) => one.project === into.id).map((one) => one.name)
+  const name = typeof ask.name === 'string' && ask.name.trim() ? ask.name : same ? copyName(source.name, taken()) : source.name
 
   const made = createCanvas(db, name, into.id)
-  const placements = copiedPlacements(source.placements)
+  const placements = copiedPlacements(source.placements, same)
   const canvas = editCanvas(db, made.id, { placements, ...(take.general ? { connections: source.connections } : {}) }) ?? made
 
   const trouble: string[] = []

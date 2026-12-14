@@ -10,10 +10,9 @@ import { parseListeners, parsePs, runQuiet, type Proc } from './processTable.ts'
  * ## How
  *
  * A request on loopback comes from a TCP connection whose other end is a port on this computer
- * (`server.requestIP`). The process holding that port is the caller: `netstat -anv -p tcp` lists
- * every connection with the pid of its process, as a person, in a few milliseconds (macOS); where
- * it does not say pids, `lsof -nP -iTCP:<port> -sTCP:ESTABLISHED` does. Then `ps` gives the
- * process's parents, walked to the nearest owner this host knows:
+ * (`server.requestIP`). The process holding that port is the caller: `lsof -nP -iTCP:<host port>
+ * -sTCP:ESTABLISHED` lists the connections to this host's port alone, with the pid at each end. Then
+ * `ps` gives the process's parents, walked to the nearest owner this host knows:
  *
  *  - a module's processes: its group when this host started it (it is the group's leader), or
  *    everything under the process listening on its registered port when somebody else did;
@@ -32,20 +31,27 @@ import { parseListeners, parsePs, runQuiet, type Proc } from './processTable.ts'
  *
  * ## Cheap
  *
- * One `netstat` answers for every connection open at that moment, so the lookups of requests
- * arriving together share one run, and a connection kept alive is looked up once (`PEERS_MS`); so is
- * one no listing held, which a request after it would otherwise look for again every time. The
- * process table is kept for `PROCS_MS`. A request the page or a route already names, or that
- * carries a place token, needs no lookup at all.
+ * Nothing is looked up while a request is answered unless nothing else names it: a module's server
+ * asking with its pass, the page, a place token are named by the route, so `server.ts` starts a
+ * lookup only once the route has answered and named nobody. Then one `lsof` of this host's own port
+ * answers for every connection open at that moment, so the lookups of requests arriving together
+ * share one run (a listing of every connection on the computer, `netstat -anv`, was hundreds of
+ * kilobytes to read each time). A connection, once named, is answered from memory for as long as it
+ * is in use (`PEERS_MS` after its last request); so is one no listing held. A process, once named,
+ * is known by its pid for `FOUND_MS`, so its next connection asks for the pid and nothing else; a
+ * module this host started is known by the pid it started it as, with no process table. The process
+ * table itself is kept for `PROCS_MS`.
  */
 
 /** How long what is known of a connection's other end is kept: a keep-alive connection is looked up once. */
 export const PEERS_MS = 30_000
 /** How long a listing of the processes is good for; a pid not in it asks again, once. */
 export const PROCS_MS = 1500
+/** How long a process once named is known by its pid: a new connection from it asks for its pid and nothing else. */
+export const FOUND_MS = 60_000
 const PEERS_MAX = 4000
 
-/** One TCP connection's ends and the pid of the process holding it, as `netstat -anv` lists it. */
+/** One TCP connection's ends and the pid of the process holding it, as `lsof` lists it. */
 export interface NetRow {
   localHost: string
   localPort: number
@@ -53,36 +59,6 @@ export interface NetRow {
   remotePort: number
   state: string
   pid: number
-}
-
-/** `a.b.c.d.port` or `::1.port` (netstat's spelling), `*.port` for a listener. */
-function end(text: string): { host: string; port: number } {
-  const at = text.lastIndexOf('.')
-  if (at < 0) return { host: text, port: 0 }
-  const port = Number(text.slice(at + 1))
-  return { host: text.slice(0, at), port: Number.isInteger(port) ? port : 0 }
-}
-
-/**
- * `netstat -anv -p tcp`. Since macOS 11 a row ends `… rhiwat shiwat process:pid state options …`;
- * before, `… rhiwat shiwat pid epid …`. Both are read; a row with no pid is left out.
- */
-export function parseNetstat(text: string): NetRow[] {
-  const out: NetRow[] = []
-  for (const line of text.split('\n')) {
-    const match = /^tcp[46]*\s+\d+\s+\d+\s+(\S+)\s+(\S+)\s+([A-Z_0-9]+)\s+(.*)$/.exec(line.trim())
-    if (!match) continue
-    const rest = match[4]!
-    /* The name can hold spaces ("Google Chrome He"); the pid is the number after the last colon before the hex fields. */
-    const named = /^(?:\d+\s+){4}(.+?):(\d+)\s/.exec(`${rest} `)
-    const older = /^(?:\d+\s+){2}(\d+)\s+\d+/.exec(rest)
-    const pid = named ? Number(named[2]) : older ? Number(older[1]) : 0
-    if (!pid) continue
-    const local = end(match[1]!)
-    const remote = end(match[2]!)
-    out.push({ localHost: local.host, localPort: local.port, remoteHost: remote.host, remotePort: remote.port, state: match[3]!, pid })
-  }
-  return out
 }
 
 /** `lsof -nP -iTCP:<port> -sTCP:ESTABLISHED -F pn`: the pid at each connection's local end. */
@@ -261,31 +237,58 @@ export interface LookupDeps {
   /** The registered port of each module this host did not start: the process listening there is its root. */
   unstarted(): Array<{ module: string; port: number }>
   now?(): number
-  /** Whether `netstat` is tried first; false where it gives no pids (Linux). */
-  netstat?: boolean
-  /** Which pid listens on each port, where netstat cannot say: one reading shared with the sampler (`ListenerTable`). */
+  /** Which pid listens on each port, for the modules somebody else started: one reading shared with the sampler (`ListenerTable`). */
   listeners?(): Promise<Map<number, number>>
+  /**
+   * The desktop shell's front, when it holds this host's public port and passes each connection on (`front.ts`):
+   * `port` is the public port the callers connect to, `pid` the shell's process, and `client` asks the shell
+   * which caller's port is behind one of its own connections to this host (null: none it holds). A connection
+   * from the shell whose caller it cannot name is UNKNOWN, never the shell's own (#748 follow-up).
+   */
+  front?: FrontDeps
+}
+
+export interface FrontDeps {
+  port: number
+  pid(): number | null
+  client(port: number): Promise<number | null>
+}
+
+/** What was found of one connection's other end: its pid (null: no listing held it) and, once named, who it is. */
+interface Peer {
+  /** Last asked about: a connection in use stays known (`PEERS_MS` after its last request). */
+  at: number
+  /** When the listing that found it ran. */
+  listed: number
+  pid: number | null
+  /** The process named, once it was; undefined until then. */
+  found?: Found | null
 }
 
 /**
- * Peer port → the process at the other end, then its owner. One `netstat` serves every lookup
- * asked while it runs; a lookup asked after it started waits for the next one (its connection may
- * be newer than the listing).
+ * Peer port → the process at the other end, then its owner. One `lsof` of this host's own port (and the
+ * front's) serves every lookup asked while it runs; a lookup asked after it started waits for the next
+ * one (its connection may be newer than the listing). A connection named once is answered from memory
+ * for as long as it is in use, and a process named once is answered from memory for `FOUND_MS`, so a
+ * program opening a new connection asks for its port's pid and nothing else.
  */
 export class PeerLookup {
   #deps: LookupDeps
-  #peers = new Map<number, { at: number; pid: number | null }>()
+  #peers = new Map<number, Peer>()
   #running: Promise<void> | null = null
   #next: Promise<void> | null = null
+  /** Whether the running listing has asked already; until it has, a lookup joins it. */
+  #begun = false
   #procs: { at: number; list: Proc[]; owner: Map<number, string> } | null = null
   #listing: Promise<{ at: number; list: Proc[]; owner: Map<number, string> }> | null = null
   #agentPaths = new Map<number, string | null>()
-  #listeners = new Map<number, number>()
-  #netstat: boolean
+  /** Each process named, by its pid, with when: a new connection from it needs no process table. */
+  #byPid = new Map<number, { at: number; found: Found }>()
+  /** The callers' connections to the shell's front (`LookupDeps.front`), filed by the caller's port, as `#peers` is. */
+  #clients = new Map<number, { at: number; pid: number }>()
 
   constructor(deps: LookupDeps) {
     this.#deps = deps
-    this.#netstat = deps.netstat ?? process.platform === 'darwin'
   }
 
   #now(): number {
@@ -296,14 +299,32 @@ export class PeerLookup {
     return (this.#deps.run ?? runQuiet)(argv)
   }
 
-  /** Whether a connection's other end was looked for lately: found (a keep-alive connection's second request), or held by no listing. */
+  #self(): number {
+    return this.#deps.self ?? process.pid
+  }
+
+  /** Whether a connection's other end was looked for lately: found (a keep-alive connection's next request), or held by no listing. */
   known(port: number): boolean {
     const had = this.#peers.get(port)
     return had !== undefined && this.#now() - had.at < PEERS_MS
   }
 
+  /**
+   * What is already known of a connection's other end, asking nothing: the process when it was named,
+   * null when it was gone, undefined when it was never looked up. For a request something else
+   * already named (a place token), which the process only decorates.
+   */
+  peek(port: number): Found | null | undefined {
+    const had = this.#peers.get(port)
+    if (!had || this.#now() - had.at >= PEERS_MS) return undefined
+    had.at = this.#now()
+    return had.found
+  }
+
   /** One listing of the connections, filed by the client's port; shared by every lookup that asked before it began. */
   #look(): Promise<void> {
+    /* Not begun yet: joined, so the requests that arrived in the same moment share one listing. */
+    if (this.#running && !this.#begun) return this.#running
     if (this.#running) {
       this.#next ??= this.#running.then(() => {
         this.#next = null
@@ -311,34 +332,47 @@ export class PeerLookup {
       })
       return this.#next
     }
+    this.#begun = false
     this.#running = (async () => {
-      const listed = this.#netstat ? await this.#run(['netstat', '-anv', '-p', 'tcp']) : null
-      const rows = parseNetstat(listed ?? '')
+      await new Promise((done) => setTimeout(done, 0))
+      this.#begun = true
+      await this.#fileLsof(this.#now())
       const now = this.#now()
-      if (rows.length) {
-        this.#listeners.clear()
-        for (const row of rows) {
-          if (row.state === 'LISTEN' && !this.#listeners.has(row.localPort)) this.#listeners.set(row.localPort, row.pid)
-          else if (row.remotePort === this.#deps.port && isLoopback(row.remoteHost) && row.state !== 'LISTEN' && row.pid !== (this.#deps.self ?? process.pid)) {
-            this.#peers.set(row.localPort, { at: now, pid: row.pid })
-          }
-        }
-      } else {
-        /* No netstat that says pids (Linux), for good; one that did not answer this once is asked again next time. Meanwhile lsof, for the connections to this host's port. */
-        if (listed !== null) this.#netstat = false
-        for (const row of parseLsofPeers((await this.#run(['lsof', '-nP', `-iTCP:${this.#deps.port}`, '-sTCP:ESTABLISHED', '-F', 'pn'])) ?? '')) {
-          if (row.remotePort === this.#deps.port && row.pid !== (this.#deps.self ?? process.pid)) this.#peers.set(row.localPort, { at: now, pid: row.pid })
-        }
-        const listening = this.#deps.listeners
-          ? await this.#deps.listeners()
-          : parseListeners((await this.#run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pn'])) ?? '')
-        if (listening.size) this.#listeners = new Map(listening)
-      }
       if (this.#peers.size > PEERS_MAX) for (const [port, one] of this.#peers) if (now - one.at > PEERS_MS) this.#peers.delete(port)
+      if (this.#clients.size > PEERS_MAX) for (const [port, one] of this.#clients) if (now - one.at > PEERS_MS) this.#clients.delete(port)
+      if (this.#byPid.size > PEERS_MAX) for (const [pid, one] of this.#byPid) if (now - one.at > FOUND_MS) this.#byPid.delete(pid)
     })().finally(() => {
       this.#running = null
     })
     return this.#running
+  }
+
+  /**
+   * The connections to this host's port and to the front's, by one `lsof` of those ports alone: a few
+   * dozen lines, where a listing of every connection on the computer (`netstat -anv`) was hundreds of
+   * kilobytes to read on every new connection.
+   */
+  async #fileLsof(now: number): Promise<void> {
+    const self = this.#self()
+    const front = this.#deps.front
+    const ports = [this.#deps.port, ...(front ? [front.port] : [])]
+    const text = await this.#run(['lsof', '-nP', ...ports.map((port) => `-iTCP:${port}`), '-sTCP:ESTABLISHED', '-F', 'pn'])
+    const frontPid = front?.pid() ?? null
+    for (const row of parseLsofPeers(text ?? '')) {
+      if (!isLoopback(row.remoteHost)) continue
+      if (row.remotePort === this.#deps.port && row.pid !== self) {
+        const had = this.#peers.get(row.localPort)
+        /* The same connection still held by the same process keeps what was found of it. */
+        if (had && had.pid === row.pid) had.listed = now
+        else this.#peers.set(row.localPort, { at: now, listed: now, pid: row.pid })
+      } else if (front && row.remotePort === front.port && row.pid !== frontPid) this.#clients.set(row.localPort, { at: now, pid: row.pid })
+    }
+  }
+
+  /** Which pid listens on each port: the reading shared with the sampler, else one `lsof`. */
+  async #listeners(): Promise<Map<number, number>> {
+    if (this.#deps.listeners) return this.#deps.listeners().catch(() => new Map<number, number>())
+    return parseListeners((await this.#run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pn'])) ?? '')
   }
 
   /** The processes and who owns each, kept `PROCS_MS`; `fresh` asks again. */
@@ -348,11 +382,13 @@ export class PeerLookup {
       const list = parsePs((await this.#run(['ps', '-A', '-o', 'pid=,ppid=,pgid=,ucomm='])) ?? '')
       const roots = [...this.#deps.started()]
       const held = new Set(roots.map((root) => root.module))
-      for (const one of this.#deps.unstarted()) {
-        const pid = this.#listeners.get(one.port)
-        if (pid && !held.has(one.module) && pid !== (this.#deps.self ?? process.pid)) roots.push({ module: one.module, pid, group: false })
+      const unstarted = this.#deps.unstarted().filter((one) => !held.has(one.module))
+      const listening = unstarted.length ? await this.#listeners() : new Map<number, number>()
+      for (const one of unstarted) {
+        const pid = listening.get(one.port)
+        if (pid && pid !== this.#self()) roots.push({ module: one.module, pid, group: false })
       }
-      const table = { at: this.#now(), list, owner: owners(list, roots, this.#deps.self ?? process.pid) }
+      const table = { at: this.#now(), list, owner: owners(list, roots, this.#self()) }
       this.#procs = table
       return table
     })().finally(() => {
@@ -380,14 +416,52 @@ export class PeerLookup {
 
   /** The process at the other end of the connection from `port`, found and owned; null when it was gone. */
   async find(port: number): Promise<Found | null> {
+    const known = this.#peers.get(port)
+    /* A connection in use, already named: its next request asks nothing. */
+    if (known && known.found !== undefined && this.#now() - known.at < PEERS_MS) {
+      known.at = this.#now()
+      return known.found
+    }
     if (!this.known(port)) await this.#look()
-    const pid = this.#peers.get(port)?.pid ?? null
-    if (pid === null) {
-      if (!this.known(port)) this.#peers.set(port, { at: this.#now(), pid: null })
+    const peer = this.#peers.get(port)
+    if (!peer || peer.pid === null) {
+      if (!this.known(port)) this.#peers.set(port, { at: this.#now(), listed: this.#now(), pid: null, found: null })
       return null
     }
+    /* Through the shell's front: the caller behind it, asked of the shell for THIS connection every time, never the shell. */
+    const front = this.#deps.front
+    if (front && peer.pid === front.pid()) return this.#behind(front, port)
+    const found = await this.#named(peer.pid, peer.listed)
+    /* Kept on the connection only while the same listing still says it: a later one may have filed another process at this port. */
+    if (this.#peers.get(port) === peer) peer.found = found
+    return found
+  }
+
+  /**
+   * The caller behind one of the front's connections to this host: the shell's record of it says the caller's port
+   * (written before the connection's first byte was passed on, gone when it closes), and that port's process is the
+   * caller. No record, or no process at that port: null, which every reader takes as unknown.
+   */
+  async #behind(front: FrontDeps, port: number): Promise<Found | null> {
+    const client = await front.client(port).catch(() => null)
+    if (client === null) return null
+    let at = this.#clients.get(client)
+    if (!at || this.#now() - at.at >= PEERS_MS) {
+      await this.#look()
+      at = this.#clients.get(client)
+    }
+    return at ? this.#named(at.pid, at.at) : null
+  }
+
+  /** A process, found and owned; null when it was gone. */
+  async #named(pid: number, seen: number): Promise<Found | null> {
+    /* Named lately: no table. A pid is not given to another process within a minute on any system this runs on. */
+    const kept = this.#byPid.get(pid)
+    if (kept && this.#now() - kept.at < FOUND_MS) return kept.found
+    /* A module this host started, by the pid it started it as: what the host knows, no table. */
+    const root = this.#deps.started().find((one) => one.pid === pid)
+    if (root) return this.#keep({ pid, exe: '', parent: '', owner: root.module })
     /* A listing from before the connection was seen may name the pid as what it was before an `exec` (a shell that became curl). */
-    const seen = this.#peers.get(port)?.at ?? 0
     let table = await this.#table()
     if (table.at < seen || !table.list.some((proc) => proc.pid === pid)) table = await this.#table(true)
     const proc = table.list.find((one) => one.pid === pid)
@@ -395,6 +469,11 @@ export class PeerLookup {
     const up = table.list.find((one) => one.pid === proc.ppid)
     const exe = await this.#exeOf(proc)
     const parent = proc.ppid > 1 ? await this.#exeOf(up) : ''
-    return { pid, exe, parent: parent === 'launchd' ? '' : parent, owner: table.owner.get(pid) ?? null }
+    return this.#keep({ pid, exe, parent: parent === 'launchd' ? '' : parent, owner: table.owner.get(pid) ?? null })
+  }
+
+  #keep(found: Found): Found {
+    this.#byPid.set(found.pid, { at: this.#now(), found })
+    return found
   }
 }

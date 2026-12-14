@@ -113,7 +113,7 @@ describe('the sort switch in each dropdown', () => {
     store.noteVisit({ project: 4 }, 100)
     store.noteVisit({ project: 2 }, 200)
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     expect(firstWords(rows().slice(0, 3))).toEqual(['mango', 'quince', 'apple'])
   })
 
@@ -121,7 +121,7 @@ describe('the sort switch in each dropdown', () => {
     hostSays()
     store.noteVisit({ project: 4 }, 100)
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     await press(choice('A–Z'))
     expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull()
     expect(firstWords(rows().slice(0, 3))).toEqual(['apple', 'mango', 'quince'])
@@ -131,7 +131,7 @@ describe('the sort switch in each dropdown', () => {
   test('the switch is a labelled group of two, the state is checked and said in words', async () => {
     hostSays()
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     const group = document.querySelector('[role="group"][aria-label="order of projects"]')!
     expect(group.querySelectorAll('[role="menuitemradio"]').length).toBe(2)
     expect(choice('Recent').getAttribute('aria-checked')).toBe('true')
@@ -145,7 +145,7 @@ describe('the sort switch in each dropdown', () => {
   test('a change the host refuses goes back, and does not throw into the page', async () => {
     globalThis.fetch = (async () => Response.json({ ok: false, why: 'no' }, { status: 400 })) as never
     await drawProjects()
-    await openMenu('switch project')
+    await openMenu('Other projects')
     await press(choice('A–Z'))
     expect(choice('Recent').getAttribute('aria-checked')).toBe('true')
   })

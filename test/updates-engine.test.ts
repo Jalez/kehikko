@@ -294,3 +294,22 @@ describe('what is drawn', () => {
     expect(derive({ ...state, asked: 'z' }).askedDrawn).toBe(false)
   })
 })
+
+describe('an “Updated” badge that was seen', () => {
+  const updated = { kind: 'updated', note: 'Updated and restarted; anything it was running was ended.', restart: null, installFailed: null } as const
+  test('goes: the module is level again, and nothing else is forgotten', () => {
+    const state = { ...start(), check: checkOf([one('a'), one('b')]), outcomes: { a: updated, b: { kind: 'failed', why: 'no' } as const } }
+    expect(derive(state).attention.map((it) => it.id)).toEqual(['a', 'b'])
+    const after = updatesReducer(state, { type: 'updatesSeen', ids: ['a', 'b'] })
+    expect(after.outcomes).toEqual({ b: { kind: 'failed', why: 'no' } })
+    expect(derive(after).attention.map((it) => it.id)).toEqual(['b'])
+    expect(derive(after).level.map((it) => it.id)).toEqual(['a'])
+  })
+
+  test('a host update still waiting on a restart stays, and nothing seen is no change', () => {
+    const waiting = { ...updated, restart: 'host' } as const
+    const state = { ...start(), outcomes: { host: waiting } }
+    expect(updatesReducer(state, { type: 'updatesSeen', ids: ['host'] })).toBe(state)
+    expect(updatesReducer(state, { type: 'updatesSeen', ids: [] })).toBe(state)
+  })
+})

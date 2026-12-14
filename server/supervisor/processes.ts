@@ -29,6 +29,8 @@ export interface ProcessDeps {
   onEnded(id: string, at: number, code: number | null): void
   /** The host's log. */
   log?: (line: string) => void
+  /** A module's script was run, in its folder: an installed copy started without its build is said (`unbuiltStarts.ts`). */
+  started?(id: string, dir: string | undefined): void
   /* Seams, for tests: the spawn, the clock, the module's log file and whether a module takes any port. */
   start?: typeof startProcess
   now?: () => number
@@ -37,6 +39,27 @@ export interface ProcessDeps {
   takesAnyPort?: (dir: string | undefined) => boolean
   /** How the processes are stopped on the way out: `leaving` (SIGTERM, then SIGKILL after a wait). */
   leaving?: (held: readonly Held[]) => Promise<void>
+}
+
+/**
+ * Where a module started on any port was handed one (`handed`), when that is not where it is registered: it
+ * registers the port once it listens. The host's wait for it asks there (`Supervisor.begin`); asked at the
+ * registration it had before, the wait went on refused for all of `STARTING_FOR_MS`, and the module was
+ * seen only when its new registration was swept, most of a second after it listened (`dev/perf/bench.mjs`).
+ */
+export interface Handed {
+  handed?: string
+}
+
+/** `url` with its port replaced by `port`; undefined when `url` does not read as one. */
+export function handedAt(url: string, port: number): string | undefined {
+  try {
+    const at = new URL(url)
+    at.port = String(port)
+    return at.origin
+  } catch {
+    return undefined
+  }
 }
 
 export class Processes {
@@ -69,7 +92,7 @@ export class Processes {
    * `samePort`: a module that takes any port is handed the one it is registered at again, not a new
    * one (`Restarts.restartPlain`). It still says where it went, if something took that one meanwhile.
    */
-  run(id: string, runnable: Runnable, how: { samePort?: boolean } = {}): Started {
+  run(id: string, runnable: Runnable, how: { samePort?: boolean } = {}): Started & Handed {
     const { states, nursery, manifests, staleness, startup } = this.#deps
     const log = this.#logFile(id)
     let logged = true
@@ -91,15 +114,21 @@ export class Processes {
       const port = how.samePort ? runnable.port : portToHand(this.#deps.namedPorts()) ?? 0
       runnable = { ...runnable, port, command: `PORT=${port} ${runnable.script}` }
     }
-    const ran = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
+    const ran: Started & Handed = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
       states.exits.set(id, code)
       this.#ended(id, at, code)
     })
     if (!ran.ok || !ran.child) return ran
     /* Whoever started it — the open kehikko, an update, a press: the timeline's start of it. */
     startup.mark(`started ${id}`)
+    this.#deps.started?.(id, runnable.dir)
     nursery.keep(id, { child: ran.child, at, url: runnable.url, ...(ran.token ? { token: ran.token } : {}) })
-    if (anyPort) ran.anyPort = true
+    if (anyPort) {
+      ran.anyPort = true
+      /* Where it will answer: the port it was handed, on the registration's host. A module that finds the
+         port taken binds the next free one and registers that; the registry's watch follows it there. */
+      if (runnable.port) ran.handed = handedAt(runnable.url, runnable.port)
+    }
     manifests.forget(id)
     states.ran(id, at)
     staleness.fresh(id)

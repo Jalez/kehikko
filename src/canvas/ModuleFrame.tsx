@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
 
-import { readableBy } from '@/host/context.ts'
+import { readableBy } from '@/host/readableBy.ts'
 
 import { whileAway, whileFrozen } from '@/host/context.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
@@ -404,7 +404,7 @@ export function ModuleFrame({
       /* And a walk, which is a press with an answer. See `Pressable.walk`. */
       walk: (target) => conversation.goto(target),
       /* And one item of the module's own header. See `Pressable.item`. */
-      item: (press) => conversation.press(press.item, press.value, press.place === 'footer' ? 'footer' : undefined, press.carried, press.text),
+      item: (press) => conversation.press(press.item, press.value, press.place === 'footer' ? 'footer' : undefined, press.carried, press.text, press.pass),
       /* And an Inbox item of its own that the person opened, once the host came to its place. */
       opened: (item, land) => conversation.sendOpened(item, land),
       /* And the person's Inbox changed, or they asked for the next thing (protocol 2.79.0). */

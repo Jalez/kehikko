@@ -8,15 +8,15 @@ import {
   type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
-import { NO_TREE_SAID, type SpaceAnswers } from './spaceAnswers.ts'
+import { NO_TREE_SAID, readRuns, type SpaceAnswers } from './spaceAnswers.ts'
 import {
   ANSWERED_BY_THE_SERVER,
   ANSWERED_BY_THE_VIEW,
   assertEveryMethodIsAnswered,
 } from '../../src/shared/division.ts'
-import { shaped } from '../../src/shared/shape.ts'
+import { shapedOnce } from './shapedOnce.ts'
 import type { Marked, Marking } from '../projects/dispositions.ts'
-import { epicsIn, listEpics, readEpic, readLive, readParts } from '../projects/holdings.ts'
+import { epicsIn, epicsListAnswer, readEpic, readLive, readParts } from '../projects/holdings.ts'
 import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
@@ -124,8 +124,8 @@ export type Answer =
  * than sending it: an unreadable answer to the front door is worse than a
  * refusal, because a refusal has a sentence in it.
  */
-const nothingToShow = (method: string, data: unknown): Answer => {
-  const held = shaped(method, data)
+export const nothingToShow = (method: string, data: unknown): Answer => {
+  const held = shapedOnce(method, data)
   return held.ok ? { ok: true, data: held.data } : { ok: false, reason: 'failed', error: held.why }
 }
 const notMineToSay = (error: string): Answer => ({ ok: false, reason: 'failed', error })
@@ -360,7 +360,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * without a source, and a module can draw "no epics" from it and be right
    * either way.
    */
-  'epics.list': ({ dir }) => nothingToShow('epics.list', { epics: dir ? listEpics(dir) : [] }),
+  'epics.list': ({ dir }) => nothingToShow('epics.list', dir ? epicsListAnswer(dir) : { epics: [] }),
 
   /**
    * One epic, or a refusal that does not describe its neighbours.
@@ -627,6 +627,11 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'spaces.sections': ({ params, root, spaces }) => nothingToShow('spaces.sections', root && spaces?.sections ? spaces.sections(root, params) : { outcome: 'declined', why: NO_TREE_SAID, section: null, sections: [] }),
   /* Protocol 2.159.0: a space's summary at any depth, a page's or a server's alike (`spaceSummary.ts`). */
   'spaces.describe': ({ params, root, spaces }) => nothingToShow('spaces.describe', root && spaces?.describe ? spaces.describe(root, params) : { outcome: 'declined', why: NO_TREE_SAID, summary: null }),
+  /* Protocol 2.161.0: the runs spaces started under a space, at work and waiting, and the limits, from what is held (`spaceRuns.ts`). */
+  'spaces.runs': ({ params, root, spaces }) => {
+    const said = readRuns(spaces, root ?? null, params)
+    return said ? nothingToShow('spaces.runs', said) : notMineToSay('This call is standing in no project, or this host was not given the runs its spaces started.')
+  },
 
   /**
    * The record of traffic: the rows after a cursor, with the budgets and, asked with `sample`, the
@@ -715,6 +720,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    */
   'messages.send': () => nothingToShow('messages.send', { outcome: 'declined', why: MESSAGES_FROM_A_PAGE }),
   'messages.read': () => notMineToSay(MESSAGES_FROM_A_PAGE),
+  'messages.peek': () => notMineToSay(MESSAGES_FROM_A_PAGE),
   /* Protocol 2.50.0: answered from the record by `/host/call` before this
      table (`pageAnswer` in `server/messages/messageRoutes.ts`); reached only by a
      caller that gave no record. */

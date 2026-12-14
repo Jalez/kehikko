@@ -23,6 +23,7 @@ import { wanted, type Standing, type Wanted } from './modules/lifecycle.ts'
 import type { Idleness } from './modules/idleness.ts'
 import type { ManifestCache } from './modules/manifests.ts'
 import { adoptedReadyBuilt, builtAt, isUnder, ModuleBuilds, runBuild, whyNoBuilds, withOwnBun } from './modules/moduleBuilds.ts'
+import { UnbuiltStarts } from './modules/unbuiltStarts.ts'
 import type { ModuleBook } from './modules/moduleBook.ts'
 import { pinSummary, pinsNeeded, pinUses } from './modules/pins.ts'
 import { readRegistrations, type Registration } from './modules/registrations.ts'
@@ -65,6 +66,10 @@ export interface SupervisorWiringDeps extends Pick<Catalog, 'development' | 'bun
   startup: StartupTimeline
   manifests: ManifestCache
   idleness: Idleness
+  /** A module stopped, started or ended: what the proxy knows of where it answered is forgotten (#770). */
+  stopping?: (id: string) => void
+  /** This host started a module's process: the runs a restart of it ended stop counting at work, and that is news (#790). */
+  moduleStarted?: (id: string) => void
   restartEnv: RestartEnv
   wakes: Wakes
   jobSteps: JobSteps
@@ -128,9 +133,14 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     addresses: deps.addresses,
     namedPorts,
     startup,
-    manifests,
+    /* What a stop, start or end forgets of a module, the proxy forgets too: where it answered (#770). */
+    manifests: { forget: (id) => (manifests.forget(id), deps.stopping?.(id)) },
     staleness,
     onEnded: (id, at, code) => void supervisor.ended(id, at, code),
+    started: (id, dir) => {
+      if (dir && isInstalled(dir)) unbuilt.started({ id, name: knownName(id) ?? id, dir })
+      deps.moduleStarted?.(id)
+    },
   })
 
   /*
@@ -448,9 +458,13 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     head: (dir) => headOf(dir),
     stamp: (dir, commit) => builtAt(dir, commit),
     hasScript: (dir) => adoptedReadyBuilt(dir),
-    async running(id) {
-      if (nursery.holds(id)) return true
+    async running({ id, dir }) {
       const registration = registered.get(id)
+      /* A copy staged beside the installed one (`gitCopy` in `installs.ts`) is a folder nothing runs: built now, never put off. */
+      if (registration?.dir && !isUnder(dir, registration.dir)) return false
+      /* A process that started from source, its build missing, never reads dist/: built beside it (`unbuiltStarts.ts`, #782). */
+      if (unbuilt.fromSource(id)) return false
+      if (nursery.holds(id)) return true
       /* Through the kept manifests: the backfill asks this of every installed copy. */
       return registration ? (await manifests.read(registration)).reached : false
     },
@@ -470,6 +484,11 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
         .catch(() => null)
     },
   })
+
+  /* An installed copy started without its build: warned once per commit, shown in the Updates menu, built now beside it (#782). */
+  const unbuilt = new UnbuiltStarts({ head: headOf, adopted: adoptedReadyBuilt, builtAt, failedAt: (id, commit) => builds.failure(id)?.commit === commit, build: (copy) => builds.build(copy), warn: (line) => console.warn(line) })
+  /** Every build that did not finish, and every copy running without its build, for the Updates menu. */
+  const buildProblems = { said: () => ({ ...unbuilt.said(), ...builds.said() }) }
 
   /** The module's log, made ready to be appended to; null when it cannot be. */
   function buildLog(id: string): string | null {
@@ -544,6 +563,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     auto,
     boot,
     builds,
+    buildProblems,
     buildPlace,
     copiesPass,
     halt,

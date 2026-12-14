@@ -1,11 +1,11 @@
 import { Check, Tag } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { Loading } from '@/components/ui/loading.tsx'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { fetchVersions, pinVersion, versionLabel, versionRows, type VersionListing } from '@/host/versions.ts'
 import { Hint } from './Hint.tsx'
 import { NotesButton, useReleaseNotes } from './ReleaseNotes.tsx'
+import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 /**
  * The version in a container's header, as a control.
@@ -155,7 +155,7 @@ export function VersionPicker({
             }
           />
         ) : trouble ? null : (
-          <Loading className="px-2 py-1.5" label={`Reading the versions of ${name}…`} />
+          <SkeletonList className="px-1" label={`Reading the versions of ${name}…`} rows={3} />
         )}
         {trouble ? <p className="text-destructive px-2 py-1.5 text-xs">{trouble}</p> : null}
         {listing ? (

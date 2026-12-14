@@ -161,10 +161,14 @@ describe('how it is wired', () => {
     expect(source).toContain('const root = rootOf(said.map ?? said.epics)\n')
   })
   test('each of the page’s reads alongside the Inbox is told by what it is read from', () => {
-    expect(source).toContain("wakes.readsChanged(project, 'afters')")
-    expect(source).toContain("wakes.readsChanged(project, 'drafts')")
-    expect(source).toContain("wakes.readsChanged(project, 'parents')")
-    expect(source).toContain("wakes.readsChanged(said.epics, 'parents')")
+    /* The adoption's and the service calls' news, in the agents' wiring. */
+    const agents = readFileSync(join(import.meta.dir, '..', 'server', 'agentsWiring.ts'), 'utf8')
+    expect(agents).toContain("wakes.readsChanged(project, 'afters')")
+    expect(agents).toContain("wakes.readsChanged(project, 'drafts')")
+    /* The parents' view, told only when what the page reads moved (`ParentsNews`). */
+    expect(source).toContain("(project) => wakes.readsChanged(project, 'parents')")
+    expect(source).toContain('parentsNews.moved(project)')
+    expect(source).toContain('parentsNews.moved(said.epics)')
   })
   test('under the scratch drive or a recording, every answer of a read is seen by the watch, which says it in the log; otherwise none is hashed', () => {
     expect(source).toContain("const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null")
@@ -172,5 +176,20 @@ describe('how it is wired', () => {
     expect(source).toContain("const WATCH_REPEATS = process.env.KEHIKOT_WATCH_REPEATS === '1'")
     expect(source).toContain('if (row && question && answer) heardRead(repeats, request, question, answer, row)')
     expect(source).toContain('console.warn(`[host] ${repeatLine(repeat)}`)')
+  })
+})
+
+describe('the parents view is told only when it moved', () => {
+  test('a turn that moved nothing in the view tells no page; one that did tells once', async () => {
+    const { ParentsNews } = await import('../server/agents/orchestrator/routes.ts')
+    let view = { parents: [] as string[] }
+    const told: number[] = []
+    const news = new ParentsNews(() => view as never, (project) => told.push(project))
+    news.moved(7)
+    for (let i = 0; i < 10; i++) news.moved(7)
+    view = { parents: ['auth'] }
+    news.moved(7)
+    news.moved(7)
+    expect(told).toEqual([7, 7])
   })
 })

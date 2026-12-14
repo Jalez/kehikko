@@ -13,6 +13,7 @@ import { OrchestratorWatcher, type Looked, type RunLook, type WatchedLink } from
 import { threadNewsOf } from '../server/agents/orchestrator/wiring.ts'
 import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
 import type { StepAt } from '../server/agents/stepFolders.ts'
+import { WorktreeOnDemand } from '../server/agents/worktreeOnDemand.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
 import { ensureDoorPlaces, issue, resolveHere, type Here, type Recorded } from '../server/messages/doorPlaces.ts'
 import { messageDesk } from '../server/messages/messageRoutes.ts'
@@ -60,6 +61,7 @@ let world: Map<Step, { state: RunLook['state']; change: RunLook['change']; ended
 let links: WatchedLink[]
 let merges: boolean
 let stackedAsked: Map<string, string | undefined>
+let onDemand: WorktreeOnDemand
 let timers: { id: number; at: number; run: () => void }[]
 let wakes: { to: { module: string; session: string }; body: string }[]
 let orchHere: Here
@@ -132,9 +134,7 @@ function boot(): void {
     news: () => {},
     makingAnswerMs: 2000,
     parentOf: (id) => orchestration.of(id),
-    stackOn: (id, spaces) => watcher.stackedOn(id, spaces),
-    stacked: (id, start, blocker, branch) => watcher.stacked(id, start, blocker, branch),
-    /* The plan module's steps, read as `stepFolders.ts` would; each step's worktree "made" on its own branch. */
+    /* The plan module's steps, read as `stepFolders.ts` would; each step's run filed in a space of its own. */
     steps: {
       read: (_project, module, body) => {
         const step = body.step as { epic: string; id: string } | undefined
@@ -144,9 +144,19 @@ function boot(): void {
       offer: async () => {
         throw new Error('no dialog here')
       },
-      make: async (_project, at, _by, onBranch) => {
-        stackedAsked.set(at.step.id, onBranch)
-        return { ok: true, space: [...at.under, 'run'], checkout: { id: null, folder: join(folder, at.step.id), branch: `space/${at.step.id}`, outcome: 'made' } }
+      place: async (_project, at) => ({ ok: true, space: [...at.under, 'run'] }),
+    },
+  })
+  /* Each run's worktree "made" on its own branch when it asks (`my_worktree`): stacked where its link says so. */
+  onDemand = new WorktreeOnDemand({
+    starts,
+    stackOn: (id, spaces) => watcher.stackedOn(id, spaces),
+    stacked: (id, start, blocker, branch) => watcher.stacked(id, start, blocker, branch),
+    steps: {
+      makeIn: async (_project, space, _by, onBranch) => {
+        const step = space[1]!
+        stackedAsked.set(step, onBranch)
+        return { ok: true, space: [...space], checkout: { id: null, folder: join(folder, step), branch: `space/${step}`, outcome: 'made' } }
       },
     },
   })
@@ -257,6 +267,15 @@ async function orchestratorTurn(): Promise<string[]> {
     bindTokens()
   }
   return said
+}
+
+/** Each started run asks for its worktree, as `my_worktree` does, by its conversation and token. */
+async function askAll(): Promise<void> {
+  for (const row of starts.treeRows(project.id, work(), 0)) {
+    const step = stepOf(row)
+    if (!step || stackedAsked.has(step) || !row.conversation) continue
+    await onDemand.mine({ project, space: row.space, module: AGENT, conversation: row.conversation, token: row.token ?? token(`run-${step}`), via: 'token' })
+  }
 }
 
 /** Each started run's row knows its conversation's token, as the relay would find it. */
@@ -389,6 +408,10 @@ describe('a space left alone runs its plan to the end', () => {
       { from: ['work', 'b'], to: ['work', 'd'], kind: 'blocks', stacked: false },
     ]
     await orchestratorTurn()
+    /* Nothing is made at start: a run's worktree is made when it asks for it. */
+    expect(stackedAsked.has('a')).toBe(false)
+    await askAll()
+    expect(stackedAsked.has('a')).toBe(true)
     expect(stackedAsked.get('a')).toBeUndefined()
     await look()
     finish('a')
@@ -398,6 +421,7 @@ describe('a space left alone runs its plan to the end', () => {
     expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished'])
     const said = await orchestratorTurn()
     expect(said).toHaveLength(2)
+    await askAll()
     expect(stackedAsked.get('b')).toBe('space/a')
     expect(stackedAsked.get('c')).toBe('space/a')
     expect(store.events(work(), 'stacked').map((one) => one.body.branch)).toEqual(['space/a', 'space/a'])

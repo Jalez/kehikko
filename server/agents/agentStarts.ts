@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
 import { LIMITS, spaceWithin, taskDraftSchema, taskStepSchema, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
-import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartPhase, type StartsMost } from '../../src/shared/serviceCalls.ts'
+import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
-import { reportSaid, STARTING_MOST_MS } from './agentSession.ts'
+import { reportSaid } from './agentSession.ts'
+import { closedRuns } from './runCloses.ts'
+import { neverStarted, phaseOf } from './startPhase.ts'
 
 /**
  * What this host had an agent module start for a module that asked (`services.call`, protocol 2.116.0):
@@ -69,7 +71,7 @@ export interface StartRow {
   space: string[] | null
   /** The `space_checkouts` row of that space's worktree, once it was had; null for none (or no step). */
   checkout: number | null
-  /** Where it works, in words, once that is known (`worksSaid`); '' for a start for no step. */
+  /** Where it works, in words, once that is known (`WORKTREE_SAYS.works`); '' before its space is had. */
   works: string
   /**
    * The parent space whose tree it is in (protocol 2.128.0): the `space_parents` row of the parent that asked for it,
@@ -220,7 +222,7 @@ const ISSUED_WHILE = `case when s.outcome in ('started', 'failed') then coalesce
   else (s.at > $hourAgo or t.made - s.at < ${RIGHT_AFTER_MS}) end`
 /** A start whose conversation is not known by a token. One that failed before any was accepted became none. */
 const NOT_KNOWN = "s.asker_session is not null and s.token is null and not (s.outcome = 'failed' and s.handle is null)"
-const nameOfId = (module: string, id: string): string => `${module}\n${id}`
+export const nameOfId = (module: string, id: string): string => `${module}\n${id}`
 
 /** What says two starts are the same one: the title and the brief, as they are sent, and the step they are for when there is one. */
 export const sameKey = (title: string, brief: string, step?: TaskStep | null, prepared?: string | null): string =>
@@ -303,19 +305,14 @@ const read = (row: Row): StartRow => ({
   stopSaid: row.stop_said ?? '',
 })
 
-/** A start whose module has not said what became of it in all this time. */
-const notSaid = (row: Pick<StartRow, 'outcome' | 'at'>, now: number): boolean => (row.outcome === 'starting' || row.outcome === 'accepted') && now - row.at > STARTING_MOST_MS
-
-/** How far a start got, worked out on the read. */
-export function phaseOf(row: Pick<StartRow, 'outcome' | 'at' | 'why' | 'agent'>, now: number): { phase: StartPhase; why: string } {
-  if (notSaid(row, now)) return { phase: 'unknown', why: `${row.agent.name} has not said whether it started. Look in its container.` }
-  if (row.outcome === 'making' || row.outcome === 'starting' || row.outcome === 'accepted') return { phase: 'starting', why: '' }
-  return { phase: row.outcome, why: row.why }
-}
+/* How far a start got, worked out on the read, and whether it never started: `startPhase.ts`. */
+export { phaseOf }
 
 export class AgentStarts {
   /** Reports that came before the answer to the start they are about. */
   readonly #early = new Map<string, TasksReportParams>()
+  /** Of rows that may be at work, those a restart of their module cut off, with when (`restartRuns.ts`, #790, #835); set by the wiring. */
+  cutOff: (rows: readonly StartRow[]) => ReadonlyMap<number, number> = () => new Map()
 
   constructor(
     private readonly db: Database,
@@ -421,11 +418,8 @@ export class AgentStarts {
       const now = this.clock()
       const parented = (ask.parent?.id ?? null) !== null && limits !== undefined
       const most = parented ? limits! : this.most()
-      const n = parented
-        ? this.#since(ask.project, now - START_LIMITS.hourMs).filter((row) => row.asker !== null && row.parent !== null && spaceWithin(limits!.top, startSpace(row))).length
-        : this.db
-            .query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null')
-            .get(ask.project, now - START_LIMITS.hourMs)!.n
+      const n = parented ? this.parentStartsSince(ask.project, limits!.top, now - START_LIMITS.hourMs).length
+        : this.db.query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null').get(ask.project, now - START_LIMITS.hourMs)!.n
       if (n >= most.hour) return { ok: false, limit: 'hour', why: parented ? ORCHESTRATOR_START_SAYS.hour(most.hour) : START_SAYS.hour(most.hour) }
       const running = (parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
       if (running.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
@@ -433,21 +427,27 @@ export class AgentStarts {
     })()
   }
 
-  /**
-   * The conversations other ones started in a project that may be at work: who is asked about. One that was accepted
-   * and then failed may run on. `parent`: those of one parent's tree only (its row), or, with null, those of none.
-   * Left out: every one.
-   */
+  /** Started by conversations in a project, that may be at work: one accepted, then failed, may run on. `parent`: of its tree (its row), null: of none, absent: all. A restart's cut-off ones left out (#790). */
   maybeAtWork(project: number, parent?: number | null): StartRow[] {
-    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter(
-      (row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (parent === undefined || row.parent === parent) && row.stopped === null,
-    )
+    const rows = this.startedBy(project, parent)
+    const cut = this.cutOff(rows)
+    return rows.filter((row) => !cut.has(row.id))
+  }
+
+  /** The same with those a restart of their module cut off (`cutOff`): a parent's record of its runs, never forgotten for a restart (#835). */
+  startedBy(project: number, parent?: number | null): StartRow[] {
+    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (parent === undefined || row.parent === parent) && row.stopped === null)
   }
 
   /** The starts parents made that may be at work, in a space under `top` (`[]`: anywhere): what a parent's limits count. */
   underParents(project: number, top: readonly string[]): StartRow[] {
-    return this.maybeAtWork(project).filter((row) => row.parent !== null && spaceWithin(top, startSpace(row)))
+    const closed = closedRuns(this.db)
+    /* Never one its parent closed, or one that never started: neither is load (#737). */
+    return this.maybeAtWork(project).filter((row) => row.parent !== null && spaceWithin(top, startSpace(row)) && !closed.has(row.id) && !neverStarted(row, this.clock()))
   }
+
+  /** The starts parents made since then under `top` that ran (a queued one makes no row; one that failed with nothing started is none, #697): a parent's hourly limit. */
+  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
 
   /** The rows of one parent's tree since then, oldest first. */
   treeRows(project: number, parent: number, since: number): StartRow[] {
