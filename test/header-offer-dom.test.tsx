@@ -528,7 +528,8 @@ describe('the same header at every width and fold', () => {
       expect(columns.map((column) => [...column.querySelectorAll('[data-section]')].map((one) => one.getAttribute('data-section')))).toEqual([['view', 'go', 'run'], ['controls'], ['help'], ['frame']])
       for (const section of content.querySelectorAll('[data-section]')) {
         expect(section.getAttribute('role')).toBe('group')
-        expect(section.getAttribute('aria-orientation')).toBe('vertical')
+        /* A group takes no orientation: axe calls it a critical violation (docs/ui-rules.md). */
+        expect(section.hasAttribute('aria-orientation')).toBe(false)
         const heading = document.getElementById(section.getAttribute('aria-labelledby')!)
         expect(heading && section.contains(heading)).toBe(true)
       }

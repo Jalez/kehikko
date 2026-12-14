@@ -23,6 +23,7 @@ import { NotesButton } from './ReleaseNotes.tsx'
 import { APP_REPO } from '@/host/releaseNotes.ts'
 import { hasNotes, needsNewerSaid, needsNewerTip, releaseInView, releaseSaid, stepBackAsked, type ModuleRelease } from '@/shared/moduleReleases.ts'
 import type { JobSaid } from '@/host/jobSteps.ts'
+import { Progress } from '@/components/ui/progress'
 import { StepProgress } from './StepProgress.tsx'
 import type { UpdatesEngine } from './useUpdatesEngine.tsx'
 
@@ -148,18 +149,7 @@ export function AppRow({
         </p>
       )}
       {row.state === 'updating' && row.activity === 'downloading' ? (
-        <div
-          className="bg-muted mt-1.5 h-1 overflow-hidden rounded-full"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={row.progress === null ? undefined : Math.round(row.progress * 100)}
-        >
-          <div
-            className={`bg-foreground/60 h-full ${row.progress === null ? 'w-1/3 animate-pulse' : ''}`}
-            style={row.progress === null ? undefined : { width: `${Math.round(row.progress * 100)}%` }}
-          />
-        </div>
+        <Progress className="mt-1.5 h-1" value={row.progress === null ? null : Math.round(row.progress * 100)} aria-label={`Kehikot app: ${stateText(row)}`} />
       ) : null}
       {coming && onNotes ? (
         <div className="text-muted-foreground flex items-center gap-1.5 pt-1" data-testid="updates-app-coming">
