@@ -326,7 +326,7 @@ function cut(video, label, names) {
 async function sharpness(kind, browserType, url) {
   const browser = await browserType.launch()
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, colorScheme: 'light' })
-  await context.addCookies([{ name: 'kehikko.theme', value: 'light', url }])
+  await context.addCookies([scratch.cookie, { name: 'kehikko.theme', value: 'light', url }])
   const page = await context.newPage()
   await ready(page, url)
   const holder = page.locator('[data-frame="kehikot.alpha"]')
@@ -376,7 +376,7 @@ try {
       const browser = await pw[kind].launch()
       const context = await browser.newContext({ viewport: VIEW, colorScheme: scheme, recordVideo: { dir: join(OUT, 'video'), size: VIEW } })
       /* The host's own theme is its cookie (`host/theme.ts`), dark when unset. */
-      await context.addCookies([{ name: 'kehikko.theme', value: scheme, url }])
+      await context.addCookies([scratch.cookie, { name: 'kehikko.theme', value: scheme, url }])
       const page = await context.newPage()
       await ready(page, url)
       const names = await switches(page)

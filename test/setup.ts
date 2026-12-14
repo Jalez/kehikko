@@ -27,9 +27,9 @@
  * one location it writes.
  */
 import { afterEach, beforeEach } from 'bun:test'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { delimiter, join, sep } from 'node:path'
 
 import { agentConfigFile } from '../server/agents/agents.ts'
 import { claudeSkillsDir } from '../server/agents/skills.ts'
@@ -42,6 +42,7 @@ import {
   frameDbFile,
   installsDir,
   keysDir,
+  launchDir,
   layoutsDir,
   tryDir,
   hostLogFile,
@@ -53,6 +54,7 @@ import {
   updateFeedFile,
   versionsDir,
 } from '../server/base/machineDirs.ts'
+import { carryLaunch } from './launched.ts'
 
 /* Read once, before any test can set `HOME` to something else. */
 const REAL_HOME = realpathSync(homedir())
@@ -83,6 +85,7 @@ const LOCATIONS: ReadonlyArray<{ variable: string; scratch: string; resolved: ()
   { variable: 'KEHIKOT_BROWSER_PROFILE', scratch: join(SCRATCH, 'browser-profile'), resolved: () => browserProfileDir() },
   { variable: 'KEHIKOT_KEYS_DIR', scratch: join(SCRATCH, 'keys'), resolved: () => keysDir() },
   { variable: 'KEHIKOT_FACTORY_DIR', scratch: join(SCRATCH, 'factory'), resolved: () => factoryDir() },
+  { variable: 'KEHIKOT_LAUNCH_DIR', scratch: join(SCRATCH, 'launch'), resolved: () => launchDir() },
   /* Try it's own store (protocol 2.169.0): the host never writes it, but a scratch host's modules must not reach the real one. */
   { variable: 'KEHIKOT_TRY_DIR', scratch: join(SCRATCH, 'try'), resolved: () => tryDir() },
   { variable: 'KEHIKOT_LAYOUTS_DIR', scratch: join(SCRATCH, 'layouts'), resolved: () => layoutsDir() },
@@ -95,6 +98,8 @@ function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
   /* And no test asks GitHub for the official module list (`officialSource.ts`). */
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
+/* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
+process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
   /* Nor for the update feed (`updateFeed.ts`). */
   process.env.KEHIKOT_UPDATE_FEED = 'off'
   /* Nor for the app tags that say which protocol each Kehikot shipped (`appProtocols.ts`). */
@@ -117,9 +122,38 @@ function nothingIsReal(when: string): void {
   )
 }
 
+/**
+ * No test runs the real `claude` either. The host writes Claude Code's configuration by running it
+ * (`runClaude`, `server/agents/register.ts`), and the CLI keeps its own config, wherever its own
+ * environment says: a press or a sync that got past a test's guard once ran the real binary. So the
+ * first `claude` on this process's PATH — and on every host and module a test spawns, which inherit
+ * it — is a stand-in that changes nothing, says so, and leaves a line in `CLAUDE_RAN`; a test after
+ * which that file exists fails, naming what was asked. A test that means to run `claude` hands the
+ * code a `Runner` (as `agent-sync.test.ts` and `register.test.ts` do), never the binary.
+ */
+const STAND_IN_BIN = join(SCRATCH, 'bin')
+const CLAUDE_RAN = join(SCRATCH, 'claude-ran')
+mkdirSync(STAND_IN_BIN, { recursive: true })
+writeFileSync(
+  join(STAND_IN_BIN, 'claude'),
+  `#!/bin/sh\necho "$*" >> '${CLAUDE_RAN}'\necho "The test suite never runs the real claude." >&2\nexit 1\n`,
+)
+chmodSync(join(STAND_IN_BIN, 'claude'), 0o755)
+process.env.PATH = [STAND_IN_BIN, ...(process.env.PATH ?? '').split(delimiter).filter((one) => one && one !== STAND_IN_BIN)].join(delimiter)
+
+function claudeNeverRan(): void {
+  if (!existsSync(CLAUDE_RAN)) return
+  const asked = readFileSync(CLAUDE_RAN, 'utf8').trim()
+  rmSync(CLAUDE_RAN, { force: true })
+  throw new Error(`After this test, \`claude ${asked}\` had been run: the stand-in answered, but code under test reached for the real binary. Hand it a Runner instead.`)
+}
+
 pointAtScratch()
+/* A host a test spawns asks its launch secret of programs and its session of pages: carried, as Kehikot's own would (`launched.ts`). */
+carryLaunch()
 nothingIsReal('Before any test ran')
 beforeEach(() => nothingIsReal('Before this test'))
 afterEach(() => nothingIsReal('After this test'))
+afterEach(claudeNeverRan)
 /* A test's project folders go with it, unheard: their watches go too (`describedWatch.ts`). Loaded after the scratch is set. */
 afterEach(async () => (await import('../server/projects/describedWatch.ts')).unwatchEveryFolder())

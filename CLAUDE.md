@@ -191,8 +191,10 @@
   for what it starts on the person's behalf),
   `KEHIKOT_SEED_PROJECT`, `KEHIKOT_MODULE_ADDRESSES` (`0` turns the modules' stable
   addresses off, `server/modules/moduleProxy.ts`; on by default), `KEHIKOT_WATCH_REPEATS`
-  (`1`: the scratch drive's watch on reads answered the same, `server/base/repeats.ts`). Process plumbing between the desktop shell and this host
-  (`KEHIKKO_RESTART_FILE`, and the shell's own `KEHIKKO_HOST_DIR`,
+  (`1`: the scratch drive's watch on reads answered the same, `server/base/repeats.ts`), `KEHIKOT_LAUNCH_DIR`,
+  `KEHIKOT_LAUNCH_REQUIRE` (`1` holds every caller to the launch secret and hands it to modules, `0` only
+  carries it; unset, this release's default — `launchRule`, docs/launch-secret.md). Process plumbing between the desktop shell and this host
+  (`KEHIKKO_RESTART_FILE`, `KEHIKKO_SHELL_LAUNCH` (the shell opens the page with the launch code), and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
   the protocol and every registered module, and fails on violations. Its tree

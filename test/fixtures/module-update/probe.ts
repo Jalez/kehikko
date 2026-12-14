@@ -12,6 +12,11 @@
  */
 import { existsSync, writeFileSync } from 'node:fs'
 
+import { carryLaunch } from '../../launched.ts'
+
+/* It speaks for the test, as a program and as the page: with the launch, as the suite does (`launched.ts`). */
+carryLaunch()
+
 const [out, module, host, kehikko, mode] = process.argv.slice(2)
 if (!out || !module || !host || !kehikko) throw new Error('usage: probe.ts <out> <module> <host> <kehikko> [fail|gate:<file>]')
 

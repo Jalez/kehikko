@@ -1,5 +1,8 @@
+import { carriesSecret, hasSession, launched, SECRET_REFUSAL, SECRET_REFUSED, SESSION_REFUSAL } from 'kehikot-module-protocol/serve'
+
 import { ADOPT_ROUTES } from './agents/adoptRoutes.ts'
 import { ROUTE_TABLES } from './routeTables.ts'
+import { NONCE_HEADER, NONCE_REFUSAL, NONCE_REFUSED, SESSION_PATH } from './base/launchSecret.ts'
 import { pageOnlyPaths } from './base/routes.ts'
 
 /**
@@ -43,6 +46,26 @@ import { pageOnlyPaths } from './base/routes.ts'
  *     and JSON, or it is not answered.
  *  5. Everything else is a GET for the page, and is answered.
  *
+ * ## And who started it (protocol 2.148.0, `base/launchSecret.ts`)
+ *
+ * Where a request says it came from is what a browser says, and a program on this machine can say
+ * anything — an `Origin` included. So a request that passed the rule above is then held to the
+ * launch, when this host minted a secret (`Launch`):
+ *
+ *  6. `/mcp`, and every write with no `Origin` (a program's), carries the secret as its bearer token.
+ *  7. Every write that says the page's `Origin` carries the session cookie AND this start's page
+ *     nonce (`x-kehikot-session`, `PageNonces`) — `PAGE_ONLY` writes included, which a program is
+ *     refused anyway. `POST /host/session`, where the page gets its nonce, asks the cookie alone.
+ *  8. Every read under `/host/` carries the secret or the cookie — with one exception,
+ *     `GET /host/health`: the desktop shell asks it before any session exists (it is how the shell
+ *     knows the host is up and has written its secret), and it says only that this host is up.
+ *  9. A read of the page itself (`/`, its scripts) is not held: it is what a session starts from,
+ *     and holds nothing of the person's. `/?kehikot-launch=` sets the cookie (`launchLanding`).
+ *
+ * Refused for want of the launch: 401 with `refused: 'secret'` and the protocol's sentence
+ * (`SECRET_REFUSAL` for a program, which tells an agent with a saved MCP config how to reconnect;
+ * `SESSION_REFUSAL` for a page), or `refused: 'nonce'` for a page whose nonce must be renewed.
+ *
  * This is the only place any of that is decided. A route does not ask again.
  *
  * The rule covers GETs under `/host/` as well as writes, because several of
@@ -71,8 +94,16 @@ export interface Own {
 }
 
 export interface Refusal {
-  status: 403 | 415
+  status: 401 | 403 | 415
   why: string
+  /** For want of the launch (401): `secret` (no secret or cookie) or `nonce` (a page's nonce to renew). */
+  refused?: typeof SECRET_REFUSED | typeof NONCE_REFUSED
+}
+
+/** This start's launch: its secret, and the page nonces it minted. Absent, nothing of the launch is asked. */
+export interface Launch {
+  secret: string
+  nonces: { has(nonce: string | null): boolean }
 }
 
 /**
@@ -173,6 +204,9 @@ export interface Refusal {
  *  - `/host/module-addresses/check` — what the page's own self-check of the
  *    modules' frame addresses found (`moduleAddresses.ts`). Only the page
  *    checks how it reaches this host.
+ *  - `/host/frame-code` — a fresh frame code for a frame the page opens or
+ *    reloads (`moduleRoutes.ts`): it opens the module's page with its ticket,
+ *    so only the page, with its session, is handed one.
  */
 export const PAGE_ONLY: readonly string[] = [
   /* Declared on their routes: every desk's table says which of its writes are the page's alone (`routeTables.ts`). */
@@ -279,8 +313,46 @@ const NOT_JSON: Refusal = {
   why: 'A request that changes something here says its body is JSON (content-type: application/json). Nothing was done.',
 }
 
+const NO_SECRET: Refusal = { status: 401, why: SECRET_REFUSAL, refused: SECRET_REFUSED }
+const NO_SESSION: Refusal = { status: 401, why: SESSION_REFUSAL, refused: SECRET_REFUSED }
+const NO_NONCE: Refusal = { status: 401, why: NONCE_REFUSAL, refused: NONCE_REFUSED }
+
+/** The one read held to nothing: the desktop shell's liveness probe, asked before any session exists. See rule 8. */
+const UNHELD_READS = new Set(['/host/health'])
+
 /** Why this request is not answered, or null when it is. Reads headers only; touches nothing. */
-export function refusal(asked: Asked, self: Own): Refusal | null {
+export function refusal(asked: Asked, self: Own, launch?: Launch): Refusal | null {
+  const found = whereFrom(asked, self)
+  if (found || !launch) return found
+  return unlaunched(asked, launch)
+}
+
+/**
+ * Why a request that passed `whereFrom` is still not answered for want of the launch, or null.
+ * Rules 6–9 of the comment at the top.
+ */
+function unlaunched(asked: Asked, launch: Launch): Refusal | null {
+  const { headers, pathname } = asked
+  const writes = changes(asked.method)
+  if (pathname === '/mcp') return carriesSecret(headers, launch.secret) ? null : NO_SECRET
+  if (!writes) {
+    if (!pathname.startsWith('/host/') || UNHELD_READS.has(pathname)) return null
+    if (launched(headers, launch.secret, true)) return null
+    return fromABrowser(headers) ? NO_SESSION : NO_SECRET
+  }
+  if (headers.get('origin') === null) return carriesSecret(headers, launch.secret) ? null : NO_SECRET
+  if (!hasSession(headers, launch.secret)) return NO_SESSION
+  if (pathname === SESSION_PATH) return null
+  return launch.nonces.has(headers.get(NONCE_HEADER)) ? null : NO_NONCE
+}
+
+/** Whether a browser sent this: it says `Origin` or `Sec-Fetch-Site`, and a program says neither. */
+function fromABrowser(headers: Headers): boolean {
+  return headers.has('origin') || headers.has('sec-fetch-site')
+}
+
+/** Rules 1–5: why a request is not answered for where it came from, or null. */
+function whereFrom(asked: Asked, self: Own): Refusal | null {
   const { headers } = asked
   const writes = changes(asked.method)
 

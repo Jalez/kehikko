@@ -124,6 +124,7 @@ async function drive(kind, browserType, PAGE) {
     const run = `${kind} ${WIDTH}x${height}`
     await send('PATCH', `/host/canvases/${target.id}`, { placements: PLACEMENTS })
     const context = await browser.newContext({ viewport: { width: WIDTH, height } })
+    await context.addCookies([scratch.cookie])
     const page = await context.newPage()
     page.on('pageerror', (error) => failures.push(`${run}: the page threw: ${error.message}`))
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
