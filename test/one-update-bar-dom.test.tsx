@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.ONE_UPDATE_BAR_DOM === '1'
-const TESTS = 4
+const TESTS = 5
 
 if (!inChild) {
   test('one bar per running update, rendered in a process of its own', () => {
@@ -107,6 +107,14 @@ describe('a module updating, in the module list', () => {
     const running = row.querySelector('[data-testid="updates-running"]')!
     expect([...running.querySelectorAll('button')].map((one) => one.textContent)).toEqual(['Cancel'])
     expect(running.textContent).toBe('Cancel')
+  })
+})
+
+describe('its first line, mid-update', () => {
+  test.if(inChild)('says "Updating…" once: the host\'s own "updating" is not said again beside it', async () => {
+    Steps.setStepsForTest({ [StandIn.UPDATING]: StandIn.RUNNING })
+    const row = rowOf(await render(React.createElement(StandIn.StandInUpdating, { lifecycle: 'updating' })))
+    expect(row.querySelector('[data-module-trail]')!.textContent).toBe('Updating…')
   })
 })
 

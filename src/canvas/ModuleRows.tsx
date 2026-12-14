@@ -326,13 +326,16 @@ export function ModuleRow({
      (asleep, starting, updating), and a module it cannot speak to. Plain "not running" gets no word —
      it is the resting state of the list. */
   const word = presence.lifecycle ?? (presence.condition === 'incompatible' ? 'incompatible' : null)
+  /* One fact, said once: while this page's update runs, its "Updating…" (`update`) says it, so the host's
+     own "updating" is not said again beside it — nor is anything else in its place. */
+  const saidByUpdate = Boolean(update) && presence.lifecycle === 'updating'
   const deprecated = deprecatedSaid(presence)
   const status =
     trouble || refused ? (
       <Status tone="warn" label={trouble ?? refused ?? undefined}>
         {word ?? 'needs you'}
       </Status>
-    ) : word ? (
+    ) : saidByUpdate ? null : word ? (
       <Status>{word}</Status>
     ) : placed ? (
       <Status>{HERE}</Status>
