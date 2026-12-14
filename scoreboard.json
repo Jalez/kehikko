@@ -38,6 +38,11 @@
       "measure": "CPU of the host and every module (with what they started) between two samples of the process table over the idle window (dev/perf/procs.mjs). Live: Monitor health; CI: bench idle window and host alone.",
       "today": [
         {
+          "value": 0.2,
+          "where": "CI ubuntu, host + 8 official modules, 60 s after start (0.17–0.3)",
+          "when": "2026-12-14"
+        },
+        {
           "value": 0.3,
           "where": "CI, host alone, no page (perf-budget artifact a84fbc33, 5 runs)",
           "when": "2026-12-14"
@@ -71,19 +76,24 @@
       "measure": "Voluntary context switches of every thread (/proc/<pid>/task/*/status) of the host and every module, over the idle window that begins 60 s after the host started (past the start's GC tail), with a page's /host/watch stream open (dev/perf/procs.mjs, bench IDLE_AFTER_MS). The host alone with nothing open is hostOnly.idleWakesPerMin. Linux only: macOS's count of wakeups needs root.",
       "today": [
         {
-          "value": 4622,
-          "where": "CI ubuntu, host + 8 modules, main thread only, 7–27 s after start (the first, wrong measure: undercounts threads and counts the GC tail); re-baselined by the next gate run",
+          "value": 1402,
+          "where": "CI ubuntu, host + 8 modules, every thread, 60 s after start, page stream open (median of 3: 1392–1450). Host 1,106–1,166; references 182; queue 50–58; the other six 4–16",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 1494,
+          "where": "CI ubuntu, host alone, nothing open, every thread, 60 s after start (1,326–1,538): more than with a page open",
           "when": "2026-12-14"
         }
       ],
       "target": 100,
-      "factor": "to the floor",
+      "factor": "14x with a page open, ~250x with nothing open",
       "ceiling": "Root's honest floor (2026-12-14, from POLLING TO PUSH's measurements): about 100/min with a page open, since Bun adds a flat ~75/min for any socket on its main loop (an experiment to move the page's socket off it is running), and 0–6/min with nothing open.",
       "owner": "polling-to-push",
       "gate": {
         "reading": "idleWakesPerMin",
         "abs": 60,
-        "rel": 0.25
+        "rel": 0.15
       },
       "targetNothingOpen": 6
     },
