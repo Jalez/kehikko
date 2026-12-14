@@ -55,7 +55,7 @@ const CATEGORIES = [
   'latencyInfo',
   'toplevel',
   'v8.execute',
-].join(',')
+]
 const CEILING = 20_000
 mkdirSync(OUT, { recursive: true })
 const log = (line) => console.log(`renders: ${line}`)
