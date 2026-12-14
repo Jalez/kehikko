@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { answered, ASK_LONGEST_MS, gone, nextAsk, RUN_SCRIPT, start, startable } from '../server/modules/launch.ts'
+import { idleGcEnv } from '../server/modules/idleGc.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 
 /**
@@ -179,7 +180,7 @@ describe('what a module the host started is given', () => {
     const wrote = join(root, 'env.txt')
     writeFileSync(
       join(root, RUN_SCRIPT),
-      `#!/bin/sh\nprintf '%s\\n%s\\n%s' "\${KEHIKOT_ORIGIN:-none}" "\${KEHIKOT_ORIGINS:-none}" "\${PORT:-none}" > "${wrote}"\n`,
+      `#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s' "\${KEHIKOT_ORIGIN:-none}" "\${KEHIKOT_ORIGINS:-none}" "\${PORT:-none}" "\${BUN_GC_TIMER_DISABLE:-none}" > "${wrote}"\n`,
     )
     chmodSync(join(root, RUN_SCRIPT), 0o755)
 
@@ -197,12 +198,14 @@ describe('what a module the host started is given', () => {
       }
       /* Both current names carry the one list, the shell's origin first: every
          module puts whichever it reads straight into `frame-ancestors`. */
-      const [kehikot, list, port] = readFileSync(wrote, 'utf8').split('\n')
+      const [kehikot, list, port, gcTimer] = readFileSync(wrote, 'utf8').split('\n')
       expect(list!.split(' ')[0]).toBe('tauri://localhost')
       expect(list!.split(' ')).toContain('http://127.0.0.1:4181')
       expect(list!.split(' ')).toContain('http://127.0.0.1:4170')
       expect(kehikot).toBe(list)
       expect(port).toBe('7999')
+      /* Bun's idle garbage-collection timer off: an idle module sleeps (`idleGcEnv`). */
+      expect(gcTimer).toBe(process.env.BUN_GC_TIMER_DISABLE ?? '1')
     } finally {
       if (before.kehikot === undefined) delete process.env.KEHIKOT_ORIGIN
       else process.env.KEHIKOT_ORIGIN = before.kehikot
@@ -290,5 +293,17 @@ describe('a module is told which host started it (KEHIKOT_HOST, protocol 2.95.0)
       if (before === undefined) process.env[HOST_ENV] = ''
       else process.env[HOST_ENV] = before
     }
+  })
+})
+
+describe('Bun’s idle clock in a module the host starts', () => {
+  test('off, unless the host was given a value of its own', () => {
+    expect(idleGcEnv({})).toEqual({ BUN_GC_TIMER_DISABLE: '1' })
+    expect(idleGcEnv({ BUN_GC_TIMER_DISABLE: '0' })).toEqual({ BUN_GC_TIMER_DISABLE: '0' })
+  })
+  test('set before what a registration says, so a module can say otherwise', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'launch.ts'), 'utf8')
+    expect(source.indexOf('...idleGcEnv()')).toBeGreaterThan(-1)
+    expect(source.indexOf('...idleGcEnv()')).toBeLessThan(source.indexOf('...(run.env ?? {}),'))
   })
 })

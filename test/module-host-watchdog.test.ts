@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 
@@ -24,6 +24,7 @@ const TOKEN = moduleHostToken('a-launch-secret-for-tests-only')
 let scratch = ''
 beforeAll(() => {
   scratch = realpathSync(mkdtempSync('/tmp/kmw-'))
+  mkdirSync(join(scratch, 'logs'))
 })
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
@@ -256,4 +257,68 @@ describe('the module host under the host', () => {
     expect(await get(b.port!, '/', 300)).toBe(0)
     expect(existsSync(socket)).toBe(true)
   }, 40000)
+})
+
+describe('stopping the module host', () => {
+  /* With two or more Workers holding a PTY, Bun 1.4.4 stops delivering SIGTERM to the process (compat
+     audit), so the host never relies on it: `quit` over the socket, then SIGKILL to the group. */
+  function runtimeAt(name: string) {
+    const socket = join(scratch, 'run', `${name}.sock`)
+    const nursery = new Nursery()
+    const signals: [number, string][] = []
+    const exits: (number | null)[] = []
+    const runtime = new SharedRuntime({
+      nursery,
+      socket: () => socket,
+      token: () => TOKEN,
+      log: () => {},
+      command: { script: process.execPath, args: [MAIN] },
+      signal: (pid, sig) => {
+        signals.push([pid, sig])
+        process.kill(pid, sig)
+      },
+      spawn: (run, exited) => {
+        const ran = startProcess({ ...run, log: join(scratch, 'logs', `${name}.log`) }, (code) => {
+          exits.push(code)
+          exited?.(code)
+        })
+        if (ran.child) pids.push(ran.child.pid)
+        return ran
+      },
+    })
+    return { socket, nursery, runtime, signals, exits }
+  }
+
+  async function oneIn(w: ReturnType<typeof runtimeAt>, id: string): Promise<number> {
+    const port = await freePort()
+    const run = { id, dir: FIXTURES, script: FAULTY, command: id, url: `http://127.0.0.1:${port}`, port, log: join(scratch, 'logs', `${id}.log`) }
+    const ran = w.runtime.start(id, run, FAULTY, () => {})
+    w.nursery.keep(id, { child: ran.child!, at: 1, url: run.url })
+    await until(async () => (await get(port, '/')) === 200)
+    return port
+  }
+
+  test('quit stops every Worker, removes the socket and exits 0, with no signal sent', async () => {
+    const w = runtimeAt('q')
+    const port = await oneIn(w, 'kehikot.q')
+    expect(w.nursery.stop(MODULE_HOST_ID)).toBe('stopped')
+    expect(await w.nursery.ended(MODULE_HOST_ID, 6_000)).toBe(true)
+    expect(w.exits).toEqual([0])
+    expect(w.signals).toEqual([])
+    expect(existsSync(w.socket)).toBe(false)
+    expect(await get(port, '/', 300)).toBe(0)
+  }, 20000)
+
+  test('a module host that does not quit is SIGKILLed with its group at the deadline', async () => {
+    const w = runtimeAt('k')
+    await oneIn(w, 'kehikot.k')
+    const pid = w.nursery.pidOf(MODULE_HOST_ID)!
+    /* Stopped, it cannot answer quit: as one whose SIGTERM never arrives. */
+    process.kill(pid, 'SIGSTOP')
+    const asked = Date.now()
+    expect(w.nursery.stop(MODULE_HOST_ID)).toBe('stopped')
+    expect(await w.nursery.ended(MODULE_HOST_ID, 8_000)).toBe(true)
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(4_500)
+    expect(w.signals).toEqual([[-pid, 'SIGKILL']])
+  }, 20000)
 })

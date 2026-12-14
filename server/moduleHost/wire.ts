@@ -198,6 +198,8 @@ export type Request =
   | ({ op: 'start' } & StartModule)
   | { op: 'stop'; id: string; graceMs?: number }
   | { op: 'status' }
+  /** Stop every Worker (`kehikot.stop`, `terminate()` after `graceMs`), remove the socket, end the process. */
+  | { op: 'quit'; graceMs?: number }
 
 export type Asked = Request & { ask: number }
 
@@ -243,6 +245,7 @@ export type Answer =
   | { answer: number; ok: true; worker: WorkerState }
   | ({ answer: number; ok: true } & Stopped)
   | { answer: number; ok: true; workers: WorkerState[] }
+  | { answer: number; ok: true }
   | { answer: number; ok: false; why: string }
 
 export type Event =
