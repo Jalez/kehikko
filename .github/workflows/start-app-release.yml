@@ -1,12 +1,22 @@
 # After every push to main, ask Jalez/kehikko-desktop to release the app now
-# instead of waiting for its schedule (which GitHub can delay by hours). The
-# desktop's auto-release decides whether there is anything to release: a merge
-# whose pull requests all say `## Release note` `none` releases nothing.
+# instead of waiting for its schedule, which GitHub delays by hours or drops
+# (it fired 3 times in ~24 h on 13-14 Dec, and nothing released after v0.13.1).
+# The desktop's auto-release decides whether there is anything to release: a
+# merge whose pull requests all say `## Release note` `none` releases nothing.
 #
 # GitHub's own token cannot start a workflow in another repository, so this
-# needs DESKTOP_RELEASE_TOKEN: a fine-grained token with access to
-# Jalez/kehikko-desktop only and the permission "Actions: Read and write". Until
-# that secret exists this job says so and does nothing.
+# needs a token with "Actions: Read and write" on Jalez/kehikko-desktop:
+# DESKTOP_RELEASE_TOKEN, or else MODULE_RELEASE_TOKEN (the one token the
+# desktop uses to start held module releases; give it Jalez/kehikko-desktop
+# too and set it here as well). The dispatch is tried three times, and the run
+# it starts is looked for.
+#
+# Then, with no token and no schedule needed, `behind` checks whether merges
+# with a release note have waited over an hour since the newest app release,
+# and if so opens ONE issue, "The app is behind main" (label `app-stale`),
+# with what waits and the command that releases it. It closes itself once the
+# app caught up (dev/ci/app-stale.ts). With no token it does not wait the
+# hour: the issue opens as soon as anything waits, saying the token is missing.
 name: start app release
 
 on:
@@ -23,14 +33,56 @@ jobs:
   start:
     if: github.repository == 'Jalez/kehikko'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Ask the desktop repository to release
         env:
-          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN || secrets.MODULE_RELEASE_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::DESKTOP_RELEASE_TOKEN is not set, so the app releases on the desktop's own schedule."
+            echo "::warning::Neither DESKTOP_RELEASE_TOKEN nor MODULE_RELEASE_TOKEN is set: the app waits for the desktop's schedule, which GitHub often drops. 'behind' below says when it has waited too long."
             exit 0
           fi
-          gh workflow run auto-release.yml -R Jalez/kehikko-desktop --ref main -f mode=release
-          echo "Asked Jalez/kehikko-desktop to release the app from ${GITHUB_SHA::7}."
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          for attempt in 1 2 3; do
+            if gh workflow run auto-release.yml -R Jalez/kehikko-desktop --ref main -f mode=release; then
+              for look in 1 2 3 4 5 6; do
+                sleep 10
+                started=$(gh run list -R Jalez/kehikko-desktop -w auto-release -e workflow_dispatch -L 5 --json createdAt,url --jq "[.[] | select(.createdAt >= \"$since\")][0].url // empty")
+                if [ -n "$started" ]; then
+                  echo "Asked Jalez/kehikko-desktop to release the app from ${GITHUB_SHA::7} (look $look): $started"
+                  exit 0
+                fi
+              done
+              echo "::warning::The dispatch was taken but no run showed up within a minute (attempt $attempt of 3)."
+            else
+              echo "::warning::The dispatch failed (attempt $attempt of 3)."
+            fi
+            sleep $((attempt * 20))
+          done
+          echo "::error::Could not start the app release from ${GITHUB_SHA::7}. Is the token still valid, with Actions: write on Jalez/kehikko-desktop?"
+          exit 1
+
+  behind:
+    if: github.repository == 'Jalez/kehikko'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: dev/ci
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Has the app fallen behind main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_RELEASE_TOKEN: ${{ (secrets.DESKTOP_RELEASE_TOKEN != '' || secrets.MODULE_RELEASE_TOKEN != '') && 'true' || 'false' }}
+        run: bun dev/ci/app-stale.ts

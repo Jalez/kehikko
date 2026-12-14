@@ -312,7 +312,7 @@ export function outcomeOf(id: string, done: Updated): Outcome {
     return { kind: 'failed', why: `Updated, but it did not start again. ${done.module.why}`, detail: done.module.detail, retry: true }
   }
   if (done.module.ran === 'stale') {
-    return { kind: 'failed', why: done.module.kept ? keptNote(done.checkout.name) : staleNote(done.module.why), retry: true, ...(done.module.kept ? { kept: true } : {}) }
+    return { kind: 'failed', why: done.module.kept ? keptNote(done.checkout.name) : staleNote(done.module.why), retry: true, ...(done.module.kept ? { kept: true, previous: true } : {}) }
   }
   /* Commits that cancel out: the checkout moved and no file is different. */
   if (done.module.ran === 'page' && done.changed.length === 0) {

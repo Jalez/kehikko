@@ -9,6 +9,7 @@
  *     CALLS=1000 PLACES=100 bun dev/perf/door-bench.mjs
  *     CONFIG_KB=300 bun dev/perf/door-bench.mjs      # the size of the agent config every place reads (default 1024)
  *     OUT=/some/folder bun dev/perf/door-bench.mjs    # the recording's folder is copied there
+ *     JSON=/some/file.json bun dev/perf/door-bench.mjs # the client's timings as numbers (what the scoreboard's gate reads)
  *
  * Run with bun, not node: node's fetch says `sec-fetch-mode`, and the door refuses a browser.
  * It also times each call from the client, and the stand-in's own door straight (no host), so the host's
@@ -100,6 +101,13 @@ try {
   console.log(line('door, from the client', doorMs))
   console.log(line('stand-in straight, no host', straightMs))
   console.log(line('POST /host/place, from the client', placeMs))
+  if (process.env.JSON) {
+    const of = (values) => ({ n: values.length, p50: pct(values, 50), p95: pct(values, 95), max: Math.max(...values) })
+    const timed = { door: of(doorMs), straight: of(straightMs), place: of(placeMs) }
+    /* What the host adds to a door call: the door's p95 over the module's own, called straight. */
+    timed.hostShareP95 = Math.max(0, timed.door.p95 - timed.straight.p95)
+    writeFileSync(process.env.JSON, JSON.stringify(timed, null, 2))
+  }
   const summary = saved.summary ?? ''
   const pick = (title) => {
     const at = summary.indexOf(title)

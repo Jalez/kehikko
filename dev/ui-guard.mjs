@@ -118,7 +118,7 @@ async function arm() {
       if (page) await flushPage(page, page.context().browser()?.browserType().name() ?? '')
       const fresh = []
       for (const [key, one] of found) {
-        if (one.allowed || taken.has(key)) continue
+        if (MODE !== 'enforce' || one.allowed || taken.has(key)) continue
         taken.add(key)
         fresh.push(one)
       }

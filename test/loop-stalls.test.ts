@@ -196,9 +196,14 @@ describe('a held event loop', () => {
     }
   })
 
-  test('the server wires the watcher to the work it is given', () => {
+  test('the server wakes the watcher for whoever waits, never for its own clocks', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    expect(source).toContain('whenWorkStarts(() => stalls.wake())')
+    const fetchAt = source.indexOf('  async fetch(request: Request, srv')
+    expect(fetchAt).toBeGreaterThan(-1)
+    expect(source.slice(fetchAt, source.indexOf('\n    const at = Date.now()', fetchAt))).toContain('stalls.wake()')
+    expect(source.slice(source.indexOf('  websocket: {'), source.indexOf('  async fetch(request: Request, srv'))).toContain('stalls.wake()')
+    /* Not every reason: the host's own clocks give reasons too, and woke it most of every idle minute. */
+    expect(source).not.toContain('whenWorkStarts(')
   })
 
   test('says the last reason given and the last step of the start', () => {

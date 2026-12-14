@@ -1,5 +1,5 @@
 import { TERM_GRACE_MS } from './launch.ts'
-import { freed, KILL_GRACE_MS, within, type Processes } from './takeover.ts'
+import { freed, KILL_GRACE_MS, withinModule, type Processes } from './takeover.ts'
 
 /**
  * What answers at a module's address when Kehikot did not start it: named, and stopped only on the
@@ -65,7 +65,7 @@ export async function whoAnswers(registration: Answering, os: Processes): Promis
   }
   if (pid === null) return null
   const [command, cwd] = await Promise.all([os.commandOf(pid), os.cwdOf(pid)])
-  return { pid, port, command, cwd, inDir: cwd !== null && registration.dir !== undefined && within(cwd, registration.dir) }
+  return { pid, port, command, cwd, inDir: cwd !== null && registration.dir !== undefined && withinModule(cwd, registration.dir) }
 }
 
 /** "process 4242 (vite --force), running from /x/y". */
@@ -108,7 +108,7 @@ export async function stopAnswerer(registration: Answering, pid: number, os: Pro
   if (now === null) return { ok: true, killed: false }
   if (now !== pid) return nothing(`Process ${now} listens on port ${port} now, not process ${pid}, which you were shown.`)
   const cwd = await os.cwdOf(pid)
-  if (cwd === null || !within(cwd, registration.dir)) return nothing(`Process ${pid} does not run from ${registration.dir}.`)
+  if (cwd === null || !withinModule(cwd, registration.dir)) return nothing(`Process ${pid} does not run from ${registration.dir}.`)
   try {
     os.signal(pid, 'SIGTERM')
   } catch {

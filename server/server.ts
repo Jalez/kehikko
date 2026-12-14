@@ -3,6 +3,7 @@
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { LateDoors } from './mcp/lateDoors.ts'
+import { closingAfter } from './mcp/doorConnections.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
 import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
@@ -28,11 +29,12 @@ import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { existsSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, NEWS_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answerCall } from './answers/answers.ts'
 import { serverAskDesk } from './answers/serverAsk.ts'
+import { newsDesk } from './page/newsRoute.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
@@ -91,7 +93,7 @@ import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusSt
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { HOLD_CHECK_MS, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, HOLD_SAFETY_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
@@ -227,10 +229,12 @@ import { appVersionsIn } from '../src/shared/worksWith.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { JobSteps } from './base/jobSteps.ts'
 import { StartupTimeline } from './base/startupTimeline.ts'
-import { inFlight, lastReason, whenWorkStarts } from './base/trafficContext.ts'
+import { inFlight, lastReason } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { armedClock } from './base/armedClock.ts'
+import { whenFolderGone } from './projects/describedWatch.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
@@ -329,7 +333,9 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
 }
 
 /** How often a missing project's bookmark is asked where its folder went. */
-const FOLLOW_EVERY_MS = 5_000
+/* Followed when a described project's folder is heard gone (`whenFolderGone`) and when a page reads the projects; this
+   is the slow net under both, for a project no watch holds. */
+const FOLLOW_SAFETY_MS = 60_000
 
 /* `HOST_REPO` — the repository feedback on the host itself is filed in when
    there is no checkout to ask, and where the published module list is read
@@ -661,9 +667,10 @@ setInterval(() => watchOpenProjects(), 60_000).unref?.()
 /**
  * A project folder renamed or moved while this host runs is followed by
  * itself, through its bookmark (`followProjects`, `bookmarks.ts`): the same
- * relink as "Locate…", then the same news to every page. Checked every few
- * seconds and whenever a page reads the projects; a pass with no project
- * missing is one `stat` per project and asks CoreFoundation nothing.
+ * relink as "Locate…", then the same news to every page. Checked when a
+ * watched project folder is heard gone, whenever a page reads the projects,
+ * and once a minute under both; a pass with no project missing is one `stat`
+ * per project and asks CoreFoundation nothing.
  */
 function followMoved(): void {
   const followed = followProjects(db)
@@ -676,7 +683,17 @@ function followMoved(): void {
     wakes.projectsChanged()
   }
 }
-setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
+/* A folder heard gone is followed a moment later, once, however many went at once: a move is a remove here and a make there. */
+let followQueued = false
+whenFolderGone(() => {
+  if (followQueued) return
+  followQueued = true
+  setTimeout(() => {
+    followQueued = false
+    followMoved()
+  }, 250).unref?.()
+})
+setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()
 
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
@@ -1955,7 +1972,10 @@ const noticeRoutes = noticeDesk({
   },
   muted: (project) => messageRoutes.mutes.has(project, NOTICES_FROM.module),
   /* Who shares what, or which notice may be out of date: pages read it again, and no module is knocked on. */
-  looked: (project) => wakes.inboxChanged(project, inbox.touched(project)),
+  looked: (project) => {
+    wakes.inboxChanged(project, inbox.touched(project))
+    wakes.noticesChanged(project)
+  },
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   baseBranch: (project) => projectById(db, project)?.baseBranch ?? null,
   spelled: (project, ref) => {
@@ -1967,6 +1987,8 @@ const noticeRoutes = noticeDesk({
 function noticesChanged(project: number): void {
   proposalsSaid(project)
   wakes.inboxChanged(project, inbox.touched(project))
+  /* Protocol 2.179.0: the board's own topic, so its readers read it again on this and not on every Inbox revision. */
+  wakes.noticesChanged(project)
   knocker.knock(project, 'notices')
 }
 /** The notices proposed to be kept, as the board says them now. */
@@ -2061,13 +2083,35 @@ async function restartHoldOver(): Promise<void> {
   tellInboxes(said)
   wakes.restartChanged()
 }
-setInterval(() => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined), HOLD_CHECK_MS).unref?.()
+/* Looked over every HOLD_CHECK_MS only while a restart is held: armed by the news that a hold moved (`restartChanged`), under a slow net. */
+const holdClock = armedClock({
+  everyMs: HOLD_CHECK_MS,
+  safetyMs: HOLD_SAFETY_MS,
+  wanted: () => restartHold.holder() !== null,
+  tick: () => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)),
+})
+wakes.listen((news) => {
+  if ('restart' in news) holdClock.arm()
+})
 
 /*
  * A module's server asking what its page would be told (protocol 2.19.0): the
  * tracker reading for its MCP door, with no page open. Held to the same grant
  * and answered by the page's own `answer`. See `serverAsk.ts`.
  */
+/* Protocol 2.179.0: the feed a module's server follows news on (`/host/news`), behind the same pass as a question. */
+const newsRoutes = newsDesk({
+  ledger: wakes.news,
+  known: (id) => callers.has(id),
+  vouched: (module, pass) => serverAsk.vouched(module, pass),
+  may: declared,
+  reread: book.reread,
+  projectIdAt: (folder) => {
+    const at = projectAt(db, folder)
+    if (!at || isReadOnlyRoot(at.path)) return null
+    return listProjects(db).find((one) => one.path === at.path)?.id ?? null
+  },
+})
 const serverAsk = serverAskDesk({
   known: (id) => callers.has(id),
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
@@ -2101,6 +2145,12 @@ const serverAsk = serverAskDesk({
       checkouts: { list: (root) => checkoutCare.list(root) },
       /* The spaces' map, read (protocol 2.132.0), and its sections edited (2.158.0). `spaceMap.ts`. */
       spaces: spaceAnswers,
+      /* Protocol 2.179.0: a module's server says what moved — its material, or a session's place and facts. */
+      report: (from, at, epic, facts) => {
+        if (facts !== undefined) return void noticeRoutes.factsTold(from, facts)
+        contentWatch.reported(at, from)
+        contents.announce(at, from, epic)
+      },
     }),
   messages: (module, method, params, root) => messageRoutes.serverAnswer(module, method, params, root ?? null),
   /* The notice board (protocol 2.114.0): a module's own notice, and the board for a session it runs. */
@@ -2121,6 +2171,17 @@ const serverAsk = serverAskDesk({
   /* A module that asked before this host read what it declares: its manifest, read now. */
   reread: book.reread,
 })
+
+/**
+ * A module's server asking what its page would be told (`serverAsk.ts`), or following news by topic (protocol 2.179.0,
+ * `newsRoute.ts`): null for any other path. Both know a module only after a sweep has seen one.
+ */
+async function moduleServerRoute(request: Request, url: URL): Promise<Response | null> {
+  const desk = url.pathname === SERVER_ASK_PATH ? serverAsk : url.pathname.startsWith(NEWS_PATH) ? newsRoutes : null
+  if (!desk) return null
+  if (!callers.size) await sweep()
+  return desk.route(request, url)
+}
 
 /*
  * "Restart anyway": the one way a module that is kept is stopped, and only by
@@ -2490,6 +2551,8 @@ wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; messages?: number }
   const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
   if (typeof said.epics === 'number') parentsNews.moved(said.epics)
+  /* Protocol 2.179.0: the page reads the parents' view on its own news only, so a change of the spaces works it out here. */
+  if (typeof said.map === 'number') parentsNews.moved(said.map)
   const root = rootOf(said.map ?? said.epics)
   if (root) spacesMoved(root)
   const messagesRoot = rootOf(said.messages)
@@ -2567,6 +2630,8 @@ const moduleRoutes = moduleDesk({
   frameCode: (id) => LAUNCH.frameCode(id),
 })
 const callRoutes = callDesk({
+  /* Protocol 2.179.0: a module's page said one of its sessions' place or facts moved. */
+  factsTold: (module, token) => noticeRoutes.factsTold(module, token),
   db,
   callers,
   sweep,
@@ -2825,13 +2890,18 @@ const serving = {
     backpressureLimit: SOCKET_BUFFER_MOST,
     closeOnBackpressureLimit: true,
     open: (socket: import('bun').ServerWebSocket<SocketData>) => moduleSockets.open(socket),
-    message: (socket: import('bun').ServerWebSocket<SocketData>, message: string | Buffer) => moduleSockets.message(socket, message),
+    message: (socket: import('bun').ServerWebSocket<SocketData>, message: string | Buffer) => {
+      stalls.wake()
+      moduleSockets.message(socket, message)
+    },
     close: (socket: import('bun').ServerWebSocket<SocketData>, code: number, reason: string) => moduleSockets.close(socket, code, reason),
   },
 
   /* Every request is answered by `answerRequest`, and recorded as received
      (`traffic.ts`): who asked, which route, the status and the time. */
   async fetch(request: Request, srv: import('bun').Server<SocketData>): Promise<Response | undefined> {
+    /* Somebody waits on this answer: the stall watch listens while they do (`loopStalls.ts`). */
+    stalls.wake()
     const at = Date.now()
     const began = performance.now()
     /* Who is at the other end: looked up once the route has answered, and only when the route named nobody (`callers.ts`). */
@@ -2864,7 +2934,8 @@ const serving = {
         if (row) traffic.add(row)
         if (row && question && answer) heardRead(repeats, request, question, answer, row)
       })()
-      return response
+      /* An agent's door answers on a connection that ends with it, so a restart leaves no dead socket in its pool (#801). */
+      return closingAfter(new URL(request.url).pathname, response)
     }
     try {
       /* A project's tree of spaces being read into memory (`spaceStore.ts`) is waited for, so no answer reads it off the disk. */
@@ -2892,9 +2963,10 @@ const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: FRONT.listen
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
-   It listens only while work runs: each piece of work given a reason wakes it, and it sleeps when none has for a while. */
+   It listens only while somebody waits: each request and each relayed frame wakes it (`serving`), and it sleeps when
+   none has come for a while. Work on the host's own clocks does not wake it: woken by every reason, a 10 s look and a
+   30 s sweep kept it listening every 50 ms most of every idle minute, ~600-1,000 wake-ups of a host nobody uses. */
 const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), inFlight(3)) }).start()
-whenWorkStarts(() => stalls.wake())
 /* What a performance recording reads while it runs, and nothing while none does (`perfRecorder.ts`). */
 perfRecorder.configure({
   dir: () => logsDir(),
@@ -3069,12 +3141,9 @@ async function answerRequest(request: Request): Promise<Response> {
     const serviceCallAnswer = await serviceCallRoutes.route(request, url)
     if (serviceCallAnswer) return serviceCallAnswer
 
-    /* A module's server asking what its page would be told. `serverAsk.ts`. */
-    if (url.pathname === SERVER_ASK_PATH) {
-      if (!callers.size) await sweep()
-      const asked = await serverAsk.route(request, url)
-      if (asked) return asked
-    }
+    /* A module's server asking what its page would be told, or following news by topic. `moduleServerRoute`. */
+    const asked = await moduleServerRoute(request, url)
+    if (asked) return asked
 
     /* A conversation's place, and the person's answer to an ask. `placeRoutes.ts`. */
     const placeAnswer = await placeRoutes.route(request, url)

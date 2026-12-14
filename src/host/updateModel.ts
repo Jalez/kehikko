@@ -25,6 +25,7 @@ import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type Pin
  * | `blocked`   | —                         | behind, but refused: uncommitted changes… |
  * | `pinned`    | —                         | containers are pinned to a tagged version |
  * | `scheduled` | —                         | the switch takes it when it is off screen or stops (`autoUpdates.ts`) |
+ * | `previous`  | —                         | updated, but kept running on the version before: restart to update |
  */
 export type UpdateState =
   | 'unknown'
@@ -41,6 +42,12 @@ export type UpdateState =
   | 'waiting'
   /** "Keep modules up to date automatically" takes it once it is off screen or stops: nothing for a person to press. */
   | 'scheduled'
+  /**
+   * Updated, and kept running (its registration says to keep it) on the version before the update —
+   * its process still runs from `installed/.previous/<id>`. Not a failure: nothing went wrong, a
+   * restart is all it waits for, and its one button is "Restart now".
+   */
+  | 'previous'
 
 export interface UpdateRow {
   /** `app`, `host`, or the module's registration id. */
@@ -182,6 +189,7 @@ export function moduleRow(
     if (told.auto.until === 'retry') row.autoFailed = true
   }
   if (told.holds) row.holds = true
+  if (outcome?.kind === 'failed' && outcome.previous === true) return { ...row, state: 'previous', reason: previousSaid(reading.name, row.holds === true), anyway: true }
   if (outcome?.kind === 'failed') {
     return { ...row, state: 'failed', reason: outcome.why, retry: outcome.retry === true, ...(outcome.retry === true && outcome.kept === true ? { anyway: true } : {}) }
   }
@@ -192,6 +200,10 @@ export function moduleRow(
   /* Left on old code — unless there is something newer to take, which is the
      better thing to offer: an update restarts it, or says again why it cannot. */
   const anyway = told.kept === true ? { anyway: true } : {}
+  /* Kept running through its update: it runs the version before, and a restart is all it waits for. Not red. */
+  if (told.kept === true && (told.older || told.stale) && !hasUpdate(reading)) {
+    return { ...row, state: 'previous', reason: previousSaid(reading.name, told.holds === true), anyway: true }
+  }
   if (told.older && !hasUpdate(reading)) return { ...row, state: 'failed', reason: told.older, retry: true, retryWord: 'Restart', ...anyway }
   if (told.stale && !hasUpdate(reading)) return { ...row, state: 'failed', reason: told.kept === true ? keptNote(reading.name) : staleNote(told.stale), retry: true, ...anyway }
   if (pins && pins.containers > 0) {
@@ -213,6 +225,14 @@ export function moduleRow(
   /* The automatic check saw the remote move and fetched nothing of a checkout somebody edits. */
   if (reading.waiting) return { ...row, state: 'waiting', reason: `New commits on ${reading.upstream ?? 'its branch'} — Check now fetches them` }
   return row
+}
+
+/**
+ * The `previous` row's sentence: a module updated while it was kept running, so its process is
+ * still the version before. Said as what it is and what to do, never as a failure.
+ */
+export function previousSaid(name: string, holds: boolean): string {
+  return `${name} is running the previous version. Restart it to update${holds ? '; restarting ends the shells running in it' : ''}.`
 }
 
 /**
@@ -390,6 +410,8 @@ export function stateText(row: UpdateRow): string {
       return row.reason ?? 'New commits — Check now fetches them'
     case 'scheduled':
       return row.reason ?? 'Updates automatically'
+    case 'previous':
+      return row.reason ?? 'Running the previous version. Restart it to update.'
     case 'pinned': {
       const pinned = row.reason ?? `Pinned${row.version ? ` to ${row.version}` : ''}`
       if (row.release && runsReleases(row)) return row.release.target ? `${pinned} · latest moves to ${releaseVersion(row.release.target)}` : pinned

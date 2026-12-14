@@ -267,7 +267,7 @@ describe('one writer, two callers', () => {
     /* The page is told its epics changed. No kehikko is woken: none changed, and the new space uses its parent's
        (Jalez/kehikko#731). */
     expect(woken).toEqual([])
-    expect(news).toContainEqual({ epics: projectId })
+    expect(news).toContainEqual({ epics: projectId, topics: { host: expect.stringMatching(/^[A-Za-z0-9_-]+\.\d+$/) } })
   })
 
   test('a new project, born on the tree, has the door’s first epic in its own space’s folder; no epics folder is made', async () => {

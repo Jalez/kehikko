@@ -74,12 +74,24 @@ export const BOOT_WINDOW_MS = 10 * 60_000
 export const HOLD_ANSWER_MS = 3_000
 /** How often a hold is looked over, while there is one. */
 export const HOLD_CHECK_MS = 10_000
+/** The slow net under the news that a hold moved: a hold whose news was missed is looked over this late, at most. */
+export const HOLD_SAFETY_MS = 5 * 60_000
 /** How long the holder gets to answer one look: more than a manifest takes on a computer full of builds. */
 export const HOLD_LOOK_MS = 8_000
 /** How long the holder may go without one answer before it is taken to be gone: past any restart of it by hand. */
 export const HOLD_GRACE_MS = 60_000
 /** Two checks further apart than this are not one run of no answers: the computer slept, or the host was stuck. */
 export const HOLD_GAP_MS = 3 * HOLD_CHECK_MS
+
+/**
+ * One tick of the hold's clock: the hold is looked over only while there is one. With none held the
+ * tick does nothing, and gives no reason: a reason (`because`) wakes the stall watch (`loopStalls.ts`),
+ * which then listens every 50 ms for five seconds, so a look every ten seconds kept it listening half of
+ * every idle minute, about 600 wake-ups a minute of a host nobody uses.
+ */
+export function holdTick(hold: { holder(): string | null }, look: () => void): void {
+  if (hold.holder() !== null) look()
+}
 
 export interface RestartWhy {
   reason: RestartReason
