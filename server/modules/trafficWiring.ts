@@ -1,4 +1,4 @@
-import { LIMITS } from 'kehikot-module-protocol'
+import { LIMITS, type TrafficWorker } from 'kehikot-module-protocol'
 
 import { idOfHost } from '../../src/shared/moduleAddress.ts'
 import { nameFromId } from '../../src/shared/skills.ts'
@@ -38,6 +38,8 @@ export interface TrafficWiringDeps {
   knownName: (id: string) => string | null | undefined
   account: Pick<ReturnType<typeof githubAccount>, 'account' | 'gitlabAccount' | 'watch'>
   github: Pick<ReturnType<typeof githubGateway>, 'stats'>
+  /** The modules run as Workers in the module host, as `traffic.read` says them (protocol 2.180.0). */
+  workers?: () => TrafficWorker[]
 }
 
 /**
@@ -142,6 +144,7 @@ export function trafficWiring(deps: TrafficWiringDeps) {
     }),
     read: () => account.watch(),
     processes: (wanted) => (wanted ? sampler.want() : sampler.last),
+    ...(deps.workers ? { workers: deps.workers } : {}),
   })
 
   return { portListeners, sampler, startedRoots, peers, receivedFrom, trafficReading }
