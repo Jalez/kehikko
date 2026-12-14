@@ -8,6 +8,7 @@ import { arrangeNoteIn, type ArrangeNote } from '../shared/arrange.ts'
 import { announceUpdatesChanged } from './updates.ts'
 import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
+import { restWhileAway } from './awayRest.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceSpacesChanged } from './spacesNews.ts'
 import { announceReadsChanged } from './readsNews.ts'
@@ -386,8 +387,19 @@ export function watchCanvases(kehikko: number | null, on: CanvasWatchers): () =>
     }
   }
   connect()
+  /* Away for a while: the stream is let go and the page's report of what it has
+     open stands. Back: opened again through `connect`, so it is a reopening and
+     catches up like one. See `restWhileAway`. */
+  const resting = restWhileAway(() => {
+    if (again !== null) clearTimeout(again)
+    again = null
+    stream.close()
+  }, () => {
+    if (!stopped && again === null && stream.readyState === CLOSED) connect()
+  })
   return () => {
     stopped = true
+    resting()
     if (again !== null) clearTimeout(again)
     stream.close()
   }
