@@ -176,13 +176,13 @@
   bookmark is not followed into one, and "Locate…"/Add relink past it.
 - Machine-level state only where the allowlist in `dev/storage-boundary.ts`
   says so (`~/Library/Application Support/Kehikot/` — `modules/` registry,
-  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `update-feed.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/Library/Caches/Kehikot/` (what a module can make again: Paper's builds, Browser's HTTP cache; XDG cache dir or `%LOCALAPPDATA%\Kehikot\Cache` elsewhere), `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
+  `frame.sqlite`, `versions/`, `installed/`, `official-modules.json`, `update-feed.json`, `app-protocols.json`, `my-modules.json`, the Browser module's `browser-profile/`, `keys/` (Review's Factory key), `factory/` (Factory's per-author re-review rules) `layouts/` (the person's own suggested layouts), `run/` (the module host's control socket, 0700) and `lid-closed.json` (the desktop app's lid-closed setting and its undo record, written only by the app) — `~/Library/Caches/Kehikot/` (what a module can make again: Paper's builds, Browser's HTTP cache; XDG cache dir or `%LOCALAPPDATA%\Kehikot\Cache` elsewhere), `~/.claude*`, `~/Library/Logs/Kehikot`, temp dirs), each with a one-line reason. A one-off exception needs
   `// kehikot-storage: allow <reason>` on the line.
 - The machine directory is spelled once, in `server/base/machineDirs.ts`; use its
   helpers.
 - Environment: `KEHIKOT_FRAME_DB`, `KEHIKOT_MODULES_DIR`, `KEHIKOT_VERSIONS_DIR`,
   `KEHIKOT_INSTALLS_DIR`, `KEHIKOT_OFFICIAL_CACHE`, `KEHIKOT_UPDATE_FEED` (a URL or `off`; the suite sets `off`), `KEHIKOT_UPDATE_FEED_CACHE`, `KEHIKOT_APP_PROTOCOLS_CACHE`,
-  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_TRY_DIR` (Try it's store, protocol 2.169.0; the host never writes it), `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
+  `KEHIKOT_APP_PROTOCOLS` (`off` reads no app tags; the suite sets it), `KEHIKOT_MY_MODULES`, `KEHIKOT_LAYOUTS_DIR`, `KEHIKOT_RUN_DIR`, `KEHIKOT_TRY_DIR` (Try it's store, protocol 2.169.0; the host never writes it), `KEHIKOT_ONBOARDING` (`off`: the introduction counts as seen), `KEHIKOT_LOGS_DIR`, `KEHIKOT_BROWSER_PROFILE`, `KEHIKOT_KEYS_DIR`, `KEHIKOT_FACTORY_DIR`, `KEHIKOT_ORIGIN`,
   `KEHIKOT_ORIGINS` (the list passed to modules the host starts),
   `KEHIKOT_HOST` (this host's own origin, set last on every module it starts: the one host a
   module asks and builds its agents' doors on — `server/modules/launch.ts`),
@@ -208,6 +208,36 @@
   directory and fails a test that leaves one resolving under the real home. A
   test that moves one of those variables restores what it found — never
   `delete`. A new machine-level location goes in that file's `LOCATIONS`.
+
+## The module host (hybrid B, H1–H4)
+
+- `server/moduleHost/` runs modules as Workers in ONE process: `main.ts` is the
+  script, `supervisor.ts` holds the Workers, `client.ts` is the host's side,
+  `wire.ts` the lines between them.
+- The host uses it only with `KEHIKOT_SHARED_RUNTIME=1` (off by default):
+  `server/supervisor/shared.ts`. `sharedEntry` is the whole placement rule (the
+  switch, an installed bundle with `runs: "worker"`, an official id); everything
+  else, pinned versions included, is spawned. `Processes.run` is still the only
+  place a module starts. The module host starts lazily, in the Nursery as
+  `kehikot.module-host`; when it dies its modules count as exited and the next
+  one waits a backoff. A compiled host runs `main.ts` when it is started with
+  `KEHIKOT_MODULE_HOST_SOCKET` (`dev/build-sidecar.ts`).
+- A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
+  says so. Never signal it, sample it or list its programs for one module; it is
+  stopped by `child.stop` through the module host.
+- The watchdog (H4): a preload in each Worker answers a beat (every 10 s) with
+  its heap. A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
+  or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
+  within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
+  crash and says it once in the Inbox. Samples are in `status()`.
+- Its control socket is `runDir()/module-host-<public port>.sock` (0600, folder
+  0700). Its token is `moduleHostToken(launch secret)` — HMAC-SHA256 of
+  `'kehikot supervisor'` — never a secret file of its own. The script takes the
+  socket and token from `KEHIKOT_MODULE_HOST_SOCKET` / `_TOKEN` and deletes them.
+- A Worker gets exactly the `env` it was started with (plus `PORT`). A secret a
+  module needs goes there, never into `process.env` of either process.
+- It stops only ids it started. A stop is `kehikot.stop`, then `terminate()`
+  after the grace; a Worker that threw counts as exit 1 whatever Bun says.
 
 ## Kehikot's own logs
 

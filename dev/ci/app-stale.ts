@@ -60,14 +60,17 @@ if (import.meta.main) {
     const pr = JSON.parse(gh(['api', `repos/${repo}/pulls/${n}`])) as { number: number; title: string; merged_at: string; body: string | null }
     return { number: pr.number, title: pr.title, mergedAt: pr.merged_at, body: pr.body ?? '' }
   })
-  const state = behind(merged, new Date())
+  // With no token nothing starts a release by itself: say so as soon as anything waits, not after an hour.
+  const tokenless = process.env.HAS_RELEASE_TOKEN === 'false'
+  const state = behind(merged, new Date(), tokenless ? 0 : STALE_HOURS)
   const issues = JSON.parse(gh(['issue', 'list', '--repo', repo, '--state', 'open', '--label', 'app-stale', '--json', 'number,title'])) as { number: number; title: string }[]
   const open = issues.find((i) => i.title === TITLE)
   const list = state.waiting.map((m) => `- #${m.number} (${kindOf(m.body)}, merged ${m.mergedAt}): ${m.title}`).join('\n')
   console.log(`${release.tag_name} was built from ${built.slice(0, 8)}; ${state.waiting.length} merge(s) with a release note wait${state.since ? ` since ${state.since}` : ''}.`)
   if (state.stale) {
     const body = [
-      `The newest app release, [${release.tag_name}](${release.html_url}) (${release.published_at}), was built from ${built.slice(0, 8)}. Since then these merges have waited longer than ${STALE_HOURS} h for a release:`,
+      ...(tokenless ? ['**Nothing starts the app release by itself:** neither DESKTOP_RELEASE_TOKEN nor MODULE_RELEASE_TOKEN is set in this repository, so a push to main cannot ask Jalez/kehikko-desktop to release, and its schedule is a backstop GitHub often drops. Set one (Actions: write on Jalez/kehikko-desktop).', ''] : []),
+      `The newest app release, [${release.tag_name}](${release.html_url}) (${release.published_at}), was built from ${built.slice(0, 8)}. Since then these merges ${tokenless ? 'wait' : `have waited longer than ${STALE_HOURS} h`} for a release:`,
       '',
       list,
       '',
@@ -79,7 +82,7 @@ if (import.meta.main) {
       gh(['label', 'create', 'app-stale', '--repo', repo, '--color', 'fbca04', '--description', 'the app is behind main', '--force'])
       console.log(gh(['issue', 'create', '--repo', repo, '--title', TITLE, '--label', 'app-stale', '--body', body]).trim())
     }
-    console.log(`::warning::${TITLE}: ${state.waiting.length} merge(s) wait since ${state.since}.`)
+    console.log(`::${tokenless ? 'error' : 'warning'}::${TITLE}: ${state.waiting.length} merge(s) wait since ${state.since}${tokenless ? ', and no token can start a release' : ''}.`)
   } else if (open && state.waiting.length === 0) {
     if (dry) console.log(`DRY: would close #${open.number}`)
     else gh(['issue', 'close', String(open.number), '--repo', repo, '--comment', `Released: ${release.tag_name} covers main up to ${built.slice(0, 8)}.`])

@@ -20,6 +20,10 @@ describe('what waits for an app release', () => {
     expect(state.stale).toBe(true)
   })
 
+  test('with no token, anything waiting is said at once', () => {
+    expect(behind([pr(860, 'fix', '2026-12-14T13:59:00Z')], new Date('2026-12-14T14:00:00Z'), 0).stale).toBe(true)
+  })
+
   test('only none merged, or a fix merged minutes ago: not stale', () => {
     const now = new Date('2026-12-14T14:00:00Z')
     expect(behind([pr(859, 'none', '2026-12-14T09:00:00Z')], now)).toEqual({ waiting: [], since: null, stale: false })

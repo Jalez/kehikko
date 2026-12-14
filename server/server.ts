@@ -3,6 +3,7 @@
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { LateDoors } from './mcp/lateDoors.ts'
+import { closingAfter } from './mcp/doorConnections.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
 import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
@@ -57,6 +58,7 @@ import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
+import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
@@ -92,7 +94,7 @@ import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusSt
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { HOLD_CHECK_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, HOLD_SAFETY_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
@@ -232,6 +234,8 @@ import { inFlight, lastReason } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { armedClock } from './base/armedClock.ts'
+import { whenFolderGone } from './projects/describedWatch.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
@@ -330,7 +334,9 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
 }
 
 /** How often a missing project's bookmark is asked where its folder went. */
-const FOLLOW_EVERY_MS = 5_000
+/* Followed when a described project's folder is heard gone (`whenFolderGone`) and when a page reads the projects; this
+   is the slow net under both, for a project no watch holds. */
+const FOLLOW_SAFETY_MS = 60_000
 
 /* `HOST_REPO` — the repository feedback on the host itself is filed in when
    there is no checkout to ask, and where the published module list is read
@@ -662,9 +668,10 @@ setInterval(() => watchOpenProjects(), 60_000).unref?.()
 /**
  * A project folder renamed or moved while this host runs is followed by
  * itself, through its bookmark (`followProjects`, `bookmarks.ts`): the same
- * relink as "Locate…", then the same news to every page. Checked every few
- * seconds and whenever a page reads the projects; a pass with no project
- * missing is one `stat` per project and asks CoreFoundation nothing.
+ * relink as "Locate…", then the same news to every page. Checked when a
+ * watched project folder is heard gone, whenever a page reads the projects,
+ * and once a minute under both; a pass with no project missing is one `stat`
+ * per project and asks CoreFoundation nothing.
  */
 function followMoved(): void {
   const followed = followProjects(db)
@@ -677,7 +684,17 @@ function followMoved(): void {
     wakes.projectsChanged()
   }
 }
-setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
+/* A folder heard gone is followed a moment later, once, however many went at once: a move is a remove here and a make there. */
+let followQueued = false
+whenFolderGone(() => {
+  if (followQueued) return
+  followQueued = true
+  setTimeout(() => {
+    followQueued = false
+    followMoved()
+  }, 250).unref?.()
+})
+setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()
 
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
@@ -1392,6 +1409,8 @@ const {
   versionRuns,
   materialiser,
   versions: VERSIONS,
+  /* Official modules as Workers, when KEHIKOT_SHARED_RUNTIME is on: the module host of this host's public port. */
+  moduleHost: { socket: () => moduleHostSocket(PORT), token: () => moduleHostToken() },
   development,
   bundles,
   follower,
@@ -2069,7 +2088,16 @@ async function restartHoldOver(): Promise<void> {
   tellInboxes(said)
   wakes.restartChanged()
 }
-setInterval(() => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)), HOLD_CHECK_MS).unref?.()
+/* Looked over every HOLD_CHECK_MS only while a restart is held: armed by the news that a hold moved (`restartChanged`), under a slow net. */
+const holdClock = armedClock({
+  everyMs: HOLD_CHECK_MS,
+  safetyMs: HOLD_SAFETY_MS,
+  wanted: () => restartHold.holder() !== null,
+  tick: () => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)),
+})
+wakes.listen((news) => {
+  if ('restart' in news) holdClock.arm()
+})
 
 /*
  * A module's server asking what its page would be told (protocol 2.19.0): the
@@ -2680,6 +2708,8 @@ async function reloadSeen(id: string): Promise<ReloadSeen> {
 
 /** The programs a module's server is running now, by name; null when its process could not be found or read. */
 async function programsOf(id: string): Promise<string[] | null> {
+  /* A Worker's pid is the module host's, which runs every shared module: its programs are not this one's. */
+  if (nursery.shares(id)) return null
   const held = nursery.pidOf(id)
   const port = portOfUrl(registered.get(id)?.url ?? '')
   const pid = held ?? (port === null ? null : ((await portListeners.read().catch(() => null))?.get(port) ?? null))
@@ -2910,7 +2940,8 @@ const serving = {
         if (row) traffic.add(row)
         if (row && question && answer) heardRead(repeats, request, question, answer, row)
       })()
-      return response
+      /* An agent's door answers on a connection that ends with it, so a restart leaves no dead socket in its pool (#801). */
+      return closingAfter(new URL(request.url).pathname, response)
     }
     try {
       /* A project's tree of spaces being read into memory (`spaceStore.ts`) is waited for, so no answer reads it off the disk. */
@@ -2951,7 +2982,8 @@ perfRecorder.configure({
   traffic,
   roots: heardRoots,
   modules: () => nursery.ids.flatMap((id) => {
-    const pid = nursery.pidOf(id)
+    /* A Worker's pid is the module host's: it is sampled once, under the module host's own id. */
+    const pid = nursery.shares(id) ? null : nursery.pidOf(id)
     return pid === null ? [] : [{ id, pid }]
   }),
   moduleOf: (host) => receivedFrom.moduleAt?.(`http://${host}`) ?? null,
