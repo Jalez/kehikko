@@ -319,6 +319,20 @@ jobs:
           path: ${{ runner.temp }}/module-rows-shots
           if-no-files-found: error
 
+      # A module half way through its update, its update row open under its name, at 380, 280 and 200 pixels,
+      # light and dark (`dev/visual/module-updating.shots.mjs`). Fails when the row draws more than one bar.
+      - run: node dev/visual/module-updating.shots.mjs
+        if: always()
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/module-updating-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-updating-shots
+          path: ${{ runner.temp }}/module-updating-shots
+          if-no-files-found: error
+
   # The bar's navigation: Back, Forward, "Reload this kehikko" and the breadcrumbs, three spaces down and at the root,
   # at 380, 280 and 200 pixels (and 900), light and dark, with their menus, Back's tooltip and the list of every space
   # (`dev/visual/header-nav.shots.mjs`). Fails when the bar is not one row or a menu leaves the window; kept as
