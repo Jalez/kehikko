@@ -3,6 +3,7 @@
 import { cpus, homedir, release as osRelease, totalmem } from 'node:os'
 import { hostLog } from './base/hostLogStart.ts'
 import { LateDoors } from './mcp/lateDoors.ts'
+import { closingAfter } from './mcp/doorConnections.ts'
 import { editSpaces, type SpaceEdit, type SpaceEdited, type SpaceLifeEdit, type SpaceOwnEdit } from './projects/spaces.ts'
 import { isOwnEdit } from './projects/spaceEdit.ts'
 import { spacesSectionsBy } from './projects/spaceSections.ts'
@@ -2904,7 +2905,8 @@ const serving = {
         if (row) traffic.add(row)
         if (row && question && answer) heardRead(repeats, request, question, answer, row)
       })()
-      return response
+      /* An agent's door answers on a connection that ends with it, so a restart leaves no dead socket in its pool (#801). */
+      return closingAfter(new URL(request.url).pathname, response)
     }
     try {
       /* A project's tree of spaces being read into memory (`spaceStore.ts`) is waited for, so no answer reads it off the disk. */
