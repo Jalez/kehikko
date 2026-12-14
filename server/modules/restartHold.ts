@@ -74,6 +74,8 @@ export const BOOT_WINDOW_MS = 10 * 60_000
 export const HOLD_ANSWER_MS = 3_000
 /** How often a hold is looked over, while there is one. */
 export const HOLD_CHECK_MS = 10_000
+/** The slow net under the news that a hold moved: a hold whose news was missed is looked over this late, at most. */
+export const HOLD_SAFETY_MS = 5 * 60_000
 /** How long the holder gets to answer one look: more than a manifest takes on a computer full of builds. */
 export const HOLD_LOOK_MS = 8_000
 /** How long the holder may go without one answer before it is taken to be gone: past any restart of it by hand. */

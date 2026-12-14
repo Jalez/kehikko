@@ -139,6 +139,7 @@ function world(over: Partial<ModuleUpdateDeps> = {}) {
     releases: {
       waiting: () => control.waiting,
       applying: () => control.applying,
+      hold: (_id: string, _target: string) => void did.push("hold"),
       apply: async (one) => {
         did.push(`apply ${one.id}`)
         return true
@@ -257,7 +258,7 @@ describe('a version swapped in', () => {
     expect(w.rolled).toEqual([])
   })
 
-  test('and so does one whose old code could not be stopped', async () => {
+  test('one whose old code could not be stopped is not swapped under it: its release waits for its restart', async () => {
     const answering = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('hello') })
     try {
       const w = world()
@@ -265,8 +266,10 @@ describe('a version swapped in', () => {
       w.registration.url = `http://127.0.0.1:${answering.port}`
       w.control.halted = { ok: false, why: 'it is kept', kept: true }
       expect((await w.press()).done.module).toEqual({ ran: 'stale', why: 'it is kept', kept: true })
-      expect(w.unsettled.has(ID)).toBe(true)
-      expect(w.did).toContain(`left ${ID}: it is kept`)
+      expect(w.unsettled.has(ID)).toBe(false)
+      expect(w.did).toContain('hold')
+      /* It runs what its folder holds, so nothing is left behind as stale. */
+      expect(w.did).not.toContain(`left ${ID}: it is kept`)
       expect(w.did).not.toContain(`settle ${ID}`)
     } finally {
       answering.stop(true)

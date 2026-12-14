@@ -45,7 +45,7 @@ function world() {
     registered: new Map([[ID, registration]]),
     manifests: { forget: () => {} },
     development: { owes: () => false, beforeStart: async () => null },
-    releases: { waiting: () => null, apply: async () => null },
+    releases: { waiting: () => null, apply: async () => null, pressed: async () => null },
     builds: { owes: () => false, stopped: async () => null },
     bundles: { settle: () => {}, rollback: () => false },
     restartEnv: { note: (id: string, reason: string) => void calls.push(`note ${id} ${reason}`) },

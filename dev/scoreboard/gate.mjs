@@ -1,0 +1,110 @@
+/*
+ * The scoreboard's gate: a pull request may not make any number CI can measure worse than its base beyond that
+ * number's noise. "No cons": a gain somewhere never pays for a loss elsewhere.
+ *
+ *     node dev/scoreboard/gate.mjs <base dir> <head dir> [scoreboard.json]
+ *
+ * Each dir holds what the same runner measured for one commit: `results.json` from `dev/perf/bench.mjs`
+ * (ENGINES=http) and, when there, `door.json` from `dev/perf/door-bench.mjs` (JSON=…). Both commits are measured on
+ * the same machine in the same job, so a slow runner slows both alike.
+ *
+ * The numbers held, and the noise each allows, are the `gate` (and `gateAlso`) entries of `scoreboard.json`: head is
+ * worse when it is over base by more than `abs` AND by more than `rel` × base. A number either side did not measure is
+ * not judged, and says so. Every number here is "lower is better".
+ */
+import { readFileSync, existsSync, appendFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = fileURLToPath(new URL('.', import.meta.url))
+
+const median = (values) => {
+  const sorted = values.filter((one) => typeof one === 'number' && Number.isFinite(one)).sort((a, b) => a - b)
+  if (!sorted.length) return null
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
+/** The readings the gate knows, from one commit's measurements. Each is a median over the runs that measured it. */
+export function readings(results, door = null) {
+  const runs = (results?.runs ?? []).filter((one) => one.engine === 'http' && !one.failed)
+  const each = (pick) => median(runs.map(pick))
+  const moduleStart = (run) =>
+    median(Object.values(run.timeline ?? {}).map((one) => (one.started != null && one.answered != null ? one.answered - one.started : null)))
+  return {
+    idleRequestsPerMin: each((run) => run.idle?.requestsPerMin),
+    idleCpu: each((run) => run.idle?.allCpu),
+    idleWakesPerMin: each((run) => run.idle?.allWakesPerMin),
+    idleRssMb: each((run) => run.idle?.allRssMb),
+    openKehikkoUpMs: each((run) => run.cold?.openKehikkoUp),
+    moduleStartMs: each(moduleStart),
+    hostHealthyMs: median((results?.hostOnly ?? []).map((one) => one.healthy)),
+    pageGzipKb: typeof results?.bundles?.page?.gzip === 'number' ? results.bundles.page.gzip / 1024 : null,
+    doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
+  }
+}
+
+/** Every gate of the scoreboard: `{ reading, abs, rel, quality }`. */
+export function gatesOf(scoreboard) {
+  return scoreboard.qualities.flatMap((quality) =>
+    [quality.gate, ...(quality.gateAlso ?? [])].filter(Boolean).map((gate) => ({ ...gate, quality: quality.name, unit: quality.unit })),
+  )
+}
+
+/** Each gate judged: `{ rows, worse }`. A row: reading, base, head, allowed, verdict (better|same|worse|unjudged). */
+export function judge(base, head, gates) {
+  const rows = []
+  let worse = 0
+  for (const gate of gates) {
+    const was = base[gate.reading]
+    const now = head[gate.reading]
+    if (typeof was !== 'number' || typeof now !== 'number') {
+      rows.push({ ...gate, base: was ?? null, head: now ?? null, allowed: null, verdict: 'unjudged' })
+      continue
+    }
+    const allowed = Math.max(gate.abs ?? 0, (gate.rel ?? 0) * Math.abs(was))
+    const delta = now - was
+    const verdict = delta > allowed ? 'worse' : delta < -allowed ? 'better' : 'same'
+    if (verdict === 'worse') worse += 1
+    rows.push({ ...gate, base: was, head: now, allowed, verdict })
+  }
+  return { rows, worse }
+}
+
+const round = (value) => (value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : String(Math.round(value * 100) / 100))
+const MARK = { better: '✓ better', same: '= same', worse: '✗ WORSE', unjudged: '? not measured' }
+
+/** The table, as Markdown. */
+export function table({ rows, worse }, baseName = 'base', headName = 'head') {
+  const lines = [
+    `## Scoreboard gate: ${worse ? `${worse} number(s) worse` : 'nothing worse'}`,
+    '',
+    `| number | ${baseName} | ${headName} | noise allowed | |`,
+    '|---|---:|---:|---:|---|',
+    ...rows.map((row) => `| ${row.quality} (${row.reading}) | ${round(row.base)} | ${round(row.head)} | ±${round(row.allowed)} ${row.unit} | ${MARK[row.verdict]} |`),
+    '',
+    'Noise: worse means over base by more than both `abs` and `rel` × base (scoreboard.json). Both commits are measured on the same runner in the same job.',
+  ]
+  return lines.join('\n')
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [baseDir, headDir, file] = process.argv.slice(2)
+  if (!baseDir || !headDir) {
+    console.error('usage: node dev/scoreboard/gate.mjs <base dir> <head dir> [scoreboard.json]')
+    process.exit(2)
+  }
+  const load = (dir, name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), 'utf8')) : null)
+  const scoreboard = JSON.parse(readFileSync(file ?? join(HERE, '..', '..', 'scoreboard.json'), 'utf8'))
+  const baseResults = load(baseDir, 'results.json')
+  const headResults = load(headDir, 'results.json')
+  if (!headResults || headResults.failed) {
+    console.error(`the head's benchmark did not measure: ${headResults?.failed ?? 'no results.json'}`)
+    process.exit(1)
+  }
+  const verdict = judge(readings(baseResults, load(baseDir, 'door.json')), readings(headResults, load(headDir, 'door.json')), gatesOf(scoreboard))
+  const said = table(verdict, `base ${baseResults?.commit ?? '?'}`, `head ${headResults.commit}`)
+  console.log(said)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${said}\n`)
+  if (verdict.worse) process.exit(1)
+}

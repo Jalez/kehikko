@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { appEngine, connect, readStatus, type AppUpdateStatus } from '../src/host/appUpdate.ts'
 import { appRow, indicator, ON_FOCUS_AFTER_MS, shouldCheckOnOpen, moduleNote, moduleRow, restartNowWord, previewAll, previewText, stateText, updateRows, type UpdateRow } from '../src/host/updateModel.ts'
+import { STARTED_OUTSIDE } from '../src/host/restartModule.ts'
 import type { Reading } from '../src/host/updates.ts'
 
 /* One update model: the desktop app's updater and the module checkouts, read
@@ -84,8 +85,13 @@ describe('a module row', () => {
 
   test('a running module that is kept is offered "Restart anyway" wherever its restart is refused, and nowhere else', () => {
     /* The refusal came back from a press, flagged by the server. */
-    const refused = moduleRow(checkout('a', 0), { kind: 'failed', why: 'a is running, and its registration says to keep it.', retry: true, kept: true }, null)
+    const refused = moduleRow(checkout('a', 0), { kind: 'failed', why: 'a is running, and its registration says to keep it.', retry: true, kept: true }, null, undefined, { kept: true })
     expect(refused).toMatchObject({ state: 'failed', retry: true, anyway: true })
+    /* Only while the server says it is kept AND running now: one that has stopped since is started by Try again. */
+    expect(moduleRow(checkout('a', 0), { kind: 'failed', why: 'a is running, and its registration says to keep it.', retry: true, kept: true }, null).anyway).toBeUndefined()
+    /* And somebody's own copy answering for it: no restart at all, the sentence names their act. */
+    expect(moduleRow(checkout('a', 0), null, null, undefined, { kept: true, outside: true })).toMatchObject({ state: 'failed', reason: STARTED_OUTSIDE })
+    expect(moduleRow(checkout('a', 0), null, null, undefined, { outside: true }).retry).toBeUndefined()
     /* Or the server said so on a check: left on old code, or behind by its own build. */
     expect(moduleRow(checkout('a', 0), null, null, undefined, { stale: 'kept', kept: true })).toMatchObject({ state: 'previous', anyway: true })
     expect(moduleRow(checkout('a', 0), null, null, undefined, { older: 'older code', kept: true })).toMatchObject({ state: 'previous', anyway: true })
@@ -120,10 +126,10 @@ describe('a module row', () => {
       expect(restartNowWord(row)).toBe('Restart now (ends its shells)')
     }
     /* What this page's own update came to. */
-    const updated = moduleRow(terminal, { kind: 'failed', why: 'kept', retry: true, kept: true, previous: true }, null, undefined, { holds: true })
+    const updated = moduleRow(terminal, { kind: 'failed', why: 'kept', retry: true, kept: true, previous: true }, null, undefined, { holds: true, kept: true })
     expect(updated).toMatchObject({ state: 'previous', anyway: true, reason: 'Terminal is running the previous version. Restart it to update; restarting ends the shells running in it.' })
     /* A refused "Restart now" is a failure, said in the server's words, with the same one button. */
-    const refused = moduleRow(terminal, { kind: 'failed', why: 'not restarted', retry: true, kept: true }, null)
+    const refused = moduleRow(terminal, { kind: 'failed', why: 'not restarted', retry: true, kept: true }, null, undefined, { kept: true })
     expect(refused).toMatchObject({ state: 'failed', reason: 'not restarted', anyway: true })
   })
 
