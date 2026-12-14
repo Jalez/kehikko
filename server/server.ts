@@ -90,7 +90,7 @@ import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusSt
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { HOLD_CHECK_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, HOLD_SAFETY_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
@@ -230,6 +230,8 @@ import { inFlight, lastReason } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { armedClock } from './base/armedClock.ts'
+import { whenFolderGone } from './projects/describedWatch.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
@@ -328,7 +330,9 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
 }
 
 /** How often a missing project's bookmark is asked where its folder went. */
-const FOLLOW_EVERY_MS = 5_000
+/* Followed when a described project's folder is heard gone (`whenFolderGone`) and when a page reads the projects; this
+   is the slow net under both, for a project no watch holds. */
+const FOLLOW_SAFETY_MS = 60_000
 
 /* `HOST_REPO` — the repository feedback on the host itself is filed in when
    there is no checkout to ask, and where the published module list is read
@@ -660,9 +664,10 @@ setInterval(() => watchOpenProjects(), 60_000).unref?.()
 /**
  * A project folder renamed or moved while this host runs is followed by
  * itself, through its bookmark (`followProjects`, `bookmarks.ts`): the same
- * relink as "Locate…", then the same news to every page. Checked every few
- * seconds and whenever a page reads the projects; a pass with no project
- * missing is one `stat` per project and asks CoreFoundation nothing.
+ * relink as "Locate…", then the same news to every page. Checked when a
+ * watched project folder is heard gone, whenever a page reads the projects,
+ * and once a minute under both; a pass with no project missing is one `stat`
+ * per project and asks CoreFoundation nothing.
  */
 function followMoved(): void {
   const followed = followProjects(db)
@@ -675,7 +680,17 @@ function followMoved(): void {
     wakes.projectsChanged()
   }
 }
-setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
+/* A folder heard gone is followed a moment later, once, however many went at once: a move is a remove here and a make there. */
+let followQueued = false
+whenFolderGone(() => {
+  if (followQueued) return
+  followQueued = true
+  setTimeout(() => {
+    followQueued = false
+    followMoved()
+  }, 250).unref?.()
+})
+setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()
 
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
@@ -2058,7 +2073,16 @@ async function restartHoldOver(): Promise<void> {
   tellInboxes(said)
   wakes.restartChanged()
 }
-setInterval(() => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)), HOLD_CHECK_MS).unref?.()
+/* Looked over every HOLD_CHECK_MS only while a restart is held: armed by the news that a hold moved (`restartChanged`), under a slow net. */
+const holdClock = armedClock({
+  everyMs: HOLD_CHECK_MS,
+  safetyMs: HOLD_SAFETY_MS,
+  wanted: () => restartHold.holder() !== null,
+  tick: () => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)),
+})
+wakes.listen((news) => {
+  if ('restart' in news) holdClock.arm()
+})
 
 /*
  * A module's server asking what its page would be told (protocol 2.19.0): the

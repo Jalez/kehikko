@@ -15,8 +15,8 @@ const SERVER = join(import.meta.dir, '..', 'server')
 /** Timers whose work calls nothing outside this process, each with why. Keyed `file: the call's first line`. */
 const QUIET_TIMERS: Record<string, string> = {
   'server.ts: setInterval(() => watchOpenProjects(), 60_000).unref?.()': 'points file watchers at the open projects: no network, no program',
-  'server.ts: setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()': 'one stat per project; a moved one is relinked from its bookmark',
-  'inbox/moduleQuiet.ts: setInterval(() => this.check(), every).unref?.()': 'reads what the supervisor and the last sweep hold in memory, and the database',
+  'server.ts: setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()': 'one stat per project; a moved one is relinked from its bookmark',
+  'base/armedClock.ts: setInterval(run, ms)': 'runs what its owner hands it, which gives its own reason when it calls out (the hold) or calls nothing (which modules are quiet)',
   'base/loopStalls.ts: setInterval(() => this.tick(), this.#every)': 'measures how late it fires and logs a line when the loop was held, only while work runs: no network, no program, no disk',
   'server.ts: setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()': 'stats the worktree folders this host made and reads the database and the tracker reading it holds: no network, no program',
 }
