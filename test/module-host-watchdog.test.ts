@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { connectModuleHost, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
-import { moduleHostToken, watchFrom, WATCH_DEFAULTS, type Event, type StartModule } from '../server/moduleHost/wire.ts'
+import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule } from '../server/moduleHost/wire.ts'
 import { Nursery, start as startProcess, type Runnable } from '../server/modules/launch.ts'
 import { MODULE_HOST_ID, SharedRuntime } from '../server/supervisor/shared.ts'
 
@@ -136,6 +136,54 @@ describe('the watchdog', () => {
   }, 30000)
 })
 
+describe('a beat (H5)', () => {
+  test('says the Worker’s own thread CPU, how busy its loop was since the last beat, and its uptime', async () => {
+    const host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 } })
+    opened.push(host)
+    const client = await connectModuleHost(host.socket, TOKEN)
+    clients.push(client)
+    const [busy, idle] = await Promise.all([faulty('kehikot.busy'), faulty('kehikot.idle')])
+    for (const one of [busy, idle]) await client.start(one)
+    for (const one of [busy, idle]) await until(async () => (await get(one.port, '/')) === 200)
+    const sample = (id: string) => host.workers().find((one) => one.id === id)?.sample ?? null
+    const before = await until(() => sample(busy.id))
+    expect(before.cpuMs).not.toBeNull()
+
+    expect(await get(busy.port, '/burn')).toBe(200)
+    /* The beat after the burn: its thread's CPU grew by the burn, and its loop was busy for most of a beat. */
+    const after = await until(() => {
+      const now = sample(busy.id)
+      return now && now.cpuMs !== null && now.cpuMs - before.cpuMs! >= 250 && now.elu !== null && now.elu > 0.3 ? now : null
+    })
+    expect(['loop', 'cpu']).toContain(after.eluFrom!)
+    expect(after.uptimeS).toBeGreaterThan(before.uptimeS)
+    /* Its own thread, not the process: the idle one beside it used next to nothing meanwhile. */
+    await until(() => (sample(idle.id)?.at ?? '') >= after.at)
+    const quiet = sample(idle.id)!
+    expect(quiet.cpuMs!).toBeLessThan(after.cpuMs! - 200)
+    expect(quiet.elu!).toBeLessThan(0.2)
+
+    const stats = workerStats(await client.status(), 4242)
+    expect(stats.map((one) => one.id).sort()).toEqual([busy.id, idle.id])
+    expect(stats.find((one) => one.id === busy.id)).toMatchObject({ pid: 4242, cpuMs: expect.any(Number), uptimeS: expect.any(Number) })
+  }, 20000)
+
+  test('what a beat said is read strictly, and a Worker not yet sampled or ended is no stat', () => {
+    expect(sampledFrom({ heapBytes: 10, cpuMs: 5, elu: 1.4, eluFrom: 'cpu', uptimeS: 3 })).toEqual({ heapBytes: 10, cpuMs: 5, elu: 1, eluFrom: 'cpu', uptimeS: 3 })
+    /* A beat from an older preload says its heap only. */
+    expect(sampledFrom({ heapBytes: 10 })).toEqual({ heapBytes: 10, cpuMs: null, elu: null, eluFrom: null, uptimeS: 0 })
+    expect(sampledFrom({ heapBytes: 'lots' })).toBeNull()
+    expect(sampledFrom({ heapBytes: 1, elu: 0.5, eluFrom: 'guess' })!.eluFrom).toBeNull()
+    const base = { startedAt: '', entry: '', dir: '', port: 0, listening: null, exitCode: null, exitedAt: null, leaving: null, suspect: false, killed: null }
+    const sample = { heapBytes: 1, cpuMs: 2, elu: 0.1, eluFrom: 'loop' as const, uptimeS: 4, at: 'then', answeredMs: 1 }
+    expect(workerStats([
+      { ...base, id: 'kehikot.on', alive: true, sample },
+      { ...base, id: 'kehikot.new', alive: true, sample: null },
+      { ...base, id: 'kehikot.gone', alive: false, sample },
+    ], 7)).toEqual([{ id: 'kehikot.on', pid: 7, heapBytes: 1, cpuMs: 2, elu: 0.1, eluFrom: 'loop', uptimeS: 4, at: 'then' }])
+  })
+})
+
 describe('the module host under the host', () => {
   test('started lazily for the first shared module, it dies: every module it held counts as exited, and the next waits a backoff', async () => {
     const socket = join(scratch, 'run', 's.sock')
@@ -148,7 +196,7 @@ describe('the module host under the host', () => {
       log: (line) => void said.push(line),
       command: { script: process.execPath, args: [MAIN] },
       spawn: (run, exited) => {
-        const ran = startProcess({ ...run, log: join(scratch, 'logs', 'module-host.log') }, exited)
+        const ran = startProcess({ ...run, env: { ...run.env, KEHIKOT_WORKER_SAMPLE_S: '0.2' }, log: join(scratch, 'logs', 'module-host.log') }, exited)
         if (ran.child) pids.push(ran.child.pid)
         return ran
       },
@@ -170,6 +218,12 @@ describe('the module host under the host', () => {
     const first = nursery.pidOf(MODULE_HOST_ID)!
     expect([nursery.pidOf(a.id), nursery.shares(a.id)]).toEqual([first, true])
     expect((await runtime.status()).map((one) => one.id).sort()).toEqual([a.id, b.id])
+    /* Each under the module host's pid, from its beat (sampled every 0.2 s here). */
+    const stats = await until(async () => ((await runtime.stats()).length === 2 ? runtime.stats() : null))
+    expect(stats.map((one) => [one.id, one.pid]).sort()).toEqual([[a.id, first], [b.id, first]])
+    /* Without waiting, for traffic.read: what was last read, read again in the background once it is old. */
+    const now = await until(() => (runtime.latest().length === 2 ? runtime.latest() : null))
+    expect(now.map((one) => one.id).sort()).toEqual([a.id, b.id])
 
     /* One module's own exit is its own. */
     expect(await get(a.port!, '/exit')).toBe(200)

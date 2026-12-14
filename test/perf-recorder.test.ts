@@ -8,7 +8,8 @@ import type { TrafficCall } from 'kehikot-module-protocol'
 import { readProfile, tidyUrl, type CpuProfile } from '../server/base/cpuProfile.ts'
 import { tapping } from '../server/base/kehikotEvents.ts'
 import type { Stall } from '../server/base/loopStalls.ts'
-import { cpuOver, parsePsTimes, PerfRecorder, psSeconds, stamp, type PerfDeps } from '../server/base/perfRecorder.ts'
+import { cpuOver, parsePsTimes, PerfRecorder, psSeconds, stamp, underModuleHost, workerRows, type PerfDeps } from '../server/base/perfRecorder.ts'
+import type { WorkerStat } from '../server/moduleHost/wire.ts' // the module host's type: what server.ts hands the recorder
 import { compactStack, summaryText, timing, trafficTables, watchedFolder, type PerfSummary } from '../server/base/perfSummary.ts'
 import { projectSize } from '../server/base/projectSize.ts'
 import { startSelfProfile } from '../server/base/selfProfiler.ts'
@@ -205,6 +206,50 @@ function fakeDeps(dir: string, roots: string[]) {
   }
   return { deps, stallListeners, trafficListeners, wakes: () => wakes }
 }
+
+describe('modules run as Workers (H5)', () => {
+  const beat = (id: string, cpuMs: number | null, uptimeS: number, more: Partial<WorkerStat> = {}): WorkerStat =>
+    ({ id, pid: 900, heapBytes: 42 * 1024 * 1024, cpuMs, elu: 0.25, eluFrom: 'cpu', uptimeS, at: 'then', ...more })
+
+  test('each is a row under the module host, told by its own thread’s CPU over the window', () => {
+    const rows = workerRows(
+      [beat('kehikot.through', 1_000, 100), beat('kehikot.again', 5_000, 100), beat('kehikot.unsaid', null, 100)],
+      [beat('kehikot.through', 3_500, 160), beat('kehikot.again', 200, 20), beat('kehikot.new', 800, 30), beat('kehikot.unsaid', null, 160), beat('kehikot.old', 9_000, 500)],
+      60_000,
+      'kehikot.module-host',
+    )
+    const cpu = Object.fromEntries(rows.map((one) => [one.name, one.cpuS]))
+    /* Ran through: the difference. Started again in between: unknown. Started inside the window: all of it. */
+    expect(cpu).toEqual({ 'kehikot.through': 2.5, 'kehikot.again': null, 'kehikot.new': 0.8, 'kehikot.unsaid': null, 'kehikot.old': null })
+    expect(rows[0]).toMatchObject({ pid: 900, treeCpuS: null, profile: null, under: 'kehikot.module-host', heapMb: 42, elu: 0.25, uptimeS: 160 })
+    expect(rows[0]!.why).toBe('a Worker in kehikot.module-host: heap 42 MB, loop 25% busy (by its thread’s CPU), up 160 s')
+
+    const processes = [
+      { name: 'host', pid: 1, cpuS: 1, treeCpuS: null, profile: null },
+      { name: 'kehikot.module-host', pid: 900, cpuS: 4, treeCpuS: 4, profile: null },
+      { name: 'kehikot.spawned', pid: 2, cpuS: 0, treeCpuS: 0, profile: null },
+    ]
+    underModuleHost(processes, rows.slice(0, 1))
+    expect(processes.map((one) => one.name)).toEqual(['host', 'kehikot.module-host', 'kehikot.through', 'kehikot.spawned'])
+  })
+
+  test('a recording reads them at both ends of its window', async () => {
+    const fake = fakeDeps(mkdtempSync(join(tmpdir(), 'perf-logs-')), [])
+    let reads = 0
+    fake.deps.workers = async () => [beat('kehikot.inbox', reads++ === 0 ? 100 : 400, 50 + reads)]
+    fake.deps.workersUnder = 'kehikot.standin'
+    const recorder = new PerfRecorder().configure(fake.deps)
+    expect((await recorder.start(60_000, 'a test')).ok).toBe(true)
+    recorder.stop()
+    const done = await recorder.finished()
+    if (done.state !== 'saved') throw new Error(done.state)
+    const summary = JSON.parse(readFileSync(join(done.dir, 'summary.json'), 'utf8')) as PerfSummary
+    expect(reads).toBe(2)
+    expect(summary.processes.map((one) => one.name)).toEqual(['host', 'kehikot.standin', 'kehikot.inbox'])
+    expect(summary.processes[2]).toMatchObject({ pid: 900, cpuS: 0.3, under: 'kehikot.standin' })
+    expect(readFileSync(join(done.dir, 'summary.md'), 'utf8')).toContain('| ↳ kehikot.inbox | 900 | 0.3 | ? | a Worker in kehikot.standin: heap 42 MB, loop 25% busy')
+  })
+})
 
 describe('a recording', () => {
   test('saves the profile and a summary naming the hot function and what ran during a stall, with nothing a person wrote, and leaves nothing listening', async () => {

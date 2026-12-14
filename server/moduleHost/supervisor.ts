@@ -18,6 +18,7 @@ import {
   line,
   parseLine,
   sameToken,
+  sampledFrom,
   type Answer,
   type Event,
   type Leaving,
@@ -50,7 +51,8 @@ import {
  *   run header, so `tail` and `installing` read it as they read a process's.
  *
  * - **The watchdog** (H4, `Watch` in `wire.ts`): a preload in every Worker answers `SAMPLE` with its
- *   heap from its own event loop. Past the heap ceiling, or no answer for `hungMs`, and the Worker is
+ *   heap from its own event loop, and (H5) its thread's CPU, how busy its loop was since the last beat
+ *   and its uptime: what the host shows per module beside its per-pid numbers (`workerStats`). Past the heap ceiling, or no answer for `hungMs`, and the Worker is
  *   terminated; its `exit` event says why (`killed`), with a code that is never 0.
  */
 
@@ -59,10 +61,27 @@ import {
  * event loop. Plain JS written beside the socket at start, since a compiled host has no file of its own
  * to hand a Worker (and Bun takes no `blob:` preload).
  */
-const SAMPLER = `import { parentPort } from 'node:worker_threads'
+export const SAMPLER = `import { parentPort } from 'node:worker_threads'
+import { performance as perf } from 'node:perf_hooks'
 import { heapStats } from 'bun:jsc'
+const thread = () => {
+  if (typeof process.threadCpuUsage !== 'function') return null
+  const used = process.threadCpuUsage()
+  return (used.user + used.system) / 1000
+}
+const loop = () => (typeof perf.eventLoopUtilization === 'function' ? perf.eventLoopUtilization() : null)
+let last = { at: performance.now(), cpu: thread(), loop: loop() }
 parentPort?.on('message', (said) => {
-  if (said && said.type === ${JSON.stringify(SAMPLE)}) parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize })
+  if (!said || said.type !== ${JSON.stringify(SAMPLE)}) return
+  const now = { at: performance.now(), cpu: thread(), loop: loop() }
+  const since = now.loop && last.loop ? perf.eventLoopUtilization(now.loop, last.loop) : null
+  const wall = now.at - last.at
+  let elu = null
+  let eluFrom = null
+  if (since && since.idle + since.active > 0) [elu, eluFrom] = [since.utilization, 'loop']
+  else if (now.cpu !== null && last.cpu !== null && wall > 0) [elu, eluFrom] = [Math.min(1, (now.cpu - last.cpu) / wall), 'cpu']
+  last = now
+  parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize, cpuMs: now.cpu, elu, eluFrom, uptimeS: process.uptime() })
 })
 `
 
@@ -190,11 +209,12 @@ class Workers {
     }
   }
 
-  #sampled(one: Held, heapBytes: number): void {
+  #sampled(one: Held, measured: NonNullable<ReturnType<typeof sampledFrom>>): void {
     const answeredMs = one.asked === null ? 0 : Math.round(performance.now() - one.asked)
     one.asked = null
     one.state.suspect = false
-    one.state.sample = { heapBytes, at: this.#now().toISOString(), answeredMs }
+    one.state.sample = { ...measured, at: this.#now().toISOString(), answeredMs }
+    const { heapBytes } = measured
     if (heapBytes > this.#watch.heapBytes) {
       const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
       this.#kill(one, `its heap reached ${mb(heapBytes)} MB, past its ${mb(this.#watch.heapBytes)} MB ceiling`)
@@ -254,8 +274,9 @@ class Workers {
     worker.stderr?.on('data', (chunk: Buffer) => append(asked.log, chunk))
     const one: Held = { state, worker, log: asked.log, exited: null as unknown as Promise<number | null>, stoppedSaid, sayStopped, stopping: null, asked: null }
     worker.on('message', (message: unknown) => {
-      const said = message as { type?: unknown; heapBytes?: unknown } | null
-      if (said?.type === SAMPLED && typeof said.heapBytes === 'number') this.#sampled(one, said.heapBytes)
+      const said = message as Record<string, unknown> | null
+      const measured = said?.type === SAMPLED ? sampledFrom(said) : null
+      if (measured) this.#sampled(one, measured)
       else this.#heard(asked.id, state, message, sayStopped)
     })
     let threw = false
