@@ -785,7 +785,8 @@ export class ServiceCalls {
   async stopTree(project: number, parent: number, why: string, only?: number): Promise<{ id: number; outcome: 'stopped' | 'gone' | 'cannot' | 'none'; why: string }[]> {
     const { starts } = this.deps
     /* `only`: one run, the person's Take back of that start. */
-    const rows = starts.maybeAtWork(project, parent).filter((row) => only === undefined || row.id === only)
+    /* Every run of the tree, a restart of its module cut off or not: its session may still work (#835). */
+    const rows = starts.startedBy(project, parent).filter((row) => only === undefined || row.id === only)
     starts.stopped(rows.map((row) => row.id))
     this.#tell(project)
     this.deps.news(project)

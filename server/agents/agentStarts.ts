@@ -311,8 +311,8 @@ export { phaseOf }
 export class AgentStarts {
   /** Reports that came before the answer to the start they are about. */
   readonly #early = new Map<string, TasksReportParams>()
-  /** Of rows that may be at work, those a restart of their module did not end (`restartRuns.ts`, #790); set by the wiring. */
-  survived: (rows: StartRow[]) => StartRow[] = (rows) => rows
+  /** Of rows that may be at work, those a restart of their module cut off, with when (`restartRuns.ts`, #790, #835); set by the wiring. */
+  cutOff: (rows: readonly StartRow[]) => ReadonlyMap<number, number> = () => new Map()
 
   constructor(
     private readonly db: Database,
@@ -427,15 +427,16 @@ export class AgentStarts {
     })()
   }
 
-  /**
-   * The conversations other ones started in a project that may be at work: who is asked about. One that was accepted
-   * and then failed may run on. `parent`: those of one parent's tree only (its row), or, with null, those of none.
-   * Left out: every one.
-   */
+  /** Started by conversations in a project, that may be at work: one accepted, then failed, may run on. `parent`: of its tree (its row), null: of none, absent: all. A restart's cut-off ones left out (#790). */
   maybeAtWork(project: number, parent?: number | null): StartRow[] {
-    return this.survived(this.#since(project, this.clock() - START_LIMITS.countsMs).filter(
-      (row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (parent === undefined || row.parent === parent) && row.stopped === null,
-    ))
+    const rows = this.startedBy(project, parent)
+    const cut = this.cutOff(rows)
+    return rows.filter((row) => !cut.has(row.id))
+  }
+
+  /** The same with those a restart of their module cut off (`cutOff`): a parent's record of its runs, never forgotten for a restart (#835). */
+  startedBy(project: number, parent?: number | null): StartRow[] {
+    return this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.asker !== null && !(row.outcome === 'failed' && row.handle === null) && (parent === undefined || row.parent === parent) && row.stopped === null)
   }
 
   /** The starts parents made that may be at work, in a space under `top` (`[]`: anywhere): what a parent's limits count. */

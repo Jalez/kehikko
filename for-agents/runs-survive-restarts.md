@@ -1,0 +1,2 @@
+- `read_orchestration` keeps every run you started through a restart or update, with its session. One not seen at work since its module restarted is marked so (ended after ten minutes) and is not counted.
+- Once its module says it runs, it counts again. You can still message such a run by its session, and `close_run` closes it.

@@ -16,7 +16,7 @@ import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
 import { callModule } from './agents/agentSession.ts'
 import { Refiles, refileDesk, refiledStarts } from './agents/refile.ts'
-import { survivedRestart, type RestartDeps } from './agents/restartRuns.ts'
+import { cutOffByRestart, RunningSaid, type RestartDeps } from './agents/restartRuns.ts'
 import { wakeForTask } from './agents/agentWake.ts'
 import { atWork } from './agents/atWork.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
@@ -242,7 +242,9 @@ export function agentsWiring(deps: AgentsWiringDeps) {
    */
   /* What conversations started, by whom: one store, what parent spaces started among it (protocol 2.128.0). */
   const agentStarts = new AgentStarts(db)
-  agentStarts.survived = (rows) => survivedRestart({ ...deps.restarts, entries: (project) => inbox.open(project) }, rows)
+  /* What the agent modules said runs, as the parents' watcher looks (#835): a run its module's restart did not end. */
+  const runningSaid = new RunningSaid()
+  agentStarts.cutOff = (rows) => cutOffByRestart({ ...deps.restarts, entries: (project) => inbox.open(project), saidRunning: (id) => runningSaid.at(id) }, rows)
   const stepFolders = new StepFolders({ projectById: (id) => projectById(db, id), checkouts: spaceCheckouts, rows: spaceCheckoutRows, spaces: stepSpaces, changed: (folder) => changedIn(runOwnGit, folder) })
   const serviceCalls: ServiceCalls = new ServiceCalls({
     starts: agentStarts,
@@ -369,5 +371,5 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   })
   const refileRoutes = refileDesk({ db, refiles, tree: (root) => spaceTreeView(root) })
 
-  return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes }
+  return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, runningSaid, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes }
 }

@@ -1,4 +1,4 @@
-import { linkKey, runStateOf, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepsStatusResult } from 'kehikot-module-protocol'
+import { linkKey, runStateOf, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepRunState, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -9,6 +9,7 @@ import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
 import { eachStateNode, readSpaceStates } from '../../projects/spaceStates.ts'
 import { spaceTreeView } from '../../projects/spaces.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
+import type { RunningSaid } from '../restartRuns.ts'
 import type { FactsSaid } from '../stepStatus.ts'
 import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
@@ -34,6 +35,8 @@ export interface WatchWiring {
   db: Database
   store: ParentStore
   starts: AgentStarts
+  /** What the modules said runs, as a look reads it (#835, `restartRuns.ts`). */
+  runningSaid?: Pick<RunningSaid, 'saw'>
   orchestration: Orchestration
   /** `steps.status` (`StepStatus.status`), with its cache. */
   status(root: string, epic: string): Promise<StepsStatusResult | null>
@@ -160,6 +163,9 @@ export function repliesOf(all: readonly AgentMessage[], self: { module: string; 
     .sort((a, b) => a.id - b.id)
 }
 
+/** The states its module says only of a conversation whose program runs (`runStateOf`: `running: true`, or waiting). */
+const RUNS: ReadonlySet<StepRunState> = new Set<StepRunState>(['working', 'waits', 'finished'])
+
 /** A run for a step, as `steps.status` says it: its state, its step's turn, its change, its branch. */
 export function stepRunLook(row: StartRow, status: StepsStatusResult | null | undefined): RunLook | null {
   const step = status?.steps.find((one) => one.module === row.step!.module && one.id === row.step!.id)
@@ -179,8 +185,15 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
  * A run whose own Inbox entry says it waits on a permission prompt waits for the person's permission, whatever its facts
  * could not tell (#742, `runBlocked.ts`): never "stalled".
  */
-export async function runsOf(w: Pick<WatchWiring, 'status' | 'facts'> & Partial<Pick<WatchWiring, 'entries'>>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {
+export async function runsOf(
+  w: Pick<WatchWiring, 'status' | 'facts'> & Partial<Pick<WatchWiring, 'entries'>> & Pick<WatchWiring, 'runningSaid'>,
+  project: Project,
+  rows: readonly StartRow[],
+  reads?: Map<string, Promise<unknown>>,
+): Promise<Map<number, RunLook>> {
   const out = await looksOf(w, project, rows, reads)
+  /* What its module says of it now: a run whose program runs survived any restart before now (#835, `restartRuns.ts`). */
+  for (const [id, look] of out) if (RUNS.has(look.state)) w.runningSaid?.saw(id)
   const entries = w.entries?.(project.id) ?? []
   for (const row of rows) {
     const look = out.get(row.id)
