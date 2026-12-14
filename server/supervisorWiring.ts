@@ -581,5 +581,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     buildPlace,
     copiesPass,
     halt,
+    /** The modules run as Workers, each with its last beat (`SharedRuntime.stats`); empty while the switch is off. */
+    workerStats: () => shared?.stats() ?? Promise.resolve([]),
   }
 }

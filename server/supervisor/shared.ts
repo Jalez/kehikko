@@ -5,7 +5,7 @@ import { BUNDLE_FORMAT, readBundleInfo, runsOf, type BundleInfo } from 'kehikot-
 import { compiled } from '../base/asBun.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { connectModuleHost, type ModuleHostClient } from '../moduleHost/client.ts'
-import type { Event, WorkerState } from '../moduleHost/wire.ts'
+import { workerStats, type Event, type WorkerStat, type WorkerState } from '../moduleHost/wire.ts'
 import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
@@ -136,6 +136,20 @@ export class SharedRuntime {
   async status(): Promise<WorkerState[]> {
     if (!this.#client) return []
     return await (await this.#client).status()
+  }
+
+  /**
+   * Each live module's last beat, under the module host's pid (H5): what a performance recording shows
+   * per module where its pid says nothing. Empty when no module host runs or it does not answer.
+   */
+  async stats(): Promise<WorkerStat[]> {
+    const pid = this.#pid
+    if (!pid) return []
+    try {
+      return workerStats(await this.status(), pid)
+    } catch {
+      return []
+    }
   }
 
   #ready(): Promise<ModuleHostClient> {

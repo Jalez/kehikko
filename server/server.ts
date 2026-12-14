@@ -55,6 +55,7 @@ import { workOf } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
+import { MODULE_HOST_ID } from './supervisor/shared.ts'
 import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
@@ -1362,6 +1363,7 @@ const {
   buildPlace,
   copiesPass,
   halt,
+  workerStats,
 } = supervisorWiring({
   db,
   book,
@@ -2908,6 +2910,9 @@ perfRecorder.configure({
     const pid = nursery.shares(id) ? null : nursery.pidOf(id)
     return pid === null ? [] : [{ id, pid }]
   }),
+  /* …and each of them under it, by its own thread's CPU and heap from the watchdog's beat (H5). */
+  workers: () => workerStats(),
+  workersUnder: MODULE_HOST_ID,
   moduleOf: (host) => receivedFrom.moduleAt?.(`http://${host}`) ?? null,
   facts: () => ({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, runtime: `bun ${Bun.version}`, platform: `${process.platform} ${process.arch}`, cores: cpus().length, 'memory GB': Math.round(totalmem() / 1024 ** 3), bundled: BUNDLED }),
   hostBy: TRAFFIC_HOST_BY,
