@@ -65,7 +65,7 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 
 /* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
 const PROBE = () => {
-  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [], removed: [] }
+  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [], frames: [], events: [], removed: [], presses: [] }
   /* The page's regions: each render is also counted under the nearest of these above it. */
   const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App', 'PlaceCrumbs', 'SpacePicker', 'PinnedMenu', 'InboxCount', 'TrackerReading', 'Updates', 'HelpMenu', 'ModuleListPopover', 'ContainerHeader', 'HeaderMenus', 'FooterBar', 'FrameMenu', 'KehikkoReel'])
   window.__perf = counts
@@ -156,7 +156,11 @@ const PROBE = () => {
       for (const entry of list.getEntries()) if (entry.interactionId) counts.events.push(Math.round(entry.duration))
     }).observe({ type: 'event', durationThreshold: 16, buffered: true })
   } catch {}
+  /* Every press (pointer down, in the capture phase, before the page sees it): what a switch is timed from. */
+  addEventListener('pointerdown', (event) => counts.presses.push(event.timeStamp), true)
   window.__perfReset = () => {
+    counts.presses = []
+    for (const name of ['preparing', 'leaving', 'arriving', 'shown']) performance.clearMarks(`calm:${name}`)
     counts.frames = []
     counts.events = []
     counts.removed = []
@@ -197,12 +201,24 @@ const results = []
 
 const read = (page) =>
   page.evaluate(() => {
-    const { renders, commits, by, under, long, frames, events, removed } = window.__perf
+    const { renders, commits, by, under, long, frames, events, removed, presses } = window.__perf
+    /* The calm switch's moves (`calm:<phase>` marks, `canvas/useCalmSwitch.ts`), timed from the last press before it began. */
+    const marks = performance.getEntriesByType('mark').filter((one) => one.name.startsWith('calm:')).sort((a, b) => a.startTime - b.startTime)
+    const begun = marks.find((one) => one.name === 'calm:preparing')
+    const press = begun ? Math.max(...presses.filter((at) => at <= begun.startTime), -Infinity) : -Infinity
+    const at = (ms) => Math.round((ms - press) * 10) / 10
+    const calm = begun && Number.isFinite(press)
+      ? {
+          press: 0,
+          asked: at(begun.detail.pressed),
+          moves: marks.map((one) => ({ phase: one.name.slice(5), at: at(one.startTime), drawn: one.detail?.drawn == null ? null : at(one.detail.drawn), still: one.detail?.still, glide: one.detail?.glide, outgoing: one.detail?.outgoing })),
+        }
+      : null
     const sorted = [...frames].sort((a, b) => a - b)
     const p95 = sorted.length ? Math.round(sorted[Math.floor(sorted.length * 0.95)]) : 0
     /* A frame later than 1.5 intervals of 60 Hz missed at least one. */
     const dropped = frames.filter((ms) => ms > 25).length
-    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => (b.took ?? 0) - (a.took ?? 0) || b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { calm, frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => (b.took ?? 0) - (a.took ?? 0) || b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -218,6 +234,7 @@ const phase = async (page, name, run, results) => {
   const counted = await read(page)
   results[name] = { ms, ...counted }
   if (counted.removed.length) log(`    removed: ${counted.removed.map((one) => `${one.what} ${one.nodes} nodes${one.iframes ? `, ${one.iframes} iframes` : ''}${one.took ? `, removeChild took ${one.took} ms` : ''}`).join('; ')}`)
+  if (counted.calm) log(`    calm: asked +${counted.calm.asked} ms; ${counted.calm.moves.map((one) => `${one.phase} +${one.at}${one.phase !== 'preparing' && one.drawn !== null ? ` (layout first read +${one.drawn}, still ${one.still})` : ''}${one.glide ? ' glide' : ''}`).join(', ')}`)
   log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
 }
 
