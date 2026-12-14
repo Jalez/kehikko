@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ModuleContext } from 'kehikot-module-protocol'
 
 import { DraftConversation as DraftView } from '@/canvas/DraftConversation.tsx'
@@ -50,8 +50,13 @@ export function useDraftConversations(project: number | null): { drafts: Readonl
 /** What is drawn beneath a module's container: its open draft's conversation, framed; null for none. */
 export function useDraftBeneath(the: { project: number | null; registry: RegistryView | null; theme: 'light' | 'dark'; context: ModuleContext; canvas: CanvasControls | null }): (module: string) => ReactNode | null {
   const { drafts, views } = useDraftConversations(the.project)
-  return (module) => {
-    const draft = drafts.get(module)
-    return draft ? <DraftView draft={draft} views={views} registry={the.registry} theme={the.theme} context={the.context} canvas={the.canvas} /> : null
-  }
+  const { registry, theme, context, canvas } = the
+  /* The same function until what it draws from changes: the containers are drawn again only then (`CanvasGrid.tsx`). */
+  return useCallback(
+    (module: string) => {
+      const draft = drafts.get(module)
+      return draft ? <DraftView draft={draft} views={views} registry={registry} theme={theme} context={context} canvas={canvas} /> : null
+    },
+    [drafts, views, registry, theme, context, canvas],
+  )
 }

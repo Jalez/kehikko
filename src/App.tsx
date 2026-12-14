@@ -1391,6 +1391,7 @@ export function App() {
           askedFor,
           restarts,
           setGenerations,
+          generations,
           look,
           open,
           openId,

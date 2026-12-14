@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import { askRestart, type RestartState } from '@/host/restartModule.ts'
 import { notAnswering } from '@/host/reachable.ts'
@@ -36,5 +36,6 @@ export function useRestarts(settled: () => void): { of(id: string): RestartState
     [settled],
   )
 
-  return { of: (id) => states[id], restart }
+  /* The same object until a restart's word changes: the containers are drawn again only then (`CanvasGrid.tsx`). */
+  return useMemo(() => ({ of: (id: string) => states[id], restart }), [states, restart])
 }
