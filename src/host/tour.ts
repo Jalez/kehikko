@@ -1,6 +1,9 @@
 import { nextChordSaid } from '../shared/agentSettings.ts'
 import { onMac } from './openSettings.ts'
 
+/** The bar's "⋯" (`canvas/Bar.tsx`, `host/barFold.ts`): where Updates, Settings, Help and the module list are in a narrow window. */
+const BAR_MORE = '[data-testid="bar-more"]'
+
 /**
  * The guided tour: its steps, what each points at and says, and the rules
  * for where it is. Drawn by driver.js (`src/canvas/Tour.ts`); this file is
@@ -320,7 +323,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="modules"]', 'button[aria-label^="Kehikko modules"]'],
+        selectors: ['[data-tour="modules"]', 'button[aria-label^="Kehikko modules"]', BAR_MORE],
         title: 'Kehikko modules',
         body:
           'Install, add and update modules here: the official list, or Install from repository… for one that is not on it.',
@@ -419,7 +422,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="updates"]'],
+        selectors: ['[data-tour="updates"]', BAR_MORE],
         title: 'Updates',
         body: 'Whether Kehikot and its modules have new releases, and what is new in them.',
         side: 'bottom',
@@ -432,7 +435,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="settings"]', 'button[aria-label="Settings"]'],
+        selectors: ['[data-tour="settings"]', 'button[aria-label="Settings"]', BAR_MORE],
         title: 'Settings',
         body: 'What your agent uses outside Kehikot, how the Inbox tells you, and how it looks: Appearance has the headers and footers, the theme, and the containers’ borders and background. ⌘, (Ctrl+, elsewhere) opens it from anywhere.',
         side: 'bottom',
@@ -445,7 +448,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="help"]'],
+        selectors: ['[data-tour="help"]', BAR_MORE],
         title: 'Help is here',
         body: 'The introduction, this tour, What’s new and feedback are in this menu whenever you want them. Every container has the same ? for its module.',
         side: 'bottom',
@@ -457,7 +460,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 
 /** Where the tour points once paused: Help, which is where it is picked up. */
 export const PAUSED: TourFrame = {
-  selectors: ['[data-tour="help"]'],
+  selectors: ['[data-tour="help"]', BAR_MORE],
   title: 'Tour paused!',
   body: 'If you’d like to continue where you left off, open the Help menu and click Continue tour.',
   side: 'bottom',
@@ -466,7 +469,7 @@ export const PAUSED: TourFrame = {
 
 /** Where it points after "I'll explore myself": the same place, for the same reason. */
 export const EXPLORING: TourFrame = {
-  selectors: ['[data-tour="help"]'],
+  selectors: ['[data-tour="help"]', BAR_MORE],
   title: 'Explore away',
   body: 'The tour is in the Help menu whenever you want it, and so is the introduction.',
   side: 'bottom',
