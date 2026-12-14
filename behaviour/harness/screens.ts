@@ -17,6 +17,7 @@ import { skillPath } from 'kehikot-module-protocol'
 import { subSpacesControl, type ParentsView, type SubSpacesControl } from '../../src/shared/orchestrator.ts'
 
 import type { Host } from './host.ts'
+import { mcpAnswer } from './mcpAnswer.ts'
 
 /** A space by its path of ids from Root; `[]` is Root itself. */
 export type Path = readonly string[]
@@ -302,7 +303,8 @@ export class Agent {
   /** One tool call, and its answer. */
   async call(name: string, args: Record<string, unknown> = {}): Promise<Answer> {
     if (!this.session && !this.connected) await this.connect()
-    const answered = await body(await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }))
+    const response = await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+    const answered = mcpAnswer(await response.text(), 1, response.headers.get('content-type') ?? '')
     if (!answered?.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
     return { text: (answered.result.content as { text: string }[]).map((one) => one.text).join('\n'), failed: answered.result.isError === true }
   }
