@@ -15,7 +15,8 @@
 # with a release note have waited over an hour since the newest app release,
 # and if so opens ONE issue, "The app is behind main" (label `app-stale`),
 # with what waits and the command that releases it. It closes itself once the
-# app caught up (dev/ci/app-stale.ts).
+# app caught up (dev/ci/app-stale.ts). With no token it does not wait the
+# hour: the issue opens as soon as anything waits, saying the token is missing.
 name: start app release
 
 on:
@@ -83,4 +84,5 @@ jobs:
       - name: Has the app fallen behind main
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_RELEASE_TOKEN: ${{ (secrets.DESKTOP_RELEASE_TOKEN != '' || secrets.MODULE_RELEASE_TOKEN != '') && 'true' || 'false' }}
         run: bun dev/ci/app-stale.ts
