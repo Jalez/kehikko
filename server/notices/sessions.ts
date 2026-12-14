@@ -87,6 +87,13 @@ export class Sessions {
   readonly #asked = new Map<string, number>()
   /** Where the next look at a session's work goes on, when the last was cut short. */
   readonly #from = new Map<string, number>()
+  /**
+   * Protocol 2.179.0: the sessions whose module pushes their facts (`content.changed` with topic `facts`), and of those
+   * the ones that moved since they were last asked. A pushing session is asked when it moved, and otherwise only after
+   * `RESTING_MS`, the safety net; a module that never pushes is asked as before.
+   */
+  readonly #pushes = new Set<string>()
+  readonly #moved = new Set<string>()
 
   constructor(private readonly deps: SessionsDeps) {}
 
@@ -95,6 +102,18 @@ export class Sessions {
     this.#closed.delete(token)
     const known = this.#known.get(token)
     if (known) known.heard = true
+  }
+
+  /** Protocol 2.179.0: a session's module said its place or facts moved. It is asked at the next look, once. */
+  told(token: string): void {
+    this.#pushes.add(token)
+    this.#moved.add(token)
+    this.heard(token)
+  }
+
+  /** Whether its module pushes this session's facts. */
+  pushes(token: string): boolean {
+    return this.#pushes.has(token)
   }
 
   /** Whether its module said it is closed for good. */
@@ -111,7 +130,9 @@ export class Sessions {
   #now(token: string | null): Known | null {
     const known = token === null ? undefined : this.#known.get(token)
     if (!known) return null
-    return this.deps.now() - known.at <= (this.#resting(known) ? RESTING_MS + FRESH_MS : FRESH_MS) ? known : null
+    /* A session whose module pushes is told of when it moves: what it last said holds until then, or the safety net. */
+    const holds = this.#resting(known) || (this.#pushes.has(known.token) && !this.#moved.has(known.token))
+    return this.deps.now() - known.at <= (holds ? RESTING_MS + FRESH_MS : FRESH_MS) ? known : null
   }
 
   /** Whether a notice's session is known NOT to work now: idle, not running, not answering. Not known: no. */
@@ -153,13 +174,17 @@ export class Sessions {
       if (this.#closed.has(token) || !this.deps.asksOf(module)) return false
       const last = this.#asked.get(token)
       if (last === undefined) return true
+      if (this.#moved.has(token)) return true
       const known = this.#known.get(token)
+      /* Pushed: nothing moved, so only the safety net asks. */
+      if (this.#pushes.has(token)) return now - last >= RESTING_MS
       return now - last >= (known && this.#resting(known) && !known.heard ? RESTING_MS : NOTICE_LIMITS.FACTS_EVERY_MS)
     })
     for (let i = 0; i < due.length; i += AT_ONCE) {
       await Promise.all(
         due.slice(i, i + AT_ONCE).map(async ({ token, module }) => {
           this.#asked.set(token, now)
+          this.#moved.delete(token)
           const said = await this.#ask(module, token, project.path, facts)
           if (said.answered && said.closed) {
             this.#closed.add(token)
@@ -194,6 +219,8 @@ export class Sessions {
       this.#asked.delete(token)
       this.#known.delete(token)
       this.#from.delete(token)
+      this.#pushes.delete(token)
+      this.#moved.delete(token)
     }
   }
 

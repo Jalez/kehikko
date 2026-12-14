@@ -12,7 +12,7 @@ import { level, notesAnswer, offered, RESTARTED, StandInList } from './moduleUpd
  *  - `several`: three releases in between.
  *  - `reading`: the notes not read yet — "Reading what's new…".
  *  - `failed`: the notes could not be read, and why.
- *  - `updated`: just updated — the "Updated" badge, the release it runs and "What's new".
+ *  - `updated`: just updated — the green border and the "What's new" badge, nothing under the name.
  *  - `long`: a release whose headline is a long sentence — the gist wraps, whole.
  *  - `notes`: the same release's What's new, open (the shots press it): headlines, the long detail opened.
  */

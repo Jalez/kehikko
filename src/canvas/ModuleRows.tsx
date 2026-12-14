@@ -17,22 +17,23 @@ import { IntroButton } from './ModuleHelp.tsx'
 import { openModuleSettings } from '@/host/openSettings.ts'
 import { settingsOf } from '@/shared/moduleSettings.ts'
 import { Details, RemoveMine } from './ModuleDetails.tsx'
-import { UpdatedBadge } from './ModuleUpdateUnder.tsx'
+import { UpdatedBadge, type JustUpdated } from './ModuleUpdateUnder.tsx'
 
 /* One row of the module list (`Modules.tsx`): a registered module, or an official one not on this machine. */
 
 /**
  * One row, folded or open. Folded it is one line: the dot, the icon, the NAME — which wraps before it
  * is ever cut, and never gives way to anything beside it — and at most one short status at the end,
- * then the "?". Badges follow the name one by one, "Updated" first, each wrapping under it only
+ * then the "?". Badges follow the name one by one, "What's new" (just updated) first, each wrapping under it only
  * when it does not fit beside it. Opened (a click on the name, Right or
  * Enter) it says one sentence, the one thing to do, how far an install has got, and at the foot
  * Remove and Uninstall side by side. Everything longer — what it is, its introduction, how to use
  * it, what it works with, its version — is in the "What <name> is" dialog the "?" opens.
  *
  * Every row has a border, transparent; a row with an update waiting (`offered`) draws it in the
- * info colour, so the row is the same size either way and nothing moves when an update arrives or
- * goes. The Update button on its line says it in words: the border is never the only signal.
+ * info colour, and a row just updated (`updated`) in the success colour, so the row is the same size
+ * every way and nothing moves when an update arrives or goes. Each says it in words on its first
+ * line — the Update button, the "What's new" badge: the border is never the only signal.
  */
 function RowShell({
   id,
@@ -49,6 +50,7 @@ function RowShell({
   under = null,
   muted = false,
   offered = false,
+  updated = false,
 }: {
   id: string
   name: string
@@ -67,19 +69,21 @@ function RowShell({
   muted?: boolean
   /** An update is waiting for its press: the row's border in the info colour. */
   offered?: boolean
+  /** It was just updated: the row's border in the success colour, beside its "What's new" badge. */
+  updated?: boolean
 }) {
   const body = `module-row-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`
   const shown = badges.filter(Boolean)
   return (
-    <li data-module-row={id} data-open={open ? '' : undefined} data-offered={offered ? '' : undefined} className="p-0.5">
+    <li data-module-row={id} data-open={open ? '' : undefined} data-offered={offered ? '' : undefined} data-updated={updated && !offered ? '' : undefined} className="p-0.5">
       {/* The border is on a box inside the item: the item's own top border is the list's divider. */}
-      <div data-module-row-box="" className={`rounded-md border px-1.5 py-1 ${offered ? 'border-info' : 'border-transparent'}`}>
+      <div data-module-row-box="" className={`rounded-md border px-1.5 py-1 ${offered ? 'border-info' : updated ? 'border-success' : 'border-transparent'}`}>
         {/* The name's line keeps at least 9rem: where the status, the Update button and the "?" would
             leave it less, they go under it together, at the right, and it is the status word that is cut
             if even that line is too narrow — never the name, which is not squeezed to a letter a line. */}
         <div className="flex flex-wrap items-start gap-x-1.5">
           {/* The name and its badges flow as one line, and so does each badge: a badge comes after the
-              name when it fits and wraps under it when it does not, one at a time, so "Updated" (the first)
+              name when it fits and wraps under it when it does not, one at a time, so "What's new" (the first)
               stays beside the name while there is room for it even when the others do not fit. The name is
               a flex item that wraps its own words, so it is never cut for the badges: it is the badges that move. */}
           <div data-module-line="" className="flex min-w-36 flex-1 flex-wrap items-start gap-x-1.5 gap-y-0.5">
@@ -299,8 +303,8 @@ export function ModuleRow({
   update?: ReactNode
   /** The version change and what it brings, or the whole update row: inside this row, under its name (`ModuleUpdateUnder`). */
   under?: ReactNode
-  /** It was just updated: the "Updated" badge, with this tooltip (`justUpdated`). */
-  updated?: { tip: string } | null
+  /** It was just updated (`justUpdated`): the green border, and the "What's new" badge first on its line. */
+  updated?: JustUpdated | null
   open: boolean
   onToggle(): void
   /** `keyboard`: the keyboard was on the button, which goes with the press. */
@@ -326,19 +330,22 @@ export function ModuleRow({
      (asleep, starting, updating), and a module it cannot speak to. Plain "not running" gets no word —
      it is the resting state of the list. */
   const word = presence.lifecycle ?? (presence.condition === 'incompatible' ? 'incompatible' : null)
+  /* One fact, said once: while this page's update runs, its "Updating…" (`update`) says it, so the host's
+     own "updating" is not said again beside it — nor is anything else in its place. */
+  const saidByUpdate = Boolean(update) && presence.lifecycle === 'updating'
   const deprecated = deprecatedSaid(presence)
   const status =
     trouble || refused ? (
       <Status tone="warn" label={trouble ?? refused ?? undefined}>
         {word ?? 'needs you'}
       </Status>
-    ) : word ? (
+    ) : saidByUpdate ? null : word ? (
       <Status>{word}</Status>
     ) : placed ? (
       <Status>{HERE}</Status>
     ) : null
   const badges = [
-    updated ? <UpdatedBadge key="updated" tip={updated.tip} /> : null,
+    updated ? <UpdatedBadge key="updated" name={row.name} updated={updated} /> : null,
     deprecated ? (
       <Hint key="deprecated" label={deprecated} side="top">
         <Badge variant="outline" className="cursor-default border-amber-600/50 px-1.5 py-0 text-[10px] font-normal text-amber-700 dark:text-amber-400">
@@ -360,6 +367,7 @@ export function ModuleRow({
       progress={shownJob ? <StepProgress job={shownJob} /> : null}
       under={under}
       offered={Boolean(update)}
+      updated={Boolean(updated)}
       badges={badges}
       onIntro={onIntro}
     >

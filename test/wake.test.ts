@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { Wakes, type News } from '../server/page/wake.ts'
 
+/** A topic's revision (protocol 2.179.0, `topics` on the news): `<boot>.<n>`, the only other thing a move carries. */
+const rev = (n: number) => expect.stringMatching(new RegExp(`^[A-Za-z0-9_-]+\\.${n}$`))
+
 /**
  * The one stream a page listens on, and the two things it may carry.
  *
@@ -36,7 +39,7 @@ describe('what travels on the wake stream', () => {
        would be a second, older one — see the essay in `wake.ts`. */
     const { news, wakes } = heard()
     wakes.registryChanged()
-    expect(news).toEqual([{ registry: true }])
+    expect(news).toEqual([{ registry: true, topics: { registry: rev(1) } }])
   })
 
   test('the two are distinguishable without asking what kind a message is', () => {
@@ -47,7 +50,8 @@ describe('what travels on the wake stream', () => {
     wakes.woke(3)
     wakes.registryChanged()
     wakes.epicsChanged(5)
-    expect(news.map((one) => Object.keys(one))).toEqual([['kehikko'], ['registry'], ['epics']])
+    /* `topics` (2.179.0) is the revision of what moved, beside the one key: never a second kind. */
+    expect(news.map((one) => Object.keys(one).filter((key) => key !== 'topics'))).toEqual([['kehikko'], ['registry'], ['epics']])
   })
 
   test('a project whose epics changed is the project’s id and nothing else', () => {
@@ -56,7 +60,7 @@ describe('what travels on the wake stream', () => {
        can stand in two projects and only the one this is about should read. */
     const { news, wakes } = heard()
     wakes.epicsChanged(5)
-    expect(news).toEqual([{ epics: 5 }])
+    expect(news).toEqual([{ epics: 5, topics: { host: rev(1) } }])
   })
 
   test('one closed stream does not swallow the news for a live one', () => {
@@ -71,7 +75,7 @@ describe('what travels on the wake stream', () => {
     wakes.listen((one) => alive.push(one))
     wakes.registryChanged()
     wakes.woke(2)
-    expect(alive).toEqual([{ registry: true }, { kehikko: 2 }])
+    expect(alive).toEqual([{ registry: true, topics: { registry: rev(1) } }, { kehikko: 2 }])
   })
 
   test('a listener that has stopped hears nothing more', () => {

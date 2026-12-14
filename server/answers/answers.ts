@@ -274,7 +274,7 @@ export interface AnswerDeps {
    * asked, which is the source: a report names an epic and never whose
    * material it is. The default refuses, as `mark`'s does.
    */
-  report?: ((module: string, root: string, epic: string | null) => void) | null
+  report?: ((module: string, root: string, epic: string | null, facts?: string) => void) | null
   /** Where `parts.set` goes, and who may ask. Absent, it is declined with a sentence saying so. */
   divide?: PartsDoor | null
   /** Who may ask what. Absent, nothing is held to a manifest. */
@@ -583,9 +583,9 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    */
   'content.changed': ({ module, params, root, report }) => {
     if (!report) return notMineToSay('This host was not given anybody to tell. Nothing was announced.')
-    if (!root) return notMineToSay('This call is standing in no project, so there is nobody to tell that anything changed.')
-    const { epic } = params as { epic?: string }
-    report(module, root, epic ?? null)
+    const { epic, topic, token } = params as { epic?: string; topic?: string; token?: string } /* 2.179.0: `facts`, a session's place moved; no page is told */
+    if (!root && topic !== 'facts') return notMineToSay('This call is standing in no project, so there is nobody to tell that anything changed.')
+    report(module, root ?? '', epic ?? null, topic === 'facts' ? token : undefined)
     return nothingToShow('content.changed', { announced: true })
   },
 
