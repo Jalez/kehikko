@@ -208,7 +208,7 @@ export const scratch = { api: 0, page: 0, root: '', modules: [], extra: [] }
  * once the stand-ins are registered and before the host starts, for registrations of modules the
  * HOST is to start (`dev/cold-start.drive.mjs`): nothing waits for those.
  */
-export async function bootHost(name = 'kehikko-drive', { traffic = false, env: more = {}, modules: others = null, before = null, standin = null } = {}) {
+export async function bootHost(name = 'kehikko-drive', { traffic = false, env: more = {}, modules: others = null, before = null, standin = null, preview = false } = {}) {
   ROOT = realpathSync(mkdtempSync(join(tmpdir(), `${name}-`)))
   for (const dir of ['home', 'project-a', 'project-b', 'modules', 'versions', 'installed', 'logs', 'claude']) mkdirSync(at(dir), { recursive: true })
   writeFileSync(at('project-a/README.md'), 'a\n')
@@ -278,7 +278,9 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   if (sidecar) run(sidecar, [], 'api.log')
   else {
     run(BUN, ['run', 'server/server.ts'], 'api.log')
-    run(join(HOST, 'node_modules/.bin/vite'), ['--port', String(page), '--strictPort', '--host', '127.0.0.1'], 'vite.log')
+    /* `preview`: the built page (`dist/`, built beforehand) served by `vite preview`, which proxies `/host` as the
+       development server does (`preview.proxy` is `server.proxy`) — production React, for a measurement. */
+    run(join(HOST, 'node_modules/.bin/vite'), [...(preview ? ['preview'] : []), '--port', String(page), '--strictPort', '--host', '127.0.0.1'], 'vite.log')
   }
 
   /* Until it answers; a process that ended first is named with what it said, rather than waited

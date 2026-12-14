@@ -1,5 +1,5 @@
 import { ExternalLink, GitBranch, LoaderCircle } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, memo } from 'react'
 
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -263,7 +263,7 @@ export interface WhatsNewDeps {
 }
 
 /** Mounted once by the page. */
-export function WhatsNewHost(props: WhatsNewDeps = {}) {
+function WhatsNewHostNow(props: WhatsNewDeps = {}) {
   const { shown } = useShownVersion()
   /* Inside the app its version; elsewhere there is no Kehikot release to show. */
   const app = 'app' in props ? props.app : shown === null ? undefined : shown.kind === 'app' ? shown.version : null
@@ -419,3 +419,6 @@ function Host({ app, load = fetchWhatsNew, notes = fetchNotes, project = null, m
 
   return <WhatsNewDialog open={open} items={items} onClose={close} load={notes} focus={focus} />
 }
+
+/* Drawn again only when its own props change, not on every render of the page around it (`dev/perf/renders.mjs`). */
+export const WhatsNewHost = memo(WhatsNewHostNow)

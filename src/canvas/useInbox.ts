@@ -683,5 +683,5 @@ export function useInbox(options: {
     [takeMuted],
   )
 
-  return { open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh }
+  return useMemo(() => ({ open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh }), [shown, open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh]) // one object until a part changes: `CanvasGrid.tsx`
 }

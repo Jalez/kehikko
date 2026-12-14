@@ -8,6 +8,7 @@ import { boxStyle, keeper, seenStyle } from '@/host/frameBox.ts'
 import type { Framing, Rect } from '@/host/framing.ts'
 import type { Glide } from '@/host/glide.ts'
 import type { Presses } from '@/host/presses.ts'
+import { useHeldRect, type LiveRects } from '@/host/rects.ts'
 import { revealHandlers, type Reveals } from '@/host/reveal.ts'
 import { ModuleFrame, type DocumentEvent } from './ModuleFrame.tsx'
 import { useBoxGlide } from './useGlide.ts'
@@ -99,6 +100,7 @@ export function Frames({
   reveals = null,
   raised = null,
   glide = null,
+  live = null,
 }: {
   framings: readonly Framing[]
   context: ModuleContext
@@ -175,6 +177,8 @@ export function Frames({
    * new place, one that stops or starts being seen fades. `null`: a page is put where it goes.
    */
   glide?: Glide | null
+  /** Where the bodies are while a hand moves a container (`LiveRects` in `host/rects.ts`). */
+  live?: LiveRects | null
 }) {
   /* A page that is hidden while it has the focus gives it back: `inert` makes
      it unfocusable, but a browser leaves the focus where it was, and a module
@@ -208,6 +212,9 @@ export function Frames({
         return (
         <FrameBox
           rect={rect}
+          /* The one shown large is laid over its panel, not its container: it does not follow a gesture. */
+          live={raised === module.id ? null : live}
+          id={module.id}
           seen={seen}
           glide={glide}
           /* The entry is in the key, so a page whose container switched version
@@ -261,7 +268,10 @@ export function Frames({
  * a page kept at its size and hidden by opacity is composited whole when it is shown again (`frameBox.ts`
  * has the measurement).
  */
-function FrameBox({ rect, seen, glide, style, children, ...rest }: { rect: Rect | null; seen: boolean; glide: Glide | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+function FrameBox({ rect: given, live, id, seen, glide, style, children, ...rest }: { rect: Rect | null; live: LiveRects | null; id: string; seen: boolean; glide: Glide | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+  /* Only a page that is shown follows a held gesture; a hidden one stays where it is. */
+  const held = useHeldRect(live, id, given)
+  const rect = given ? held : given
   const box = useRef(keeper()).current(rect)
   const element = useRef<HTMLDivElement>(null)
   useBoxGlide(element, box, seen, glide)

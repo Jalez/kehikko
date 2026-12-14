@@ -9,6 +9,7 @@
 # HOME and TMPDIR. `results.json` and `summary.md` are copied to [out dir] (default
 # `$TMPDIR/kehikko-perf/<run>`), and the run's directory is removed.
 #
+# BENCH=dev/perf/renders.mjs runs that drive instead (the page's renders and long tasks; PREVIEW=1 for the built page).
 # Environment passed on to the benchmark: RUNS, ENGINES, IDLE_MS, SETTLE_MS, MODULES, ANATOMY, INJECT_CSS_B64
 # (a stylesheet, base64, put on the page before the interactions), CALM_WAIT_MS (default here 900000: wait up
 # to 15 min before each run for bee's load to fall, since another project's CI shares it) and CALM.
@@ -30,7 +31,7 @@ out="${2:-${TMPDIR:-/tmp}/kehikko-perf/$run_id}"
 mkdir -p "$out"
 pass=()
 CALM_WAIT_MS="${CALM_WAIT_MS:-900000}"
-for name in RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 INJECT_JS_B64 CALM_WAIT_MS CALM PROFILE_IDLE; do
+for name in BENCH PREVIEW SPACES_TOP SPACES_UNDER RUNS ENGINES IDLE_MS SETTLE_MS MODULES ANATOMY INJECT_CSS_B64 INJECT_JS_B64 CALM_WAIT_MS CALM PROFILE_IDLE; do
   value="${!name:-}"
   [ -n "$value" ] || continue
   [[ "$value" =~ ^[A-Za-z0-9.,_=+/-]+$ ]] || { echo "$name: not a plain value: $value" >&2; exit 2; }
@@ -62,7 +63,7 @@ bun install --frozen-lockfile 2>&1 | tail -1
 node_modules/.bin/playwright-core install chromium webkit >/dev/null
 [ "${#PASS[@]}" -gt 0 ] && export "${PASS[@]}"
 set +e
-OUT="$RUN/out" timeout -k 30 "$LIMIT" node dev/perf/bench.mjs 2>&1 | tee "$RUN/out/run.log"
+OUT="$RUN/out" timeout -k 30 "$LIMIT" node "${BENCH:-dev/perf/bench.mjs}" 2>&1 | tee "$RUN/out/run.log"
 status=${PIPESTATUS[0]}
 set -e
 echo "bee: exit $status"
