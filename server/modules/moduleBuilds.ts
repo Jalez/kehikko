@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join } from 'node:path'
 
@@ -344,24 +344,8 @@ export class ModuleBuilds {
   }
 }
 
-/**
- * Whether `dir` is `root` or inside it, both read through their links. What
- * makes a registered module an installed copy (`installsDir`), and so the only
- * kind that is ever built here: a checkout somebody registered from their own
- * folder keeps its Vite.
- */
-export function isUnder(dir: string, root: string): boolean {
-  const real = (path: string) => {
-    try {
-      return realpathSync(path)
-    } catch {
-      return path
-    }
-  }
-  const inside = real(dir)
-  const under = real(root)
-  return inside === under || inside.startsWith(`${under}/`)
-}
+/* Whether `dir` is `root` or inside it, both read through their links (`realPaths.ts`). */
+export { isUnder } from './realPaths.ts'
 
 /**
  * The marker a module's `run.sh` writes after an install that succeeded, and

@@ -67,6 +67,27 @@ describe('a held event loop', () => {
     expect(lines.at(-1)).toEndWith('— heap 180 → 200 MB')
   })
 
+  test('between stalls the heap is read once a second, not at every tick; a stall reads it at once', () => {
+    let now = 0
+    let reads = 0
+    let heap = 100 * 1024 * 1024
+    const stalls = new LoopStalls({ everyMs: 50, overMs: 100, quietMs: 0, now: () => now, log: () => {}, heap: () => (reads++, heap), cpu: null })
+    stalls.start()
+    stalls.stop()
+    expect(reads).toBe(1)
+    /* Two seconds of quiet ticks: two readings, not forty. */
+    for (let i = 0; i < 40; i++) {
+      now += 50
+      stalls.tick()
+    }
+    expect(reads).toBe(3)
+    heap = 90 * 1024 * 1024
+    now += 50 + 300
+    stalls.tick()
+    expect(reads).toBe(4)
+    expect(stalls.list().at(-1)!.heapMb).toEqual({ before: 100, after: 90 })
+  })
+
   test('one line per quiet period, and the next line says how many were held back', () => {
     let now = 0
     const lines: string[] = []
