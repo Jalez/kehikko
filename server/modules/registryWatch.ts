@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 
+import { forgetRealPaths } from './realPaths.ts'
 import { forgetRegistrations } from './registrations.ts'
 
 /**
@@ -55,6 +56,7 @@ export function watchRegistry(dir: string, look: () => void, settleMs: number = 
   let timer: ReturnType<typeof setTimeout> | null = null
   watcher.on('change', (_event, file) => {
     forgetRegistrations(dir)
+    forgetRealPaths()
     /* At once, before the settle: what only asks again (`ManifestCache.nudge`) need not wait for the burst to end. */
     heard(typeof file === 'string' ? file : null)
     if (timer) clearTimeout(timer)

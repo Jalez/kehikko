@@ -554,10 +554,11 @@ export class AgentMessages {
     MessageSeen.of(this.db).trim(project)
   }
 
-  private rows(project: number, after: number, reader: SessionKey): AgentMessage[] {
+  /** `since`: only messages kept at or after it (ms), dropped in the query before any is read into a message. */
+  private rows(project: number, after: number, reader: SessionKey, since = 0): AgentMessage[] {
     return this.db
-      .query<Row, [number, number]>('select * from agent_messages where project = ? and id > ? order by id')
-      .all(project, after)
+      .query<Row, [number, number, number]>('select * from agent_messages where project = ? and id > ? and at >= ? order by id')
+      .all(project, after, since)
       .flatMap((row) => {
         const message = visibleTo(row, reader) ? toMessage(row) : null
         return message ? (isOwn(message, reader) ? message : handed(message)) : []
@@ -603,7 +604,10 @@ export class AgentMessages {
     const fresh = this.clock() - LIMITS.MESSAGES_UNREAD_MS
     const cursor = this.cursor(project, reader)
     const seen = MessageSeen.of(this.db).after(project, reader, cursor)
-    return this.rows(project, cursor, reader).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+    /* Only the last `MESSAGES_UNREAD_MS` is unread: older rows are left in the query, not read into a message (zod, per
+       row) and dropped after. A session new to a project has no cursor, and its first `POST /host/place` read every
+       message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
+    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
   }
 
   /**
