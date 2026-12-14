@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import type { Runnable } from '../server/modules/launch.ts'
 import { takeOver, within, type Processes } from '../server/modules/takeover.ts'
@@ -93,6 +93,26 @@ describe('a listener proven to be the module', () => {
     expect(world.signals).toEqual([[1234, 'SIGTERM']])
   })
 
+  test('running from the earlier generation an update moved aside (.previous/<id>) counts', async () => {
+    /* The swap renames installed/<id> to installed/.previous/<id>; a kept module's process follows the rename. */
+    const installed = dir('installed')
+    const root = join(installed, 'kehikot.terminal')
+    const before = join(installed, '.previous', 'kehikot.terminal')
+    mkdirSync(root, { recursive: true })
+    mkdirSync(before, { recursive: true })
+    const { os, world } = fake({ listener: 1234, cwds: { 1234: before, 1200: before }, groups: { 1234: 1200 } })
+    expect(await takeOver('kehikot.terminal', runnable(root), os)).toEqual({ kind: 'stopped', pgid: 1200, killed: false })
+    expect(world.signals).toEqual([[1200, 'SIGTERM']])
+  })
+
+  test('the earlier generation counts even once it is gone from the disk', async () => {
+    const installed = dir('installed')
+    const root = join(installed, 'kehikot.terminal')
+    mkdirSync(root, { recursive: true })
+    const { os } = fake({ listener: 1234, cwds: { 1234: join(installed, '.previous', 'kehikot.terminal', 'web') }, groups: { 1234: 1234 } })
+    expect((await takeOver('kehikot.terminal', runnable(root), os)).kind).toBe('stopped')
+  })
+
   test('a port that never frees after SIGTERM gets SIGKILL to the same group', async () => {
     const root = dir()
     const { os, world } = fake({ listener: 1234, cwds: { 1234: root }, groups: { 1234: 1200 }, freesOn: null })
@@ -131,6 +151,26 @@ describe('refused, and nothing signalled', () => {
     const root = dir('mod')
     const { os, world } = fake({ listener: 1234, cwds: { 1234: `${root}-evil` }, groups: { 1234: 1200 } })
     expect((await takeOver('kehikot.paper', runnable(root), os)).kind).toBe('refused')
+    expect(world.signals).toEqual([])
+  })
+
+  test('another module’s earlier generation, or a .previous further up, is not this module', async () => {
+    const installed = dir('installed')
+    const root = join(installed, 'kehikot.terminal')
+    mkdirSync(root, { recursive: true })
+    for (const cwd of [join(installed, '.previous', 'kehikot.notes'), join(installed, '.previous'), join(dirname(installed), '.previous', 'kehikot.terminal')]) {
+      const { os, world } = fake({ listener: 1234, cwds: { 1234: cwd }, groups: { 1234: 1234 } })
+      expect((await takeOver('kehikot.terminal', runnable(root), os)).kind).toBe('refused')
+      expect(world.signals).toEqual([])
+    }
+  })
+
+  test('a group leader running from elsewhere still refuses a listener in the earlier generation', async () => {
+    const installed = dir('installed')
+    const root = join(installed, 'kehikot.terminal')
+    mkdirSync(root, { recursive: true })
+    const { os, world } = fake({ listener: 1234, cwds: { 1234: join(installed, '.previous', 'kehikot.terminal'), 1200: '/Users/somebody' }, groups: { 1234: 1200 } })
+    expect((await takeOver('kehikot.terminal', runnable(root), os)).kind).toBe('refused')
     expect(world.signals).toEqual([])
   })
 

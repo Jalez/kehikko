@@ -356,6 +356,8 @@ function RowAction(props: RowProps & { one: Checkout }) {
   switch (shows) {
     case 'running':
       return <RowRunning row={row} retrying={retrying} onCancel={props.onCancel} />
+    case 'previous':
+      return <RowPrevious row={row} armed={props.armed} onAnyway={props.onAnyway} />
     case 'updated':
       return outcome?.kind === 'updated' ? <RowUpdated outcome={outcome} onRestartApp={props.onRestartApp} /> : null
     case 'failed':
@@ -421,24 +423,41 @@ function RowFailed({
           {outcome.detail.join('\n')}
         </pre>
       ) : null}
+      {/* A kept module that is running refuses the ordinary restart every time: only "Restart now" is offered (`rowPresses`). */}
       {presses.includes('retry') ? (
         <Button variant="outline" size="sm" className="mt-1.5 h-6 px-2 text-xs" onClick={onRetry}>
           {row.retryWord ?? 'Try again'}
         </Button>
       ) : null}
-      {presses.includes('anyway') ? (
-        /* One button for both presses, as `ClearButton` is: the words and
-           `aria-pressed` say which of the two this press is. */
-        <Button
-          variant="outline"
-          size="sm"
-          aria-pressed={armed !== null}
-          className={`mt-1.5 ml-1.5 h-6 px-2 text-xs ${armed !== null ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive' : ''}`}
-          onClick={onAnyway}
-        >
-          {armed !== null ? RESTART_ANYWAY_ARMED : restartNowWord(row)}
-        </Button>
-      ) : null}
+      {presses.includes('anyway') ? <RestartNow row={row} armed={armed} onAnyway={onAnyway} /> : null}
+    </div>
+  )
+}
+
+/** "Restart now", the kept module's one restart: the first press arms, the second restarts (`anyway.ts`). */
+function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+  /* One button for both presses, as `ClearButton` is: the words and `aria-pressed` say which of the two this press is. */
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-pressed={armed !== null}
+      className={`mt-1.5 h-6 px-2 text-xs ${armed !== null ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive' : ''}`}
+      onClick={onAnyway}
+    >
+      {armed !== null ? RESTART_ANYWAY_ARMED : restartNowWord(row)}
+    </Button>
+  )
+}
+
+/** Updated, and kept running on the version before: what it is, and its one button. Not a failure. */
+function RowPrevious({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+  return (
+    <div className="pt-1.5" data-testid="updates-previous">
+      <p className="text-foreground" data-testid={armed !== null ? 'updates-armed' : undefined}>
+        {armed !== null ? armed : row.reason}
+      </p>
+      <RestartNow row={row} armed={armed} onAnyway={onAnyway} />
     </div>
   )
 }
