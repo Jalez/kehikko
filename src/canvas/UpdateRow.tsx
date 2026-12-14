@@ -45,7 +45,16 @@ export function UpdateAllButton({ engine }: { engine: UpdatesEngine }) {
  * Try again, Restart anyway, What's new, pins, staleness, what waits) — for the checkouts `only` picks:
  * the host's own in the Updates menu, each module's in the module list.
  */
-export function UpdateRows({ engine, only }: { engine: UpdatesEngine; only: (id: string) => boolean }) {
+export function UpdateRows({
+  engine,
+  only,
+  stepsDrawn = false,
+}: {
+  engine: UpdatesEngine
+  only: (id: string) => boolean
+  /** Its step, time and bar are drawn by what holds these rows (the module list's row, `ModuleRow`): not again here. */
+  stepsDrawn?: boolean
+}) {
   const { outcomes, asked, updating, mine, pins, told, steps, check, retryingIds, updateAll, cancel, retry, armed, restartAnyway, restartApp, showModuleNotes, app, attention } = engine
   const shownRows = attention.filter((one) => only(one.id))
   return (
@@ -69,6 +78,7 @@ export function UpdateRows({ engine, only }: { engine: UpdatesEngine; only: (id:
                     )}
                     reading={one}
                     job={Object.hasOwn(steps, one.id) && steps[one.id]!.kind === 'update' ? steps[one.id]! : null}
+                    stepsDrawn={stepsDrawn}
                     outcome={outcome}
                     preview={check && Object.hasOwn(check.previews, one.id) ? check.previews[one.id] : undefined}
                     retrying={retryingIds.includes(one.id)}
@@ -186,8 +196,10 @@ interface RowProps {
   /** The same state the app row and the header indicator read. */
   row: UpdateRow
   reading: Reading
-  /** Its update as it goes, step by step: drawn inside this row, under its name. */
+  /** Its update as it goes, step by step: drawn inside this row, under its name, unless `stepsDrawn`. */
   job?: JobSaid | null
+  /** The job is drawn by what holds this row (the module list's row): one bar per job, so not here. */
+  stepsDrawn?: boolean
   outcome: Outcome | null
   /** What pressing Update would do to its running module, said first. Absent when it is not running. */
   preview?: Preview
@@ -215,7 +227,7 @@ interface RowProps {
 
 /** One checkout that needs a person: where it is, what is coming, and what can be done. */
 function Row(props: RowProps) {
-  const { row, reading, job = null, onNotes, have } = props
+  const { row, reading, job = null, stepsDrawn = false, onNotes, have } = props
   if (!isCheckout(reading)) return <UnreadableRow row={row} reading={reading} />
   const one = reading
   const release = one.release
@@ -224,7 +236,7 @@ function Row(props: RowProps) {
   return (
     <div className="rounded-md border px-3 py-2 text-xs" data-testid="updates-row" data-state={row.state}>
       <RowTitle one={one} {...(onNotes ? { onNotes } : {})} {...(have ? { have } : {})} />
-      {job ? <StepProgress job={job} className="pt-1" /> : null}
+      {job && !stepsDrawn ? <StepProgress job={job} className="pt-1" /> : null}
       {release && summaryTags(release).length ? (
         <UpdateSummaries repo={release.repo} tags={summaryTags(release)} onMore={onNotes ? (opener) => onNotes(release, opener) : undefined} />
       ) : null}
@@ -348,7 +360,7 @@ function CommitsBehind({ one }: { one: Checkout }) {
 function RowAction(props: RowProps & { one: Checkout }) {
   const { row, one, outcome, retrying } = props
   const release = one.release
-  if (row.state === 'updating' || retrying) return <RowRunning row={row} retrying={retrying} onCancel={props.onCancel} />
+  if (row.state === 'updating' || retrying) return <RowRunning row={row} retrying={retrying} stepped={props.job != null} onCancel={props.onCancel} />
   if (outcome?.kind === 'updated') return <RowUpdated outcome={outcome} onRestartApp={props.onRestartApp} />
   if (row.state === 'failed' && (outcome?.kind === 'failed' || row.retry)) {
     return <RowFailed row={row} outcome={outcome} armed={props.armed} onRetry={props.onRetry} onAnyway={props.onAnyway} />
@@ -362,12 +374,18 @@ function RowAction(props: RowProps & { one: Checkout }) {
   return null
 }
 
-/** One line for every step, in the row's own words: "Updating…", "Installing what changed…", "Restarting…". */
-function RowRunning({ row, retrying, onCancel }: { row: UpdateRow; retrying: boolean; onCancel: (() => void) | null }) {
+/**
+ * One line for every step, in the row's own words: "Updating…", "Installing what changed…", "Restarting…".
+ * `stepped`: its job's step, time and bar are already drawn (`StepProgress`), which say all of that — so
+ * only Cancel is left here, and nothing that turns as a second loading indicator.
+ */
+function RowRunning({ row, retrying, stepped, onCancel }: { row: UpdateRow; retrying: boolean; stepped: boolean; onCancel: (() => void) | null }) {
+  const said = !stepped || retrying
+  if (!said && !onCancel) return null
   return (
     <div className="flex items-center gap-2 pt-1.5" data-testid="updates-running">
-      <KehikkoMark working className="text-foreground size-5 shrink-0" />
-      <span className="text-muted-foreground flex-1">{retrying ? 'Restarting…' : stateText(row)}</span>
+      {said ? <KehikkoMark working className="text-foreground size-5 shrink-0" /> : null}
+      <span className="text-muted-foreground flex-1">{said ? (retrying ? 'Restarting…' : stateText(row)) : null}</span>
       {onCancel && !retrying ? (
         <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={onCancel}>
           Cancel

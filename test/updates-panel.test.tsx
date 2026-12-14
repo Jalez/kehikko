@@ -441,7 +441,9 @@ describe.skipIf(!inChild)('the updates panel', () => {
     void let_go
   })
 
-  test('a module update shows its step and bar inside that module\'s row, under its name, never outside it', async () => {
+  test('a module update leaves its step and bar to the module\'s own row: the update row under its name draws none', async () => {
+    /* One bar per running job: the module list's row draws it (`ModuleRow`, `test/one-update-bar-dom.test.tsx`), so
+       the whole update row it holds (`ModuleUpdateDetail`, drawn here without that row) draws no second one. */
     const Steps = await import('../src/host/jobSteps.ts')
     answer = (url) => Promise.resolve(url.startsWith('/host/updates') ? check([checkout('notes', 2)]) : {})
     const host = await mount()
@@ -454,15 +456,8 @@ describe.skipIf(!inChild)('the updates panel', () => {
     )
     const rows = document.querySelectorAll('[data-testid="updates-row"]')
     expect(rows).toHaveLength(1)
-    const row = rows[0]!
-    expect(row.querySelector('[role="progressbar"]')).not.toBeNull()
-    expect(row.querySelector('[data-testid="step-line"]')?.textContent).toBe('Installing dependencies · step 3 of 6 · 0:12')
-    /* The only bar and step line in the panel are the one in the row. */
-    expect(document.querySelectorAll('[data-testid="module-list-stand-in"] [role="progressbar"]')).toHaveLength(1)
-    expect(document.querySelectorAll('[data-testid="step-progress"]')).toHaveLength(1)
-    /* Under the name line: after the title, inside the row's box. */
-    const title = row.querySelector('[data-testid="updates-row-title"]')!
-    expect(title.compareDocumentPosition(row.querySelector('[data-testid="step-progress"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelectorAll('[data-testid="module-list-stand-in"] [role="progressbar"]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-testid="module-list-stand-in"] [data-testid="step-progress"]')).toHaveLength(0)
     Steps.setStepsForTest({})
   })
 
