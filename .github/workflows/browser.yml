@@ -11,17 +11,13 @@
 # read-only token on GitHub's machine, never on bee.
 name: browser
 
+# Called by ci.yml (on every pull request and on main), whose `ci / result` is the check main requires.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: browser-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  issues: write
 
 jobs:
   browser-tests:
@@ -63,6 +59,7 @@ jobs:
           KEHIKOT_BROWSER_TESTS: '1'
           SHOTS: ${{ runner.temp }}/shots
           SHARD: ${{ matrix.shard }}
+          FLAKY_REPORT: ${{ runner.temp }}/flaky.json
         run: |
           mkdir -p "$SHOTS"
           # The files bee picks (`dev/bee-browser-tests.sh`), dealt round the shards in order.
@@ -70,9 +67,18 @@ jobs:
           FILES=()
           for i in "${!ALL[@]}"; do [ $(( i % 3 + 1 )) -eq "$SHARD" ] && FILES+=("${ALL[$i]}"); done
           echo "shard $SHARD: ${FILES[*]}"
-          bun test "${FILES[@]}"
+          # A failed test is tried again on its own; one that passes only then is flaky (dev/ci/flaky.ts).
+          bun dev/ci/flaky.ts -- bun test "${FILES[@]}"
 
-      - uses: actions/upload-artifact@v4
+      - name: File the flaky tests
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLAKY_JOB: browser tests (${{ matrix.shard }}/3)
+        run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'
+
+      - uses: ./.github/actions/upload-artifact
         if: failure()
         with:
           name: browser-shots-${{ matrix.shard }}
