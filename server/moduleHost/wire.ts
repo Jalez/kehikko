@@ -1,8 +1,9 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 
 import type { LeavingStatus } from 'kehikot-module-protocol/run'
 
+import { launchDerived } from '../base/launchSecret.ts'
 import { runDir } from '../base/machineDirs.ts'
 
 /**
@@ -20,7 +21,7 @@ import { runDir } from '../base/machineDirs.ts'
  *
  * The first line a client sends is `{ op: 'hello', token }`. The token is not a
  * secret of its own: it is derived from the host's launch secret
- * (`<machine dir>/launch/<port>`) as `HMAC-SHA256(secret, 'kehikot supervisor')`,
+ * (`launchSecretFile(port)`, held in memory by `launchSecret.ts`) as `HMAC-SHA256(secret, 'kehikot supervisor')`,
  * base64url, the way the page cookie and the launch code are. Anything else as
  * the first line, a wrong token, or no line within `HELLO_MS`, and the socket
  * is closed with `{ refused }`.
@@ -50,9 +51,14 @@ export const STOP_GRACE_MS = 2500
 /** macOS refuses a socket path longer than 103 bytes (`sun_path` is 104 with its NUL). */
 export const SOCKET_PATH_MAX = 103
 
-/** The supervisor's token for a launch secret. */
-export function moduleHostToken(secret: string): string {
-  return createHmac('sha256', secret).update(TOKEN_USE).digest('base64url')
+/**
+ * The module host's token: for a given launch secret, or for the one this host start holds
+ * (`launchDerived`, `server/base/launchSecret.ts`); null when the host holds none yet.
+ */
+export function moduleHostToken(secret: string): string
+export function moduleHostToken(): string | null
+export function moduleHostToken(secret?: string): string | null {
+  return launchDerived(TOKEN_USE, secret)
 }
 
 /** Whether a token said in hello is the expected one, in constant time. */
