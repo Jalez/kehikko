@@ -760,6 +760,44 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     expect(said).toHaveLength(1)
   })
 
+  /*
+   * Jalez/kehikko#885, replayed: Root closed run 74 (close_run said "closed already" the second time), its report
+   * #3541 was handled, and then "the run 74 … finished its turn" came again as #3544, #3545 and #3546 with nothing
+   * new in between. A closed run's turns are nobody's news, by either path (its run, or its conversation's own Inbox
+   * line); only something new from it, a report, wakes its parent.
+   */
+  test('#885: a closed run that keeps finishing turns wakes nobody, until it says something new', async () => {
+    const r74 = run('run74', { state: 'working' })
+    await look()
+    looks.set(r74, { state: 'finished' })
+    entry('c-run74', ['auth', 'login'], 'done')
+    reports.set('auth/login', [{ id: 3541, from: 'One', session: 'c-run74' }])
+    const handled = await look()
+    expect(handled.woke).toBe(1)
+    expect(closeRun(db, r74, parent.id, now)).toBe(true)
+    expect(closeRun(db, r74, parent.id, now)).toBe(false) // "Start 74 was closed already"
+    const before = said.length
+    for (let turn = 0; turn < 3; turn++) {
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      looks.set(r74, { state: 'working' })
+      entry('c-run74', ['auth', 'login'], 'working')
+      await look()
+      later(60_000)
+      looks.set(r74, { state: 'finished' })
+      entry('c-run74', ['auth', 'login'], 'done', undefined, `turn ${turn}`)
+      const got = await look()
+      expect(got.woke).toBeNull()
+      expect(got.facts).toEqual([])
+    }
+    expect(said).toHaveLength(before)
+    /* Its new output still reaches the parent, as that report alone. */
+    later(SAME_NEWS_MS)
+    reports.set('auth/login', [{ id: 3541, from: 'One', session: 'c-run74' }, { id: 3550, from: 'One', session: 'c-run74' }])
+    const news = await look()
+    expect(news.woke).not.toBeNull()
+    expect(news.facts.map((one) => [one.kind, one.message])).toEqual([['child-report', 3550]])
+  })
+
   test('rule 3: the same line within minutes is said once', async () => {
     const a = run('a', { state: 'working' })
     await look()
