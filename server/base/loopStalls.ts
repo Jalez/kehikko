@@ -14,13 +14,15 @@
  * anywhere but the log line. Lines are rate-limited — one per `quietMs`, with the count of the
  * stalls held back since — so a host stalling every second does not fill the log with itself.
  *
- * Only while work runs. A loop can only be held by work, and every piece of this host's work is given
- * a reason (`because`), which wakes this (`wake`, wired through `whenWorkStarts`). The timer runs
- * until `armedMs` after the last work began, then stops; the next work starts it again. A timer at
- * 50 ms that never stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the
- * whole of 0.7.67's idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine
- * (Jalez/kehikko#548), and a laptop kept out of its deeper idle states. Work that was given no reason is not watched while
- * nothing else runs.
+ * Only while somebody waits. A stall matters to whoever waits on the loop: a request, a relayed frame.
+ * Each one wakes this (`wake`, from the server's `fetch` and its sockets). The timer runs until
+ * `armedMs` after the last one began, then stops; the next starts it again. A timer at 50 ms that never
+ * stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the whole of 0.7.67's
+ * idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine (Jalez/kehikko#548), and
+ * a laptop kept out of its deeper idle states. It was woken by every reason given (`because`), and so by
+ * the host's own clocks too: a 10 s look and a 30 s sweep kept it listening most of every idle minute,
+ * 600 to 1,000 wake-ups a minute measured on Linux. A stall of clock work while nobody waits holds
+ * nobody up, and is not watched; one that a request meets is heard by the request's own wake.
  *
  * The JS heap before a stall and at the tick that heard it is in the line (`heap 250 → 180 MB`), read with
  * `process.memoryUsage()`. A heap that shrank across the stall says the pause was likely garbage collection, which no
