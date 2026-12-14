@@ -20,16 +20,14 @@ const INNER = 47_211
 const SHELL = 400
 const SELF = 500
 
-/* netstat as macOS prints it: callers connected to the shell's public port, and the shell's connections to this host. */
-const row = (local: string, remote: string, who: string) =>
-  `tcp4       0      0  ${local.padEnd(22)} ${remote.padEnd(22)} ESTABLISHED          540          787  408128  146988 ${who.padStart(20)}  00102 00020000 0000000003756a24 10180081 04080900      2      0 000000`
-const NETSTAT = [
-  'Active Internet connections (including servers)',
-  row(`127.0.0.1.52001`, `127.0.0.1.${PUBLIC}`, 'curl:902'),
-  row(`127.0.0.1.${PUBLIC}`, `127.0.0.1.52001`, `kehikko-desktop:${SHELL}`),
-  row(`127.0.0.1.53001`, `127.0.0.1.${INNER}`, `kehikko-desktop:${SHELL}`),
-  row(`127.0.0.1.${INNER}`, `127.0.0.1.53001`, `bun:${SELF}`),
-  row(`127.0.0.1.53002`, `127.0.0.1.${INNER}`, `kehikko-desktop:${SHELL}`),
+/* lsof of both ports as macOS prints it: callers connected to the shell's public port, and the shell's connections to this host. */
+const row = (local: string, remote: string, pid: number) => `p${pid}\nf12\nn${local}->${remote}`
+const LSOF = [
+  row(`127.0.0.1:52001`, `127.0.0.1:${PUBLIC}`, 902),
+  row(`127.0.0.1:${PUBLIC}`, `127.0.0.1:52001`, SHELL),
+  row(`127.0.0.1:53001`, `127.0.0.1:${INNER}`, SHELL),
+  row(`127.0.0.1:${INNER}`, `127.0.0.1:53001`, SELF),
+  row(`127.0.0.1:53002`, `127.0.0.1:${INNER}`, SHELL),
 ].join('\n')
 const PS = ['    1     0     1 launchd', `  ${SHELL}     1   ${SHELL} kehikko-desktop`, `  ${SELF}   ${SHELL}   ${SELF} bun`, '  900     1   900 zsh', '  902   900   900 curl'].join('\n')
 
@@ -43,10 +41,16 @@ function lookup(records: Map<number, number>, asked: number[] = []) {
     },
   }
   return new PeerLookup({
-    run: async (argv) => (argv[0] === 'netstat' ? NETSTAT : argv[0] === 'ps' ? PS : null),
+    run: async (argv) => {
+      if (argv[0] === 'lsof') {
+        /* One listing of both ports, the host's private one and the front's public one. */
+        expect(argv).toEqual(['lsof', '-nP', `-iTCP:${INNER}`, `-iTCP:${PUBLIC}`, '-sTCP:ESTABLISHED', '-F', 'pn'])
+        return LSOF
+      }
+      return argv[0] === 'ps' ? PS : null
+    },
     port: INNER,
     self: SELF,
-    netstat: true,
     started: () => [],
     unstarted: () => [],
     front,
