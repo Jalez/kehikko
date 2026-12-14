@@ -81,8 +81,9 @@ const CONTROLS = [
   '[role="treeitem"]',
 ].join(',')
 
-/* Where one fact lives once: a module's row, an update row, a dialog, a menu. */
-const FACT_SCOPES = '[data-module-row],[data-testid="updates-app"],[role="dialog"],[role="alertdialog"],[role="menu"],[data-testid="step-list"]'
+/* Where one fact lives once: a module's row (with the update drawn inside it), the app's update row. A dialog or a
+   menu is a list of such things, where the same words in two rows are two facts ("not installed", twice). */
+const FACT_SCOPES = '[data-module-row],[data-testid="updates-app"],[data-testid="updates-row"]'
 
 /* A state said by colour: text, background or border in a state's hue. */
 const STATE_COLOUR = /(?:^|\s)(?:[a-z]+:)*(?:bg|text|border|fill|ring)-(?:red|green|amber|emerald|yellow|orange|rose|lime|destructive|success|warning|info|danger)(?:-\d{2,3})?(?:\/\d+)?(?=\s|$)/
@@ -303,7 +304,9 @@ export function checkUi(doc, options = {}) {
     if (own.length < 12) continue
     if (el.closest('[role="tooltip"],.sr-only,script,style,template')) continue
     if (!shown(el)) continue
-    const home = topmost(el, FACT_SCOPES)
+    /* The row it is in; an update row inside a module's row is that module's row. */
+    const row = el.closest(FACT_SCOPES)
+    const home = row ? (row.parentElement?.closest('[data-module-row]') ?? row) : null
     if (!home) continue
     const key = mask(own)
     const seen = scopes.get(home) ?? new Map()
@@ -429,7 +432,9 @@ export function watchUi(win, send) {
     if (!axe || axeRuns >= 12) return
     axeRuns += 1
     try {
-      const result = await axe.run(doc, { resultTypes: ['violations'], iframes: false })
+      /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
+         the focus held inside it) is read when it is not hidden, not as "hidden but focusable". */
+      const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false })
       const found = []
       for (const one of result.violations) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue

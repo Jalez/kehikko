@@ -38,7 +38,7 @@ async function arm() {
 
   /* Only the window's own page: a module's page in a frame is the module's to check. */
   const script = `(() => {
-    if (window !== window.top || window.__kehikotUi) return
+    if (window !== window.top || window.__kehikotUi || location.protocol === 'about:') return
     ${axe ? `try { ${axe}\n } catch {}` : ''}
     ${checker}
     const start = () => {

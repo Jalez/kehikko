@@ -9,7 +9,7 @@ rule changes, its check changes with it. A rule the machines cannot see yet says
 | --- | --- | --- |
 | `checkUi` in `test/ui/invariants.js` | the DOM as it stands; with layout in a real browser | every page every browser test opens, after it settles and after every press (`watchUi`, injected by `dev/ui-guard.mjs`); the state matrix in happy-dom |
 | `watchUi` in `test/ui/invariants.js` | what one press did: focus, what moved | every press on every page of a browser test, and of the behaviour suite's screens tier |
-| axe-core | serious and critical violations only | each page once it has settled, and again whenever a menu opens |
+| axe-core | serious and critical violations only | each page once it has settled, and again whenever a menu opens (what an open modal hides, `data-aria-hidden`, is read when it is not hidden) |
 | the state matrix (`dev/visual/uiStatesStandIn.tsx`) | every component with a lifecycle, in every state | happy-dom on every pull request (`test/ui/state-matrix.test.tsx`); Chromium and WebKit at 380, 280 and 200 px, light and dark (`dev/visual/ui-states.shots.mjs`) |
 | `test/ui/lint.test.ts` | the source | every pull request |
 
@@ -43,7 +43,7 @@ guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 | Nothing clipped or overlapped in the header | `header-not-clipped`, `header-no-overlap` | As above. |
 | No layout shift when a menu opens | `menu-no-layout-shift` | When a press opens a menu or listbox, no button, link or header outside it moves or resizes by more than 1 px. |
 | Focus never lost to body after an action | `focus-not-lost` | As above. |
-| No text in two places at once for one fact | `text-once` | Within one module row, update row, dialog or menu, one sentence (12 characters or more, digits ignored) is said once. |
+| No text in two places at once for one fact | `text-once` | Within one module row (the update drawn inside it included) or update row, one sentence (12 characters or more, digits ignored) is said once. A dialog or menu is a list of rows: the same words in two rows are two facts. |
 
 ## Not yet a check
 

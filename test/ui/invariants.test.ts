@@ -70,7 +70,8 @@ test('module-text-is-text: a module’s string drawn as elements is found', () =
 
 test('a violation says where, stably: named ancestors, the element, its words with digits masked', () => {
   const [one] = checkUi(page(`<li data-module-row="kehikot.a">${bar('kehikot.a')}<div data-updates-id="kehikot.a">${bar('kehikot.a')}</div></li>`), { layout: false }).filter((v) => v.rule === 'one-progress-per-job')
-  expect(one!.where).toContain('[data-module-row="kehikot.a"]')
+  expect(one!.where).toContain('[data-updates-id="kehikot.a"]')
+  expect(one!.where).toContain('[data-testid="step-progress"]')
   expect(one!.where).toContain('[role="progressbar"]')
   expect(one!.where).not.toMatch(/\d/)
 })

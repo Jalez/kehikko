@@ -154,8 +154,17 @@ export function StateMatrix({ openAll = true }: { openAll?: boolean }): ReactNod
         <section key={mode} data-matrix={`header-${mode}`} aria-label={`Header menus, ${mode}`}>
           <header className="flex h-8 min-w-0 items-center gap-1 border-b px-2" data-matrix-header={mode}>
             <span className="min-w-0 flex-1 truncate text-xs font-medium">Paper</span>
-            <HeaderMenus items={HEADER} name="Paper" onPress={async () => ({ ok: true, why: '' })} mode={mode} pinned={mode === 'words'} />
+            <HeaderMenus
+              items={HEADER}
+              name="Paper"
+              onPress={async () => ({ ok: true, why: '' })}
+              onKeyboard={() => document.querySelector<HTMLElement>(`[data-matrix-page="${mode}"]`)?.focus()}
+              mode={mode}
+              pinned={mode === 'words'}
+            />
           </header>
+          {/* The module's page, which a press hands the keyboard to (`focusAfter`), as the container's frame would take it. */}
+          <div tabIndex={-1} className="h-6" data-matrix-page={mode} aria-label="Paper’s page" role="region" />
         </section>
       ))}
     </TooltipProvider>
