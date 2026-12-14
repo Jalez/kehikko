@@ -63,7 +63,7 @@ describe('one look asks about each conversation once', () => {
 describe('an Inbox report that moved only words wakes no look', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
   test('the watch hears the Inbox by its turns, never by its every revision', () => {
-    expect(source).toContain("inbox.onTurned = (project) => {\n  wakes.readsChanged(project, 'parents')\n  watching?.watcher.soon(project, 'inbox')")
+    expect(source).toContain("inbox.onTurned = (project) => {\n  parentsNews.moved(project)\n  watching?.watcher.soon(project, 'inbox')")
     expect(source).toContain('const project = said.map ?? said.epics ?? said.messages ??')
     expect(source).not.toContain('said.inbox ??')
   })
