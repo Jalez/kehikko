@@ -9,14 +9,26 @@
       "better": "lower",
       "measure": "Every call in the host's record of traffic (what the Monitor reads) a minute, while nobody does anything. Live app: Monitor traffic summary, in a window with no agent at work (the daily job reads it at night). CI: dev/perf/bench.mjs ENGINES=http, idle window after the cold start (IDLE_HTTP_MS), the page's /host/watch stream held open.",
       "today": [
-        { "value": 150, "where": "live app, idle, the person's own reading", "when": "2026-12" },
-        { "value": 293, "where": "live app, Kehikot's own calls with 12 agent sessions at work (Monitor, 10 min)", "when": "2026-12-14" }
+        {
+          "value": 150,
+          "where": "live app, idle, the person's own reading",
+          "when": "2026-12"
+        },
+        {
+          "value": 293,
+          "where": "live app, Kehikot's own calls with 12 agent sessions at work (Monitor, 10 min)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0.15,
       "factor": "1000x",
       "ceiling": "Reachable: an idle app with every read on push makes no request. 0.15/min allows one call each ~7 min (a health beat). The live number is mostly modules reading on a timer: place ×495/5min, ref watches on their minute, steps.status, spaces.* (Monitor repeats).",
       "owner": "polling-to-push",
-      "gate": { "reading": "idleRequestsPerMin", "abs": 1, "rel": 0.1 }
+      "gate": {
+        "reading": "idleRequestsPerMin",
+        "abs": 1,
+        "rel": 0.1
+      }
     },
     {
       "id": "idle-cpu",
@@ -25,14 +37,26 @@
       "better": "lower",
       "measure": "CPU of the host and every module (with what they started) between two samples of the process table over the idle window (dev/perf/procs.mjs). Live: Monitor health; CI: bench idle window and host alone.",
       "today": [
-        { "value": 0.3, "where": "CI, host alone, no page (perf-budget artifact a84fbc33, 5 runs)", "when": "2026-12-14" },
-        { "value": 5.8, "where": "live app, host only, with agents at work (record_performance, 45 s)", "when": "2026-12-14" }
+        {
+          "value": 0.3,
+          "where": "CI, host alone, no page (perf-budget artifact a84fbc33, 5 runs)",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 5.8,
+          "where": "live app, host only, with agents at work (record_performance, 45 s)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0.02,
       "factor": "15x (host alone), more live",
       "ceiling": "A process that sleeps costs ~0, but the measure cannot see below ~0.02% (10 ms clock ticks over a minute). 1000x of 0.3% is 0.0003%: under what any tool here can read. The live number, with agents at work, is lsof/ps spawns for callers (server/base/callers.ts 20% of the host's busy time) and module timers.",
       "owner": "polling-to-push",
-      "gate": { "reading": "idleCpu", "abs": 0.5, "rel": 0.3 }
+      "gate": {
+        "reading": "idleCpu",
+        "abs": 0.5,
+        "rel": 0.3
+      }
     },
     {
       "id": "idle-wakes",
@@ -41,13 +65,21 @@
       "better": "lower",
       "measure": "Voluntary context switches of the host and every module over the idle window (Linux /proc/<pid>/status, dev/perf/procs.mjs): every timer, socket read and poll that woke a process. macOS's count of wakeups needs root, so the live number is read on CI's Linux only.",
       "today": [
-        { "value": null, "where": "first read by the gate's first run on main (Linux)", "when": null }
+        {
+          "value": null,
+          "where": "first read by the gate's first run on main (Linux)",
+          "when": null
+        }
       ],
       "target": 6,
       "factor": "set once the first reading is in; aim ≥100x",
       "ceiling": "A runtime with no timers still wakes for its GC and the held /host/watch stream's keep-alive: a few a minute per process. ONE PROCESS divides it by the number of processes.",
       "owner": "polling-to-push",
-      "gate": { "reading": "idleWakesPerMin", "abs": 60, "rel": 0.25 }
+      "gate": {
+        "reading": "idleWakesPerMin",
+        "abs": 60,
+        "rel": 0.25
+      }
     },
     {
       "id": "memory",
@@ -56,15 +88,31 @@
       "better": "lower",
       "measure": "Resident memory of the host and every module with what it started. Live: Monitor health (the sum it says). CI: bench idle window, 8 official modules.",
       "today": [
-        { "value": 3400, "where": "live app, host + 25 modules, with the agents and runs they started (Queue 1.2 GB, Claude 1.2 GB)", "when": "2026-12-14" },
-        { "value": 347, "where": "live app, host alone (3 processes)", "when": "2026-12-14" },
-        { "value": 78.8, "where": "CI, host alone, no page", "when": "2026-12-14" }
+        {
+          "value": 3400,
+          "where": "live app, host + 25 modules, with the agents and runs they started (Queue 1.2 GB, Claude 1.2 GB)",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 347,
+          "where": "live app, host alone (3 processes)",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 78.8,
+          "where": "CI, host alone, no page",
+          "when": "2026-12-14"
+        }
       ],
       "target": 150,
       "factor": "≈6x for Kehikot's own processes",
       "ceiling": "Not 1000x: each Bun process starts at ~15–20 MB, and the agents' own CLIs (Claude Code, tests a Queue run starts) are not Kehikot's to shrink. 150 MB is the host and every non-agent module in one runtime (ONE PROCESS), agent CLIs counted apart.",
       "owner": "one-process",
-      "gate": { "reading": "idleRssMb", "abs": 20, "rel": 0.05 }
+      "gate": {
+        "reading": "idleRssMb",
+        "abs": 20,
+        "rel": 0.05
+      }
     },
     {
       "id": "cold-start",
@@ -73,16 +121,39 @@
       "better": "lower",
       "measure": "The host's startup timeline, host process start → 'open kehikko up' (host.log 'startup timeline'). CI: bench ENGINES=http cold.openKehikkoUp; host alone 'healthy'.",
       "today": [
-        { "value": 3018, "p95": 17838, "where": "live app, median and p95 of the last 31 starts in host.log", "when": "2026-12-14" },
-        { "value": 748, "where": "CI, 8 modules, median of 5", "when": "2026-12-14" },
-        { "value": 219, "where": "CI, host alone, to healthy", "when": "2026-12-14" }
+        {
+          "value": 3018,
+          "p95": 17838,
+          "where": "live app, median and p95 of the last 31 starts in host.log",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 748,
+          "where": "CI, 8 modules, median of 5",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 219,
+          "where": "CI, host alone, to healthy",
+          "when": "2026-12-14"
+        }
       ],
       "target": 300,
       "factor": "10x median, 30x p95 (target p95 600 ms)",
       "ceiling": "Not 1000x: Bun loads the server in ~120 ms and the page's first paint needs its script. ~300 ms to everything up needs modules that are already warm (ONE PROCESS, workers) and no network before the first look (#814).",
       "owner": "performance/startup-and-memory",
-      "gate": { "reading": "openKehikkoUpMs", "abs": 80, "rel": 0.15 },
-      "gateAlso": [{ "reading": "hostHealthyMs", "abs": 30, "rel": 0.15 }]
+      "gate": {
+        "reading": "openKehikkoUpMs",
+        "abs": 80,
+        "rel": 0.15
+      },
+      "gateAlso": [
+        {
+          "reading": "hostHealthyMs",
+          "abs": 30,
+          "rel": 0.15
+        }
+      ]
     },
     {
       "id": "module-start",
@@ -91,13 +162,21 @@
       "better": "lower",
       "measure": "Per module, the host's 'started <id>' → 'answered <id>' (its manifest); the median over modules. CI bench timeline.",
       "today": [
-        { "value": 370, "where": "CI, median of 8 official modules (≈330 ms to listen + 50 ms to be seen)", "when": "2026-12-14" }
+        {
+          "value": 370,
+          "where": "CI, median of 8 official modules (≈330 ms to listen + 50 ms to be seen)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 30,
       "factor": "12x",
       "ceiling": "A new Bun process costs ~40 ms before user code; a Worker in one runtime skips that and the install check. Under ~10 ms is the module's own init.",
       "owner": "one-process",
-      "gate": { "reading": "moduleStartMs", "abs": 50, "rel": 0.15 }
+      "gate": {
+        "reading": "moduleStartMs",
+        "abs": 50,
+        "rel": 0.15
+      }
     },
     {
       "id": "click-latency",
@@ -106,7 +185,11 @@
       "better": "lower",
       "measure": "Event Timing input→paint of a press on the bar (Inbox count popover, the bar's menus), dev/perf/bench.mjs in Chromium/WebKit on bee and WKWebView on CI (perf.yml).",
       "today": [
-        { "value": 24, "where": "bee Chromium, Inbox popover, input→paint (78 ms to drawn), PR #824", "when": "2026-12-13" }
+        {
+          "value": 24,
+          "where": "bee Chromium, Inbox popover, input→paint (78 ms to drawn), PR #824",
+          "when": "2026-12-13"
+        }
       ],
       "target": 16,
       "factor": "1.5x to one frame",
@@ -120,7 +203,11 @@
       "better": "lower",
       "measure": "Press to the new place drawn and every frame it shows greeted (bench 'switching space'); input→paint by Event Timing.",
       "today": [
-        { "value": 599, "where": "bee Chromium, press → drawn and greeted (input→paint 120 ms), PR #824", "when": "2026-12-13" }
+        {
+          "value": 599,
+          "where": "bee Chromium, press → drawn and greeted (input→paint 120 ms), PR #824",
+          "when": "2026-12-13"
+        }
       ],
       "target": 100,
       "factor": "6x (paint in one frame: 7.5x)",
@@ -134,13 +221,21 @@
       "better": "lower",
       "measure": "A program's call through a module's door (POST /m/<id>/mcp). Live: record_performance's route table. CI: dev/perf/door-bench.mjs, the host's share = door p95 − the module's own p95 called straight.",
       "today": [
-        { "value": 76, "where": "live app, 72 calls in 45 s, max 119 (record_performance)", "when": "2026-12-14" }
+        {
+          "value": 76,
+          "where": "live app, 72 calls in 45 s, max 119 (record_performance)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 2,
       "factor": "38x",
       "ceiling": "A proxy hop on loopback is ~0.1–0.5 ms; the rest is the module's own work. 2 ms p95 is the host's share plus a light tool.",
       "owner": "performance/door-calls",
-      "gate": { "reading": "doorHostShareP95Ms", "abs": 1, "rel": 0.25 }
+      "gate": {
+        "reading": "doorHostShareP95Ms",
+        "abs": 1,
+        "rel": 0.25
+      }
     },
     {
       "id": "context-tokens",
@@ -149,11 +244,15 @@
       "better": "lower",
       "measure": "Every token agents' requests carried (input + cache reads + cache writes + output, from the Claude Code transcripts of the kehikko projects, ~/.claude/projects/*kehikko*), over 7 days, divided by the pull requests merged in Jalez/kehikko* in those 7 days.",
       "today": [
-        { "value": 17400000, "where": "12.68 B tokens (12.38 B cache reads, 273 M cache writes, 29 M output) over 52,873 requests / 728 merged PRs in 41 repositories", "when": "2026-12-07..14" }
+        {
+          "value": 17400000,
+          "where": "12.68 B tokens (12.38 B cache reads, 273 M cache writes, 29 M output) over 52,873 requests / 728 merged PRs in 41 repositories",
+          "when": "2026-12-07..14"
+        }
       ],
-      "target": 174000,
-      "factor": "100x",
-      "ceiling": "100x is the space's own aim. Under ~100 k a change can no longer read the files it touches; the cache reads (97%) are where it is: long sessions re-reading the whole context each turn.",
+      "target": 17400,
+      "factor": "1000x",
+      "ceiling": "1000x (Root, 2026-12-14; the space is 1000x CONTEXT DIET). 17.4 k tokens is a change that reads only the lines it touches and the rules it must keep, in a fresh, short session. Today 97% are cache reads: long sessions re-reading their whole context every turn.",
       "owner": "100x-context-diet"
     },
     {
@@ -163,22 +262,29 @@
       "better": "lower",
       "measure": "Defect issues filed in the week whose finding was in use (by the person, or an agent at work for them) rather than by a check (CI, a gate, a benchmark, an audit, the daily job). Today: a heuristic over the issues' text; from now on the label found-by:use / found-by:check on every issue (Issue intake).",
       "today": [
-        { "value": 81, "where": "83 defect issues filed 2026-12-07..14, 2 found by a check", "when": "2026-12-14" }
+        {
+          "value": 81,
+          "where": "83 defect issues filed 2026-12-07..14, 2 found by a check",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0,
       "factor": "→ 0",
       "ceiling": "0 is the target, not a ceiling: every problem a person meets is a check that was missing. Each one found in use gets the check that would have caught it, in the fix's PR.",
-      "owner": null,
-      "proposedOwner": "CATCH IT FIRST"
+      "owner": "catch-it-first"
     },
     {
       "id": "dead-ends",
       "name": "Dead ends",
       "unit": "count",
       "better": "lower",
-      "measure": "A state where the person is told something is wrong or not done and given nothing to do about it. Counted by the No dead ends space's audit; the page log shows them too (a press answered 'not done', pressed again).",
+      "measure": "A reachable module state where the page shows a problem and no offered press gets out of it (or the offered press is refused). Counted by the No dead ends space's check: test/lifecycle-model.test.ts walks the lifecycle model (server/modules/lifecycleModel.ts) and counts findings by class. Live trace: a press answered 'not done' and pressed again (page.log).",
       "today": [
-        { "value": null, "where": "No dead ends sets the baseline (asked 2026-12-14). Seen today: 'start kehikot.terminal: not done' pressed 6 times in 30 min (page.log)", "when": "2026-12-14" }
+        {
+          "value": null,
+          "where": "baseline: No dead ends sets it (its check is being grouped into classes, 2026-12-14). Live trace today: 'start kehikot.terminal: not done' pressed 6 times in 30 min (page.log)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0,
       "factor": "→ 0",
@@ -192,7 +298,11 @@
       "better": "lower",
       "measure": "Violations the UI checker (test/ui/invariants.js, docs/ui-rules.md: axe serious/critical, one progress per job, text once, focus, layout shift) finds in the visual and browser runs; the allow list only shrinks.",
       "today": [
-        { "value": 26, "where": "PR #841's first run, visual jobs only (header-nav 8, kehikko-reel 5, ui-states 12, waiting 1: color-contrast 7, nested-interactive 6, aria-allowed-attr 6, text-once 4, …); browser tests still running", "when": "2026-12-14" }
+        {
+          "value": 26,
+          "where": "PR #841's first run, visual jobs only (header-nav 8, kehikko-reel 5, ui-states 12, waiting 1: color-contrast 7, nested-interactive 6, aria-allowed-attr 6, text-once 4, …); browser tests still running",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0,
       "factor": "→ 0",
@@ -206,14 +316,21 @@
       "better": "lower",
       "measure": "Runs of Jalez/kehikko-desktop's auto-release on main that failed, plus pushes to main whose test or perf-budget run failed (main broken after a green PR).",
       "today": [
-        { "value": 4, "where": "auto-release: 4 failed of 196 since 2026-11-12", "when": "2026-12-14" },
-        { "value": 3, "where": "main after merge: test 2 of 63, perf budget 1 of 19 (since 2026-12-11)", "when": "2026-12-14" }
+        {
+          "value": 4,
+          "where": "auto-release: 4 failed of 196 since 2026-11-12",
+          "when": "2026-12-14"
+        },
+        {
+          "value": 3,
+          "where": "main after merge: test 2 of 63, perf budget 1 of 19 (since 2026-12-11)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0,
       "factor": "→ 0",
       "ceiling": "0: a merge queue (the PR tested as it will land) and a release that rolls back by itself.",
-      "owner": null,
-      "proposedOwner": "GREEN MAIN"
+      "owner": "green-main"
     },
     {
       "id": "flaky-tests",
@@ -222,13 +339,16 @@
       "better": "lower",
       "measure": "Workflow runs on this repository that needed another attempt (run_attempt > 1) to pass, and a test that failed then passed on the same commit.",
       "today": [
-        { "value": 10, "where": "re-run attempts since 2026-12-11: test 1, visual 4, browser 5", "when": "2026-12-14" }
+        {
+          "value": 10,
+          "where": "re-run attempts since 2026-12-11: test 1, visual 4, browser 5",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0,
       "factor": "→ 0",
       "ceiling": "0: a test that flakes once is fixed or quarantined that day.",
-      "owner": null,
-      "proposedOwner": "GREEN MAIN"
+      "owner": "green-main"
     },
     {
       "id": "issue-to-fix",
@@ -237,7 +357,12 @@
       "better": "lower",
       "measure": "For each merged PR that closes an issue (closingIssuesReferences), merged − the issue's creation; median and p90 over 30 days.",
       "today": [
-        { "value": 4.9, "p90": 12.8, "where": "66 issue → fix pairs, 2026-11-14..12-14", "when": "2026-12-14" }
+        {
+          "value": 4.9,
+          "p90": 12.8,
+          "where": "66 issue → fix pairs, 2026-11-14..12-14",
+          "when": "2026-12-14"
+        }
       ],
       "target": 0.5,
       "factor": "10x median (p90 ≤ 2 h)",
@@ -251,27 +376,41 @@
       "better": "lower",
       "measure": "The built page (vite build): every file's gzip size (bench bundles.page.gzip).",
       "today": [
-        { "value": 552, "where": "CI, a84fbc33 (JS 1689 KB raw)", "when": "2026-12-14" }
+        {
+          "value": 552,
+          "where": "CI, a84fbc33 (JS 1689 KB raw)",
+          "when": "2026-12-14"
+        }
       ],
       "target": 150,
       "factor": "3.7x",
       "ceiling": "React and the canvas are ~60 KB gzip; the rest can load when first used (lazy chunks, #824's 'left for later').",
       "owner": "performance/canvas-rendering",
-      "gate": { "reading": "pageGzipKb", "abs": 1, "rel": 0.002 }
+      "gate": {
+        "reading": "pageGzipKb",
+        "abs": 1,
+        "rel": 0.002
+      }
     }
   ],
-  "proposedSpaces": [
+  "spaces": [
     {
+      "id": "catch-it-first",
       "name": "CATCH IT FIRST",
-      "summary": "Machines find every problem before the person does",
-      "owns": ["person-noticed"],
+      "owns": [
+        "person-noticed"
+      ],
       "why": "81 of 83 defects last week were found in use. Each one should leave behind the check that would have caught it; Monitor's repeats and crash lines should file issues by themselves."
     },
     {
+      "id": "green-main",
       "name": "GREEN MAIN",
-      "summary": "Main and releases never break; no test flakes",
-      "owns": ["failed-releases", "flaky-tests"],
-      "why": "No space owns main staying green after merge, the desktop release failing, or the 10 re-runs since 2026-12-11. A merge queue and a flake quarantine are the work."
+      "owns": [
+        "failed-releases",
+        "flaky-tests"
+      ],
+      "why": "Main staying green after merge, the desktop release failing and the 10 re-runs since 2026-12-11. A merge queue and a flake quarantine are the work."
     }
-  ]
+  ],
+  "spaces_about": "Spaces made for this scoreboard (by Root, 2026-12-14) for qualities no space covered."
 }

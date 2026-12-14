@@ -23,12 +23,12 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 | p95 click, input → paint | 24 ms bee (Inbox popover; 78 ms to drawn) | **16 ms** | 1.5 | PERFORMANCE › Canvas rendering |
 | p95 space switch | 599 ms bee to drawn and greeted (120 ms to paint) | **100 ms** | 6 | PERFORMANCE › Canvas rendering |
 | p95 door call | 76 ms live (72 calls, max 119) | **2 ms** | 38 | PERFORMANCE › Door calls |
-| Context tokens per merged change | 17.4 M (12.7 B tokens / 728 PRs, 7 days, 41 repos) | **174 k** | 100 | 100x CONTEXT DIET |
-| Problems the person noticed before a machine did | 81 a week (83 defects, 2 found by a check) | **0** | → 0 | *none: CATCH IT FIRST* |
+| Context tokens per merged change | 17.4 M (12.7 B tokens / 728 PRs, 7 days, 41 repos) | **17.4 k** | 1000 | 1000x CONTEXT DIET |
+| Problems the person noticed before a machine did | 81 a week (83 defects, 2 found by a check) | **0** | → 0 | CATCH IT FIRST |
 | Dead ends | No dead ends sets the count; live trace: one press answered "not done" 6 times in 30 min | **0** | → 0 | DEVELOPING › No dead ends |
 | UI rule violations (#841) | ≥ 26 (first run, visual jobs only) | **0** | → 0 | UI IMPROVEMENTS › UI invariants |
-| Releases that failed after merge | 4 desktop auto-releases of 196 (30 d); main red after merge 3 times (3 d) | **0** | → 0 | *none: GREEN MAIN* |
-| Flaky tests | 10 runs needed a re-run (3 d: browser 5, visual 4, test 1) | **0** | → 0 | *none: GREEN MAIN* |
+| Releases that failed after merge | 4 desktop auto-releases of 196 (30 d); main red after merge 3 times (3 d) | **0** | → 0 | GREEN MAIN |
+| Flaky tests | 10 runs needed a re-run (3 d: browser 5, visual 4, test 1) | **0** | → 0 | GREEN MAIN |
 | Time from issue to merged fix | 4.9 h median, 12.8 h p90 (66 pairs, 30 d) | **30 min**, p90 2 h | 10 | DEVELOPING › Issue intake |
 | The page's first load | 552 KB gzip | **150 KB** | 3.7 | PERFORMANCE › Canvas rendering |
 
@@ -42,8 +42,9 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
   and every non-agent module (ONE PROCESS) is the lever, ≈150 MB.
 - **Start, clicks, switches**: one frame (16 ms) is what a person can see; a new process costs ~40 ms before any code.
 - **Issue to fix**: CI takes ~13 min and a person may have to decide; 30 min is an agent on it at once.
-- **Context tokens**: 97 % are cache reads — long sessions re-reading their context every turn. 100x is the space's
-  aim; under ~100 k a change can no longer read what it touches.
+- **Context tokens**: 97 % are cache reads — long sessions re-reading their context every turn. 1000x (17.4 k) is a
+  change that reads only the lines it touches and the rules it must keep, in a fresh short session: at the edge of
+  what a change can be made with.
 - **Problems, dead ends, violations, failed releases, flakes**: 0 is the target, not a ceiling.
 
 ## How each is measured
@@ -78,6 +79,10 @@ when any number is worse than the base by more than its noise — over both the 
 | the page's first load, gzip | 1 KB or 0.2 % |
 | the host's share of a door call's p95 | 1 ms or 25 % |
 
+On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
+the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily
+measurement reads.
+
 Click and space-switch latency, dead ends and UI violations are held by their own suites (the browser benchmark on
 bee, the UI checker's allow list that only shrinks, #841). A number only one side measured is "not measured" in the
 table and does not fail. The existing absolute budgets (`dev/perf/budgets.json`, `perf-budget.yml`) stay.
@@ -91,9 +96,9 @@ idle-requests=… --set memory=… --set door-call=…`, from Monitor and `recor
 `<project>/.kehikot/scoreboard/latest.json` and `daily.jsonl`, and prints one line, which is posted to Root. It never
 writes the machine directory or the running app's data.
 
-## Proposed spaces
+## Spaces made for the scoreboard
 
-No space owns these yet:
+No space owned these; Root made them on 2026-12-14:
 
 - **CATCH IT FIRST** — machines find every problem before the person does. Owns *problems the person noticed*: 81 of 83
   defects last week were found in use. Each fix carries the check that would have caught it; Monitor's repeats and

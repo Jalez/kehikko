@@ -24,15 +24,12 @@ describe('the scoreboard', () => {
       expect(Array.isArray(quality.today) && quality.today.length > 0).toBe(true)
       expect('target' in quality).toBe(true)
       expect(quality.ceiling).toBeString()
-      expect(quality.owner ?? quality.proposedOwner).toBeString()
+      expect(quality.owner).toBeString()
     }
   })
 
-  test('a quality with no owner names a proposed space that lists it', () => {
-    for (const quality of scoreboard.qualities.filter((one: { owner: string | null }) => !one.owner)) {
-      const space = scoreboard.proposedSpaces.find((one: { name: string }) => one.name === quality.proposedOwner)
-      expect(space?.owns).toContain(quality.id)
-    }
+  test('a space made for the scoreboard owns what it lists', () => {
+    for (const space of scoreboard.spaces) for (const id of space.owns) expect(scoreboard.qualities.find((one: { id: string }) => one.id === id)?.owner).toBe(space.id)
   })
 
   test('every gate holds a reading the gate knows, with its noise', () => {
