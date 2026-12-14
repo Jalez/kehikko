@@ -209,11 +209,26 @@
   test that moves one of those variables restores what it found — never
   `delete`. A new machine-level location goes in that file's `LOCATIONS`.
 
-## The module host (hybrid B, H1)
+## The module host (hybrid B, H1–H4)
 
 - `server/moduleHost/` runs modules as Workers in ONE process: `main.ts` is the
   script, `supervisor.ts` holds the Workers, `client.ts` is the host's side,
-  `wire.ts` the lines between them. Nothing in the host starts it yet (H2/H3).
+  `wire.ts` the lines between them.
+- The host uses it only with `KEHIKOT_SHARED_RUNTIME=1` (off by default):
+  `server/supervisor/shared.ts`. `sharedEntry` is the whole placement rule (the
+  switch, an installed bundle with `runs: "worker"`, an official id); everything
+  else, pinned versions included, is spawned. `Processes.run` is still the only
+  place a module starts. The module host starts lazily, in the Nursery as
+  `kehikot.module-host`; when it dies its modules count as exited and the next
+  one waits a backoff. A compiled host runs `main.ts` when it is started with
+  `KEHIKOT_MODULE_HOST_SOCKET` (`dev/build-sidecar.ts`).
+- A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
+  says so. Never signal it, sample it or list its programs for one module; it is
+  stopped by `child.stop` through the module host.
+- The watchdog (H4): a preload in each Worker answers a sample with its heap.
+  Over `KEHIKOT_WORKER_HEAP_MB` (512) or silent for `KEHIKOT_WORKER_HUNG_S` (30)
+  and it is terminated; the exit says why (`killed`), the host restarts it as a
+  crash and says it once in the Inbox. Samples are in `status()`.
 - Its control socket is `runDir()/module-host-<public port>.sock` (0600, folder
   0700). Its token is `moduleHostToken(launch secret)` — HMAC-SHA256 of
   `'kehikot supervisor'` — never a secret file of its own. The script takes the

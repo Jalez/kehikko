@@ -37,6 +37,14 @@ export interface ProcessDeps {
   logFile?: (id: string) => string
   openRun?: (file: string) => void
   takesAnyPort?: (dir: string | undefined) => boolean
+  /**
+   * Official modules as Workers in the module host (`shared.ts`): the entry a module runs from there, or
+   * null to spawn it as a process; and the start. Absent while `KEHIKOT_SHARED_RUNTIME` is off.
+   */
+  shared?: {
+    entry(id: string, runnable: Runnable): string | null
+    start(id: string, runnable: Runnable, entry: string, exited: (code: number | null) => void): Started
+  }
   /** How the processes are stopped on the way out: `leaving` (SIGTERM, then SIGKILL after a wait). */
   leaving?: (held: readonly Held[]) => Promise<void>
 }
@@ -114,10 +122,14 @@ export class Processes {
       const port = how.samePort ? runnable.port : portToHand(this.#deps.namedPorts()) ?? 0
       runnable = { ...runnable, port, command: `PORT=${port} ${runnable.script}` }
     }
-    const ran: Started & Handed = this.#start(logged ? { ...runnable, log } : runnable, (code) => {
+    const exited = (code: number | null) => {
       states.exits.set(id, code)
       this.#ended(id, at, code)
-    })
+    }
+    const logs = logged ? { ...runnable, log } : runnable
+    /* Where it runs: a Worker in the module host, or a process of its own (`shared.ts`). Its end is the same news either way. */
+    const entry = this.#deps.shared?.entry(id, runnable) ?? null
+    const ran: Started & Handed = entry ? this.#deps.shared!.start(id, logs, entry, exited) : this.#start(logs, exited)
     if (!ran.ok || !ran.child) return ran
     /* Whoever started it — the open kehikko, an update, a press: the timeline's start of it. */
     startup.mark(`started ${id}`)

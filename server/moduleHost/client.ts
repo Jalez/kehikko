@@ -3,8 +3,8 @@ import { connect, type Socket } from 'node:net'
 import { LINE_MAX, Lines, line, parseLine, type Event, type StartModule, type Stopped, type WorkerState } from './wire.ts'
 
 /**
- * The host's side of the module host's control socket (`wire.ts`). Nothing in
- * the host uses it yet: the Nursery holding Workers (H2) is the first caller.
+ * The host's side of the module host's control socket (`wire.ts`). Its caller
+ * is `server/supervisor/shared.ts`, behind `KEHIKOT_SHARED_RUNTIME`.
  *
  *     const client = await connectModuleHost(moduleHostSocket(port), moduleHostToken(secret))
  *     client.on((event) => …)                       // listening, leaving, exit

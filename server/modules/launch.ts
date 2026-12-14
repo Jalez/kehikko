@@ -71,6 +71,8 @@ export interface Runnable {
    * module's own checkout, which gets exactly what it always got.
    */
   env?: Record<string, string>
+  /** Arguments to the script. Only the host's own module host is given any (`moduleHost/shared.ts`). */
+  args?: string[]
   /**
    * A file the script's output is appended to, instead of being discarded.
    * A file and not a pipe, so nothing has to drain it.
@@ -194,8 +196,16 @@ export function mintStartToken(): string {
  * is the answer that matters.
  */
 export interface Child {
+  /** The process it runs in. For a Worker, the module host's: shared, so nothing ever signals it for one module. */
   readonly pid: number
   alive(): boolean
+  /** A Worker in the module host (`moduleHost/shared.ts`): it shares its process with other modules. */
+  readonly shared?: boolean
+  /**
+   * How it is stopped when it is not a process of its own: the module host's `stop` (`kehikot.stop`, then
+   * `terminate()` after `graceMs`). A process child has none: the Nursery signals its group.
+   */
+  stop?(graceMs: number): void
 }
 
 /**
@@ -435,24 +445,30 @@ export function originEnv(
  * it), when the process this call created ends. It is how the host learns that
  * a module it started has died without asking its port on a timer.
  */
+/** The whole environment a module is started with, as a process or as a Worker (`moduleHost/shared.ts`). */
+export function moduleEnv(run: Runnable, token: string): Record<string, string> {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...originEnv(process.env),
+    ...(run.port === null ? {} : { PORT: String(run.port) }),
+    ...(run.env ?? {}),
+    /* Why it is being started again, when the host knows (protocol 2.110.0, `restartHold.ts`). */
+    ...restartEnvFor(run.id),
+    /* Last, so nothing inherited or registered can name another host or another process's token. */
+    [HOST_ENV]: ownHost ?? '',
+    ...secretEnv(),
+    [START_TOKEN_ENV]: token,
+  }
+  return Object.fromEntries(Object.entries(env).filter((one): one is [string, string] => typeof one[1] === 'string'))
+}
+
 export function start(run: Runnable, exited?: (code: number | null) => void): Started {
   try {
     const out = run.log ? openSync(run.log, 'a') : null
     const token = mintStartToken()
-    const child = spawn(run.script, [], {
+    const child = spawn(run.script, run.args ?? [], {
       cwd: run.dir,
-      env: {
-        ...process.env,
-        ...originEnv(process.env),
-        ...(run.port === null ? {} : { PORT: String(run.port) }),
-        ...(run.env ?? {}),
-        /* Why it is being started again, when the host knows (protocol 2.110.0, `restartHold.ts`). */
-        ...restartEnvFor(run.id),
-        /* Last, so nothing inherited or registered can name another host or another process's token. */
-        [HOST_ENV]: ownHost ?? '',
-        ...secretEnv(),
-        [START_TOKEN_ENV]: token,
-      },
+      env: moduleEnv(run, token),
       detached: true,
       stdio: out === null ? 'ignore' : ['ignore', out, out],
       shell: false,
@@ -617,8 +633,14 @@ export class Nursery {
    * The pid of the live process this host holds for that module, or null. For
    * a sentence that names it — never for a signal: `stop` aims its own.
    */
+  /** The pid it runs in: for a Worker the module host's, which `shares` says. Never a pid to signal for one module. */
   pidOf(id: string): number | null {
-    return this.#alive(id)?.child.pid ?? null
+    return this.#alive(id)?.child.pid || null
+  }
+
+  /** Whether it runs in a process it shares with other modules (a Worker in the module host). */
+  shares(id: string): boolean {
+    return this.#alive(id)?.child.shared === true
   }
 
   /** Every module this host currently holds a live process for. */
@@ -646,10 +668,13 @@ export class Nursery {
       return 'already-gone'
     }
     this.#held.delete(id)
-    try {
-      this.#signal(-held.child.pid, 'SIGTERM')
-    } catch {
-      return 'already-gone'
+    if (held.child.stop) held.child.stop(TERM_GRACE_MS)
+    else {
+      try {
+        this.#signal(-held.child.pid, 'SIGTERM')
+      } catch {
+        return 'already-gone'
+      }
     }
     const ending = this.#ending.get(id) ?? new Set()
     this.#ending.set(id, ending.add(held.child))
@@ -657,7 +682,7 @@ export class Nursery {
       /* Asked again, of the same handle, for the same reason: between the two
          signals the child may have exited and its number been reused, and the
          second signal must not follow the number. */
-      if (!held.child.alive()) return
+      if (!held.child.alive() || held.child.stop) return
       try {
         this.#signal(-held.child.pid, 'SIGKILL')
       } catch {
@@ -752,8 +777,10 @@ export async function leaving(
     process.kill(pid, sig)
   },
 ): Promise<void> {
+  /* A Worker is asked through the module host, within the same wait; never a signal to the process it shares. */
+  for (const one of held) if (one.child.stop && one.child.alive()) one.child.stop(Math.max(0, within - 500))
   const send = (one: Held, sig: NodeJS.Signals) => {
-    if (!one.child.alive()) return
+    if (!one.child.alive() || one.child.stop) return
     try {
       signal(-one.child.pid, sig)
     } catch {

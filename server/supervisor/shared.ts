@@ -1,0 +1,220 @@
+import { dirname, join, resolve, sep } from 'node:path'
+
+import { BUNDLE_FORMAT, readBundleInfo, runsOf, type BundleInfo } from 'kehikot-module-protocol/bundle'
+
+import { compiled } from '../base/asBun.ts'
+import { logFile } from '../base/moduleLog.ts'
+import { connectModuleHost, type ModuleHostClient } from '../moduleHost/client.ts'
+import type { Event, WorkerState } from '../moduleHost/wire.ts'
+import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
+
+/**
+ * Official modules as Workers in one module host (hybrid B: H2, H3), behind `KEHIKOT_SHARED_RUNTIME`,
+ * off by default.
+ *
+ * - **Where a module runs** is `sharedEntry`: the switch on, an installed bundle whose `bundle.json`
+ *   says `runs: "worker"`, and an id on the official list. Anything else — pinned versions, checkouts,
+ *   third-party modules — is spawned as a process, as before.
+ * - **The module host** is started lazily, by the first module placed in it, as an ordinary process
+ *   in the Nursery under `MODULE_HOST_ID`. When it ends, every module it held counts as exited, and
+ *   the next start waits out a backoff before starting a new one.
+ * - **A Worker child** is a `Child` that is `shared` (its pid is the module host's, never signalled for
+ *   one module), alive until the module host says its `exit`, and stopped through the module host.
+ *   Its exit calls `exited(code)` exactly as a process's does, so failures, restarts and the Inbox
+ *   behave as for a process. A Worker the watchdog ended (H4) is also said, once, through `killed`.
+ */
+
+export const MODULE_HOST_ID = 'kehikot.module-host'
+export const SHARED_RUNTIME_ENV = 'KEHIKOT_SHARED_RUNTIME'
+
+/** The switch: on only when said (`1`, `on`, `true`). */
+export function sharedRuntimeOn(env: Record<string, string | undefined> = process.env): boolean {
+  return ['1', 'on', 'true'].includes((env[SHARED_RUNTIME_ENV] ?? '').trim().toLowerCase())
+}
+
+export interface Placement {
+  on: boolean
+  official(id: string): boolean
+  /** `bundle.json` of a folder (`readBundleInfo`); a seam for tests. */
+  bundle?(dir: string): BundleInfo | null
+}
+
+/** The entry a module runs from as a Worker, or null when it is spawned as a process. */
+export function sharedEntry(id: string, dir: string | undefined, placement: Placement): string | null {
+  if (!placement.on || !dir || !placement.official(id)) return null
+  const info = (placement.bundle ?? readBundleInfo)(dir)
+  if (!info || info.format !== BUNDLE_FORMAT || runsOf(info) !== 'worker') return null
+  const root = resolve(dir)
+  const entry = resolve(root, info.entry)
+  return entry.startsWith(root + sep) ? entry : null
+}
+
+/** How long the next module host waits after one ended, by how many ended in a row. */
+export const BACKOFF_MS = [500, 2_000, 5_000, 15_000, 30_000]
+/** A module host that ran this long before it ended starts the count again. */
+const STEADY_MS = 60_000
+/** How long a module host has to open its socket. */
+const CONNECT_WITHIN_MS = 5_000
+
+export interface SharedDeps {
+  nursery: Nursery
+  /** Where the module host listens (`moduleHostSocket(publicPort)`). */
+  socket(): string
+  /** Its token (`moduleHostToken()`); null while this host holds no launch secret. */
+  token(): string | null
+  /** The watchdog ended a module: said once, for its Inbox line. */
+  killed?(id: string, why: string): void
+  log?(line: string): void
+  /* Seams, for tests. */
+  spawn?: typeof startProcess
+  connect?: typeof connectModuleHost
+  /** The module host's command: bun and `main.ts`, or a compiled host itself. */
+  command?: { script: string; args: string[] }
+}
+
+interface Worker {
+  child: Child
+  ended(code: number | null): void
+}
+
+/** The module host's command: this binary, which runs `main.ts` when compiled (`build-sidecar.ts`), or bun with it. */
+function moduleHostCommand(): { script: string; args: string[] } {
+  return compiled() ? { script: process.execPath, args: [] } : { script: process.execPath, args: [join(import.meta.dir, '..', 'moduleHost', 'main.ts')] }
+}
+
+const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms))
+
+export class SharedRuntime {
+  readonly #deps: SharedDeps
+  readonly #log: (line: string) => void
+  readonly #workers = new Map<string, Worker>()
+  #client: Promise<ModuleHostClient> | null = null
+  #pid = 0
+  #deaths = 0
+  #notBefore = 0
+
+  constructor(deps: SharedDeps) {
+    this.#deps = deps
+    this.#log = deps.log ?? ((line) => console.log(line))
+  }
+
+  /** Start one module as a Worker. Synchronous like a spawn: the module host is reached after, and a refusal is an exit. */
+  start(id: string, run: Runnable, entry: string, exited: (code: number | null) => void): Started {
+    const token = mintStartToken()
+    let gone = false
+    const ended = (code: number | null) => {
+      if (gone) return
+      gone = true
+      if (this.#workers.get(id)?.child === child) this.#workers.delete(id)
+      exited(code)
+    }
+    const runtime = this
+    const child: Child = {
+      get pid() {
+        return runtime.#pid
+      },
+      shared: true,
+      alive: () => !gone,
+      stop: (graceMs) => {
+        void this.#ready()
+          .then((client) => client.stop(id, graceMs))
+          .catch(() => ended(null))
+      },
+    }
+    this.#workers.set(id, { child, ended })
+    const start = { id, entry, dir: run.dir, port: run.port ?? 0, env: moduleEnv(run, token), log: run.log ?? '/dev/null' }
+    void this.#ready()
+      .then((client) => client.start(start))
+      .catch((error: Error) => {
+        this.#log(`kehikko: ${id} did not start in the module host: ${error.message}`)
+        ended(1)
+      })
+    return { ok: true, command: `${run.command} (in the module host)`, child, token }
+  }
+
+  /** Every Worker as the module host tells it, with the watchdog's samples; empty when none runs. */
+  async status(): Promise<WorkerState[]> {
+    if (!this.#client) return []
+    return await (await this.#client).status()
+  }
+
+  #ready(): Promise<ModuleHostClient> {
+    if (this.#client) return this.#client
+    const client = this.#boot()
+    this.#client = client
+    client.catch(() => {
+      if (this.#client === client) this.#client = null
+    })
+    return client
+  }
+
+  async #boot(): Promise<ModuleHostClient> {
+    const wait = this.#notBefore - Date.now()
+    if (wait > 0) await sleep(wait)
+    const token = this.#deps.token()
+    if (!token) throw new Error('this host holds no launch secret to derive the module host\'s token from')
+    const socket = this.#deps.socket()
+    const { script, args } = this.#deps.command ?? moduleHostCommand()
+    const at = Date.now()
+    const ran = (this.#deps.spawn ?? startProcess)(
+      {
+        id: MODULE_HOST_ID,
+        dir: dirname(script),
+        script,
+        args,
+        port: null,
+        url: '',
+        command: [script, ...args].join(' '),
+        log: logFile(MODULE_HOST_ID),
+        env: { KEHIKOT_MODULE_HOST_SOCKET: socket, KEHIKOT_MODULE_HOST_TOKEN: token },
+      },
+      (code) => this.#died(at, code),
+    )
+    if (!ran.ok || !ran.child) throw new Error(`the module host did not start: ${ran.why ?? 'no process'}`)
+    const host = ran.child
+    this.#pid = host.pid
+    this.#deps.nursery.keep(MODULE_HOST_ID, { child: host, at, url: '' })
+    const until = Date.now() + CONNECT_WITHIN_MS
+    for (;;) {
+      try {
+        const client = await (this.#deps.connect ?? connectModuleHost)(socket, token)
+        client.on((event) => this.#heard(event))
+        /* A connection lost while it runs leaves its Workers unheard: it is stopped, and its end is the news. */
+        void client.closed.then(() => {
+          if (host.alive()) this.#deps.nursery.stop(MODULE_HOST_ID)
+        })
+        this.#log(`kehikko: the module host runs (pid ${host.pid}), at ${socket}`)
+        return client
+      } catch (error) {
+        if (!host.alive() || Date.now() > until) {
+          this.#deps.nursery.stop(MODULE_HOST_ID)
+          throw new Error(`the module host did not answer at ${socket}: ${(error as Error).message}`)
+        }
+        await sleep(50)
+      }
+    }
+  }
+
+  #heard(event: Event): void {
+    if (event.event !== 'exit') return
+    const worker = this.#workers.get(event.id)
+    if (!worker) return
+    if (event.killed) {
+      this.#log(`kehikko: the watchdog stopped ${event.id}: ${event.killed}`)
+      this.#deps.killed?.(event.id, event.killed)
+    }
+    worker.ended(event.code)
+  }
+
+  /** The module host ended: every module it held counts as exited, and the next one waits a while. */
+  #died(at: number, code: number | null): void {
+    this.#client = null
+    this.#pid = 0
+    this.#deaths = Date.now() - at > STEADY_MS ? 1 : this.#deaths + 1
+    const wait = BACKOFF_MS[Math.min(this.#deaths, BACKOFF_MS.length) - 1]!
+    this.#notBefore = Date.now() + wait
+    const held = [...this.#workers.values()]
+    this.#log(`kehikko: the module host ended${code === null ? '' : ` (exit code ${code})`}; ${held.length} module(s) in it count as exited, and the next one starts in ${wait} ms at the earliest`)
+    for (const worker of held) worker.ended(1)
+  }
+}

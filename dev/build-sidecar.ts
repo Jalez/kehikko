@@ -130,7 +130,9 @@ try {
     'embed(new Map<string, string>([',
     ...files.map((file, i) => `  [${JSON.stringify('/' + relative(page, file).split(sep).join('/'))}, f${i}],`),
     ']))',
-    `await import(${JSON.stringify(join(ROOT, 'server', 'server.ts'))})`,
+    /* The module host is this binary too (`server/supervisor/shared.ts`): told where to listen, it is that and not a host. */
+    `if (process.env.KEHIKOT_MODULE_HOST_SOCKET) await import(${JSON.stringify(join(ROOT, 'server', 'moduleHost', 'main.ts'))})`,
+    `else await import(${JSON.stringify(join(ROOT, 'server', 'server.ts'))})`,
     '',
   ]
   const entry = join(work, 'sidecar-entry.ts')

@@ -13,19 +13,26 @@
  * `terminate()` after the grace, all at once and within the host's 3 s quit
  * grace — removes the socket and exits 0.
  */
+import { START_TOKEN_ENV } from 'kehikot-module-protocol'
+import { LAUNCH_SECRET_ENV } from 'kehikot-module-protocol/serve'
+
 import { openModuleHost } from './supervisor.ts'
+import { watchFrom } from './wire.ts'
 
 const socket = process.env.KEHIKOT_MODULE_HOST_SOCKET
 const token = process.env.KEHIKOT_MODULE_HOST_TOKEN
 delete process.env.KEHIKOT_MODULE_HOST_SOCKET
 delete process.env.KEHIKOT_MODULE_HOST_TOKEN
+/* Started as a module is (`launch.ts` `moduleEnv`), it is handed the launch secret and a start token too: it needs neither. */
+delete process.env[LAUNCH_SECRET_ENV]
+delete process.env[START_TOKEN_ENV]
 
 if (!socket || !token) {
   console.error('[module host] needs KEHIKOT_MODULE_HOST_SOCKET and KEHIKOT_MODULE_HOST_TOKEN')
   process.exit(2)
 }
 
-const supervisor = await openModuleHost({ socket, token })
+const supervisor = await openModuleHost({ socket, token, watch: watchFrom(process.env) })
 console.log(`[module host] listening at ${socket}, pid ${process.pid}`)
 
 let ending = false

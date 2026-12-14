@@ -78,7 +78,8 @@ export function trafficWiring(deps: TrafficWiringDeps) {
   function startedRoots(): Root[] {
     const roots: Root[] = []
     for (const id of nursery.ids) {
-      const pid = nursery.pidOf(id)
+      /* A Worker's pid is the module host's, a root once under its own id: never one module's. */
+      const pid = nursery.shares(id) ? null : nursery.pidOf(id)
       if (pid) roots.push({ module: id, pid, group: true })
     }
     for (const key of versionNursery.ids) {

@@ -1,0 +1,192 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+
+import { connectModuleHost, type ModuleHostClient } from '../server/moduleHost/client.ts'
+import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
+import { moduleHostToken, watchFrom, WATCH_DEFAULTS, type Event, type StartModule } from '../server/moduleHost/wire.ts'
+import { Nursery, start as startProcess, type Runnable } from '../server/modules/launch.ts'
+import { MODULE_HOST_ID, SharedRuntime } from '../server/supervisor/shared.ts'
+
+/*
+ * The module host's watchdog (hybrid B, H4) and the module host dying under the host (H3), with
+ * real Workers and a real module host process. A hung Worker and a leaking one are ended while
+ * another keeps answering; a module host killed outright counts every module it held as exited.
+ * Every process started here is stopped by its own pid.
+ */
+
+const FIXTURES = join(import.meta.dirname, 'fixtures', 'moduleHost')
+const FAULTY = join(FIXTURES, 'faulty.ts')
+const MAIN = join(import.meta.dirname, '..', 'server', 'moduleHost', 'main.ts')
+const TOKEN = moduleHostToken('a-launch-secret-for-tests-only')
+
+let scratch = ''
+beforeAll(() => {
+  scratch = realpathSync(mkdtempSync('/tmp/kmw-'))
+})
+afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+
+const opened: ModuleHost[] = []
+const clients: ModuleHostClient[] = []
+const pids: number[] = []
+afterEach(async () => {
+  for (const client of clients.splice(0)) client.close()
+  for (const host of opened.splice(0)) {
+    await host.stopAll(200)
+    await host.close()
+  }
+  for (const pid of pids.splice(0)) {
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch {
+      /* Already gone. */
+    }
+  }
+})
+
+async function freePort(): Promise<number> {
+  return await new Promise((done) => {
+    const server = createServer()
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      server.close(() => done(typeof address === 'object' && address ? address.port : 0))
+    })
+  })
+}
+
+async function until<T>(what: () => T | undefined | null | false | Promise<T | undefined | null | false>, ms = 10000): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const got = await what()
+    if (got) return got
+    if (Date.now() > end) throw new Error('timed out')
+    await Bun.sleep(25)
+  }
+}
+
+async function get(port: number, path: string, ms = 1000): Promise<number> {
+  try {
+    return (await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(ms) })).status
+  } catch {
+    return 0
+  }
+}
+
+async function faulty(id: string): Promise<StartModule> {
+  return { id, entry: FAULTY, dir: FIXTURES, port: await freePort(), log: join(scratch, 'logs', `${id}.log`), env: {} }
+}
+
+const exitOf = (events: Event[], id: string) =>
+  events.find((event): event is Extract<Event, { event: 'exit' }> => event.event === 'exit' && event.id === id)
+
+describe('the watchdog', () => {
+  test('its ceilings come from the env, and default to 512 MB, 30 s, every 10 s', () => {
+    expect(watchFrom({})).toEqual(WATCH_DEFAULTS)
+    expect(WATCH_DEFAULTS).toEqual({ everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 30_000 })
+    expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: '256', KEHIKOT_WORKER_HUNG_S: '5', KEHIKOT_WORKER_SAMPLE_S: '2' })).toEqual({ everyMs: 2_000, heapBytes: 256 * 1024 * 1024, hungMs: 5_000 })
+    expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: 'lots', KEHIKOT_WORKER_HUNG_S: '-1' })).toEqual(WATCH_DEFAULTS)
+  })
+
+  test('a hung Worker and a leaking one are ended with why, while another keeps answering', async () => {
+    const host = await openModuleHost({ socket: join(scratch, 'run', 'w.sock'), token: TOKEN, watch: { everyMs: 150, heapBytes: 48 * 1024 * 1024, hungMs: 1_200 } })
+    opened.push(host)
+    const client = await connectModuleHost(host.socket, TOKEN)
+    clients.push(client)
+    const events: Event[] = []
+    client.on((event) => events.push(event))
+    const [hung, leaky, calm] = await Promise.all([faulty('kehikot.hung'), faulty('kehikot.leaky'), faulty('kehikot.calm')])
+    for (const one of [hung, leaky, calm]) await client.start(one)
+    for (const one of [hung, leaky, calm]) await until(async () => (await get(one.port, '/')) === 200)
+    /* Sampled while well: the numbers the Worker stats space will show. */
+    await until(() => host.workers().every((one) => one.sample !== null))
+
+    expect(await get(hung.port, '/block')).toBe(200)
+    expect(await get(leaky.port, '/leak')).toBe(200)
+
+    const hungExit = await until(() => exitOf(events, hung.id))
+    const leakyExit = await until(() => exitOf(events, leaky.id))
+    expect(hungExit.code).not.toBe(0)
+    expect(hungExit.killed).toMatch(/event loop did not answer for \d+ s/)
+    expect(leakyExit.code).not.toBe(0)
+    expect(leakyExit.killed).toMatch(/heap reached \d+ MB, past its 48 MB ceiling/)
+    expect(readFileSync(leaky.log, 'utf8')).toContain('the watchdog stopped it: its heap reached')
+
+    expect(await get(calm.port, '/')).toBe(200)
+    expect(exitOf(events, calm.id)).toBeUndefined()
+    const states = await client.status()
+    expect(states.find((one) => one.id === calm.id)).toMatchObject({ alive: true, killed: null })
+    expect(states.find((one) => one.id === calm.id)!.sample!.heapBytes).toBeGreaterThan(0)
+    expect(states.find((one) => one.id === hung.id)).toMatchObject({ alive: false, killed: hungExit.killed })
+  }, 30000)
+})
+
+describe('the module host under the host', () => {
+  test('started lazily for the first shared module, it dies: every module it held counts as exited, and the next waits a backoff', async () => {
+    const socket = join(scratch, 'run', 's.sock')
+    const nursery = new Nursery()
+    const said: string[] = []
+    const runtime = new SharedRuntime({
+      nursery,
+      socket: () => socket,
+      token: () => TOKEN,
+      log: (line) => void said.push(line),
+      command: { script: process.execPath, args: [MAIN] },
+      spawn: (run, exited) => {
+        const ran = startProcess({ ...run, log: join(scratch, 'logs', 'module-host.log') }, exited)
+        if (ran.child) pids.push(ran.child.pid)
+        return ran
+      },
+    })
+    const ended: [string, number | null][] = []
+    const runOf = async (id: string): Promise<Runnable> => {
+      const port = await freePort()
+      return { id, dir: FIXTURES, script: FAULTY, command: id, url: `http://127.0.0.1:${port}`, port, log: join(scratch, 'logs', `${id}.log`) }
+    }
+    const a = await runOf('kehikot.a')
+    const b = await runOf('kehikot.b')
+    expect(nursery.holds(MODULE_HOST_ID)).toBe(false)
+    const ranA = runtime.start(a.id, a, FAULTY, (code) => void ended.push([a.id, code]))
+    const ranB = runtime.start(b.id, b, FAULTY, (code) => void ended.push([b.id, code]))
+    nursery.keep(a.id, { child: ranA.child!, at: 1, url: a.url })
+    nursery.keep(b.id, { child: ranB.child!, at: 1, url: b.url })
+    await until(async () => (await get(a.port!, '/')) === 200 && (await get(b.port!, '/')) === 200)
+    expect(nursery.holds(MODULE_HOST_ID)).toBe(true)
+    const first = nursery.pidOf(MODULE_HOST_ID)!
+    expect([nursery.pidOf(a.id), nursery.shares(a.id)]).toEqual([first, true])
+    expect((await runtime.status()).map((one) => one.id).sort()).toEqual([a.id, b.id])
+
+    /* One module's own exit is its own. */
+    expect(await get(a.port!, '/exit')).toBe(200)
+    await until(() => ended.some(([id]) => id === a.id))
+    expect(ended).toEqual([[a.id, 7]])
+    expect(nursery.holds(a.id)).toBe(false)
+    expect(nursery.holds(b.id)).toBe(true)
+
+    /* The module host killed outright: b counts as exited, with a failure's code. */
+    process.kill(first, 'SIGKILL')
+    await until(() => ended.some(([id]) => id === b.id))
+    expect(ended).toContainEqual([b.id, 1])
+    expect(nursery.holds(b.id)).toBe(false)
+    expect(nursery.holds(MODULE_HOST_ID)).toBe(false)
+    expect(said.some((line) => /module host ended.*1 module\(s\).*next one starts in 500 ms/.test(line))).toBe(true)
+
+    /* Started again: a new module host, after the backoff, and b answers from it. */
+    const asked = Date.now()
+    const again = runtime.start(b.id, b, FAULTY, (code) => void ended.push([b.id, code]))
+    nursery.keep(b.id, { child: again.child!, at: 2, url: b.url })
+    await until(async () => (await get(b.port!, '/')) === 200)
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(400)
+    const second = nursery.pidOf(MODULE_HOST_ID)!
+    expect(second).not.toBe(first)
+
+    /* Stopped through the module host: no signal to the shared process, which keeps running. */
+    expect(nursery.stop(b.id)).toBe('stopped')
+    /* faulty never answers kehikot.stop: terminated after the grace (TERM_GRACE_MS). */
+    expect(await nursery.ended(b.id, 8_000)).toBe(true)
+    expect(nursery.holds(MODULE_HOST_ID)).toBe(true)
+    expect(await get(b.port!, '/', 300)).toBe(0)
+    expect(existsSync(socket)).toBe(true)
+  }, 40000)
+})
