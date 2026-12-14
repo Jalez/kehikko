@@ -305,7 +305,7 @@ export function App() {
 
   /* Where each container's body ended up, measured. The module pages are positioned
      over these from a layer that outlives the containers. */
-  const { rects, room, width, surface, surfaceRef, body, measure, remeasure, settle } = useRects()
+  const { rects, room, width, surface, surfaceRef, body, measure, remeasure, settle, live: liveRects, hold } = useRects()
 
   /*
    * How tall a row is DRAWN: the room, divided into `CANVAS_ROWS` of them.
@@ -533,6 +533,8 @@ export function App() {
     settle,
     writer,
   })
+  /* While a hand moves a container, the pages follow it from `LiveRects` and the page is not drawn again every frame. */
+  useLayoutEffect(() => hold(moving !== null), [moving, hold])
 
 
   /**
@@ -1369,6 +1371,7 @@ export function App() {
         watcherFor={watcherFor}
         onDocument={onDocument}
         reveals={reveals}
+        liveRects={liveRects}
         expandedNow={expandedNow}
         byId={byId}
         body={body}

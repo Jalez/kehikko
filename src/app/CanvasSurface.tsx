@@ -51,6 +51,7 @@ export interface CanvasSurfaceProps {
   watcherFor: FramesProps['watcherFor']
   onDocument: FramesProps['onDocument']
   reveals: FramesProps['reveals']
+  liveRects: FramesProps['live']
   expandedNow: Framing | null
   byId: ReadonlyMap<string, Presence>
   body: (id: string) => (element: HTMLElement | null) => void
@@ -94,6 +95,7 @@ export function CanvasSurface({
   watcherFor,
   onDocument,
   reveals,
+  liveRects,
   expandedNow,
   byId,
   body,
@@ -252,6 +254,7 @@ export function CanvasSurface({
           onDocument={onDocument}
           moving={moving}
           reveals={reveals}
+          live={liveRects}
           still={calm.pagesStill}
           layer={layerStyle(calm.pages)}
           raised={expandedNow?.module.id ?? null}

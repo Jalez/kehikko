@@ -49,7 +49,9 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 
 /* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
 const PROBE = () => {
-  const counts = { renders: 0, commits: 0, by: {}, long: [] }
+  const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [] }
+  /* The page's regions: each render is also counted under the nearest of these above it. */
+  const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App'])
   window.__perf = counts
   const nameOf = (fiber) => {
     const type = fiber.type
@@ -58,17 +60,19 @@ const PROBE = () => {
   }
   /* Function, class, forwardRef, memo, simple memo. */
   const COMPONENT = new Set([0, 1, 11, 14, 15])
-  const visit = (fiber, mounting) => {
+  const visit = (fiber, mounting, region = '(root)') => {
     for (let one = fiber; one; one = one.sibling) {
+      const own = COMPONENT.has(one.tag) ? nameOf(one) : null
+      const here = own && REGIONS.has(own) ? own : region
       const prev = one.alternate
       const mounted = mounting || !prev
       const did = mounted || (one.flags & 1) === 1
       if (COMPONENT.has(one.tag) && did) {
         counts.renders += 1
-        const name = nameOf(one)
-        counts.by[name] = (counts.by[name] ?? 0) + 1
+        counts.by[own] = (counts.by[own] ?? 0) + 1
+        counts.under[here] = (counts.under[here] ?? 0) + 1
       }
-      if (one.child && (mounted || !prev || one.child !== prev.child)) visit(one.child, mounted && !prev ? true : mounting)
+      if (one.child && (mounted || !prev || one.child !== prev.child)) visit(one.child, mounted && !prev ? true : mounting, here)
     }
   }
   window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
@@ -101,6 +105,7 @@ const PROBE = () => {
     counts.renders = 0
     counts.commits = 0
     counts.by = {}
+    counts.under = {}
     counts.long = []
   }
 }
@@ -133,8 +138,8 @@ const results = []
 
 const read = (page) =>
   page.evaluate(() => {
-    const { renders, commits, by, long } = window.__perf
-    return { renders, commits, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    const { renders, commits, by, under, long } = window.__perf
+    return { renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -256,6 +261,7 @@ const rows = phases.map((name) => {
     longTotal: median(all.map((one) => one.long.total)),
     longMax: median(all.map((one) => one.long.max)),
     top: all.at(-1).top,
+    under: all.at(-1).under,
     ...(name === 'load' ? { fcp: median(all.map((one) => one.fcp)), domContentLoaded: median(all.map((one) => one.domContentLoaded)) } : {}),
   }
 })
@@ -268,7 +274,7 @@ const md = [
   '',
   rows[0].fcp !== undefined ? `First contentful paint ${rows[0].fcp} ms, DOMContentLoaded ${rows[0].domContentLoaded} ms.` : '',
   '',
-  ...rows.flatMap((r) => [`## ${r.phase}`, '', r.top.slice(0, 30).map(([name, n]) => `${name} ${n}`).join(', '), '']),
+  ...rows.flatMap((r) => [`## ${r.phase}`, '', `by region: ${r.under.map(([name, n]) => `${name} ${n}`).join(', ')}`, '', r.top.slice(0, 30).map(([name, n]) => `${name} ${n}`).join(', '), '']),
 ]
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.json`), JSON.stringify({ runs: results, rows }, null, 2))
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.md`), md.join('\n'))
