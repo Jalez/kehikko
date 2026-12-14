@@ -1,0 +1,277 @@
+/*
+ * What the page itself costs: React renders, long tasks and the time each interaction takes, on a
+ * scratch host whose project has hundreds of spaces and a kehikko of three containers.
+ *
+ *     node dev/perf/renders.mjs                  # Chromium, the page through Vite (development React)
+ *     PREVIEW=1 node dev/perf/renders.mjs        # the built page (`vite build`, served by `vite preview`)
+ *     OUT=/tmp/renders RUNS=3 node dev/perf/renders.mjs
+ *
+ * Browsers start only on bee (CLAUDE.md "Browser tests run on bee"): run it there with
+ * `BENCH=dev/perf/renders.mjs dev/perf/bee-perf.sh <ref>`.
+ *
+ * ## How renders are counted
+ *
+ * An init script stands in for React DevTools (`__REACT_DEVTOOLS_GLOBAL_HOOK__`): React hands it every
+ * commit, in development and production builds alike. Each commit's tree is walked the way DevTools
+ * walks it: a component counts as rendered when it mounted or did work in that commit (`PerformedWork`),
+ * and a subtree whose children are the very fibres of the commit before was not visited by React and is
+ * skipped. Names are the components' own in development; the built page's are minified, so its totals
+ * are read and its names are not.
+ *
+ * ## What is measured, `RUNS` times
+ *
+ *   - load: navigation to every container drawn and the switch shown; first contentful paint
+ *   - idle: 10 s with nothing pressed
+ *   - space switch, kehikko switch: press to the place shown and settled
+ *   - the space list (hundreds of rows) opened, and the Inbox count's popover
+ *   - dragging a container by its header across the canvas, 40 pointer moves
+ *   - watch news: five spaces made through the host's door, one a second, while the page watches
+ * For each: renders (total and the components that rendered most), commits, long tasks over 50 ms
+ * (count, total and longest) and the wall time.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { hereName, openAllSpaces, untilHere } from '../bar-controls.mjs'
+import { bootHost, HOST, scratch, stop } from '../scratch-host.mjs'
+
+const RUNS = Number(process.env.RUNS ?? 3)
+const PREVIEW = process.env.PREVIEW === '1'
+const TOP = Number(process.env.SPACES_TOP ?? 30)
+const UNDER = Number(process.env.SPACES_UNDER ?? 10)
+const OUT = process.env.OUT ?? '/tmp/kehikko-renders'
+const CEILING = 20_000
+mkdirSync(OUT, { recursive: true })
+const log = (line) => console.log(`renders: ${line}`)
+
+if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd: HOST, stdio: 'inherit' })
+
+/* The DevTools stand-in and the long-task observer, before any of the page's own scripts. */
+const PROBE = () => {
+  const counts = { renders: 0, commits: 0, by: {}, long: [] }
+  window.__perf = counts
+  const nameOf = (fiber) => {
+    const type = fiber.type
+    if (!type || typeof type === 'string') return null
+    return type.displayName || type.name || type.render?.displayName || type.render?.name || type.type?.displayName || type.type?.name || 'anonymous'
+  }
+  /* Function, class, forwardRef, memo, simple memo. */
+  const COMPONENT = new Set([0, 1, 11, 14, 15])
+  const visit = (fiber, mounting) => {
+    for (let one = fiber; one; one = one.sibling) {
+      const prev = one.alternate
+      const mounted = mounting || !prev
+      const did = mounted || (one.flags & 1) === 1
+      if (COMPONENT.has(one.tag) && did) {
+        counts.renders += 1
+        const name = nameOf(one)
+        counts.by[name] = (counts.by[name] ?? 0) + 1
+      }
+      if (one.child && (mounted || !prev || one.child !== prev.child)) visit(one.child, mounted && !prev ? true : mounting)
+    }
+  }
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    renderers: new Map(),
+    supportsFiber: true,
+    isDisabled: false,
+    inject(renderer) {
+      const id = this.renderers.size + 1
+      this.renderers.set(id, renderer)
+      return id
+    },
+    onScheduleFiberRoot() {},
+    onCommitFiberRoot(_id, root) {
+      counts.commits += 1
+      try {
+        const current = root.current
+        visit(current.child, !current.alternate)
+      } catch {}
+    },
+    onCommitFiberUnmount() {},
+    onPostCommitFiberRoot() {},
+    checkDCE() {},
+  }
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) counts.long.push(Math.round(entry.duration))
+    }).observe({ type: 'longtask', buffered: true })
+  } catch {}
+  window.__perfReset = () => {
+    counts.renders = 0
+    counts.commits = 0
+    counts.by = {}
+    counts.long = []
+  }
+}
+
+const PAGE = await bootHost('kehikko-renders', { preview: PREVIEW })
+const api = `http://127.0.0.1:${scratch.api}`
+const send = async (method, path, body) => {
+  const response = await fetch(`${api}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+  return response.json()
+}
+const listed = await (await fetch(`${api}/host/canvases`)).json()
+const project = listed.projects.find((one) => one.path.endsWith('project-a')).id
+let made = 0
+const space = (parent, id, name) => send('POST', '/host/spaces', { project, create: { parent, id, name, summary: `${name}, one of many` } }).then(() => (made += 1))
+const started = Date.now()
+for (let top = 0; top < TOP; top += 1) {
+  await space([], `area-${top}`, `Area ${top}`)
+  for (let under = 0; under < UNDER; under += 1) await space([`area-${top}`], `part-${top}-${under}`, `Part ${top}.${under}`)
+}
+log(`${made} spaces made in ${Date.now() - started} ms (and Methods, Results)`)
+
+const pw = await import('playwright-core')
+const browser = await pw.chromium.launch()
+const results = []
+
+const read = (page) =>
+  page.evaluate(() => {
+    const { renders, commits, by, long } = window.__perf
+    return { renders, commits, top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+  })
+const settled = (page) =>
+  page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
+const phase = async (page, name, run, results) => {
+  await page.evaluate(() => window.__perfReset())
+  const begun = Date.now()
+  await run()
+  const ms = Date.now() - begun
+  await page.waitForTimeout(300)
+  const counted = await read(page)
+  results[name] = { ms, ...counted }
+  log(`  ${name}: ${ms} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
+}
+
+for (let run = 0; run < RUNS; run += 1) {
+  await send('PATCH', '/host/subject', { project, epic: 'methods' })
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  await context.addInitScript(PROBE)
+  const page = await context.newPage()
+  page.on('pageerror', (error) => log(`the page threw: ${error.message}`))
+  const one = {}
+  log(`run ${run + 1}`)
+
+  await phase(page, 'load', async () => {
+    await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => document.querySelectorAll('[data-frame]').length >= 3, null, { timeout: 60_000 })
+    await settled(page)
+  }, one)
+  one.load.fcp = await page.evaluate(() => Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0))
+  one.load.domContentLoaded = await page.evaluate(() => Math.round(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd ?? 0))
+  await page.waitForTimeout(3000)
+
+  await phase(page, 'idle', () => page.waitForTimeout(10_000), one)
+
+  const toSpace = async (slug, title) => {
+    await openAllSpaces(page, CEILING)
+    const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
+    if (await up.count()) await up.click()
+    const row = page.locator(`[data-space-picker] [data-space-row="${slug}"] button`, { hasText: title }).first()
+    await row.waitFor({ state: 'visible', timeout: CEILING })
+    await row.click()
+    await untilHere(page, title, CEILING).catch(() => {})
+    await settled(page)
+  }
+  await phase(page, 'space list open', async () => {
+    await openAllSpaces(page, CEILING)
+    await page.locator('[data-space-picker] [data-space-row]').first().waitFor({ state: 'visible', timeout: CEILING })
+  }, one)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  const here = (await hereName(page)).trim()
+  const [toSlug, toTitle, backSlug, backTitle] = here.includes('Results') ? ['methods', 'Methods', 'results', 'Results'] : ['results', 'Results', 'methods', 'Methods']
+  await phase(page, 'space switch', () => toSpace(toSlug, toTitle), one)
+  await page.waitForTimeout(1500)
+  await phase(page, 'space switch back', () => toSpace(backSlug, backTitle), one)
+  await page.waitForTimeout(1500)
+
+  const kehikko = async (name) => {
+    await page.locator('button[aria-label="switch kehikko"]').click()
+    await page.locator('[role="menuitem"]', { hasText: name }).first().click()
+    await page.waitForFunction((want) => document.querySelector('button[aria-label="switch kehikko"]')?.textContent?.includes(want), name, { timeout: CEILING }).catch(() => {})
+    await settled(page)
+  }
+  await phase(page, 'kehikko switch', () => kehikko('Tall'), one)
+  await page.waitForTimeout(1500)
+  await phase(page, 'kehikko switch back', () => kehikko('Wide'), one)
+  await page.waitForTimeout(1500)
+
+  const count = page.locator('[data-inbox-count]').first()
+  if (await count.count()) {
+    await phase(page, 'inbox popover', async () => {
+      await count.click()
+      await page.locator('[role="dialog"]').first().waitFor({ state: 'visible', timeout: CEILING }).catch(() => {})
+    }, one)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(500)
+  }
+
+  await phase(page, 'drag container', async () => {
+    const grip = page.locator('[data-frame-holder="kehikot.alpha"] .container-grip, .container-grip').first()
+    const box = await grip.boundingBox()
+    const x = box.x + Math.min(60, box.width / 2)
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    for (let step = 1; step <= 40; step += 1) await page.mouse.move(x + step * 12, y + step * 6)
+    for (let step = 39; step >= 0; step -= 1) await page.mouse.move(x + step * 12, y + step * 6)
+    await page.mouse.up()
+    await page.waitForTimeout(800)
+  }, one)
+
+  await phase(page, 'watch news', async () => {
+    for (let n = 0; n < 5; n += 1) {
+      await space([], `news-${run}-${n}`, `News ${run}.${n}`)
+      await page.waitForTimeout(1000)
+    }
+    await page.waitForTimeout(1500)
+  }, one)
+
+  results.push(one)
+  await context.close()
+}
+await browser.close()
+
+/* The median of each number, and the components that rendered most in the last run. */
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)]
+}
+const phases = Object.keys(results[0])
+const rows = phases.map((name) => {
+  const all = results.map((one) => one[name]).filter(Boolean)
+  return {
+    phase: name,
+    ms: median(all.map((one) => one.ms)),
+    renders: median(all.map((one) => one.renders)),
+    commits: median(all.map((one) => one.commits)),
+    longCount: median(all.map((one) => one.long.count)),
+    longTotal: median(all.map((one) => one.long.total)),
+    longMax: median(all.map((one) => one.long.max)),
+    top: all.at(-1).top,
+    ...(name === 'load' ? { fcp: median(all.map((one) => one.fcp)), domContentLoaded: median(all.map((one) => one.domContentLoaded)) } : {}),
+  }
+})
+const md = [
+  `# Renders (${PREVIEW ? 'built page' : 'development page'}, Chromium, ${RUNS} runs, ${made} spaces)`,
+  '',
+  '| phase | ms | renders | commits | long tasks | long ms | longest |',
+  '|---|---:|---:|---:|---:|---:|---:|',
+  ...rows.map((r) => `| ${r.phase} | ${r.ms} | ${r.renders} | ${r.commits} | ${r.longCount} | ${r.longTotal} | ${r.longMax} |`),
+  '',
+  rows[0].fcp !== undefined ? `First contentful paint ${rows[0].fcp} ms, DOMContentLoaded ${rows[0].domContentLoaded} ms.` : '',
+  '',
+  ...rows.flatMap((r) => [`## ${r.phase}`, '', r.top.map(([name, n]) => `${name} ${n}`).join(', '), '']),
+]
+writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.json`), JSON.stringify({ runs: results, rows }, null, 2))
+writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.md`), md.join('\n'))
+console.log(md.join('\n'))
+stop()
+process.exit(0)
