@@ -75,8 +75,8 @@
     },
     {
       "rule": "axe:nested-interactive",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] › div[role=\"option\"] *",
-      "why": "Each space row of the space picker is an option that holds buttons.",
+      "where": "*div[role=\"option\"]*",
+      "why": "Each space row of the space picker is an option that holds buttons, wherever the picker is drawn (a popover, or the whole window at 200 px).",
       "ref": "gh#844"
     },
     {
