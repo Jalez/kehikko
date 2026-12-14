@@ -51,7 +51,7 @@ async function open(): Promise<{ host: ModuleHost; client: ModuleHostClient; eve
   sockets += 1
   const host = await openModuleHost({ socket: join(scratch, 'run', `h${sockets}.sock`), token: TOKEN })
   opened.push(host)
-  const client = await connectModuleHost(host.socket, TOKEN)
+  const client = await connectModuleHost(host.socket!, TOKEN)
   clients.push(client)
   const events: Event[] = []
   client.on((event) => events.push(event))
@@ -143,17 +143,17 @@ describe('the control socket', () => {
   test('only this user may enter its folder or open the socket', async () => {
     const { host } = await open()
     expect(statSync(join(scratch, 'run')).mode & 0o777).toBe(0o700)
-    expect(statSync(host.socket).mode & 0o777).toBe(0o600)
+    expect(statSync(host.socket!).mode & 0o777).toBe(0o600)
   })
 
   test('a wrong token, no hello, or anything else first is refused and asked nothing', async () => {
     const { host } = await open()
-    await expect(connectModuleHost(host.socket, moduleHostToken('another secret'))).rejects.toBeInstanceOf(ModuleHostRefused)
-    await expect(connectModuleHost(host.socket, SECRET)).rejects.toBeInstanceOf(ModuleHostRefused)
+    await expect(connectModuleHost(host.socket!, moduleHostToken('another secret'))).rejects.toBeInstanceOf(ModuleHostRefused)
+    await expect(connectModuleHost(host.socket!, SECRET)).rejects.toBeInstanceOf(ModuleHostRefused)
 
     /* A program that skips hello and asks straight away is told "token" and closed. */
     const said = await new Promise<string>((done) => {
-      const raw = connect(host.socket)
+      const raw = connect(host.socket!)
       let got = ''
       raw.setEncoding('utf8')
       raw.on('connect', () => raw.write(`${JSON.stringify({ op: 'status', ask: 1 })}\n`))
@@ -165,7 +165,7 @@ describe('the control socket', () => {
 
   test('a second module host at the same socket is refused while the first listens', async () => {
     const { host } = await open()
-    await expect(openModuleHost({ socket: host.socket, token: TOKEN })).rejects.toThrow(/already listens/)
+    await expect(openModuleHost({ socket: host.socket!, token: TOKEN })).rejects.toThrow(/already listens/)
   })
 
   test('it stops only ids it started, and refuses a start it cannot run', async () => {

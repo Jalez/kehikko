@@ -1,12 +1,15 @@
+import { spawn } from 'node:child_process'
+import { closeSync, openSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import type { Readable, Writable } from 'node:stream'
 
 import { BUNDLE_FORMAT, readBundleInfo, runsOf, type BundleInfo } from 'kehikot-module-protocol/bundle'
 
 import { compiled } from '../base/asBun.ts'
 import { logFile } from '../base/moduleLog.ts'
-import { connectModuleHost, type ModuleHostClient } from '../moduleHost/client.ts'
-import { STOP_GRACE_MS, type Event, type WorkerState } from '../moduleHost/wire.ts'
-import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
+import { moduleHostOver, type ModuleHostClient } from '../moduleHost/client.ts'
+import { MODULE_HOST_ENV, STOP_GRACE_MS, type Event, type WorkerState } from '../moduleHost/wire.ts'
+import { mintStartToken, moduleEnv, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
  * Official modules as Workers in one module host (hybrid B: H2, H3), behind `KEHIKOT_SHARED_RUNTIME`,
@@ -16,7 +19,7 @@ import { mintStartToken, moduleEnv, start as startProcess, type Child, type Nurs
  *   says `runs: "worker"`, and an id on the official list. Anything else — pinned versions, checkouts,
  *   third-party modules — is spawned as a process, as before.
  * - **The module host** is started lazily, by the first module placed in it, as a process in the
- *   Nursery under `MODULE_HOST_ID`. It is stopped by `quit` over its socket, then SIGKILL to its group
+ *   Nursery under `MODULE_HOST_ID`. Its channel is its stdin and stdout. It is stopped by `quit`, then SIGKILL to its group
  *   after the grace: never by SIGTERM, which Bun 1.4.4 may not deliver to a process whose Workers
  *   hold PTYs. When it ends, every module it held counts as exited, and
  *   the next start waits out a backoff before starting a new one.
@@ -57,22 +60,48 @@ export const BACKOFF_MS = [500, 2_000, 5_000, 15_000, 30_000]
 const STEADY_MS = 60_000
 /** What a stop of the module host leaves between its Workers' grace and the SIGKILL to its group. */
 export const QUIT_MARGIN_MS = 2_000
-/** How long a module host has to open its socket. */
-const CONNECT_WITHIN_MS = 5_000
+
+/** The module host as started: its process, and the pipes the host talks to it over. */
+export type Spawned = { ok: true; child: Child; input: Readable; output: Writable } | { ok: false; why: string }
+
+/**
+ * Start the module host: `run`'s script and args, in its own process group, its env as a module's
+ * (`moduleEnv`) with `KEHIKOT_MODULE_HOST=stdio`, stdin and stdout piped to the host, stderr to its log.
+ * Pipes, not a socket: an idle socket costs a Bun loop ~75 wakes a minute at each end, a pipe none.
+ */
+export function spawnModuleHost(run: Runnable, exited: (code: number | null) => void): Spawned {
+  try {
+    const log = openSync(run.log ?? '/dev/null', 'a')
+    const child = spawn(run.script, run.args ?? [], {
+      cwd: run.dir,
+      env: { ...moduleEnv(run, mintStartToken()), [MODULE_HOST_ENV]: 'stdio' },
+      detached: true,
+      stdio: ['pipe', 'pipe', log],
+      shell: false,
+    })
+    closeSync(log)
+    let gone = child.pid === undefined
+    child.on('exit', (code) => {
+      gone = true
+      exited(code)
+    })
+    child.on('error', () => (gone = true))
+    child.unref()
+    if (child.pid === undefined || !child.stdin || !child.stdout) return { ok: false, why: 'no process' }
+    return { ok: true, child: { pid: child.pid, alive: () => !gone && child.exitCode === null && child.signalCode === null }, input: child.stdout, output: child.stdin }
+  } catch (error) {
+    return { ok: false, why: (error as Error).message }
+  }
+}
 
 export interface SharedDeps {
   nursery: Nursery
-  /** Where the module host listens (`moduleHostSocket(publicPort)`). */
-  socket(): string
-  /** Its token (`moduleHostToken()`); null while this host holds no launch secret. */
-  token(): string | null
   /** The watchdog ended a module: said once, for its Inbox line. */
   killed?(id: string, why: string): void
   log?(line: string): void
   /* Seams, for tests. */
-  spawn?: typeof startProcess
+  spawn?: typeof spawnModuleHost
   signal?: (pid: number, signal: NodeJS.Signals) => void
-  connect?: typeof connectModuleHost
   /** The module host's command: bun and `main.ts`, or a compiled host itself. */
   command?: { script: string; args: string[] }
 }
@@ -156,51 +185,23 @@ export class SharedRuntime {
   async #boot(): Promise<ModuleHostClient> {
     const wait = this.#notBefore - Date.now()
     if (wait > 0) await sleep(wait)
-    const token = this.#deps.token()
-    if (!token) throw new Error('this host holds no launch secret to derive the module host\'s token from')
-    const socket = this.#deps.socket()
     const { script, args } = this.#deps.command ?? moduleHostCommand()
     const at = Date.now()
-    const ran = (this.#deps.spawn ?? startProcess)(
-      {
-        id: MODULE_HOST_ID,
-        dir: dirname(script),
-        script,
-        args,
-        port: null,
-        url: '',
-        command: [script, ...args].join(' '),
-        log: logFile(MODULE_HOST_ID),
-        env: { KEHIKOT_MODULE_HOST_SOCKET: socket, KEHIKOT_MODULE_HOST_TOKEN: token },
-      },
-      (code) => this.#died(at, code),
-    )
-    if (!ran.ok || !ran.child) throw new Error(`the module host did not start: ${ran.why ?? 'no process'}`)
+    const run: Runnable = { id: MODULE_HOST_ID, dir: dirname(script), script, args, port: null, url: '', command: [script, ...args].join(' '), log: logFile(MODULE_HOST_ID) }
+    const ran = (this.#deps.spawn ?? spawnModuleHost)(run, (code) => this.#died(at, code))
+    if (!ran.ok) throw new Error(`the module host did not start: ${ran.why}`)
     const spawned = ran.child
-    let connected: ModuleHostClient | null = null
-    const host: Child = { pid: spawned.pid, alive: () => spawned.alive(), stop: (graceMs) => this.#quit(spawned, connected, graceMs) }
+    const client = await moduleHostOver(ran.input, ran.output)
+    const host: Child = { pid: spawned.pid, alive: () => spawned.alive(), stop: (graceMs) => this.#quit(spawned, client, graceMs) }
     this.#pid = host.pid
     this.#deps.nursery.keep(MODULE_HOST_ID, { child: host, at, url: '' })
-    const until = Date.now() + CONNECT_WITHIN_MS
-    for (;;) {
-      try {
-        const client = await (this.#deps.connect ?? connectModuleHost)(socket, token)
-        client.on((event) => this.#heard(event))
-        connected = client
-        /* A connection lost while it runs leaves its Workers unheard: it is stopped, and its end is the news. */
-        void client.closed.then(() => {
-          if (host.alive()) this.#deps.nursery.stop(MODULE_HOST_ID)
-        })
-        this.#log(`kehikko: the module host runs (pid ${host.pid}), at ${socket}`)
-        return client
-      } catch (error) {
-        if (!host.alive() || Date.now() > until) {
-          this.#deps.nursery.stop(MODULE_HOST_ID)
-          throw new Error(`the module host did not answer at ${socket}: ${(error as Error).message}`)
-        }
-        await sleep(50)
-      }
-    }
+    client.on((event) => this.#heard(event))
+    /* Its stdout ended while it runs: its Workers go unheard, so it is stopped, and its end is the news. */
+    void client.closed.then(() => {
+      if (host.alive()) this.#deps.nursery.stop(MODULE_HOST_ID)
+    })
+    this.#log(`kehikko: the module host runs (pid ${host.pid}), on its stdio`)
+    return client
   }
 
   /**
