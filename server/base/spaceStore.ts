@@ -8,7 +8,7 @@ import type { SpaceHoldings, SpacePlan } from 'kehikot-module-protocol/serve'
 import type { HeldNode } from '../../src/shared/spaceHeld.ts'
 import { hearKehikot } from './kehikotEvents.ts'
 import { JOURNEYS_PATH, flatAsk, flatKept, flatUnder, key, readLater, readNow, readProject, readUnder, realOf, smallOf } from './treeReading.ts'
-import { storeReads, type Answer, type Ask, type Flat, type ProjectRead, type StoredSpace } from './treeReading.ts'
+import { madeView, storeReads, type Answer, type Ask, type Flat, type ProjectRead, type StoredSpace } from './treeReading.ts'
 import { EPIC_FILE, SPACE_FILE, epicPaths, recordOf, treeOfRecords } from './treeRecords.ts'
 import { found, holdingsOf, plansOf, under } from './treeViews.ts'
 
@@ -334,7 +334,7 @@ export class SpaceStore {
     const version = snap.version
     const had = snap.memo.get(name)
     if (had && had.version === version) return had.value as T
-    const value = compute(snap)
+    const value = madeView(compute(snap))
     if (snap.version === version) snap.memo.set(name, { version, value })
     return value
   }

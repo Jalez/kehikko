@@ -511,12 +511,20 @@ export class Orchestration {
     const out = new Map<string, ParentMark>()
     /* The project's rows read once, not one query per space (#611): every read of the spaces' states asks for these. */
     const rows = new Map(this.deps.store.all(project.id).map((row) => [row.space.join('/'), row]))
-    for (const one of this.#flat(tree)) {
-      if (!isParentSpace(tree, one.ids)) continue
-      const row = rows.get(one.ids.join('/'))
-      out.set(nodeKey(one.ids), row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : 'on')
+    for (const ids of this.#parentSpaces(tree)) {
+      const row = rows.get(ids.join('/'))
+      out.set(nodeKey(ids), row?.off ? 'off' : row?.stoppedAt != null ? 'stopped' : 'on')
     }
     return out
+  }
+
+  /* Which spaces of a tree are parents, once per tree: the tree a reader is handed is the one shared view per version
+     (`spaceTreeView`), and every read of the spaces' states asked it of every space again (big-projects). */
+  readonly #parents = new WeakMap<readonly SpaceNode[], string[][]>()
+  #parentSpaces(tree: readonly SpaceNode[]): string[][] {
+    let found = this.#parents.get(tree)
+    if (!found) this.#parents.set(tree, (found = this.#flat(tree).filter((one) => isParentSpace(tree, one.ids)).map((one) => one.ids)))
+    return found
   }
 
   /** The person's limits and answering switch (Project settings › Sub-space runs), one set per project. */
