@@ -92,6 +92,17 @@ async function ready(page, url) {
     await page.waitForTimeout(400)
   }
   await page.waitForFunction(() => document.querySelectorAll('[data-frame]').length >= 3, null, { timeout: 30000 })
+  /* And the first load's pages shown, not still under their loading covers: what the first switch is read against. */
+  await page
+    .waitForFunction(() => {
+      const opaque = (element) => {
+        let alpha = 1
+        for (let at = element; at && at !== document.documentElement; at = at.parentElement) alpha *= Number(getComputedStyle(at).opacity)
+        return alpha
+      }
+      return [...document.querySelectorAll('[data-frame]')].filter((one) => one.querySelector('iframe') && opaque(one) > 0.95).length >= 3
+    }, null, { timeout: 30000, polling: 100 })
+    .catch(() => problems.push('the first load: its pages were not all shown within 30 s'))
   await page.waitForTimeout(1500)
 }
 
