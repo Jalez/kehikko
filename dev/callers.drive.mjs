@@ -126,7 +126,7 @@ try {
     const asPage = { origin: page, 'content-type': 'application/json' }
     if (perf) await fetch(`${api}/host/perf/record`, { method: 'POST', headers: asPage, body: JSON.stringify({ seconds: soak }) })
     const t0 = Date.now()
-    say(`soak from ${Math.floor(t0 / 1000)}`)
+    say(`soak from ${Math.floor(t0 / 1000)}, host pid ${hostPid}`)
     while (Date.now() - t0 < soak * 1000) {
       execFileSync('curl', ['-s', '-o', '/dev/null', `${api}/host/health`])
       await fetch(`${api}/host/hello?module=kehikot.alpha`).catch(() => {})
