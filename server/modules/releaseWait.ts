@@ -106,6 +106,29 @@ export class ReleaseWaits {
       .catch((error: unknown) => this.#deps.log(`kehikko: could not check ${place.id} for a newer release: ${String(error)}`))
   }
 
+  /**
+   * An update a person pressed could not stop the module (it is kept, or not this host's): its
+   * release waits, as one a check found does, and goes in at the next restart.
+   */
+  hold(id: string, target: string): void {
+    this.#waiting.set(id, target)
+  }
+
+  /**
+   * A person pressed a restart over a module the host could not stop on its own ("Restart now"):
+   * what waits is what this host remembers or, when it remembers nothing — a relaunch forgets, and
+   * a bundle's releases are known only from a fetch — what a check finds now. The row that offered
+   * the press said it would update; a press is worth the one network read.
+   */
+  async pressed(place: Place): Promise<string | null> {
+    const remembered = this.#waiting.get(place.id)
+    if (remembered !== undefined) return remembered
+    const found = await this.#deps.check(place).catch(() => null)
+    if (found?.kind !== 'waiting') return null
+    this.#waiting.set(place.id, found.target)
+    return found.target
+  }
+
   /** The release waiting for this module, if a check found one. */
   waiting(id: string): string | null {
     return this.#waiting.get(id) ?? null

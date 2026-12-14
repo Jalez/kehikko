@@ -25,6 +25,26 @@
   that is genuinely data goes in its `ALLOWED` list with a reason; never a
   sentence.
 
+## Every refusal has a way out
+
+- A state the page shows as a problem (a red Updates row, a "needs you" sentence, a container
+  notice) offers a press that gets out of it, or names the act only the person can take ("stop it
+  there") and that act gets out. A button drawn in that state is one the server takes.
+- The lifecycle model (`test/lifecycle/model.ts`) walks every state a module reaches and
+  holds each to that; `test/lifecycle-model.test.ts` fails on a dead end. It presses the real code:
+  `planHalt` (`haltPlan.ts`, the restart guard's order), the route desks, `proveListener`, and what the
+  page draws from — `rowShows`/`rowPresses`, `noticeOf`, `runControl`, `restartable`. A new button
+  is drawn from one of those, or added to `offered` in the model.
+- A new refusal or error sentence in the restart, stop, update or identity guards goes in
+  `REFUSALS` (`test/lifecycle/refusals.ts`) with its way out — a press, the person's act, `wait`, or `none` for one the
+  page never reaches. The binding test reads those files and fails on a sentence with no entry.
+- A refusal whose way out is somebody else's act (`STARTED_OUTSIDE`, a takeover refused) is sent
+  with `external: true`, and the row offers no retry for it: pressing again changes nothing.
+- An update never swaps a module's folder under a process it could not stop: the release is held
+  (`ReleaseWaits.hold`) and goes in at the next restart, "Restart now" included.
+- The real-process soak is `dev/keep-update.drive.mjs` (kept module, updated while running, host
+  relaunched, each offered press pressed): a change to the update or restart path runs it.
+
 ## Versions follow semver
 
 - Kehikot, its modules and the protocol follow Semantic Versioning, and CI

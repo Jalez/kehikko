@@ -107,7 +107,7 @@ import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type U
 import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
-import { systemProcesses } from './modules/takeover.ts'
+import { generationsOf, proveListener, systemProcesses, within } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
@@ -1523,9 +1523,41 @@ function tellInboxes(sentence: string): void {
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
-async function keptAndRunning(): Promise<string[]> {
+/**
+ * The running modules set to keep running that this host can restart: the ones whose row offers
+ * "Restart now". Held by this host, or proven to be the module (`proveListener`, its folder or the
+ * generation before it) — a copy somebody runs from their own folder is not, and "Restart now" would
+ * only be refused there: that one is `outside`. Asks the system only about kept modules this host does not hold.
+ */
+async function keptAndRunning(): Promise<{ kept: string[]; outside: string[] }> {
   const presences = sweeper.seen ? ((await sweeper.seen.catch(() => null))?.presences ?? []) : []
-  return presences.filter((presence) => presence.reached && registered.get(presence.id)?.keep === true).map((presence) => presence.id)
+  const out: string[] = []
+  const outside: string[] = []
+  for (const presence of presences) {
+    const registration = registered.get(presence.id)
+    if (!presence.reached || registration?.keep !== true) continue
+    if (nursery.holds(presence.id)) {
+      out.push(presence.id)
+      continue
+    }
+    const can = startable(registration)
+    const proof = can.ok ? await proveListener(can.run, systemProcesses) : null
+    if (!can.ok || proof?.kind !== 'proven') {
+      /* Answering as the module, from somewhere this host cannot prove: somebody's own copy. */
+      if (presence.module && proof?.kind === 'unproven') outside.push(presence.id)
+      continue
+    }
+    out.push(presence.id)
+    /* Proven, and running from the folder an update moved aside: the version before, said as stale
+       (`Staleness.leftBehind`), which the row shows with "Restart now". Forgotten at its next start. */
+    const pid = can.run.port === null ? null : await systemProcesses.listenerOf(can.run.port).catch(() => null)
+    const cwd = pid === null ? null : await systemProcesses.cwdOf(pid)
+    const before = generationsOf(can.run.dir)[1]
+    if (cwd !== null && before !== undefined && within(cwd, before) && staleness.staleness(presence.id) === null) {
+      staleness.leftBehind(presence.id, `${spokenName(presence.id)} still runs the version from before its last update, from ${before}.`)
+    }
+  }
+  return { kept: out, outside }
 }
 
 /*

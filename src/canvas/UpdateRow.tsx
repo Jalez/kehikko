@@ -1,13 +1,16 @@
 import { Loading } from '@/components/ui/loading.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { isGitReason } from '@/host/gitSaid.ts'
-import { hasUpdate, isCheckout, offersAppRestart, type Checkout, type Outcome, type Preview, type Reading } from '@/host/updates.ts'
+import { isCheckout, offersAppRestart, type Checkout, type Outcome, type Preview, type Reading } from '@/host/updates.ts'
 import { heldSaid, type HeldRestart } from '@/host/restartQueue.ts'
 import {
   appNotes,
   moduleRow,
   previewText,
   restartNowWord,
+  rowPresses,
+  rowShows,
+  type RowPress,
   RESTART_ANYWAY_ARMED,
   RESTART_THE_HOST,
   RESTART_TO_UPDATE,
@@ -350,19 +353,27 @@ function CommitsBehind({ one }: { one: Checkout }) {
 function RowAction(props: RowProps & { one: Checkout }) {
   const { row, one, outcome, retrying } = props
   const release = one.release
-  if (row.state === 'updating' || retrying) return <RowRunning row={row} retrying={retrying} stepped={props.job != null} onCancel={props.onCancel} />
-  if (outcome?.kind === 'updated') return <RowUpdated outcome={outcome} onRestartApp={props.onRestartApp} />
-  if (row.state === 'previous') return <RowPrevious row={row} armed={props.armed} onAnyway={props.onAnyway} />
-  if (row.state === 'failed' && (outcome?.kind === 'failed' || row.retry)) {
-    return <RowFailed row={row} outcome={outcome} armed={props.armed} onRetry={props.onRetry} onAnyway={props.onAnyway} />
+  /* What shows, and which presses, is `rowShows`/`rowPresses` — the same the lifecycle model presses. */
+  const shows = rowShows(row, outcome, one, { retrying, stepBack: Boolean(release?.back && stepBackAsked(release)) })
+  switch (shows) {
+    case 'running':
+      return <RowRunning row={row} retrying={retrying} stepped={props.job != null} onCancel={props.onCancel} />
+    case 'previous':
+      return <RowPrevious row={row} armed={props.armed} onAnyway={props.onAnyway} />
+    case 'updated':
+      return outcome?.kind === 'updated' ? <RowUpdated outcome={outcome} onRestartApp={props.onRestartApp} /> : null
+    case 'failed':
+      return <RowFailed row={row} outcome={outcome} armed={props.armed} presses={rowPresses(row, shows, outcome)} onRetry={props.onRetry} onAnyway={props.onAnyway} />
+    case 'update':
+      return <RowUpdate preview={props.preview} disabled={props.disabled} onUpdate={props.onUpdate} />
+    case 'blocked':
+      /* Behind, but not something this host will touch on its own. */
+      return <p className="text-muted-foreground pt-1.5">Not updated automatically: {one.blocked}.</p>
+    case 'step-back':
+      return release ? <RowStepBack release={release} disabled={props.disabled} {...(props.onStepBack ? { onStepBack: props.onStepBack } : {})} /> : null
+    default:
+      return null
   }
-  if (hasUpdate(one) && one.blocked === null) return <RowUpdate preview={props.preview} disabled={props.disabled} onUpdate={props.onUpdate} />
-  /* Behind, but not something this host will touch on its own. */
-  if (hasUpdate(one)) return <p className="text-muted-foreground pt-1.5">Not updated automatically: {one.blocked}.</p>
-  if (release?.back && stepBackAsked(release)) {
-    return <RowStepBack release={release} disabled={props.disabled} {...(props.onStepBack ? { onStepBack: props.onStepBack } : {})} />
-  }
-  return null
 }
 
 /**
@@ -406,7 +417,8 @@ function RowFailed({
   armed,
   onRetry,
   onAnyway,
-}: Pick<RowProps, 'row' | 'outcome' | 'armed' | 'onRetry' | 'onAnyway'>) {
+  presses,
+}: Pick<RowProps, 'row' | 'outcome' | 'armed' | 'onRetry' | 'onAnyway'> & { presses: readonly RowPress[] }) {
   return (
     <div className="pt-1.5" data-testid="updates-failed">
       {/* Armed, the row says what the second press stops and ends, in
@@ -419,13 +431,13 @@ function RowFailed({
           {outcome.detail.join('\n')}
         </pre>
       ) : null}
-      {/* A kept module that is running refuses the ordinary restart every time: only "Restart now" is offered. */}
-      {row.retry && !row.anyway ? (
+      {/* A kept module that is running refuses the ordinary restart every time: only "Restart now" is offered (`rowPresses`). */}
+      {presses.includes('retry') ? (
         <Button variant="outline" size="sm" className="mt-1.5 h-6 px-2 text-xs" onClick={onRetry}>
           {row.retryWord ?? 'Try again'}
         </Button>
       ) : null}
-      {row.retry && row.anyway ? <RestartNow row={row} armed={armed} onAnyway={onAnyway} /> : null}
+      {presses.includes('anyway') ? <RestartNow row={row} armed={armed} onAnyway={onAnyway} /> : null}
     </div>
   )
 }
