@@ -1,0 +1,1 @@
+- After an agent module restarts, a run whose session outlived it stays in read_orchestration and close_run while the module's list since the restart still holds it (#835).
