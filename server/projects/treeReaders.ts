@@ -68,17 +68,28 @@ export function allHoldingsSpoken(root: string, epic: string): Record<HoldingKin
   return { documents: flat.documents || spoke, refs: flat.refs || spoke }
 }
 
-/** Every module's published plans, both layouts: a space's plan is the plan of the epic its space holds as its own. */
-export function allPlans(root: string): PublishedPlans[] {
-  const out = structuredClone(spaceStore.derive(root, 'flatPlans', () => plansOfFolders(spaceStore.folderDocuments(root, PLAN_FILE))))
-  if (!treeSwitched(root)) return out
-  for (const one of spacePlansNow(root)) {
-    if (one.part !== undefined) continue
-    const listed = out.find((plans) => plans.folder === one.folder)
-    if (listed) listed.epics[one.epic] = structuredClone(one.plan)
-    else out.push({ folder: one.folder, module: one.module, epics: { [one.epic]: structuredClone(one.plan) } })
-  }
-  return out
+/**
+ * Every module's published plans, both layouts: a space's plan is the plan of the epic its space holds as its own.
+ *
+ * Made once per version of the project (`spaceStore.derive`) and shared by every reader of that version: never change
+ * what this returns. It used to be a whole copy (`structuredClone`) of every plan of the project on every call, and
+ * `steps.list`, `steps.status`, `spaces.states` and `spaces.links` each asked it once per epic: on a project of 200
+ * epics, a second of the host's loop per minute of a page open on the map (big-projects).
+ */
+export function allPlans(root: string): readonly PublishedPlans[] {
+  return spaceStore.derive(root, 'allPlans', () => {
+    const flat = spaceStore.derive(root, 'flatPlans', () => plansOfFolders(spaceStore.folderDocuments(root, PLAN_FILE)))
+    /* A shallow copy of each folder's entry: the plans in it are the store's, shared, never changed. */
+    const out: PublishedPlans[] = flat.map((one) => ({ ...one, epics: { ...one.epics } }))
+    if (!treeSwitched(root)) return out
+    for (const one of spacePlansNow(root)) {
+      if (one.part !== undefined) continue
+      const listed = out.find((plans) => plans.folder === one.folder)
+      if (listed) listed.epics[one.epic] = one.plan
+      else out.push({ folder: one.folder, module: one.module, epics: { [one.epic]: one.plan } })
+    }
+    return out
+  })
 }
 
 /*

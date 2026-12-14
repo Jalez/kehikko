@@ -4,7 +4,6 @@ import {
   linkKey,
   linkRefusal,
   eachSpace,
-  familyOf,
   mapSpaces,
   sameSpace,
   spaceAt,
@@ -48,6 +47,7 @@ import { alsoUnderSaid } from '../projects/spaceParents.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { SpacePlanKeys } from '../projects/spacePlanKeys.ts'
 import { spaceStore } from '../base/spaceStore.ts'
+import { familyOnce } from '../../src/shared/orchestrator.ts'
 
 /**
  * The spaces' map answered to a module (protocol 2.132.0, `space-map.ts`): `spaces.tree`, `spaces.links`,
@@ -247,7 +247,7 @@ export class SpaceMap {
     const stateOf = new Map(nodes.map((node) => [node.key, node.state]))
     const now = new Date(this.deps.now?.() ?? Date.now()).toISOString()
     /* The children of the space asked about, by their home paths: its own and those listed under it from elsewhere (#675). */
-    const kids = asked ? new Set((familyOf(spaceTreeView(root), asked)?.children ?? []).map((child) => child.ids.join('/'))) : null
+    const kids = asked ? new Set((familyOnce(spaceTreeView(root), asked)?.children ?? []).map((child) => child.ids.join('/'))) : null
     const states: SpaceStateRow[] = nodes.map((node) => {
       const row: SpaceStateRow = { space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)), turn: null, turnWhy: '' }
       /*
