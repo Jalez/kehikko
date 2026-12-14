@@ -1,5 +1,5 @@
 import { CircleHelp, MessageSquare, Newspaper, Play, RotateCcw } from 'lucide-react'
-import { useState } from 'react'
+import { useState, memo } from 'react'
 
 import {
   DropdownMenu,
@@ -32,7 +32,7 @@ import { IconButton } from './IconButton.tsx'
  * Feedback is filed in the host's own repository (`server/git/feedback.ts`), as a container's is filed
  * in its module's.
  */
-export function HelpMenu({
+function HelpMenuNow({
   read = fetchOnboarding,
   kehikko = null,
   space = null,
@@ -101,3 +101,6 @@ export function HelpMenu({
     </>
   )
 }
+
+/* Drawn again only when its own props change, not on every render of the page around it (`dev/perf/renders.mjs`). */
+export const HelpMenu = memo(HelpMenuNow)

@@ -231,18 +231,10 @@ export function CanvasGrid({
  * too. A part made anew on every render of the page draws the containers as before, never fewer than needed.
  */
 const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
-  if (was.placement !== now.placement) {
-    const miss = ((globalThis as { __memoMiss?: Record<string, number> }).__memoMiss ??= {})
-    miss.placement = (miss.placement ?? 0) + 1
-    return false
-  }
+  if (was.placement !== now.placement) return false
   for (const key of Object.keys(now.wiring) as (keyof CanvasWiring)[]) {
     if (key === 'dialogs') continue
-    if (was.wiring[key] !== now.wiring[key]) {
-      const miss = ((globalThis as { __memoMiss?: Record<string, number> }).__memoMiss ??= {})
-      miss[key] = (miss[key] ?? 0) + 1
-      return false
-    }
+    if (was.wiring[key] !== now.wiring[key]) return false
   }
   if (Object.keys(was.wiring).length !== Object.keys(now.wiring).length) return false
   const a = was.wiring.dialogs

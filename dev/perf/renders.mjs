@@ -139,9 +139,7 @@ const results = []
 const read = (page) =>
   page.evaluate(() => {
     const { renders, commits, by, under, long } = window.__perf
-    const miss = window.__memoMiss ?? {}
-    window.__memoMiss = {}
-    return { miss, renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -263,7 +261,6 @@ const rows = phases.map((name) => {
     longTotal: median(all.map((one) => one.long.total)),
     longMax: median(all.map((one) => one.long.max)),
     top: all.at(-1).top,
-    miss: all.at(-1).miss,
     under: all.at(-1).under,
     ...(name === 'load' ? { fcp: median(all.map((one) => one.fcp)), domContentLoaded: median(all.map((one) => one.domContentLoaded)) } : {}),
   }
@@ -277,7 +274,7 @@ const md = [
   '',
   rows[0].fcp !== undefined ? `First contentful paint ${rows[0].fcp} ms, DOMContentLoaded ${rows[0].domContentLoaded} ms.` : '',
   '',
-  ...rows.flatMap((r) => [`## ${r.phase}`, '', `memo misses: ${JSON.stringify(r.miss)}`, '', `by region: ${r.under.map(([name, n]) => `${name} ${n}`).join(', ')}`, '', r.top.slice(0, 30).map(([name, n]) => `${name} ${n}`).join(', '), '']),
+  ...rows.flatMap((r) => [`## ${r.phase}`, '', `by region: ${r.under.map(([name, n]) => `${name} ${n}`).join(', ')}`, '', r.top.slice(0, 30).map(([name, n]) => `${name} ${n}`).join(', '), '']),
 ]
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.json`), JSON.stringify({ runs: results, rows }, null, 2))
 writeFileSync(join(OUT, `renders${PREVIEW ? '-built' : ''}.md`), md.join('\n'))
