@@ -392,7 +392,7 @@ export function checkUi(doc, options = {}) {
       const r = parts[i].getBoundingClientRect()
       if (r.width === 0 || r.height === 0) continue
       if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) {
-        said('header-not-clipped', parts[i], `${Math.round(r.left - box.left)},${Math.round(r.top - box.top)} ${Math.round(r.width)}×${Math.round(r.height)} outside the header's ${Math.round(box.width)}×${Math.round(box.height)}`)
+        said('header-not-clipped', parts[i], `${Math.round(r.left - box.left)},${Math.round(r.top - box.top)} ${Math.round(r.width)}×${Math.round(r.height)} outside the header's ${Math.round(box.width)}×${Math.round(box.height)} DIAG ` + [...header.children].map((c) => `${c.tagName.toLowerCase()}[${(c.getAttribute('aria-label') || c.getAttribute('data-testid') || c.getAttribute('data-slot') || (c.getAttribute('class') || '').slice(0, 40))}]${Math.round(c.getBoundingClientRect().width)}/min${getComputedStyle(c).minWidth}` + (c.children.length && c.children.length < 8 ? '{' + [...c.children].map((d) => `${d.tagName.toLowerCase()}[${(d.getAttribute('aria-label') || d.getAttribute('data-testid') || (d.getAttribute('class') || '').slice(0, 30))}]${Math.round(d.getBoundingClientRect().width)}`).join(' ') + '}' : '')).join(' | '))
       }
     }
     if (rects.length > 1) {
