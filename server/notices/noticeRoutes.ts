@@ -485,7 +485,18 @@ export function noticeDesk(deps: NoticeDeps) {
     for (const project of notices.moduleGone(module)) deps.changed(project)
   }
 
-  return { door, boardFor, serverAnswer, proposals, route, tick, trackersRead, moduleGone }
+  /**
+   * Protocol 2.179.0: a module's server said the place or facts of one of its sessions moved (`content.changed`, topic
+   * `facts`). Only for a session of that module: the token has to name one of its own. Answers whether it was taken.
+   */
+  async function factsTold(module: string, token: string): Promise<boolean> {
+    const here = (await deps.resolve(token).catch(() => null))?.here ?? null
+    if (!isSession(here) || here.module !== module) return false
+    sessions.told(token)
+    return true
+  }
+
+  return { door, boardFor, serverAnswer, proposals, route, tick, trackersRead, moduleGone, factsTold }
 }
 
 export type NoticeDesk = ReturnType<typeof noticeDesk>

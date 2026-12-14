@@ -294,11 +294,13 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if (own) return own
     /* A question about this computer names no project (protocol 2.20.0); the schema holds the rest to one. */
     /* `services.find` (protocol 2.81.0) names a project only to ask about a kehikko in it. */
-    const root = needsProject(method) || (method === 'services.find' && project) ? deps.projectAt(project ?? '') : null
+    /* `content.changed` (protocol 2.179.0) names its project, unless it is a session's facts, which the token places. */
+    const root = needsProject(method) || ((method === 'services.find' || method === 'content.changed') && project) ? deps.projectAt(project ?? '') : null
     if (needsProject(method) && !root) return refused('project', SERVER_ASK_SAYS.project)
 
     return answered(deps, { module, method, params, project: project ?? '', root })
   }
 
-  return { route }
+  /* `vouched`: also how `/host/news` (protocol 2.179.0) knows the module that opens a feed is the one serving there. */
+  return { route, vouched }
 }

@@ -22,6 +22,7 @@ import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needin
 import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
 import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
+import { noticesReader } from '@/host/noticesRead.ts'
 import { fetchNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
 import { parentActsDoor } from '@/host/parentsClient.ts'
@@ -42,6 +43,9 @@ import { fetchStart } from '@/host/serviceCallsClient.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { MENTIONS_MODULE, parseMentionId } from '@/shared/whatsNewMentions.ts'
 import { useAfters, useAftersElsewhere } from '@/app/useAfters.ts'
+
+/* Protocol 2.179.0: the board is read again only when its topic moved, or past the safety net (`noticesRead.ts`). */
+const readNotices = noticesReader(fetchNotices)
 
 /*
  * The Inbox, as the page wires it, in two hooks called where their parts stood
@@ -687,7 +691,7 @@ export function useInboxWiring({
     use: (module, on) => inbox.use(module, on),
     hasProject: (id) => projects.some((one) => one.id === id),
     notices: {
-      read: (inProject) => fetchNotices(inProject ?? projectId ?? 0),
+      read: (inProject) => readNotices(inProject ?? projectId ?? 0),
       act: (params, inProject) => postNoticeAct(inProject ?? projectId ?? 0, params),
       write: (params, inProject) => postNoticeWrite(inProject ?? projectId ?? 0, params),
       reply: (params, inProject) => postNoticeReply(inProject ?? projectId ?? 0, params),

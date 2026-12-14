@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
 import { PARENTS_DOOR, type ParentsDone, type ParentsDoor } from '@/host/parentsClient.ts'
+import { NEWS_SAFETY_MS } from 'kehikot-module-protocol'
 import { onReadsChanged } from '@/host/readsNews.ts'
-import { onSpacesChanged } from '@/host/spacesNews.ts'
 import { SUB_SPACES_WORDS, subSpacesControl, type ParentLine, type ParentsView, type SubSpacesAsk } from '@/shared/orchestrator.ts'
 import { planningIn } from '@/shared/planning.ts'
 import { ROOT_SPACE_NAME } from '@/shared/spaces.ts'
@@ -38,9 +38,10 @@ import { PlanningControl } from './PlanningControl.tsx'
  */
 
 /**
- * The parents of a project, read again whenever the host says its spaces changed (`map`: a link, a parent switched,
- * stopped or acting) or that what the view is read from moved (`reads` of `parents`: a turn of the Inbox, a start's
- * row, the tree). Pushed, never polled.
+ * The parents of a project, read again when the host says the view moved (`reads` of `parents`, the `orchestration`
+ * topic): the host works the view out on every change of the spaces and every turn of the Inbox (`ParentsNews`), and
+ * says so only when it is not what it last said. Protocol 2.179.0: no longer on every change of the spaces as well,
+ * which read the same answer again on most of them. Pushed, with a slow safety-net read (`NEWS_SAFETY_MS`).
  */
 export function useParents(project: number | null, door: Pick<ParentsDoor, 'load'> = PARENTS_DOOR): [ParentsView | null, (view: ParentsView) => void] {
   const [view, setView] = useState<ParentsView | null>(null)
@@ -50,12 +51,13 @@ export function useParents(project: number | null, door: Pick<ParentsDoor, 'load
     let live = true
     const read = () => void door.load(project).then((got) => live && setView(got))
     read()
-    const offSpaces = onSpacesChanged((changed) => changed === project && read())
     const offReads = onReadsChanged('parents', (changed) => changed === project && read())
+    /* Push is never the only way: read again on this slow clock while the page is on screen. */
+    const safety = setInterval(() => document.visibilityState === 'visible' && read(), NEWS_SAFETY_MS) // kehikot-polling: allow safety net — push is never the only way news arrives
     return () => {
       live = false
-      offSpaces()
       offReads()
+      clearInterval(safety)
     }
   }, [project, door])
   return [view, setView]
