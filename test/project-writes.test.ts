@@ -48,6 +48,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'modules/agentUninstalls.ts: await mkdir(this.#deps.registry, { recursive: true })': 'the module registry (Reinstall of an agent’s uninstall)',
   'agents/skills.ts: mkdirSync(root, { recursive: true })': "Claude Code's skills directory (~/.claude/skills)",
   'agents/skills.ts: mkdirSync(tmp)': "a temporary folder inside Claude Code's skills directory",
+  'moduleHost/supervisor.ts: mkdirSync(folder, { recursive: true, mode: 0o700 })': "the module host's socket folder, in the machine directory (runDir)",
 }
 
 function sources(dir: string): string[] {

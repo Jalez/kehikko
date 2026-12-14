@@ -1,0 +1,41 @@
+/**
+ * The module host's entry: `bun server/moduleHost/main.ts`, started by the host
+ * as an ordinary child (`launch.ts` `start()`), so it is one process in the
+ * Nursery under one id.
+ *
+ * It is told where to listen and the token to ask for in its environment,
+ * `KEHIKOT_MODULE_HOST_SOCKET` and `KEHIKOT_MODULE_HOST_TOKEN`, and takes both out
+ * of `process.env` at once: the token is derived from the launch secret
+ * (`moduleHostToken`), never the secret itself, and no Worker inherits either
+ * (each is given its own `env`).
+ *
+ * SIGTERM or SIGINT stops every Worker gracefully — `kehikot.stop`, then
+ * `terminate()` after the grace, all at once and within the host's 3 s quit
+ * grace — removes the socket and exits 0.
+ */
+import { openModuleHost } from './supervisor.ts'
+
+const socket = process.env.KEHIKOT_MODULE_HOST_SOCKET
+const token = process.env.KEHIKOT_MODULE_HOST_TOKEN
+delete process.env.KEHIKOT_MODULE_HOST_SOCKET
+delete process.env.KEHIKOT_MODULE_HOST_TOKEN
+
+if (!socket || !token) {
+  console.error('[module host] needs KEHIKOT_MODULE_HOST_SOCKET and KEHIKOT_MODULE_HOST_TOKEN')
+  process.exit(2)
+}
+
+const supervisor = await openModuleHost({ socket, token })
+console.log(`[module host] listening at ${socket}, pid ${process.pid}`)
+
+let ending = false
+async function end(signal: string): Promise<void> {
+  if (ending) return
+  ending = true
+  console.log(`[module host] ${signal}: stopping ${supervisor.workers().filter((one) => one.alive).length} module(s)`)
+  await supervisor.stopAll()
+  await supervisor.close()
+  process.exit(0)
+}
+process.on('SIGTERM', () => void end('SIGTERM'))
+process.on('SIGINT', () => void end('SIGINT'))
