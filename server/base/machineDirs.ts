@@ -272,3 +272,15 @@ export function githubCacheFile(env: Env = process.env): string {
 export function githubAccountFile(env: Env = process.env): string {
   return env.KEHIKOT_GITHUB_ACCOUNT || join(machineDir(env), 'github-account.json')
 }
+
+/**
+ * Sockets this host's own helper processes listen on: today the module host's
+ * control socket, `run/module-host-<port>.sock` — see `server/moduleHost/wire.ts`.
+ * Only this user may enter it (0700), which the supervisor sets when it makes
+ * it. Nothing is kept here: a socket is made at a start and removed at a stop.
+ * `KEHIKOT_RUN_DIR` overrides it (tests, scratch hosts); keep that short — a
+ * Unix socket's path may be at most 103 bytes.
+ */
+export function runDir(env: Env = process.env, platform: string = process.platform): string {
+  return env.KEHIKOT_RUN_DIR || join(machineDir(env, platform), 'run')
+}
