@@ -169,6 +169,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'Application Support/Kehikot/factory holds Factory\'s per-author re-review rules, shared across projects (host server/base/machineDirs.ts `factoryDir`)',
   },
   {
+    id: 'run-dir',
+    match: /KEHIKOT_RUN_DIR/,
+    reason: 'Application Support/Kehikot/run holds the control sockets of the host\'s own helper processes (the module host, run/module-host-<port>.sock), 0700, made at a start and removed at a stop; nothing is kept there (host server/base/machineDirs.ts `runDir`)',
+  },
+  {
     id: 'frame-db',
     match: /frame\.sqlite/,
     reason: 'frame.sqlite is the host\'s canvases cache (Application Support/Kehikot); <project>/.kehikot/kehikot.json is the record',

@@ -10,6 +10,7 @@ import { announceRestartChanged } from './restartQueue.ts'
 import { announceStepsChanged } from './jobSteps.ts'
 import { announceMessagesChanged } from './messagesClient.ts'
 import { announceSpacesChanged } from './spacesNews.ts'
+import { heardTopics, topicsReopened } from './topicsNews.ts'
 import { announceReadsChanged } from './readsNews.ts'
 import { loadSpaceKehikot } from './spaceKehikotStore.ts'
 import { announceAgentRestartsChanged } from './agentReloads.ts'
@@ -357,6 +358,7 @@ export function watchCanvases(kehikko: number | null, on: CanvasWatchers): () =>
     stream.onopen = () => {
       wait = REOPEN_FIRST_MS
       const reopened = before
+      if (reopened) topicsReopened()
       if (reopened) looked?.()
       before = true
       opened?.(reopened)
@@ -407,9 +409,20 @@ export function heardWake(parsed: unknown, on: CanvasWatchers): void {
   const id = wake?.kehikko
   if (whole(id)) on.woke(id, foldNoteIn(wake!.folded), arrangeNoteIn(wake!.arranged))
   heardSignals(wake, on)
+  /* Protocol 2.179.0: the topics this news moved, kept per project for the readers of one topic (`topicsNews.ts`). */
+  heardTopics(projectOfWake(wake), wake?.topics)
   heardCounts(wake, on)
   heardTracker(wake, on)
   heardOrders(wake, on)
+}
+
+/** The project a piece of news names, or null for news of the host's (the registry, the list of projects). */
+function projectOfWake(wake: Wake): number | null {
+  for (const field of ['epics', 'map', 'inbox', 'reads', 'messages', 'tracker', 'content', 'dispositions', 'notices']) {
+    const value = wake?.[field]
+    if (whole(value)) return value
+  }
+  return null
 }
 
 /** The flags that say only that something is to be read again. */

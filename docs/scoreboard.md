@@ -1,0 +1,109 @@
+# The scoreboard
+
+"A 1000x better app, with all pros and no cons", as numbers that can be held. Every quality a person feels has a
+measure, today's number, a target and a space that owns it. **No cons** means no measured number ever gets worse to
+buy another: every number CI can measure is gated on every pull request, with its noise stated.
+
+The machine-readable copy is [`scoreboard.json`](../scoreboard.json); this page says the same in words. Targets,
+owners and noise change there, by a pull request; today's numbers are measured daily (below).
+
+## Today and the target
+
+Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_performance`, the app's logs); "CI" is
+`dev/perf/bench.mjs` on a scratch host on GitHub's ubuntu runner; "bee" is the browser benchmark.
+
+| quality | today | target | × | owner |
+|---|---|---|---|---|
+| Idle requests a minute | 150 live idle (the person's reading); 293 live with 12 agents at work | **0.15** | 1000 | POLLING TO PUSH |
+| Idle CPU, every Kehikot process | 0.2 % CI host + 8 modules, at rest; 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
+| Idle wakes a minute | 1,402 CI with a page open (host ~1,100, references 182, queue ~55, six modules 4–16); 1,494 host alone with nothing open | **100** with a page open, **0–6** with nothing open | 14 / 250 | POLLING TO PUSH |
+| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
+| Cold start (host → open kehikko up) | 3.0 s live median, 17.8 s p95 (31 starts); 748 ms CI | **300 ms**, p95 600 ms | 10 / 30 | PERFORMANCE › Startup and memory |
+| Module start (started → answering) | 370 ms CI | **30 ms** | 12 | ONE PROCESS |
+| p95 click, input → paint | 24 ms bee (Inbox popover; 78 ms to drawn) | **16 ms** | 1.5 | PERFORMANCE › Canvas rendering |
+| p95 space switch | 599 ms bee to drawn and greeted (120 ms to paint) | **100 ms** | 6 | PERFORMANCE › Canvas rendering |
+| p95 door call | 76 ms live (72 calls, max 119); host's share 3.95 ms CI | **2 ms** | 38 | PERFORMANCE › Door calls |
+| Context tokens per merged change | 17.4 M (12.7 B tokens / 728 PRs, 7 days, 41 repos) | **17.4 k** | 1000 | 1000x CONTEXT DIET |
+| Problems the person noticed before a machine did | 81 a week (83 defects, 2 found by a check) | **0** | → 0 | CATCH IT FIRST |
+| Dead ends | 2,048 findings in 55 classes over 2,080 states on main; 0 in 1,440 with #856 | **0** | → 0 | DEVELOPING › No dead ends |
+| UI rule violations (#841) | ≥ 26 (first run, visual jobs only) | **0** | → 0 | UI IMPROVEMENTS › UI invariants |
+| Releases that failed after merge | 4 desktop auto-releases of 196 (30 d); main red after merge 3 times (3 d) | **0** | → 0 | GREEN MAIN |
+| Flaky tests | 10 runs needed a re-run (3 d: browser 5, visual 4, test 1) | **0** | → 0 | GREEN MAIN |
+| Time from issue to merged fix | 4.9 h median, 12.8 h p90 (66 pairs, 30 d) | **30 min**, p90 2 h | 10 | DEVELOPING › Issue intake |
+| The page's first load | 552 KB gzip | **150 KB** | 3.7 | PERFORMANCE › Canvas rendering |
+
+## Where 1000x is not physics
+
+- **Idle requests** can reach 1000x: an app whose every read is pushed asks nothing at rest. Today's live calls are
+  modules reading on a timer (Monitor's repeats: a module's place ×495 in 5 min, ref watches on their minute,
+  `steps.status`, `spaces.*`).
+- **Idle CPU**: 1000x of 0.3 % is 0.0003 %, under what a process table can show (10 ms ticks over a minute ≈ 0.02 %).
+- **Memory**: every Bun process starts at ~15–20 MB and agents' own CLIs are not Kehikot's; one runtime for the host
+  and every non-agent module (ONE PROCESS) is the lever, ≈150 MB.
+- **Start, clicks, switches**: one frame (16 ms) is what a person can see; a new process costs ~40 ms before any code.
+- **Issue to fix**: CI takes ~13 min and a person may have to decide; 30 min is an agent on it at once.
+- **Context tokens**: 97 % are cache reads — long sessions re-reading their context every turn. 1000x (17.4 k) is a
+  change that reads only the lines it touches and the rules it must keep, in a fresh short session: at the edge of
+  what a change can be made with.
+- **Problems, dead ends, violations, failed releases, flakes**: 0 is the target, not a ceiling.
+
+## How each is measured
+
+Each quality's `measure` in `scoreboard.json` says it in full. In short:
+
+- Idle, memory, cold and module start: `dev/perf/bench.mjs` with `ENGINES=http`: a scratch host with 8 official
+  modules installed by the host's own install, cold starts each followed, from 60 s after the host started
+  (`IDLE_AFTER_MS`, past the start's GC tail), by `IDLE_HTTP_MS` (30 s on CI) left alone with a page's `/host/watch`
+  stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
+  and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
+  scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
+- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
+- Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
+- Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
+  transcripts and GitHub. "Found by a check" is read from the issue's words today; from now on an issue carries the
+  label `found-by:check` or `found-by:use`.
+
+## The gate
+
+`.github/workflows/scoreboard-gate.yml`, on every pull request: the base (the merge base, measured with the PR's own
+`dev/perf/`) and the head are measured on the same runner in the same job, and `dev/scoreboard/gate.mjs` fails the PR
+when any number is worse than the base by more than its noise — over both the absolute and the relative allowance:
+
+| number | noise allowed |
+|---|---|
+| idle requests a minute | 1 /min or 10 % |
+| idle CPU, host + modules | 0.5 % of a core or 30 % |
+| idle wakes a minute (Linux) | 60 /min or 15 % |
+| memory, host + 8 modules | 20 MB or 5 % |
+| cold start to the open kehikko up | 80 ms or 15 % |
+| host start to healthy | 30 ms or 15 % |
+| module start, median | 50 ms or 15 % |
+| the page's first load, gzip | 1 KB or 0.2 % |
+| the host's share of a door call's p95 | 2 ms or 25 % |
+
+On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
+the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily
+measurement reads.
+
+Click and space-switch latency, dead ends and UI violations are held by their own suites (the browser benchmark on
+bee, `test/lifecycle-model.test.ts` for dead ends (#856), the UI checker's allow list that only shrinks, #841). A number only one side measured is "not measured" in the
+table and does not fail. The existing absolute budgets (`dev/perf/budgets.json`, `perf-budget.yml`) stay.
+
+## The daily measurement
+
+`bun dev/scoreboard/measure.ts --project <the project>`, run daily through the Queue by the SCOREBOARD space's
+conversation: it reads main's newest gate artifact (or `--bench <dir>`, a benchmark it ran on a scratch host), the
+app's logs, GitHub and the transcripts — all read only — takes what only an agent's tools read (`--set
+idle-requests=… --set memory=… --set door-call=…`, from Monitor and `record_performance`), writes
+`<project>/.kehikot/scoreboard/latest.json` and `daily.jsonl`, and prints one line, which is posted to Root. It never
+writes the machine directory or the running app's data.
+
+## Spaces made for the scoreboard
+
+No space owned these; Root made them on 2026-12-14:
+
+- **CATCH IT FIRST** — machines find every problem before the person does. Owns *problems the person noticed*: 81 of 83
+  defects last week were found in use. Each fix carries the check that would have caught it; Monitor's repeats and
+  crash lines file issues by themselves.
+- **GREEN MAIN** — main and releases never break; no test flakes. Owns *failed releases* and *flaky tests*: a merge
+  queue, a release that rolls itself back, a flake fixed or quarantined the day it shows.

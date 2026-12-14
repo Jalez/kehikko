@@ -75,6 +75,16 @@ export function unwatchEveryFolder(): void {
   for (const one of every) one.unwatchAll()
 }
 
+/** Told a watched folder is no longer where it was (its parent heard it go, or its watch failed): a project moved or removed. */
+const goneListeners = new Set<(path: string) => void>()
+
+/** Be told each time a folder any description watches is no longer where it was: the moment to follow a moved project
+ * (`followProjects`), not a clock. Call what comes back to stop. */
+export function whenFolderGone(listen: (path: string) => void): () => void {
+  goneListeners.add(listen)
+  return () => void goneListeners.delete(listen)
+}
+
 export class DescribedWatch<T> {
   readonly #held = new Map<string, Held<T>>()
 
@@ -119,7 +129,9 @@ export class DescribedWatch<T> {
     const closes: (() => void)[] = []
     const drop = () => this.forget(path)
     const gone = () => {
-      if (this.#held.get(path) === held) this.unwatch(path)
+      if (this.#held.get(path) !== held) return
+      this.unwatch(path)
+      for (const listen of [...goneListeners]) listen(path)
     }
     const watchOf = (dir: string, heard: (name: string | null) => void): boolean => {
       try {

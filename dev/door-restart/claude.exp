@@ -1,0 +1,12 @@
+#!/usr/bin/expect -f
+# An interactive Claude Code in a terminal of its own: past its two start-up questions (trust this folder; the
+# person's bypass-permissions mode), then left alone.
+set cfg [lindex $argv 0]
+set stty_init "rows 40 cols 120"
+spawn claude --strict-mcp-config --mcp-config $cfg --model haiku
+sleep 4
+send "\033\[B"; sleep 0.5; send "\r"
+sleep 3
+send "\033\[B"; sleep 0.5; send "\r"
+set timeout -1
+expect eof

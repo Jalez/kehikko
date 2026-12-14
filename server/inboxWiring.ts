@@ -84,6 +84,10 @@ export function inboxWiring(deps: InboxWiringDeps) {
     },
   })
   moduleQuiet.start()
+  /* Its news: what it reads moves with the host's news of its modules (a start, a stop, an update, a sweep that found one silent). */
+  wakes.listen((news) => {
+    if ('registry' in news || 'restart' in news) moduleQuiet.soon()
+  })
 
   const inboxRoutes = inboxDesk({
     inbox,
