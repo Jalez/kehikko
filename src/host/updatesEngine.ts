@@ -274,7 +274,7 @@ function updateDone(state: EngineState, id: string, done: Updated): EngineState 
 /** What a restart from a row came to, as that row's outcome. */
 export function restartOutcome(failed: NotRestarted | null): Outcome {
   return failed
-    ? { kind: 'failed', why: failed.why, detail: failed.detail, retry: true, ...(failed.kept ? { kept: true } : {}) }
+    ? { kind: 'failed', why: failed.why, detail: failed.detail, retry: failed.external !== true, ...(failed.kept ? { kept: true } : {}) }
     : { kind: 'updated', note: moduleNote({ ran: 'restarted' }), restart: null, installFailed: null }
 }
 
@@ -312,7 +312,7 @@ export function outcomeOf(id: string, done: Updated): Outcome {
     return { kind: 'failed', why: `Updated, but it did not start again. ${done.module.why}`, detail: done.module.detail, retry: true }
   }
   if (done.module.ran === 'stale') {
-    return { kind: 'failed', why: done.module.kept ? keptNote(done.checkout.name) : staleNote(done.module.why), retry: true, ...(done.module.kept ? { kept: true, previous: true } : {}) }
+    return { kind: 'failed', why: done.module.kept ? keptNote(done.checkout.name) : staleNote(done.module.why), retry: done.module.external !== true, ...(done.module.kept ? { kept: true, previous: true } : {}) }
   }
   /* Commits that cancel out: the checkout moved and no file is different. */
   if (done.module.ran === 'page' && done.changed.length === 0) {
@@ -335,7 +335,10 @@ export function toldOf(check: Check | null, outcomes: Readonly<Record<string, Ou
   /* Why the switch has not put a module's update in place yet: "Terminal updates when its sessions end". */
   for (const [id, wait] of Object.entries(check?.auto?.waiting ?? {})) if (!mine(id)) told[id] = { ...told[id], auto: wait }
   /* Only on a module something is already said about: being kept is not news. */
-  for (const id of check?.kept ?? []) if (Object.hasOwn(told, id)) told[id] = { ...told[id], kept: true }
+  /* Somebody's own copy answers for it: said on its row in place of any restart (`moduleRow`). */
+  for (const id of check?.outside ?? []) told[id] = { ...told[id], outside: true }
+  /* And on one whose row holds a refused press: whether it still runs decides "Restart now" (`moduleRow`). */
+  for (const id of check?.kept ?? []) if (Object.hasOwn(told, id) || outcomes[id]?.kind === 'failed') told[id] = { ...told[id], kept: true }
   /* Whether a restart ends its sessions: only said on a restart button, so only where one can be drawn. */
   for (const id of check?.holds ?? []) if (Object.hasOwn(told, id) || outcomes[id]?.kind === 'failed') told[id] = { ...told[id], holds: true }
   return told

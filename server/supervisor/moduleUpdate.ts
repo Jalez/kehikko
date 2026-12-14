@@ -20,6 +20,11 @@ import { mapAtOnce } from '../base/atOnce.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts, type Viewed } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
 
+/** What an update says of a module whose stop was refused. */
+function staleFrom(halted: { why: string; kept?: boolean; external?: true }): ModuleOutcome {
+  return { ran: 'stale', why: halted.why, ...(halted.kept ? { kept: true } : {}), ...(halted.external ? { external: true } : {}) }
+}
+
 /**
  * A module's update on a running host: a press of Update, an automatic one, and the release put in
  * place while a module is down; and, for the Updates panel, what each would do and which modules run
@@ -42,7 +47,7 @@ const ENDS_ITSELF_WITHIN_MS = 4_000
  */
 export type ModuleOutcome =
   | { ran: 'page' | 'restarted' | 'started' | 'idle' }
-  | { ran: 'stale'; why: string; kept?: boolean }
+  | { ran: 'stale'; why: string; kept?: boolean; external?: boolean }
   | { ran: 'failed'; why: string; detail: string[] }
 
 /**
@@ -182,14 +187,10 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
           if (!halted.ok) {
             working.delete(id)
             wakes.registryChanged()
-            outcome = { ran: 'stale', why: halted.why, ...(halted.kept ? { kept: true } : {}) }
+            outcome = staleFrom(halted)
             /* A swap is not made under it: the release waits for its next restart (`updateBySwap`). */
-            if (how?.swap) {
-              held = true
-              deps.releases.hold(id, 'the update that was pressed')
-              return 'hold'
-            }
-            return
+            held = how?.swap === true
+            return held ? holdRelease(id) : undefined
           }
           owed = true
           outcome = { ran: halted.was === 'running' ? 'restarted' : 'started' }
@@ -204,7 +205,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
       /* Refused, but look at what is true: a module whose server files changed
          usually ends by itself (a Vite config reload exits the process), and one
          that has is not running old code — it is not running, and is started. */
-      if (!held && (outcome as ModuleOutcome).ran === 'stale' && can.ok && registration && (await wentAway(registration))) {
+      if (await endedByItself(outcome as ModuleOutcome, held, can.ok ? registration : null)) {
         owed = true
         outcome = { ran: 'restarted' }
         working.set(id, 'updating')
@@ -251,8 +252,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
       }
       /* Assigned inside the hook, which the compiler does not follow. */
       const came = outcome as ModuleOutcome
-      /* Held, it runs what its folder holds: nothing is stale, its update waits (the row says so). */
-      if (came.ran === 'stale' && !held) staleness.leftBehind(id, came.why)
+      leftOn(id, came, held)
       return { done: { ...done, restart: null, module: came } }
     } finally {
       working.delete(id)
@@ -266,6 +266,22 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
   }
 
   /** Whether nothing answers at a module's address any more, asked for a few seconds. */
+  /** A refused stop of a module that went away by itself after all, its folder changed under it. */
+  async function endedByItself(outcome: ModuleOutcome, held: boolean, registration: Registration | null): Promise<boolean> {
+    return !held && outcome.ran === 'stale' && registration !== null && (await wentAway(registration))
+  }
+
+  /** A module whose stop was refused runs old code, said as stale; held, it runs what its folder holds, and its update waits (the row says so). */
+  function leftOn(id: string, came: ModuleOutcome, held: boolean): void {
+    if (came.ran === 'stale' && !held) staleness.leftBehind(id, came.why)
+  }
+
+  /** The release an update could not put in place waits for the module's next restart. */
+  function holdRelease(id: string): 'hold' {
+    deps.releases.hold(id, 'the update that was pressed')
+    return 'hold'
+  }
+
   async function wentAway(registration: Registration): Promise<boolean> {
     const until = Date.now() + ENDS_ITSELF_WITHIN_MS
     while (Date.now() < until) {

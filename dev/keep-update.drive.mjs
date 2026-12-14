@@ -1,15 +1,17 @@
 /*
  * A module set to stay running, updated while it runs, then the host relaunched — on a scratch host
  * running the REAL host code (`server/server.ts`) and a real bundle installed from a fake GitHub. The
- * soak beside the lifecycle model (`server/modules/lifecycleModel.ts`): the model walks every state,
+ * soak beside the lifecycle model (`test/lifecycle/model.ts`): the model walks every state,
  * this walks the one that stranded a Terminal, with real processes.
  *
  *   1. v1.0.0 is installed (an unpacked bundle), registered with `keep: true`, started and answering;
- *   2. v1.1.0 is published, and the person presses Update while it runs: the install is swapped
- *      (`installed/<id>` → `installed/.previous/<id>`) and the running process, kept, follows the
- *      rename — it now runs from `.previous`;
+ *   2. v1.1.0 is published, and the person presses Update while it runs: kept, it is not stopped,
+ *      and so the folders are NOT swapped under it (`ReleaseWaits.hold`): it runs on from its own
+ *      folder, and the release waits for its next restart. (Before the hold, the swap moved the
+ *      install to `installed/.previous/<id>` and the process followed the rename: the Terminal.)
  *   3. the host is relaunched (`relaunchHost`): the module runs on, and the new host holds none of it;
- *   4. the Updates row is read as the page reads it (`moduleRow` over the host's `/host/updates`, and
+ *   4. the Updates row is read as the page reads it (`moduleRow` over the host's `/host/updates` and
+ *      the outcome of the last press, as `outcomeOf`/`restartOutcome` keep it, and
  *      `rowShows`/`rowPresses`, the functions the row draws from), and each offered press is pressed,
  *      round after round, until the module runs the installed version from its own folder.
  *
@@ -33,7 +35,7 @@ import { MANIFEST_KIND, PROTOCOL, WELL_KNOWN, manifestSchema } from 'kehikot-mod
 import { bundleArchiveName, bundleRunScript, checksumLine, readBundleInfo, sha256, unpackBundle, writeTarGz } from 'kehikot-module-protocol/bundle'
 
 import { moduleRow, rowPresses, rowShows } from '../src/host/updateModel.ts'
-import { toldOf } from '../src/host/updatesEngine.ts'
+import { outcomeOf, restartOutcome, toldOf } from '../src/host/updatesEngine.ts'
 import { bundleServe } from './fixtures/bundle-serve.mjs'
 import { bootHost, freePort, HOST, owns, relaunchHost, scratch, stop } from './scratch-host.mjs'
 
@@ -184,10 +186,12 @@ export async function keepUpdateDrive({ check = false } = {}) {
     const lines = (await updating.text()).split('\n').filter(Boolean).map((one) => JSON.parse(one))
     const done = lines.find((one) => one.done)?.done
     expect(done?.module?.ran === 'stale' && done.module.kept === true, `the update is left kept: its module runs on (${JSON.stringify(done?.module)})`)
-    expect(readBundleInfo(installed)?.version === '1.1.0', 'the installed copy is the 1.1.0 bundle')
+    expect(readBundleInfo(installed)?.version === '1.0.0', 'the installed copy stays 1.0.0 under the process that runs it')
     expect((await manifestNow())?.version === '1.0.0', 'and the module still answers as 1.0.0')
     const after = where()
-    expect(after === previous, `its process now runs from the generation the update moved aside (${after})`)
+    expect(after === installed, `its process runs on from its own folder, not from ${previous} (${after})`)
+    /* What the page keeps of that press: the row's outcome (`outcomeOf`). */
+    let outcome = done ? outcomeOf(ID, done) : null
 
     /* 3. The host relaunched: the module runs on, and nobody holds it. */
     await relaunchHost()
@@ -198,12 +202,16 @@ export async function keepUpdateDrive({ check = false } = {}) {
     let rounds = 0
     while (!(await healthy()) && rounds < 5) {
       rounds += 1
-      const check = await (await fetch(`${api}/host/updates`, { headers })).json()
+      /* A host just relaunched reads its places as it starts: wait until the module's row is there. */
+      const check = await until('the Updates panel lists the module', async () => {
+        const got = await (await fetch(`${api}/host/updates`, { headers })).json().catch(() => null)
+        return got?.checkouts?.some((one) => one.id === ID) ? got : null
+      })
       const reading = check.checkouts.find((one) => one.id === ID)
-      const told = toldOf(check, {}, () => false)[ID]
-      const row = moduleRow(reading, null, null, undefined, told)
-      const shows = rowShows(row, null, reading)
-      const presses = rowPresses(row, shows, null)
+      const told = toldOf(check, outcome ? { [ID]: outcome } : {}, () => false)[ID]
+      const row = moduleRow(reading, outcome, null, undefined, told)
+      const shows = rowShows(row, outcome, reading)
+      const presses = rowPresses(row, shows, outcome)
       console.log(`round ${rounds}: the row shows ${shows ?? 'nothing'} (${row.state}${row.reason ? `: ${row.reason}` : ''}); offered: ${presses.join(', ') || 'nothing'}`)
       if (!presses.length) {
         expect(false, `round ${rounds}: the module runs 1.0.0 from ${where()} and the row offers nothing — the person cannot see it, nor get out`)
@@ -214,6 +222,7 @@ export async function keepUpdateDrive({ check = false } = {}) {
         if (one === 'retry') {
           const answer = await (await post('/host/start', { module: ID })).json()
           pressed.push(`retry: ${answer.ok ? 'done' : answer.why}`)
+          outcome = restartOutcome(answer.ok ? null : { why: answer.why, detail: [], ...(answer.kept ? { kept: true } : {}), ...(answer.external ? { external: true } : {}) })
           any ||= answer.ok === true
         } else if (one === 'anyway') {
           const armed = await (await post('/host/restart-anyway', { module: ID, press: 'arm' })).json()
@@ -223,11 +232,13 @@ export async function keepUpdateDrive({ check = false } = {}) {
           }
           const confirmed = await (await post('/host/restart-anyway', { module: ID, press: 'confirm', token: armed.armed.token })).json()
           pressed.push(`anyway: ${confirmed.ok ? 'done' : confirmed.why}`)
+          outcome = restartOutcome(confirmed.ok ? null : { why: confirmed.why, detail: [] })
           any ||= confirmed.ok === true
         } else if (one === 'update') {
           const answer = await post('/host/updates', { id: ID })
-          await answer.text()
-          pressed.push('update')
+          const finished = (await answer.text()).split('\n').filter(Boolean).map((one) => JSON.parse(one)).find((one) => one.done)?.done
+          outcome = finished ? outcomeOf(ID, finished) : outcome
+          pressed.push(`update: ${finished?.module?.ran ?? 'no answer'}`)
           any = true
         }
         if (await healthy()) break

@@ -4,7 +4,8 @@
  *
  *     bun dev/lifecycle-findings.ts
  */
-import { check, explore, refusalKey, type Finding } from '../server/modules/lifecycleModel.ts'
+import { check, explore, type Finding } from '../test/lifecycle/model.ts'
+import { refusalKey } from '../test/lifecycle/refusals.ts'
 
 const shape = (state: string) => {
   const keep = /keep=true/.test(state) ? 'kept' : 'not-kept'
@@ -18,7 +19,7 @@ const findings = await check(states)
 const classes = new Map<string, { count: number; example: string; why?: string }>()
 for (const one of findings as Finding[]) {
   const what =
-    one.rule === 'refused' ? `refused  ${one.press}: ${refusalKey(one.why)}` : one.rule === 'dead-end' ? `dead-end ${one.press}` : one.rule === 'no-action' ? 'no-action' : 'silent-superseded'
+    one.rule === 'refused' ? `refused  ${one.press}: ${refusalKey(one.why)}` : one.rule === 'dead-end' ? `dead-end ${one.press}` : one.rule === 'no-action' ? 'no-action' : one.rule
   const key = `${what} | ${shape(one.state)}`
   const held = classes.get(key)
   if (held) held.count += 1

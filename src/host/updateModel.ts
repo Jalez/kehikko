@@ -1,4 +1,5 @@
 import type { AppUpdateStatus } from './appUpdate.ts'
+import { STARTED_OUTSIDE } from './restartModule.ts'
 import { waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
 import { fromSourceSaid, preparingSaid, unbuiltSaid, type BuildTold } from './moduleBuilds.ts'
 import { releaseSaid, releaseVersion, type ModuleRelease } from '../shared/moduleReleases.ts'
@@ -99,6 +100,8 @@ export interface Told {
   build?: BuildTold
   /** Why "Keep modules up to date automatically" has not put its update in place yet (`autoUpdates.ts`). */
   auto?: AutoWait
+  /** Kept, and answered by a copy this host can neither hold nor prove: somebody's own (`keptAndRunning`). */
+  outside?: boolean
 }
 
 export const APP_ROW_ID = 'app'
@@ -189,9 +192,15 @@ export function moduleRow(
     if (told.auto.until === 'retry') row.autoFailed = true
   }
   if (told.holds) row.holds = true
-  if (outcome?.kind === 'failed' && outcome.previous === true) return { ...row, state: 'previous', reason: previousSaid(reading.name, row.holds === true), anyway: true }
+  /* "Restart now" only while the server says it is kept AND running now (`told.kept`): a press this page
+     remembers is about the moment it was made, and a kept module that has since stopped is started by
+     Try again, which "Restart now" would refuse ("not running now"). */
+  /* Somebody's own copy answers: every restart from here is refused, so none is offered; the sentence names their act. */
+  if (told.outside === true) return { ...row, state: 'failed', reason: STARTED_OUTSIDE }
+  const runsNow = told.kept === true
+  if (outcome?.kind === 'failed' && outcome.previous === true && runsNow) return { ...row, state: 'previous', reason: previousSaid(reading.name, row.holds === true), anyway: true }
   if (outcome?.kind === 'failed') {
-    return { ...row, state: 'failed', reason: outcome.why, retry: outcome.retry === true, ...(outcome.retry === true && outcome.kept === true ? { anyway: true } : {}) }
+    return { ...row, state: 'failed', reason: outcome.why, retry: outcome.retry === true, ...(outcome.retry === true && outcome.kept === true && runsNow ? { anyway: true } : {}) }
   }
   if (outcome?.kind === 'updated') {
     /* Only the host's own checkout can be left needing a restart. */
@@ -201,7 +210,8 @@ export function moduleRow(
      better thing to offer: an update restarts it, or says again why it cannot. */
   const anyway = told.kept === true ? { anyway: true } : {}
   /* Kept running through its update: it runs the version before, and a restart is all it waits for. Not red. */
-  if (told.kept === true && (told.older || told.stale) && !hasUpdate(reading)) {
+  /* Before an update waiting: pressing Update on a kept module that runs only holds it, and "Restart now" puts it in. */
+  if (told.kept === true && (told.older || told.stale)) {
     return { ...row, state: 'previous', reason: previousSaid(reading.name, told.holds === true), anyway: true }
   }
   if (told.older && !hasUpdate(reading)) return { ...row, state: 'failed', reason: told.older, retry: true, retryWord: 'Restart', ...anyway }
@@ -307,7 +317,7 @@ export const RESTART_ANYWAY_ARMED = 'Press again to restart'
 /**
  * What a module's row in the Updates panel shows under its name, and the presses it offers there.
  * The row (`RowAction` in `canvas/UpdateRow.tsx`) draws exactly this, and the lifecycle model
- * (`server/modules/lifecycleModel.ts`) presses exactly this — so a button is never drawn that the
+ * (`test/lifecycle/model.ts`) presses exactly this — so a button is never drawn that the
  * model has not checked, and the model never checks a button the row does not draw.
  *
  *  - `running`: an update or a restart under way; Cancel while an update can still be.
@@ -328,11 +338,13 @@ export function rowShows(
   how: { retrying?: boolean; stepBack?: boolean } = {},
 ): RowShows {
   if (row.state === 'updating' || how.retrying) return 'running'
-  if (outcome?.kind === 'updated') return 'updated'
+  const waits = hasUpdate(reading as Parameters<typeof hasUpdate>[0])
+  /* Never over a release still waiting: a restart that did not put it in is not "updated". */
+  if (outcome?.kind === 'updated' && !(waits && reading.blocked === null)) return 'updated'
   if (row.state === 'previous') return 'previous'
   if (row.state === 'failed' && (outcome?.kind === 'failed' || row.retry)) return 'failed'
-  if (hasUpdate(reading as Reading) && reading.blocked === null) return 'update'
-  if (hasUpdate(reading as Reading)) return 'blocked'
+  if (waits && reading.blocked === null) return 'update'
+  if (waits) return 'blocked'
   if (how.stepBack) return 'step-back'
   return null
 }

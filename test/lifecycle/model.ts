@@ -3,16 +3,17 @@ import { restartable } from '../../src/host/restartModule.ts'
 import { runControl } from '../../src/host/runState.ts'
 import { noticeOf } from '../../src/host/standing.ts'
 import { moduleRow, rowPresses, rowShows, type Told, type UpdateRow } from '../../src/host/updateModel.ts'
-import { outcomeOf, restartOutcome } from '../../src/host/updatesEngine.ts'
+import { outcomeOf, restartOutcome, toldOf } from '../../src/host/updatesEngine.ts'
 import type { Checkout, Outcome } from '../../src/host/updates.ts'
-import { anywayDesk, Arms, keptSentence, stopAnyway, type AnywayWorld } from './anyway.ts'
-import { planHalt } from './haltPlan.ts'
-import type { Runnable } from './launch.ts'
-import { judge } from './portTaken.ts'
-import type { Registration } from './registrations.ts'
-import { restartModuleDesk, STARTED_OUTSIDE } from './restartModule.ts'
-import { stopModuleDesk } from './stopModule.ts'
-import { proveListener, takeOver, type Processes } from './takeover.ts'
+import { anywayDesk, Arms, keptSentence, stopAnyway, type AnywayWorld } from '../../server/modules/anyway.ts'
+import { planHalt } from '../../server/modules/haltPlan.ts'
+import type { Runnable } from '../../server/modules/launch.ts'
+import { judge } from '../../server/modules/portTaken.ts'
+import type { Registration } from '../../server/modules/registrations.ts'
+import { restartModuleDesk, STARTED_OUTSIDE } from '../../server/modules/restartModule.ts'
+import { stopModuleDesk } from '../../server/modules/stopModule.ts'
+import { proveListener, takeOver, type Processes } from '../../server/modules/takeover.ts'
+import { REFUSALS, refusalKey } from './refusals.ts'
 
 /**
  * A module's life, as a state machine a test can walk to the end of — and every press in it is the
@@ -111,6 +112,8 @@ export interface World {
   crashed: boolean
   /** A newer release is waiting. */
   updateWaiting: boolean
+  /** An update a person pressed could not stop it, so its release waits for the next restart (`ReleaseWaits.hold`). In host memory. */
+  releaseHeld: boolean
   /** The Updates row's outcome, as the page holds it. Lost when the page reloads. */
   outcome: Outcome | null
   /** `Staleness.leftBehind`: an update could not restart it. In host memory only. */
@@ -178,11 +181,24 @@ function reached(world: World): boolean {
 
 /* ---------------- what a restart comes to: `Restarts.restart`, through `planHalt` ---------------- */
 
-type Came = { ok: true; world: World } | { ok: false; why: string; kept?: boolean }
+type Came = { ok: true; world: World } | { ok: false; why: string; kept?: boolean; external?: true }
 
-/** Started by this host, from the install as it is now. */
-function broughtUp(world: World): World {
-  return { ...world, proc: { where: 'installed', ours: true, current: true }, stranger: false, asleep: false, stoppedByPerson: false, crashed: false, leftBehind: null }
+/**
+ * Started by this host, from the install as it is now. A start through `Restarts.restart` puts a held
+ * release in first (`releases.apply`, while it is down); the lifecycle's own start does not.
+ */
+function broughtUp(world: World, how: { applies?: boolean } = { applies: true }): World {
+  const applied = how.applies !== false && world.releaseHeld
+  return {
+    ...world,
+    proc: { where: 'installed', ours: true, current: true },
+    stranger: false,
+    asleep: false,
+    stoppedByPerson: false,
+    crashed: false,
+    leftBehind: null,
+    ...(applied ? { updateWaiting: false, releaseHeld: false } : {}),
+  }
 }
 
 /**
@@ -208,7 +224,7 @@ async function restartIn(world: World, how: { heldOnly?: boolean; anyway?: numbe
       return { ok: true, world: broughtUp(world) }
     case 'refuse':
       if (plan.refusal === 'kept') return { ok: false, kept: true, why: keptSentence(MODEL_ID, URL_) }
-      if (plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE }
+      if (plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE, external: true }
       return { ok: false, why: `Another program answers at ${URL_}, so ${NAME} was left as it is.` }
     case 'move':
       /* The stranger keeps the old port; the module runs on another one. */
@@ -222,7 +238,7 @@ async function restartIn(world: World, how: { heldOnly?: boolean; anyway?: numbe
       if (world.proc?.ours) return { ok: true, world: broughtUp(world) }
       if (how.heldOnly) return { ok: false, why: STARTED_OUTSIDE }
       const taken = await takeOver(MODEL_ID, RUN, os)
-      if (taken.kind === 'refused') return { ok: false, why: taken.why }
+      if (taken.kind === 'refused') return { ok: false, why: taken.why, external: true }
       return { ok: true, world: broughtUp(world) }
     }
   }
@@ -260,23 +276,17 @@ export type PersonAct = 'stop-own-copy' | 'stop-stranger'
 
 /**
  * An update, as `updateModuleNow` in `server/supervisor/moduleUpdate.ts` runs a release swap
- * (`updateBySwap` in `updates.ts`): the module is stopped in `merged`, BEFORE the folders are swapped;
- * when that stop is refused the swap still happens, and the process that runs on follows the rename —
- * to `.previous`, or, if it already ran from there, into a folder the swap removed.
+ * (`updateBySwap` in `updates.ts`): the module is stopped in `merged`, before the folders are swapped.
+ * When that stop is refused the swap is not made: the release waits (`ReleaseWaits.hold`) for the
+ * next restart, and the process runs on from its own folder.
  */
 async function updateIn(world: World): Promise<World> {
   const checkout = readingOf({ ...world, updateWaiting: false }) as Checkout
   const outcome = (module: unknown) => outcomeOf(MODEL_ID, { checkout, changed: ['run.sh', 'serve.ts', 'bundle.json'], module } as never)
-  const base: World = { ...world, updateWaiting: false, said: null }
-  if (!reached(world)) return { ...base, outcome: outcome({ ran: 'idle' }) }
-  /* A copy somebody runs from their own folder is not the install: the swap does not touch it. */
-  if (world.proc?.where === 'elsewhere') return { ...base, outcome: outcome({ ran: 'idle' }) }
+  if (!reached(world)) return { ...world, updateWaiting: false, releaseHeld: false, said: null, outcome: outcome({ ran: 'idle' }) }
   const came = await restartIn(world)
-  if (came.ok) return { ...came.world, updateWaiting: false, said: null, outcome: outcome({ ran: 'restarted' }) }
-  const moved: Proc | null = world.proc
-    ? { ...world.proc, current: false, where: world.proc.where === 'installed' ? 'previous' : 'gone' }
-    : null
-  return { ...base, proc: moved, leftBehind: came.why, outcome: outcome({ ran: 'stale', why: came.why, ...(came.kept ? { kept: true } : {}) }) }
+  if (came.ok) return { ...came.world, updateWaiting: false, releaseHeld: false, said: null, outcome: outcome({ ran: 'restarted' }) }
+  return { ...world, releaseHeld: true, said: refusalKey(came.why), outcome: outcome({ ran: 'stale', why: came.why, ...(came.kept ? { kept: true } : {}), ...(came.external ? { external: true } : {}) }) }
 }
 
 async function eventIn(world: World, event: EventName): Promise<World | null> {
@@ -289,14 +299,15 @@ async function eventIn(world: World, event: EventName): Promise<World | null> {
       if (!s.autoUpdate || !world.updateWaiting || (s.keep && world.proc)) return null
       return updateIn(world)
     case 'host-restart':
-      /* Modules are detached and outlive the host; the new host holds none, and forgot what it knew. */
-      return { ...world, proc: world.proc ? { ...world.proc, ours: false } : null, leftBehind: null, outcome: null, stoppedByPerson: false, said: null }
+      /* Modules are detached and outlive the host; the new host holds none, and forgot what it knew.
+         The page outlives it too, and keeps the outcome of the last press on the row. */
+      return { ...world, proc: world.proc ? { ...world.proc, ours: false } : null, leftBehind: null, releaseHeld: false, stoppedByPerson: false, said: null }
     case 'app-relaunch':
       /* Quitting stops what is not kept; a kept one runs on, nobody's child. */
       if (world.proc && !s.keep && world.proc.where !== 'elsewhere') {
-        return { ...world, proc: null, asleep: true, leftBehind: null, outcome: null, stoppedByPerson: false, said: null }
+        return { ...world, proc: null, asleep: true, leftBehind: null, releaseHeld: false, outcome: null, stoppedByPerson: false, said: null }
       }
-      return { ...world, proc: world.proc ? { ...world.proc, ours: false } : null, leftBehind: null, outcome: null, stoppedByPerson: false, said: null }
+      return { ...world, proc: world.proc ? { ...world.proc, ours: false } : null, leftBehind: null, releaseHeld: false, outcome: null, stoppedByPerson: false, said: null }
     case 'crash':
       return world.proc && world.proc.where !== 'elsewhere' ? { ...world, proc: null, crashed: true, said: null } : null
     case 'stranger-takes-port':
@@ -310,7 +321,7 @@ async function eventIn(world: World, event: EventName): Promise<World | null> {
     case 'kehikko-opened':
       /* The lifecycle starts what a kehikko needs; one stopped by a person stays stopped. */
       if (!world.asleep || world.stoppedByPerson || reached(world)) return null
-      return broughtUp(world)
+      return broughtUp(world, { applies: false })
     case 'agent-restart': {
       if (s.agentRestart !== 'always' || !reached(world)) return null
       const out = await restartModulePress(world)
@@ -343,16 +354,35 @@ function readingOf(world: World): Checkout {
   }
 }
 
-/** What the server tells the Updates panel beyond the checkout (`toldOf` in `updatesEngine.ts`). */
-function toldOfWorld(world: World): Told {
-  const told: Told = {}
+/**
+ * What the server tells the Updates panel beyond the checkout (`/host/updates`, read through `toldOf`
+ * in `updatesEngine.ts`): `kept` is `keptAndRunning` in `server.ts` — kept, answering, and held or
+ * proven by the real `proveListener` — which also records one proven to run from the generation an
+ * update moved aside as stale.
+ */
+async function toldOfWorld(world: World): Promise<Told> {
+  const told: Record<string, unknown> = {}
   const proc = world.proc
-  if (world.leftBehind && !(world.settings.statesBuild && proc)) told.stale = world.leftBehind
-  if (world.settings.statesBuild && proc && !proc.current) {
-    told.older = `${NAME} is running older code than its checkout: Restart it to run them.`
+  let kept = false
+  let previous = false
+  let outside = false
+  if (world.settings.keep && reached(world)) {
+    if (proc?.ours) kept = true
+    else {
+      const live: Live = { world, killed: false }
+      const proof = await proveListener(RUN, fakeOs(live))
+      kept = proof.kind === 'proven'
+      previous = kept && proc?.where === 'previous'
+      /* Answering as the module (a manifest was read), and unproven. */
+      outside = !kept && proc !== null && proof.kind === 'unproven'
+    }
   }
-  if ((told.stale || told.older) && world.settings.keep && proc) told.kept = true
-  return told
+  const stale = world.leftBehind ?? (previous ? `${NAME} still runs the version from before its last update, from ${PREVIOUS}.` : null)
+  if (world.settings.statesBuild && proc && !proc.current && proc.where !== 'elsewhere') {
+    told.older = `${NAME} is running older code than its checkout: Restart it to run them.`
+  } else if (stale) told.stale = stale
+  const check = { checkouts: [], stale: told.stale ? { [MODEL_ID]: told.stale } : {}, older: told.older ? { [MODEL_ID]: told.older } : {}, kept: kept ? [MODEL_ID] : [], outside: outside ? [MODEL_ID] : [], holds: [] }
+  return toldOf(check as never, world.outcome ? { [MODEL_ID]: world.outcome } : {}, () => false)[MODEL_ID] ?? {}
 }
 
 export interface View {
@@ -377,14 +407,15 @@ function presenceOf(world: World) {
     condition: answering ? ('ready' as const) : ('silent' as const),
     line: world.stranger ? `Something is answering at ${URL_}, but it is not a module.` : `${NAME} is not running at ${URL_}.`,
     ...(proc?.ours ? { run: 1 } : {}),
+    ...(world.settings.keep ? { keep: true as const } : {}),
     ...(world.asleep && !answering && !world.stranger ? { lifecycle: 'asleep' as const } : {}),
     ...(world.stoppedByPerson ? { stopped: true } : {}),
   }
 }
 
-export function viewOf(world: World): View {
+export async function viewOf(world: World): Promise<View> {
   const reading = readingOf(world)
-  const row = moduleRow(reading, world.outcome, null, world.settings.pinned ? { containers: 1, versions: ['v1.0.0'] } : undefined, toldOfWorld(world))
+  const row = moduleRow(reading, world.outcome, null, world.settings.pinned ? { containers: 1, versions: ['v1.0.0'] } : undefined, await toldOfWorld(world))
   const shows = rowShows(row, world.outcome, reading)
   const presence = presenceOf(world)
   const notice =
@@ -406,8 +437,8 @@ export type Press =
   | 'list:stop'
   | 'menu:restart-module'
 
-export function offered(world: World): Press[] {
-  const view = viewOf(world)
+export async function offered(world: World): Promise<Press[]> {
+  const view = await viewOf(world)
   const presses: Press[] = []
   for (const one of rowPresses(view.row, view.shows, world.outcome)) {
     if (one === 'retry') presses.push('row:retry')
@@ -439,14 +470,14 @@ async function json(response: Response): Promise<{ ok?: boolean; why?: string; k
 async function startPress(world: World, onRow: boolean): Promise<Pressed> {
   const came = await restartIn({ ...world, stoppedByPerson: false })
   if (!came.ok) {
-    const failed = { why: came.why, detail: [], ...(came.kept ? { kept: true } : {}) }
+    const failed = { why: came.why, detail: [], ...(came.kept ? { kept: true } : {}), ...(came.external ? { external: true } : {}) }
     return { world: { ...world, said: refusalKey(came.why), ...(onRow ? { outcome: restartOutcome(failed) } : {}) }, refused: true, why: came.why }
   }
   return { world: { ...came.world, said: null, ...(onRow ? { outcome: restartOutcome(null) } : { outcome: null }) }, refused: false }
 }
 
 /** "Restart anyway" (now "Restart now"), both presses, through the real `anywayDesk`. */
-async function anywayPress(world: World): Promise<Pressed> {
+async function anywayPress(world: World, onRow = true): Promise<Pressed> {
   let after: World | null = null
   const live: Live = { world, killed: false }
   const desk = anywayDesk({
@@ -457,7 +488,8 @@ async function anywayPress(world: World): Promise<Pressed> {
     world: anywayWorld(live),
     arms: new Arms(),
     restart: async (_id, _registration, _run, armed) => {
-      const came = await restartIn(world, { anyway: armed })
+      /* "Restart now" reads the copy for a waiting release too (`ReleaseWaits.pressed`). */
+      const came = await restartIn({ ...world, releaseHeld: world.releaseHeld || world.updateWaiting }, { anyway: armed })
       if (!came.ok) return { ok: false, why: came.why }
       after = came.world
       return { ok: true, answered: true, detail: [], presence: { condition: 'ready' } }
@@ -466,7 +498,7 @@ async function anywayPress(world: World): Promise<Pressed> {
   const post = (body: unknown) =>
     desk.route(new Request('http://host/host/restart-anyway', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), new URL('http://host/host/restart-anyway'))
   const refused = (why: string, kept: boolean): Pressed => ({
-    world: { ...world, said: refusalKey(why), outcome: { kind: 'failed', why, retry: true, ...(kept ? { kept: true } : {}) } },
+    world: { ...world, said: refusalKey(why), ...(onRow ? { outcome: { kind: 'failed' as const, why, retry: true, ...(kept ? { kept: true } : {}) } } : {}) },
     refused: true,
     why,
   })
@@ -474,7 +506,7 @@ async function anywayPress(world: World): Promise<Pressed> {
   if (!armed.ok || !armed.armed) return refused(armed.why ?? 'not armed', armed.kept === true)
   const confirmed = await json((await post({ module: MODEL_ID, press: 'confirm', token: armed.armed.token })) as Response)
   if (!confirmed.ok || !after) return refused(confirmed.why ?? 'not restarted', confirmed.kept === true)
-  return { world: { ...(after as World), said: null, outcome: restartOutcome(null) }, refused: false }
+  return { world: { ...(after as World), said: null, ...(onRow ? { outcome: restartOutcome(null) } : {}) }, refused: false }
 }
 
 /** "Restart module" (the Container menu, and the notice's Restart), through the real `restartModuleDesk`. */
@@ -535,7 +567,8 @@ export async function press(world: World, one: Press): Promise<Pressed> {
       return startPress(world, false)
     case 'notice:restart':
     case 'menu:restart-module':
-      return restartModulePress(world)
+      /* A kept module's Restart module is Restart anyway's arm and confirm (`askRestart` with `kept`). */
+      return world.settings.keep && reached(world) ? anywayPress(world, false) : restartModulePress(world)
     case 'list:stop':
       return stopPress(world)
   }
@@ -543,84 +576,18 @@ export async function press(world: World, one: Press): Promise<Pressed> {
 
 /* ---------------- the refusals, and the way out of each ---------------- */
 
-/**
- * Every refusal the restart, stop, update and identity guards can answer, with the way out of it.
- *
- * `match` is a fragment of the sentence as written in `file` (no `${…}` in it). The binding test
- * (`test/lifecycle-model.test.ts`) reads each of those files and fails on a refusal sentence no
- * entry matches — so a new refusal cannot be merged without saying here what gets a person out.
- *
- * `out` is what the sentence tells the person to do: a press the page offers beside it, an act of
- * their own outside Kehikot (the model's `PersonAct`), `wait` for something already in hand, or
- * `none` for a refusal that cannot be reached from the page (a malformed request, an agent's call).
- */
-export interface Refusal {
-  key: string
-  file: string
-  match: string
-  out: { press: Press[] } | { person: PersonAct } | 'wait' | 'none'
-}
-
-export const REFUSALS: readonly Refusal[] = [
-  /* anyway.ts */
-  { key: 'kept', file: 'server/modules/anyway.ts', match: 'is set to stay running, so Kehikot did not stop it', out: { press: ['row:anyway'] } },
-  { key: 'anyway-unshown', file: 'server/modules/anyway.ts', match: 'Kehikot only stops a program it can confirm is', out: { person: 'stop-own-copy' } },
-  { key: 'anyway-changed-pid', file: 'server/modules/anyway.ts', match: 'Something else restarted it in between, and nothing was stopped.', out: { press: ['row:anyway'] } },
-  { key: 'anyway-not-keep', file: 'server/modules/anyway.ts', match: 'registration does not say to keep it, so there is nothing to override here', out: { press: ['row:retry'] } },
-  { key: 'anyway-busy', file: 'server/modules/anyway.ts', match: 'is already being restarted or updated. Nothing more was done.', out: 'wait' },
-  { key: 'anyway-not-running', file: 'server/modules/anyway.ts', match: 'is not running now, so there is nothing to stop. Try again starts it.', out: { press: ['row:retry'] } },
-  { key: 'anyway-no-arm', file: 'server/modules/anyway.ts', match: 'this press has no first press behind it', out: { press: ['row:anyway'] } },
-  { key: 'anyway-malformed', file: 'server/modules/anyway.ts', match: 'A restart names one module and one of arm or confirm', out: 'none' },
-  { key: 'no-registration', file: 'server/modules/anyway.ts', match: 'There is no registration for that module.', out: 'none' },
-  /* restartModule.ts */
-  { key: 'started-outside', file: 'server/modules/restartModule.ts', match: 'Started outside Kehikot: restart it where it runs', out: { person: 'stop-own-copy' } },
-  { key: 'restart-busy', file: 'server/modules/restartModule.ts', match: 'is already being started, restarted or updated. Nothing more was done.', out: 'wait' },
-  { key: 'restart-claimed', file: 'server/modules/restartModule.ts', match: 'is already restarting. Nothing more was done.', out: 'wait' },
-  { key: 'restart-timed-out', file: 'server/modules/restartModule.ts', match: 'was started again and has not answered after', out: { press: ['notice:restart'] } },
-  { key: 'restart-malformed', file: 'server/modules/restartModule.ts', match: 'A restart names one module.', out: 'none' },
-  { key: 'no-registration', file: 'server/modules/restartModule.ts', match: 'There is no registration for that module.', out: 'none' },
-  /* stopModule.ts */
-  { key: 'stop-started-outside', file: 'server/modules/stopModule.ts', match: 'Started outside Kehikot: stop it where it runs', out: { person: 'stop-own-copy' } },
-  { key: 'stop-kept', file: 'server/modules/stopModule.ts', match: 'Its registration says to keep it running, so Kehikot does not stop it. Use Restart anyway', out: { press: ['row:anyway'] } },
-  { key: 'stop-busy', file: 'server/modules/stopModule.ts', match: 'is being started, restarted or updated. Nothing was stopped.', out: 'wait' },
-  { key: 'stop-claimed', file: 'server/modules/stopModule.ts', match: 'is already being stopped. Nothing more was done.', out: 'wait' },
-  { key: 'stop-malformed', file: 'server/modules/stopModule.ts', match: 'A stop names one module.', out: 'none' },
-  { key: 'no-registration', file: 'server/modules/stopModule.ts', match: 'There is no registration for that module.', out: 'none' },
-  /* takeover.ts: the identity check, and a takeover refused */
-  { key: 'takeover-refused', file: 'server/modules/takeover.ts', match: 'and this host did not start it, so it will not stop it', out: { person: 'stop-own-copy' } },
-  { key: 'unproven-no-port', file: 'server/modules/takeover.ts', match: 'its registration names no port, so there is nothing to find it by.', out: 'none' },
-  { key: 'unproven-unasked', file: 'server/modules/takeover.ts', match: 'this host could not ask which program is listening on port', out: 'wait' },
-  { key: 'unproven-elsewhere', file: 'server/modules/takeover.ts', match: 'is not running from', out: { person: 'stop-own-copy' } },
-  { key: 'unproven-group', file: 'server/modules/takeover.ts', match: 'shares a process group', out: { person: 'stop-own-copy' } },
-  { key: 'unproven-taken', file: 'server/modules/takeover.ts', match: 'took port', out: { press: ['notice:start'] } },
-  /* portTaken.ts */
-  { key: 'no-free-port', file: 'server/modules/portTaken.ts', match: 'found no free port to move', out: { person: 'stop-stranger' } },
-  { key: 'no-other-port', file: 'server/modules/portTaken.ts', match: 'found no other port to move', out: { person: 'stop-stranger' } },
-  { key: 'repoint-not-json', file: 'server/modules/portTaken.ts', match: 'is not JSON, so this host will not rewrite it', out: 'none' },
-  { key: 'repoint-unreadable', file: 'server/modules/portTaken.ts', match: 'could not be read (', out: 'none' },
-  /* restarts.ts: haltForRestart */
-  { key: 'halt-hung', file: 'server/supervisor/restarts.ts', match: 'was told to stop and its process has not ended, so it was not started again', out: { press: ['notice:start'] } },
-  { key: 'plain-foreign', file: 'server/supervisor/restarts.ts', match: 'Another program answers at', out: { press: ['notice:start'] } },
-]
-
-/** Which refusal a sentence is, by the first entry whose fragment it holds. */
-export function refusalKey(why: string): string {
-  const flat = why.replace(/\s+/g, ' ')
-  return REFUSALS.find((one) => flat.includes(one.match))?.key ?? `unregistered: ${why.slice(0, 80)}`
-}
-
 /* ---------------- the walk, and the rules ---------------- */
 
 /** A state the page shows as needing the person: a red row, a "needs you" sentence, or a notice that is not sleep or a person's own Stop. */
-export function needsPerson(world: World): boolean {
-  const view = viewOf(world)
-  if (view.shows === 'failed' || view.attention !== null) return true
+export async function needsPerson(world: World): Promise<boolean> {
+  const view = await viewOf(world)
+  if (view.shows === 'failed' || view.shows === 'previous' || view.attention !== null) return true
   return view.notice !== null && !world.asleep && !world.stoppedByPerson
 }
 
-export function healthy(world: World): boolean {
+export async function healthy(world: World): Promise<boolean> {
   const p = world.proc
-  return p !== null && p.where === 'installed' && p.current && !world.stranger && !needsPerson(world)
+  return p !== null && p.where === 'installed' && p.current && !world.stranger && !(await needsPerson(world))
 }
 
 export type Finding =
@@ -632,6 +599,8 @@ export type Finding =
   | { rule: 'dead-end'; state: string; press: Press; to: string }
   /** A process from a superseded install runs, and nothing on the page says so. */
   | { rule: 'silent-superseded'; state: string }
+  /** The row says it updated while the release is still waiting: Update is hidden behind a claim that is not true. */
+  | { rule: 'false-updated'; state: string }
 
 export function describe(world: World): string {
   const s = world.settings
@@ -648,6 +617,7 @@ export function describe(world: World): string {
     world.stoppedByPerson ? 'stopped' : '',
     world.crashed ? 'crashed' : '',
     world.updateWaiting ? 'update-waiting' : '',
+    world.releaseHeld ? 'release-held' : '',
     world.outcome ? `row=${world.outcome.kind}${'kept' in world.outcome && world.outcome.kept ? '/kept' : ''}` : '',
     world.leftBehind ? 'left-behind' : '',
     world.said ? `said=${world.said}` : '',
@@ -689,10 +659,18 @@ export function starts(): World[] {
               stoppedByPerson: false,
               crashed: false,
               updateWaiting: false,
+              releaseHeld: false,
               outcome: null,
               leftBehind: null,
               said: null,
             })
+  /* An app updated to this version while a kept module still runs from the generation an older host's
+     update moved aside — the Terminal of the report, as it is on a machine today. */
+  for (const one of [...out]) {
+    if (!one.settings.keep) continue
+    out.push({ ...one, proc: { where: 'previous', ours: false, current: false } })
+    out.push({ ...one, proc: { where: 'previous', ours: false, current: false }, updateWaiting: true })
+  }
   return out
 }
 
@@ -709,7 +687,7 @@ export async function explore(depth = 6, from: World[] = starts()): Promise<Map<
         const after = await eventIn(world, event)
         if (after) successors.push(after)
       }
-      for (const one of offered(world)) successors.push((await press(world, one)).world)
+      for (const one of await offered(world)) successors.push((await press(world, one)).world)
       for (const after of successors) {
         const key = keyOf(after)
         if (!seen.has(key)) {
@@ -728,12 +706,12 @@ export async function explore(depth = 6, from: World[] = starts()): Promise<Map<
  * of their own a sentence they were shown names — no event, no luck. Bounded by `depth` presses.
  */
 async function resolvable(world: World, depth = 4, seen = new Set<string>()): Promise<boolean> {
-  if (healthy(world)) return true
+  if (await healthy(world)) return true
   if (depth === 0) return false
   const key = keyOf(world)
   if (seen.has(key)) return false
   seen.add(key)
-  for (const one of offered(world)) {
+  for (const one of await offered(world)) {
     const out = await press(world, one)
     if (await resolvable(out.world, depth - 1, seen)) return true
   }
@@ -749,13 +727,17 @@ async function resolvable(world: World, depth = 4, seen = new Set<string>()): Pr
 export async function check(states: Map<string, World>): Promise<Finding[]> {
   const findings: Finding[] = []
   for (const [state, world] of states) {
-    const presses = offered(world)
-    const view = viewOf(world)
+    const presses = await offered(world)
+    const view = await viewOf(world)
     if (world.proc && world.proc.where !== 'elsewhere' && (!world.proc.current || world.proc.where !== 'installed')) {
-      if (view.shows !== 'failed' && view.attention === null) findings.push({ rule: 'silent-superseded', state })
+      if (view.shows !== 'failed' && view.shows !== 'previous' && view.attention === null) findings.push({ rule: 'silent-superseded', state })
     }
-    if (!needsPerson(world)) continue
-    if (presses.length === 0) findings.push({ rule: 'no-action', state })
+    if (view.shows === 'updated' && world.updateWaiting && !world.settings.pinned) findings.push({ rule: 'false-updated', state })
+    if (!(await needsPerson(world))) continue
+    /* Nothing to press is right only where what was said names the person's own act (`REFUSALS`). */
+    const named = REFUSALS.find((one) => one.key === world.said || one.key === refusalKey(view.row.reason ?? ''))?.out
+    const namesAct = typeof named === 'object' && named !== null && 'person' in named
+    if (presses.length === 0 && !namesAct) findings.push({ rule: 'no-action', state })
     for (const one of presses) {
       const out = await press(world, one)
       if (out.refused) findings.push({ rule: 'refused', state, press: one, why: out.why ?? '' })

@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { check, describe as said, explore, REFUSALS, type Finding } from '../server/modules/lifecycleModel.ts'
+import { check, describe as said, explore, type Finding } from './lifecycle/model.ts'
+import { REFUSALS } from './lifecycle/refusals.ts'
 
 /*
- * The lifecycle model (`server/modules/lifecycleModel.ts`) walked to the end: every state a module
+ * The lifecycle model (`test/lifecycle/model.ts`) walked to the end: every state a module
  * can reach by what happens to it and by what a person presses, each held to the rules in `Finding`.
  * A state where the page shows a problem and nothing offered gets the person out cannot be merged.
  */
@@ -23,6 +24,8 @@ function line(one: Finding): string {
       return `dead-end       ${one.state} :: ${one.press} -> ${one.to}`
     case 'silent-superseded':
       return `silent-old     ${one.state}`
+    case 'false-updated':
+      return `false-updated  ${one.state}`
   }
 }
 
@@ -86,12 +89,12 @@ describe('every refusal names its way out', () => {
       const unmatched = refusingLines(source).filter((text) => {
         const flat = literal(text)
         /* A line that only passes a sentence on (`why: came.why`) refuses nothing of its own. */
-        if (!/[`'"][^`'"]*[A-Za-z]{3}[^`'"]*[`'"]/.test(text)) return false
+        if (!/[`'"][^`'"]*[A-Za-z]{3}[^`'"]*[`'"]/.test(flat)) return false
         return !mine.some((one) => flat.includes(one.match) || text.includes(one.match))
       })
       if (unmatched.length) {
         console.log(
-          `${file} refuses with a sentence the lifecycle model does not know. Add it to REFUSALS in server/modules/lifecycleModel.ts with the action that gets the person out of it:\n${unmatched.join('\n')}`,
+          `${file} refuses with a sentence the lifecycle model does not know. Add it to REFUSALS in test/lifecycle/refusals.ts with the action that gets the person out of it:\n${unmatched.join('\n')}`,
         )
       }
       expect(unmatched).toEqual([])

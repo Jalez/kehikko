@@ -10,16 +10,16 @@ import { notAnswering } from '@/host/reachable.ts'
  * server refuses it too (`restartModule.ts`). Other modules are not looked at.
  * `settled` is called when an answer is in, so the page looks again.
  */
-export function useRestarts(settled: () => void): { of(id: string): RestartState | undefined; restart(id: string): void } {
+export function useRestarts(settled: () => void): { of(id: string): RestartState | undefined; restart(id: string, how?: { kept?: boolean }): void } {
   const [states, setStates] = useState<Record<string, RestartState>>({})
   const out = useRef(new Set<string>())
 
   const restart = useCallback(
-    (id: string) => {
+    (id: string, how: { kept?: boolean } = {}) => {
       if (out.current.has(id)) return
       out.current.add(id)
       setStates((was) => ({ ...was, [id]: { kind: 'restarting' } }))
-      void askRestart(id)
+      void askRestart(id, how)
         .catch((error): Awaited<ReturnType<typeof askRestart>> => ({ ok: false, why: notAnswering(error), detail: [] }))
         .then((answer) => {
           out.current.delete(id)

@@ -34,7 +34,8 @@ const PATIENT_FROM_MS = 60_000
  */
 export type Halted =
   | { ok: true; was: 'running' | 'not-running'; hung?: true; moved?: Moved }
-  | { ok: false; why: string; kept?: boolean }
+  /** `external`: what answers is somebody else's to stop; pressing again changes nothing until they do. */
+  | { ok: false; why: string; kept?: boolean; external?: true }
 
 /** A module started on another port because another program held its own: where it goes, and what to say. */
 export type Moved = { runnable: Runnable; line: string }
@@ -45,7 +46,7 @@ export type Came =
 
 export type Restarted =
   | { ok: true; answered: boolean; detail: string[]; presence: Presence | null; moved?: Moved }
-  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean }
+  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean; external?: true }
 
 /** Why a plain restart was refused: something waits that this start would have to settle (`restartPlain`). */
 const UNSETTLED = (name: string) => `${name} has a version that was put in place while it was not running and has not been started yet, so only the person starts it.`
@@ -73,7 +74,7 @@ export interface RestartDeps<V extends Viewed = Viewed> {
   /** Kehikko development: a module set to keep running moves at its next start (`bringUpSettled`). */
   development: Pick<ReturnType<typeof developmentDesk>, 'owes' | 'beforeStart'>
   /** A release a check found while the module ran goes in while it is down (`restart`). */
-  releases: Pick<ReleaseWaits, 'waiting' | 'apply'>
+  releases: Pick<ReleaseWaits, 'waiting' | 'apply' | 'pressed'>
   /** A build put off while the module ran (`restart`). */
   builds: Pick<ModuleBuilds, 'owes' | 'stopped'>
   /** The versions swapped in: settled or rolled back (`moduleBundles.ts`). */
@@ -256,7 +257,7 @@ export class Restarts<V extends Viewed = Viewed> {
       anyway: anyway !== undefined,
       occupied: async () => judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url)),
     })
-    if (plan.do === 'refuse' && plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE }
+    if (plan.do === 'refuse' && plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE, external: true }
     if (plan.do === 'refuse' && plan.refusal === 'plain-foreign') {
       return { ok: false, why: `Another program answers at ${registration?.url ?? runnable.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
     }
@@ -284,7 +285,7 @@ export class Restarts<V extends Viewed = Viewed> {
     if (heldOnly && stopped !== 'stopped') return { ok: false, why: STARTED_OUTSIDE }
     if (stopped === 'not-ours') {
       const taken = await takeOver(id, runnable, systemProcesses)
-      if (taken.kind === 'refused') return { ok: false, why: taken.why }
+      if (taken.kind === 'refused') return { ok: false, why: taken.why, external: true }
       if (taken.kind === 'stopped') {
         console.log(
           `kehikko: stopped ${id} (process group ${taken.pgid}${taken.killed ? ', killed' : ''}) `
@@ -457,7 +458,10 @@ export class Restarts<V extends Viewed = Viewed> {
       if (plain) return await this.bringUpOnce(id, runnable, within, undefined, undefined, true)
       /* A release a check found while it ran goes in now, while it is down
          (and is built as it goes in); else a build put off while it ran. */
-      const waiting = releases.waiting(id) === null ? null : this.#deps.installedPlace(id)
+      const place = this.#deps.installedPlace(id)
+      /* "Restart now" (`anyway`) also puts in a release this host forgot when it relaunched. */
+      if (anyway && place) await releases.pressed(place)
+      const waiting = releases.waiting(id) === null ? null : place
       if (waiting) await releases.apply(waiting)
       else if (builds.owes(id)) {
         const place = this.#deps.installedPlace(id)
