@@ -606,7 +606,7 @@ export function App() {
    * (`toSpace`); and the kehikko a switch into a project opens (`kehikkoFor`). See
    * `app/useSpaceKehikot.ts` and `shared/spaceKehikot.ts`.
    */
-  const { toSpace, kehikkoFor } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
+  const { toSpace, kehikkoFor, openKehikko } = useSpaceMoves({ projectId, subjects, canvasesRef, setOpenId, changeSubject })
 
   /* What every module on the open kehikko is told, and the pointing it is made of: who said what,
      the code location, the address, and each receiver's own context. See `app/useModuleContext.ts`. */
@@ -1428,7 +1428,7 @@ export function App() {
         }}
       />
       {/* The app's footer: the kehikko reel, over this project's kehikot only (`here`; the frames layer keeps the union). See `KehikkoReel.tsx`. */}
-      <KehikkoFooter canvases={here} open={open} onOpen={setOpenId} onCreate={() => openLayouts('new')} onDelete={(id) => void onDelete(id)} />
+      <KehikkoFooter canvases={here} open={open} onOpen={openKehikko} onCreate={() => openLayouts('new')} onDelete={(id) => void onDelete(id)} />
 
       {/* A module asked to show a page and nothing here shows pages: the person
           chooses. Nothing is opened before a press. See `AddressOffer.tsx`. */}
