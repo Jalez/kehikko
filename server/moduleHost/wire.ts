@@ -51,8 +51,10 @@ export const STOP_GRACE_MS = 2500
 /**
  * The watchdog (H4). Bun ignores a Worker's `resourceLimits`, so the module host asks each Worker
  * every `everyMs`, over its message port, for its heap (`heapStats()` inside it, by a preload) — an
- * answer that is also a ping from its event loop. A Worker past `heapBytes`, or that has not answered
- * for `hungMs`, is terminated and its exit says why, so the host starts it again as after a crash.
+ * answer that is also a keepalive from its event loop. A round that finds the last one unanswered is a
+ * miss and marks it `suspect`; unanswered for `hungMs` (two missed rounds by default, so a blocked loop
+ * is ended within 30 s), or past `heapBytes`, it is terminated and its exit says why, so the host starts
+ * it again as after a crash. Its cost is one message each way per Worker per round.
  */
 export interface Watch {
   everyMs: number
@@ -60,7 +62,7 @@ export interface Watch {
   hungMs: number
 }
 
-export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 30_000 }
+export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000 }
 
 /** The watchdog's ceilings from the module host's env: `KEHIKOT_WORKER_HEAP_MB`, `KEHIKOT_WORKER_HUNG_S`, `KEHIKOT_WORKER_SAMPLE_S`. */
 export function watchFrom(env: Record<string, string | undefined>): Watch {
@@ -165,6 +167,8 @@ export interface WorkerState {
   leaving: Leaving | null
   /** The watchdog's last sample of it, once it has answered one. */
   sample: WorkerSample | null
+  /** It missed the watchdog's last round: its event loop has not answered since. */
+  suspect: boolean
   /** Why the watchdog terminated it, when it did. */
   killed: string | null
 }

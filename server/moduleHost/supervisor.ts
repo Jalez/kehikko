@@ -177,8 +177,9 @@ class Workers {
       if (one.asked === null) {
         one.asked = now
         one.worker.postMessage({ type: SAMPLE })
-      } else if (now - one.asked >= this.#watch.hungMs) {
-        this.#kill(one, `its event loop did not answer for ${Math.round((now - one.asked) / 1000)} s`)
+      } else {
+        one.state.suspect = true
+        if (now - one.asked >= this.#watch.hungMs) this.#kill(one, `its event loop did not answer for ${Math.round((now - one.asked) / 1000)} s`)
       }
     }
   }
@@ -186,6 +187,7 @@ class Workers {
   #sampled(one: Held, heapBytes: number): void {
     const answeredMs = one.asked === null ? 0 : Math.round(performance.now() - one.asked)
     one.asked = null
+    one.state.suspect = false
     one.state.sample = { heapBytes, at: this.#now().toISOString(), answeredMs }
     if (heapBytes > this.#watch.heapBytes) {
       const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
@@ -239,6 +241,7 @@ class Workers {
       exitedAt: null,
       leaving: null,
       sample: null,
+      suspect: false,
       killed: null,
     }
     worker.stdout?.on('data', (chunk: Buffer) => append(asked.log, chunk))

@@ -49,7 +49,6 @@ const MACHINE_LEVEL: Record<string, string> = {
   'agents/skills.ts: mkdirSync(root, { recursive: true })': "Claude Code's skills directory (~/.claude/skills)",
   'agents/skills.ts: mkdirSync(tmp)': "a temporary folder inside Claude Code's skills directory",
   'moduleHost/supervisor.ts: mkdirSync(folder, { recursive: true, mode: 0o700 })': "the module host's socket folder, in the machine directory (runDir)",
-  'moduleHost/supervisor.ts: writeFileSync(sampler, SAMPLER, { mode: 0o600 })': "the watchdog's Worker preload, beside the module host's socket (runDir)",
 }
 
 function sources(dir: string): string[] {

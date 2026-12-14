@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -82,15 +81,17 @@ const exitOf = (events: Event[], id: string) =>
   events.find((event): event is Extract<Event, { event: 'exit' }> => event.event === 'exit' && event.id === id)
 
 describe('the watchdog', () => {
-  test('its ceilings come from the env, and default to 512 MB, 30 s, every 10 s', () => {
+  test('its ceilings come from the env, and default to 512 MB, a beat every 10 s and two missed beats', () => {
     expect(watchFrom({})).toEqual(WATCH_DEFAULTS)
-    expect(WATCH_DEFAULTS).toEqual({ everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 30_000 })
+    expect(WATCH_DEFAULTS).toEqual({ everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000 })
+    /* The worst case: a loop that blocks just after it answered is asked one beat later and ended two after that. */
+    expect(WATCH_DEFAULTS.everyMs + WATCH_DEFAULTS.hungMs).toBeLessThanOrEqual(30_000)
     expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: '256', KEHIKOT_WORKER_HUNG_S: '5', KEHIKOT_WORKER_SAMPLE_S: '2' })).toEqual({ everyMs: 2_000, heapBytes: 256 * 1024 * 1024, hungMs: 5_000 })
     expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: 'lots', KEHIKOT_WORKER_HUNG_S: '-1' })).toEqual(WATCH_DEFAULTS)
   })
 
   test('a hung Worker and a leaking one are ended with why, while another keeps answering', async () => {
-    const host = await openModuleHost({ socket: join(scratch, 'run', 'w.sock'), token: TOKEN, watch: { everyMs: 150, heapBytes: 48 * 1024 * 1024, hungMs: 1_200 } })
+    const host = await openModuleHost({ socket: join(scratch, 'run', 'w.sock'), token: TOKEN, watch: { everyMs: 200, heapBytes: 48 * 1024 * 1024, hungMs: 400 } })
     opened.push(host)
     const client = await connectModuleHost(host.socket, TOKEN)
     clients.push(client)
@@ -102,10 +103,19 @@ describe('the watchdog', () => {
     /* Sampled while well: the numbers the Worker stats space will show. */
     await until(() => host.workers().every((one) => one.sample !== null))
 
+    /* Watched while the others go: an idle, healthy Worker is never even suspected. */
+    let calmSuspected = false
+    const watching = setInterval(() => {
+      if (host.workers().find((one) => one.id === calm.id)?.suspect) calmSuspected = true
+    }, 20)
+    const blockedAt = Date.now()
     expect(await get(hung.port, '/block')).toBe(200)
     expect(await get(leaky.port, '/leak')).toBe(200)
 
+    await until(() => host.workers().find((one) => one.id === hung.id)?.suspect)
     const hungExit = await until(() => exitOf(events, hung.id))
+    /* Scaled: within one beat plus two missed beats, and terminate()'s own time. */
+    expect(Date.now() - blockedAt).toBeLessThan(200 + 400 + 200 + 2_000)
     const leakyExit = await until(() => exitOf(events, leaky.id))
     expect(hungExit.code).not.toBe(0)
     expect(hungExit.killed).toMatch(/event loop did not answer for \d+ s/)
@@ -114,6 +124,9 @@ describe('the watchdog', () => {
     expect(readFileSync(leaky.log, 'utf8')).toContain('the watchdog stopped it: its heap reached')
 
     expect(await get(calm.port, '/')).toBe(200)
+    await Bun.sleep(1_000)
+    clearInterval(watching)
+    expect(calmSuspected).toBe(false)
     expect(exitOf(events, calm.id)).toBeUndefined()
     const states = await client.status()
     expect(states.find((one) => one.id === calm.id)).toMatchObject({ alive: true, killed: null })
@@ -140,7 +153,7 @@ describe('the module host under the host', () => {
       },
     })
     const ended: [string, number | null][] = []
-    const runOf = async (id: string): Promise<Runnable> => {
+    const runOf = async (id: string): Promise<Runnable & { id: string; dir: string; port: number; log: string }> => {
       const port = await freePort()
       return { id, dir: FIXTURES, script: FAULTY, command: id, url: `http://127.0.0.1:${port}`, port, log: join(scratch, 'logs', `${id}.log`) }
     }

@@ -225,9 +225,10 @@
 - A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
   says so. Never signal it, sample it or list its programs for one module; it is
   stopped by `child.stop` through the module host.
-- The watchdog (H4): a preload in each Worker answers a sample with its heap.
-  Over `KEHIKOT_WORKER_HEAP_MB` (512) or silent for `KEHIKOT_WORKER_HUNG_S` (30)
-  and it is terminated; the exit says why (`killed`), the host restarts it as a
+- The watchdog (H4): a preload in each Worker answers a beat (every 10 s) with
+  its heap. A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
+  or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
+  within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
   crash and says it once in the Inbox. Samples are in `status()`.
 - Its control socket is `runDir()/module-host-<public port>.sock` (0600, folder
   0700). Its token is `moduleHostToken(launch secret)` — HMAC-SHA256 of

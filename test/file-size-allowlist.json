@@ -24,7 +24,7 @@
   {"file":"server/supervisor/supervisor.ts","lines":793},
   {"file":"server/git/githubAccount.ts","lines":783},
   {"file":"src/host/canvasesClient.ts","lines":774},
-  {"file":"server/modules/launch.ts","lines":767},
+  {"file":"server/modules/launch.ts","lines":756},
   {"file":"src/host/relations.ts","lines":722},
   {"file":"server/modules/myModules.ts","lines":716},
   {"file":"server/base/spaceStore.ts","lines":715},
