@@ -1,0 +1,2 @@
+- A parent space's conversation is woken only for something for it: a report or question sent to it, someone needed, a stall, a merge, a failed start, a freed limit, or its watch's condition. A turn that ended, or a plain reply in its thread, waits for the next wake; a run it closed, or one it did not start, is never news.
+- A wake waits about 20 seconds for things to stop arriving and says them together, one line each, and never repeats a line said in the last ten minutes.

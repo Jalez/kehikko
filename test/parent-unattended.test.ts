@@ -182,6 +182,7 @@ function boot(): void {
 
 function makeWatcher(say: (project: number, to: { module: string; session: string }, body: string) => { ok: true; id: number } | { ok: false; why: string }): OrchestratorWatcher {
   return new OrchestratorWatcher({
+    quietMs: 0, // the quiet period (`wakeRules.ts`) has its own tests
     store,
     starts,
     orchestration,
@@ -416,9 +417,12 @@ describe('a space left alone runs its plan to the end', () => {
     await look()
     finish('a')
     minute()
+    /* A finished turn alone wakes nobody (`wakeRules.ts`): A's run reports to Work, and that wakes it. */
+    expect((await look()).woke).toBeNull()
+    messages.send(project.id, { module: AGENT, session: 'c-run-a', name: 'One', epic: 'work', parts: ['a'], space: ['work', 'a'], kehikko: null }, 'A is done; its change is open.', { session: { module: AGENT, session: 'c-work' } }, null, { kind: 'report' })
     const woke = await look()
     expect(woke.woke).toBe(1)
-    expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished'])
+    expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished', 'thread-reply'])
     const said = await orchestratorTurn()
     expect(said).toHaveLength(2)
     await askAll()

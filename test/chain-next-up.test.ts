@@ -70,6 +70,7 @@ beforeEach(() => {
     spaceStates: { states: async () => ({ states: [...done].map((key) => ({ space: key.split('/'), state: 'done' })) }) as never },
   }
   watcher = new OrchestratorWatcher({
+    quietMs: 0, // the quiet period (`wakeRules.ts`) has its own tests
     store,
     starts,
     orchestration: { drain: async () => 0, liveIn, conversationOf: (row) => parentConversationOf(row, liveIn(row.project, row.space)), of: () => null },
