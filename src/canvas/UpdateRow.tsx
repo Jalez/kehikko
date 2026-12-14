@@ -352,6 +352,7 @@ function RowAction(props: RowProps & { one: Checkout }) {
   const release = one.release
   if (row.state === 'updating' || retrying) return <RowRunning row={row} retrying={retrying} stepped={props.job != null} onCancel={props.onCancel} />
   if (outcome?.kind === 'updated') return <RowUpdated outcome={outcome} onRestartApp={props.onRestartApp} />
+  if (row.state === 'previous') return <RowPrevious row={row} armed={props.armed} onAnyway={props.onAnyway} />
   if (row.state === 'failed' && (outcome?.kind === 'failed' || row.retry)) {
     return <RowFailed row={row} outcome={outcome} armed={props.armed} onRetry={props.onRetry} onAnyway={props.onAnyway} />
   }
@@ -418,24 +419,41 @@ function RowFailed({
           {outcome.detail.join('\n')}
         </pre>
       ) : null}
-      {row.retry ? (
+      {/* A kept module that is running refuses the ordinary restart every time: only "Restart now" is offered. */}
+      {row.retry && !row.anyway ? (
         <Button variant="outline" size="sm" className="mt-1.5 h-6 px-2 text-xs" onClick={onRetry}>
           {row.retryWord ?? 'Try again'}
         </Button>
       ) : null}
-      {row.retry && row.anyway ? (
-        /* One button for both presses, as `ClearButton` is: the words and
-           `aria-pressed` say which of the two this press is. */
-        <Button
-          variant="outline"
-          size="sm"
-          aria-pressed={armed !== null}
-          className={`mt-1.5 ml-1.5 h-6 px-2 text-xs ${armed !== null ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive' : ''}`}
-          onClick={onAnyway}
-        >
-          {armed !== null ? RESTART_ANYWAY_ARMED : restartNowWord(row)}
-        </Button>
-      ) : null}
+      {row.retry && row.anyway ? <RestartNow row={row} armed={armed} onAnyway={onAnyway} /> : null}
+    </div>
+  )
+}
+
+/** "Restart now", the kept module's one restart: the first press arms, the second restarts (`anyway.ts`). */
+function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+  /* One button for both presses, as `ClearButton` is: the words and `aria-pressed` say which of the two this press is. */
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-pressed={armed !== null}
+      className={`mt-1.5 h-6 px-2 text-xs ${armed !== null ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive' : ''}`}
+      onClick={onAnyway}
+    >
+      {armed !== null ? RESTART_ANYWAY_ARMED : restartNowWord(row)}
+    </Button>
+  )
+}
+
+/** Updated, and kept running on the version before: what it is, and its one button. Not a failure. */
+function RowPrevious({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+  return (
+    <div className="pt-1.5" data-testid="updates-previous">
+      <p className="text-foreground" data-testid={armed !== null ? 'updates-armed' : undefined}>
+        {armed !== null ? armed : row.reason}
+      </p>
+      <RestartNow row={row} armed={armed} onAnyway={onAnyway} />
     </div>
   )
 }

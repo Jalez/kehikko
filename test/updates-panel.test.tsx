@@ -942,19 +942,22 @@ describe.skipIf(!inChild)('the updates panel', () => {
     return { posts, button, click }
   }
 
-  test('a kept module’s row has "Restart anyway" beside its restart, and only that row', async () => {
-    const { posts, button, click } = await keptRow()
+  test('a kept module running the previous version is not a failure, and its one button is "Restart now"', async () => {
+    const { posts, button } = await keptRow()
     /* `notes` is kept too, and nothing is said about it: no row, no button. */
     expect(document.querySelectorAll('[data-testid="updates-row"]')).toHaveLength(1)
+    expect(document.querySelector('[data-testid="updates-row"]')?.getAttribute('data-state')).toBe('previous')
+    expect(document.querySelector('[data-testid="updates-failed"]')).toBeNull()
+    expect(document.querySelector('[data-testid="updates-previous"]')?.textContent).toContain(
+      'is running the previous version. Restart it to update; restarting ends the shells running in it.',
+    )
+    expect(document.querySelector('[data-testid="updates-previous"] .text-destructive')).toBeNull()
     expect(buttons().filter((label) => label === 'Restart now (ends its shells)')).toHaveLength(1)
-    expect(button('Restart')).toBeDefined()
-    /* The ordinary restart is refused, in the server's words, and the way on stays. */
-    await click('Restart')
-    expect(posts.map((one) => one.url)).toEqual(['/host/start'])
-    expect(document.querySelector('[data-testid="updates-failed"]')?.textContent).toContain(KEPT)
-    expect(text()).not.toContain('where you started it')
-    expect(buttons()).toContain('Try again')
-    expect(buttons().filter((label) => label === 'Restart now (ends its shells)')).toHaveLength(1)
+    /* The ordinary restart, which `keep` refuses every time, is not offered beside it. */
+    expect(button('Restart')).toBeUndefined()
+    expect(button('Try again')).toBeUndefined()
+    expect(posts).toEqual([])
+    expect(text()).not.toContain(KEPT)
   })
 
   test('two presses: the first says what will be lost and stops nothing, the second restarts and the row says so', async () => {
@@ -986,12 +989,7 @@ describe.skipIf(!inChild)('the updates panel', () => {
     expect(button('Press again to restart')).toBeUndefined()
     expect(button('Restart now (ends its shells)')?.getAttribute('aria-pressed')).toBe('false')
     expect(document.querySelector('[data-testid="updates-armed"]')).toBeNull()
-    expect(text()).toContain('Terminal is running older code than its checkout.')
-    /* Pressing the other button takes the arm down too. */
-    await click('Restart now (ends its shells)')
-    expect(button('Press again to restart')).toBeDefined()
-    await click('Restart')
-    expect(button('Press again to restart')).toBeUndefined()
+    expect(text()).toContain('is running the previous version. Restart it to update')
     expect(posts.filter((one) => one.body.press === 'confirm')).toEqual([])
   })
 
