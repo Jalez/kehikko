@@ -243,6 +243,37 @@ describe('reading and updating an installed bundle', () => {
     expect(gh.asked).toEqual([])
   })
 
+  /*
+   * #801: Claude 1.66.2 was released, found by a check, and waited "until it next stops" — a module holding
+   * sessions — and when it stopped, at the host's restart, the new host's first look read it without a fetch,
+   * knew no release (kept only in memory) and started 1.66.1 again. Every restart the same: never updated.
+   */
+  test('a host just started knows the releases the one before it read, so its first look puts a waiting one in place', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0'), protocol: '2.102.0' } })
+    await installed(root, gh, 'v1.0.0')
+    const before = await readCheckout(placeIn(root, gh), true)
+    if ('error' in before) throw new Error(before.error)
+    expect(before.release?.target).toBe('v1.1.0')
+    gh.asked.length = 0
+    /* A fresh desk is a host just started. */
+    const reading = await readCheckout(placeIn(root, gh), false)
+    if ('error' in reading) throw new Error(reading.error)
+    expect(reading.release?.target).toBe('v1.1.0')
+    expect(reading.blocked).toBeNull()
+    expect(gh.asked).toEqual([])
+  })
+
+  test('a kept list that is unreadable is no list: the first look reads the installed release, as before', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })
+    await installed(root, gh, 'v1.0.0')
+    writeFileSync(join(root, '.releases.json'), '{ not json')
+    const reading = await readCheckout(placeIn(root, gh), false)
+    if ('error' in reading) throw new Error(reading.error)
+    expect(reading.release?.target).toBeNull()
+  })
+
   test('an update downloads and checks BEFORE the module is stopped, then swaps', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })

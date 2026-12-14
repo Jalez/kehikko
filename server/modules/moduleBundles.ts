@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, unpackBundle } from 'kehikot-module-protocol/bundle'
@@ -54,6 +54,14 @@ import type { AppProtocol } from '../../src/shared/worksWith.ts'
 
 export const INCOMING = '.incoming'
 export const PREVIOUS = '.previous'
+/**
+ * What the last check read of each repository's releases, and each tag's protocol need, kept beside the copies
+ * (`installed/.releases.json`) so a host that just started knows them (#801). Its first look (`supervisor/boot.ts`)
+ * reads every copy without asking the network; with releases kept only in memory a new host knew none, read every
+ * bundle as up to date, and a release waiting for its module to stop — one holding sessions, which stops only at a
+ * restart — was never put in place. A git copy never had this gap: its tags are in its own checkout.
+ */
+export const KEPT_RELEASES = '.releases.json'
 
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/
 const ID = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/
@@ -132,9 +140,48 @@ export function sizeSaid(bytes: number): string {
  * repository it lists, otherwise the remote's tags (`TagLister`) and each tag's `package.json`.
  * Both kept, so an answer is not asked for twice.
  */
-function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable<BundleDeps['fetch']>, now: () => number) {
+function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable<BundleDeps['fetch']>, now: () => number, keptAt: string | null = null) {
   const needs = new Map<string, { need: string | null; at: number; ok: boolean }>()
   const releasesOf = new Map<string, string[]>()
+
+  /* What a host before this one read: a list that cannot be read is no list, and the first look reads as before. */
+  if (keptAt) {
+    try {
+      const kept = JSON.parse(readFileSync(keptAt, 'utf8')) as { releases?: unknown; needs?: unknown }
+      if (kept.releases && typeof kept.releases === 'object') {
+        for (const [url, list] of Object.entries(kept.releases)) {
+          if (Array.isArray(list)) releasesOf.set(url, releasesNewestFirst(list.filter((tag): tag is string => typeof tag === 'string' && isRelease(tag))))
+        }
+      }
+      if (kept.needs && typeof kept.needs === 'object') {
+        for (const [key, need] of Object.entries(kept.needs)) {
+          if (need === null || typeof need === 'string') needs.set(key, { need, at: now(), ok: true })
+        }
+      }
+    } catch {
+      /* None kept yet, or not one this host can use. */
+    }
+  }
+
+  /** Keep what was read, for the next host's first look. Written only when it changed; a failure to write costs only that. */
+  let keptText = ''
+  function keep(): void {
+    if (!keptAt) return
+    const text = `${JSON.stringify({
+      releases: Object.fromEntries(releasesOf),
+      needs: Object.fromEntries([...needs].filter(([, one]) => one.ok).map(([key, one]) => [key, one.need])),
+    })}\n`
+    if (text === keptText) return
+    try {
+      mkdirSync(dirname(keptAt), { recursive: true })
+      const tmp = `${keptAt}.writing-${process.pid}`
+      writeFileSync(tmp, text)
+      renameSync(tmp, keptAt)
+      keptText = text
+    } catch {
+      /* The next check writes it again. */
+    }
+  }
 
   /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS) and kept. */
   async function needOf(source: Source, tag: string): Promise<string | null> {
@@ -152,6 +199,7 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
       }
       const need = protocolPin((await response.text()).slice(0, 256 * 1024))
       needs.set(key, { need, at: now(), ok: true })
+      keep()
       return need
     } catch {
       needs.set(key, { need: null, at: now(), ok: false })
@@ -166,6 +214,7 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     if (fed) {
       const list = releasesNewestFirst(fed.map((one) => one.tag))
       releasesOf.set(url, list)
+      keep()
       return { releases: list, error: null }
     }
     if (!fetch || !deps.tags) return { releases: releasesOf.get(url) ?? [], error: null }
@@ -173,6 +222,7 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     if (!got.ok) return { releases: releasesOf.get(url) ?? [], error: got.why }
     const list = releasesNewestFirst(got.tags)
     releasesOf.set(url, list)
+    keep()
     return { releases: list, error: null }
   }
 
@@ -192,7 +242,7 @@ export function bundleDesk(deps: BundleDeps) {
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases, known } = releaseReader(deps, get, now)
+  const { needOf, releases, known } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
