@@ -129,6 +129,11 @@ export function where(el) {
   return parts.join(' › ')
 }
 
+/** axe's selector for an element it could not hand over, with its ids and classes masked: stable between runs. */
+export function axeSaid(target) {
+  return `axe-target ${mask(String(target ?? '').replace(/#(?:\\.|[^\s>.:[\]])+/g, '#…').replace(/\.(?:\\.|[^\s>.:[\]#])+/g, '.…'))}`
+}
+
 /** Does this document lay anything out? happy-dom does not: every box is 0×0. */
 function hasLayout(doc) {
   const root = doc.documentElement
@@ -446,14 +451,15 @@ export function watchUi(win, send) {
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
          the focus held inside it) is read when it is not hidden, not as "hidden but focusable". */
-      const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false })
+      /* `elementRef`: the element itself, described as every other rule describes one — never axe's selector, whose ids
+         change from run to run and which no longer finds an element that went away (a picker that closed). */
+      const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false, elementRef: true })
       const found = []
       for (const one of result.violations) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
-          const target = node.target?.[0]
-          const el = typeof target === 'string' ? doc.querySelector(target) : null
-          found.push({ rule: `axe:${one.id}`, where: el ? where(el) : mask(String(target)), detail: `${one.impact}: ${one.help}` })
+          const el = node.element ?? null
+          found.push({ rule: `axe:${one.id}`, where: el ? where(el) : axeSaid(node.target?.[0]), detail: `${one.impact}: ${one.help}` })
         }
       }
       tell(found)
