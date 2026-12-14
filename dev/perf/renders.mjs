@@ -51,7 +51,7 @@ if (PREVIEW) execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build'], { cwd
 const PROBE = () => {
   const counts = { renders: 0, commits: 0, by: {}, under: {}, long: [] }
   /* The page's regions: each render is also counted under the nearest of these above it. */
-  const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App'])
+  const REGIONS = new Set(['Bar', 'StepDock', 'CanvasGrid', 'Container', 'Frames', 'KehikkoFooter', 'Starting', 'ModuleDialogs', 'AgentSettingsHost', 'OnboardingHost', 'KehikkoSettingsHost', 'WhatsNewHost', 'Picking', 'Locate', 'AddressOffer', 'Expanded', 'App', 'PlaceCrumbs', 'SpacePicker', 'PinnedMenu', 'InboxCount', 'TrackerReading', 'Updates', 'HelpMenu', 'ModuleListPopover', 'ContainerHeader', 'HeaderMenus', 'FooterBar', 'FrameMenu', 'KehikkoReel'])
   window.__perf = counts
   const nameOf = (fiber) => {
     const type = fiber.type
