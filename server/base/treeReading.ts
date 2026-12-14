@@ -141,7 +141,7 @@ export function smallOf(text: string | null): Record<string, unknown> | null {
  * What the store has read, for the tests that hold the hot path to none: single reads by way (`sync` only for a
  * project not kept), whole snapshots read for one computation (`snapshots`), whole loads and reloads, patches.
  */
-export const storeReads = { sync: 0, async: 0, snapshots: 0, loads: 0, reloads: 0, patches: 0 }
+export const storeReads = { sync: 0, async: 0, snapshots: 0, loads: 0, reloads: 0, patches: 0, /** Views made (`derive` computing one). */ views: 0 }
 
 function askNow(ask: Ask, real: string): Answer {
   storeReads.sync += 1

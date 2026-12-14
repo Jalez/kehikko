@@ -173,7 +173,12 @@ export function epicSlugs(root: string | null | undefined): Set<string> | null {
 
 export function listEpics(dir: string): EpicSummary[] {
   /* Made once per version of the project's tree (`spaceStore.ts`), out of what the store keeps. The caller's own copy. */
-  return structuredClone(spaceStore.derive(dir, 'epics', () => readListing(dir)))
+  return structuredClone(listEpicsView(dir)) as EpicSummary[]
+}
+
+/** The same listing, shared by every reader of this version of the project: for a reader that only looks. Never change it. */
+export function listEpicsView(dir: string): readonly EpicSummary[] {
+  return spaceStore.derive(dir, 'epics', () => readListing(dir))
 }
 
 function readListing(dir: string): EpicSummary[] {
@@ -400,10 +405,14 @@ function epicOf(
  * for an epic whose steps are kept where nobody publishes them. `null` when
  * there is no such epic: whether an epic exists is this host's alone.
  */
-export function readStepsAnswer(dir: string, slug: string): Record<string, unknown> | null {
+export function readStepsAnswer(dir: string, slug: string): Readonly<Record<string, unknown>> | null {
   if (!SLUG.test(slug)) return null
-  const own = read(epicFile(dir, slug))
-  return own ? stepsAnswer(epicPlans(dir, slug, own)) : null
+  /* Once per version of the project and epic (`spaceStore.derive`), shared by every asker: `steps.list`, `steps.status`
+     and the spaces' states and links each ask it, the last two once per epic of the project. Never change it. */
+  return spaceStore.derive(dir, `steps answer\n${slug}`, () => {
+    const own = read(epicFile(dir, slug))
+    return own ? stepsAnswer(epicPlans(dir, slug, own)) : null
+  })
 }
 
 /**

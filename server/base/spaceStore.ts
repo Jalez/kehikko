@@ -50,6 +50,9 @@ export { storeReads, type StoredModule, type StoredSpace } from './treeReading.t
  * tree, never one per epic. With `autoLoad` (the server) that ask also starts the project's load.
  */
 
+/** Every view `derive` made, while anything holds it: each is shared and never changed (`isView`). */
+const VIEWS = new WeakSet<object>()
+
 /** What a snapshot holds: every space folder by its key, and the flat files. */
 interface Held {
   spaces: Map<string, StoredSpace>
@@ -334,9 +337,16 @@ export class SpaceStore {
     const version = snap.version
     const had = snap.memo.get(name)
     if (had && had.version === version) return had.value as T
+    storeReads.views += 1
     const value = compute(snap)
     if (snap.version === version) snap.memo.set(name, { version, value })
+    if (value !== null && typeof value === 'object') VIEWS.add(value)
     return value
+  }
+
+  /** Whether an object is a view this store made (`derive`): shared, and never changed after it was made. */
+  isView(value: unknown): boolean {
+    return value !== null && typeof value === 'object' && VIEWS.has(value)
   }
 
   #pin<T>(snap: Snapshot, work: () => T): T {
