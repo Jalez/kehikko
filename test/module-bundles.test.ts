@@ -264,6 +264,38 @@ describe('reading and updating an installed bundle', () => {
     expect(gh.asked).toEqual([])
   })
 
+  /*
+   * A module's start (`begin` in `supervisor.ts`) is followed by sweeps and page views that read every
+   * installed copy without a fetch. A newer tag was in the list a check had kept, its need not read yet:
+   * that read asked raw.githubusercontent.com for the tag's package.json, filed under "the host waits for a
+   * module it started". Starting reads only the installed copy; a tag's need is the update check's to read.
+   */
+  test('read without a fetch never asks GitHub for a listed tag whose need is unread, and does not wait on it', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })
+    await installed(root, gh, 'v1.0.0')
+    /* What a host kept: the newer tag is listed, and nothing is known of what it needs. */
+    writeFileSync(join(root, '.releases.json'), JSON.stringify({ releases: { [`https://github.com/${REPO}.git`]: ['v1.1.0', 'v1.0.0'] }, needs: {} }))
+    gh.asked.length = 0
+    /* A GitHub that never answers: a read that asks it would hang the start. */
+    const hanging: typeof gh.get = (url) => {
+      gh.asked.push(url)
+      return new Promise<Response>(() => {})
+    }
+    const place: Place = { id: ID, name: 'Sample', dir: join(root, ID), bundles: desk(root, { ...gh, get: hanging }) }
+    const reading = await Promise.race([readCheckout(place, false), new Promise<'waited'>((done) => setTimeout(() => done('waited'), 1_000))])
+    expect(reading).not.toBe('waited')
+    expect(gh.asked).toEqual([])
+    if (reading === 'waited' || 'error' in reading) throw new Error('no reading')
+    /* Not offered until a check has read what it needs. */
+    expect(reading.release?.installed).toBe('v1.0.0')
+    expect(reading.release?.target).toBeNull()
+    /* The update check (a read with a fetch) still finds it. */
+    const checked = await readCheckout(placeIn(root, gh), true)
+    if ('error' in checked) throw new Error(checked.error)
+    expect(checked.release?.target).toBe('v1.1.0')
+  })
+
   test('a kept list that is unreadable is no list: the first look reads the installed release, as before', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })

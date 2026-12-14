@@ -227,6 +227,15 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
   }
 
   /**
+   * Whether a tag's need is known without asking anybody: the feed has the release, or a read of it
+   * stands (kept, or the installed bundle's own). A read with no fetch looks at only these.
+   */
+  function told(source: Source, tag: string): boolean {
+    if (deps.feed?.releasesOf(source.repo)?.some((one) => one.tag === tag)) return true
+    return needs.get(`${source.repo}\u0000${tag}`)?.ok === true
+  }
+
+  /**
    * A tag's need known without asking: the installed release's, which its own `bundle.json` says
    * (`protocol`, the pin it was built with). Kept as a read answer, so it is never asked of GitHub.
    */
@@ -234,7 +243,7 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     needs.set(`${source.repo}\u0000${tag}`, { need, at: now(), ok: true })
   }
 
-  return { needOf, releases, known }
+  return { needOf, releases, known, told }
 }
 
 export function bundleDesk(deps: BundleDeps) {
@@ -242,7 +251,7 @@ export function bundleDesk(deps: BundleDeps) {
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases, known } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
+  const { needOf, releases, known, told } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
@@ -460,7 +469,11 @@ export function bundleDesk(deps: BundleDeps) {
        up to `SMALL_TIMEOUT_MS` each on a slow network (`dev/perf/bench.mjs`). */
     known(source, installed, info.protocol)
     const listed = await releases(source, fetch !== false)
-    const all = listed.releases.includes(installed) ? listed.releases : releasesNewestFirst([...listed.releases, installed])
+    /* With no fetch (a module's start, the sweeps and page views after it, the host's first look) nothing
+       is asked of GitHub: a listed tag whose need is not known yet waits for the update check, which reads
+       with a fetch. Offering it unread could put in place a release this host cannot run. */
+    const usable = fetch === false ? listed.releases.filter((tag) => tag === installed || told(source, tag)) : listed.releases
+    const all = usable.includes(installed) ? usable : releasesNewestFirst([...usable, installed])
     const picked = await pick(source, all, installed)
     const newest = picked.newest ?? installed
     const target = compareReleases(newest, installed) > 0 ? newest : null
