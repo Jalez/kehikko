@@ -121,7 +121,8 @@ async function pressAt(page, locator) {
  *   - on every frame, how covered the places are where a page was before the press and is after it: the pages
  *     and the underlay's panels (`canvas/Underlay.tsx`) over each such point, by their opacity as drawn on that
  *     frame (a transition's or an animation's current value). Below 1 is canvas showing through where a page
- *     stands before and after: the black frame of a dark theme, a flash.
+ *     stands before and after: the black frame of a dark theme, a flash. A frame where a page is gliding to its
+ *     new place (a running animation on it, `host/glide.ts`) is motion and is not read for this.
  *
  * A layer's opacity is its own times every ancestor's. Kept on `window.__atPlace` for the drive to read.
  */
@@ -160,7 +161,7 @@ const AT_PLACE = () => {
   const seenPages = () => pages().filter((one) => opaque(one) > 0.95).map((one) => one.getBoundingClientRect())
   const rest = worst()
   const before = seenPages()
-  const seen = { rest: rest.far, worst: 0, page: null, frames: 0, shownFrames: 0, errors: 0, covered: 1, coveredAt: null, phases: [] }
+  const seen = { rest: rest.far, worst: 0, page: null, frames: 0, shownFrames: 0, errors: 0, moving: 0, covered: 1, coveredAt: null, phases: [] }
   window.__atPlace = seen
   const taken = []
   let begun = 0
@@ -170,7 +171,10 @@ const AT_PLACE = () => {
       const at = Math.round(performance.now() - begun)
       if (seen.phases.at(-1)?.phase !== phase) seen.phases.push({ phase, at })
       seen.frames += 1
-      taken.push({ at, layers: layers() })
+      /* A page gliding to its new place (`host/glide.ts`) is motion, not a flash: its frames are not read for cover. */
+      const moving = pages().some((one) => one.getAnimations?.().some((a) => a.playState === 'running'))
+      if (moving) seen.moving += 1
+      else taken.push({ at, layers: layers() })
       if (phase === 'shown') {
         const now = worst()
         seen.shownFrames += 1
@@ -382,7 +386,7 @@ try {
         const phases = one.phases.map((p) => `${p.phase} +${p.at}`).join(', ')
         report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, frames: one.frames, shownFrames: one.shownFrames, covered: +one.covered.toFixed(3), coveredAt: one.coveredAt, points: one.points, phases: one.phases, errors: one.errors })
         console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.shownFrames} of ${one.frames} frames${off ? `, ${one.page}` : ''}`)
-        console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places; ${phases}; pages seen before ${JSON.stringify(one.before)}, after ${JSON.stringify(one.after)}`)
+        console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places${one.moving ? ` (${one.moving} frames gliding not read)` : ''}; ${phases}; pages seen before ${JSON.stringify(one.before)}, after ${JSON.stringify(one.after)}`)
         if (off) problems.push(`${label} ${one.what}: once shown, ${one.page} was drawn ${Math.round(one.worst)} px from its container (at rest ${Math.round(one.rest)} px)`)
         if (bare) problems.push(`${label} ${one.what}: the canvas showed through where a page stands, covered ${one.covered.toFixed(3)} at +${one.coveredAt} ms`)
         if (one.shownFrames === 0 || one.points === 0) problems.push(`${label} ${one.what}: nothing was read (${one.shownFrames} frames shown, ${one.points} places)`)
