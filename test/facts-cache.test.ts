@@ -78,4 +78,46 @@ describe('FactsCache', () => {
     await cache.facts(one('a'), 1500)
     expect(asks).toEqual(['a', 'a'])
   })
+
+  test('an answer asked before a move is handed to who waited, not kept: the next read asks again', async () => {
+    const answers: Array<(value: { said: { running: boolean; working: boolean }; session: string }) => void> = []
+    let count = 0
+    const cache = new FactsCache(() => {
+      count += 1
+      return new Promise((done) => answers.push(done))
+    }, () => 0)
+    cache.reported('kehikot.claude', [item('s-a', 'working')])
+    const before = cache.facts(one('a'), 1500)
+    /* The conversation's turn ends while the ask is out. */
+    cache.reported('kehikot.claude', [item('s-a', 'done')])
+    /* A read after the move does not join the ask from before it. */
+    const after = cache.facts(one('a'), 1500)
+    expect(count).toBe(2)
+    answers[0]!({ said: { running: true, working: true }, session: 's-a' })
+    expect(await before).toEqual({ running: true, working: true })
+    answers[1]!({ said: { running: true, working: false }, session: 's-a' })
+    expect(await after).toEqual({ running: true, working: false })
+    /* What is kept is the answer from after the move. */
+    expect(await cache.facts(one('a'), 1500)).toEqual({ running: true, working: false })
+    expect(count).toBe(2)
+  })
+
+  test('the stale answer landing last does not overwrite the fresh one', async () => {
+    const answers: Array<(value: { said: { running: boolean; working: boolean }; session: string }) => void> = []
+    let count = 0
+    const cache = new FactsCache(() => {
+      count += 1
+      return new Promise((done) => answers.push(done))
+    }, () => 0)
+    cache.reported('kehikot.claude', [item('s-a', 'working')])
+    const before = cache.facts(one('a'), 1500)
+    cache.reported('kehikot.claude', [item('s-a', 'done')])
+    const after = cache.facts(one('a'), 1500)
+    answers[1]!({ said: { running: true, working: false }, session: 's-a' })
+    await after
+    answers[0]!({ said: { running: true, working: true }, session: 's-a' })
+    await before
+    expect(await cache.facts(one('a'), 1500)).toEqual({ running: true, working: false })
+    expect(count).toBe(2)
+  })
 })

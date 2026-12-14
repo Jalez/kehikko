@@ -49,6 +49,11 @@ export class FactsCache {
   readonly #asking = new Map<string, Promise<FactsSaid>>()
   /** Per module, each conversation's items as last reported, signed; `''` for the items that name none. */
   readonly #reports = new Map<string, Map<string, string>>()
+  /**
+   * Per module, how many times its reports moved anything: an ask that went out before a move may carry what the
+   * conversation was doing before it, so its answer is handed to whoever waited and not kept.
+   */
+  readonly #generation = new Map<string, number>()
   /** How many times a module was asked, for tests and the log that count. */
   asked = 0
 
@@ -66,10 +71,13 @@ export class FactsCache {
     const asking = this.#asking.get(key)
     if (asking) return asking
     this.asked += 1
+    const generation = this.#generation.get(one.module) ?? 0
     const made = this.ask(one, ms)
       .catch((): FactsAnswer => ({ said: null, session: null }))
       .then(({ said, session }) => {
-        this.#asking.delete(key)
+        if (this.#asking.get(key) === made) this.#asking.delete(key)
+        /* Asked before a move of its module: handed to who waited, and the record left to what was asked after. */
+        if ((this.#generation.get(one.module) ?? 0) !== generation) return said
         if (said === null) this.#kept.delete(key)
         else this.#kept.set(key, { at: this.now(), said, module: one.module, session })
         return said
@@ -101,6 +109,9 @@ export class FactsCache {
 
   /** Forget what a module said: of every conversation (`null`), or of these. A conversation it never named goes too. */
   #drop(module: string, sessions: ReadonlySet<string> | null): void {
+    this.#generation.set(module, (this.#generation.get(module) ?? 0) + 1)
+    /* An ask still out for this module is not joined by a read after the move: that read asks again. */
+    for (const key of this.#asking.keys()) if (key.startsWith(`${module}\n`)) this.#asking.delete(key)
     for (const [key, kept] of this.#kept) {
       if (kept.module !== module) continue
       if (sessions === null || kept.session === null || sessions.has(kept.session)) this.#kept.delete(key)
