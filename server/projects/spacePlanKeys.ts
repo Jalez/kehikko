@@ -41,15 +41,46 @@ export function ensureSpacePlanKeys(db: Database): void {
   ensured.add(db)
 }
 
+/*
+ * Each project's plan keys, by step, read in one query and kept until this module writes them (`set`, `follow`, a copy
+ * of the retired rows): every write to the table is here. The spaces' states and links ask one key per step of every
+ * plan on every read — some 1600 queries a read on a project of 200 epics (big-projects).
+ */
+const KEYS = new WeakMap<Database, Map<string, Map<string, string>>>()
+const stepKey = (step: TaskStep): string => `${step.module}\n${step.epic}\n${step.id}`
+
+function keysOf(db: Database, project: string): Map<string, string> {
+  let byProject = KEYS.get(db)
+  if (!byProject) KEYS.set(db, (byProject = new Map()))
+  let keys = byProject.get(project)
+  if (!keys) {
+    keys = new Map()
+    for (const row of db.query<{ space: string; module: string; epic: string; step: string }, [string]>('select space, module, epic, step from space_plan_keys where project = ?').all(project))
+      keys.set(stepKey({ module: row.module, epic: row.epic, id: row.step }), row.space)
+    byProject.set(project, keys)
+  }
+  return keys
+}
+
+/** What is kept of a project's keys is read again at the next ask. */
+const forgetKeys = (db: Database, project: string): void => void KEYS.get(db)?.delete(project)
+
+/* The projects whose `step_spaces` rows were copied in this run, per database: not per `SpacePlanKeys`, which a read
+   makes one of per epic (big-projects). */
+const MIGRATED = new WeakMap<Database, Set<string>>()
+
 export class SpacePlanKeys {
   /** The projects whose `step_spaces` rows were copied in this run. */
-  readonly #migrated = new Set<string>()
+  readonly #migrated: Set<string>
 
   constructor(
     private readonly db: Database,
     private readonly clock: () => number = Date.now,
   ) {
     ensureSpacePlanKeys(db)
+    let migrated = MIGRATED.get(db)
+    if (!migrated) MIGRATED.set(db, (migrated = new Set()))
+    this.#migrated = migrated
   }
 
   /** The retired `step_spaces` rows of a project, copied once as plan keys; a key already there wins. Never deletes. */
@@ -64,15 +95,14 @@ export class SpacePlanKeys {
          select project, space, module, epic, step, at from step_spaces where project = ?`,
       )
       .run(project)
+    forgetKeys(this.db, project)
   }
 
   /** The path of the space whose plan key is this step, in a project (`projects.uid`), or null. */
   get(project: string, step: TaskStep): string[] | null {
     this.#migrate(project)
-    const row = this.db
-      .query<{ space: string }, [string, string, string, string]>('select space from space_plan_keys where project = ? and module = ? and epic = ? and step = ?')
-      .get(project, step.module, step.epic, step.id)
-    return row ? spaceOf(row.space) : null
+    const space = keysOf(this.db, project).get(stepKey(step))
+    return space === undefined ? null : spaceOf(space)
   }
 
   /** The step a space is, by its plan key, or null for a space no start on a step made. */
@@ -93,6 +123,7 @@ export class SpacePlanKeys {
         .query('insert into space_plan_keys (project, space, module, epic, step, at) values (?, ?, ?, ?, ?, ?) on conflict (project, space) do update set module = excluded.module, epic = excluded.epic, step = excluded.step, at = excluded.at')
         .run(project, keyOf(space), step.module, step.epic, step.id, this.clock())
     })()
+    forgetKeys(this.db, project)
   }
 
   /** A space's edit, followed: a move rewrites the path of it and of the spaces under it, a removal forgets their keys. */
@@ -113,6 +144,7 @@ export class SpacePlanKeys {
       for (const row of rows) if (within(row.space, to)) this.db.query('delete from space_plan_keys where rowid = ?').run(row.rowid)
       for (const row of rows) if (within(row.space, from)) this.db.query('update space_plan_keys set space = ? where rowid = ?').run(to + row.space.slice(from.length), row.rowid)
     })()
+    forgetKeys(this.db, uid)
   }
 }
 

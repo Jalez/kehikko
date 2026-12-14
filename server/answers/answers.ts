@@ -14,9 +14,9 @@ import {
   ANSWERED_BY_THE_VIEW,
   assertEveryMethodIsAnswered,
 } from '../../src/shared/division.ts'
-import { shaped } from '../../src/shared/shape.ts'
+import { shapedOnce } from './shapedOnce.ts'
 import type { Marked, Marking } from '../projects/dispositions.ts'
-import { epicsIn, listEpics, readEpic, readLive, readParts } from '../projects/holdings.ts'
+import { epicsIn, epicsListAnswer, readEpic, readLive, readParts } from '../projects/holdings.ts'
 import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
@@ -124,8 +124,8 @@ export type Answer =
  * than sending it: an unreadable answer to the front door is worse than a
  * refusal, because a refusal has a sentence in it.
  */
-const nothingToShow = (method: string, data: unknown): Answer => {
-  const held = shaped(method, data)
+export const nothingToShow = (method: string, data: unknown): Answer => {
+  const held = shapedOnce(method, data)
   return held.ok ? { ok: true, data: held.data } : { ok: false, reason: 'failed', error: held.why }
 }
 const notMineToSay = (error: string): Answer => ({ ok: false, reason: 'failed', error })
@@ -360,7 +360,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
    * without a source, and a module can draw "no epics" from it and be right
    * either way.
    */
-  'epics.list': ({ dir }) => nothingToShow('epics.list', { epics: dir ? listEpics(dir) : [] }),
+  'epics.list': ({ dir }) => nothingToShow('epics.list', dir ? epicsListAnswer(dir) : { epics: [] }),
 
   /**
    * One epic, or a refusal that does not describe its neighbours.

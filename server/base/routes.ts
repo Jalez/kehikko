@@ -48,6 +48,13 @@ export const json = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
 
+/** A JSON answer already written as text (a view kept per version of a project), with `json`'s headers. */
+export const jsonText = (text: string, status = 200) =>
+  new Response(text, {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+
 /** The module id out of a request, bounded before it is looked at. */
 export function moduleIn(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 && value.length <= 64 ? value : null
