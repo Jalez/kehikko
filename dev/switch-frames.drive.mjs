@@ -192,6 +192,8 @@ const AT_PLACE = () => {
       }
     }
     seen.points = points.length
+    seen.before = before.map((r) => [r.left, r.top, r.width, r.height].map(Math.round))
+    seen.after = after.map((r) => [r.left, r.top, r.width, r.height].map(Math.round))
     seen.done = true
   }
   window.addEventListener('pointerdown', () => {
@@ -369,7 +371,7 @@ try {
         const phases = one.phases.map((p) => `${p.phase} +${p.at}`).join(', ')
         report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, frames: one.frames, shownFrames: one.shownFrames, covered: +one.covered.toFixed(3), coveredAt: one.coveredAt, points: one.points, phases: one.phases, errors: one.errors })
         console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.shownFrames} of ${one.frames} frames${off ? `, ${one.page}` : ''}`)
-        console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places; ${phases}`)
+        console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places; ${phases}; pages seen before ${JSON.stringify(one.before)}, after ${JSON.stringify(one.after)}`)
         if (off) problems.push(`${label} ${one.what}: once shown, ${one.page} was drawn ${Math.round(one.worst)} px from its container (at rest ${Math.round(one.rest)} px)`)
         if (bare) problems.push(`${label} ${one.what}: the canvas showed through where a page stands, covered ${one.covered.toFixed(3)} at +${one.coveredAt} ms`)
         if (one.shownFrames === 0 || one.points === 0) problems.push(`${label} ${one.what}: nothing was read (${one.shownFrames} frames shown, ${one.points} places)`)
