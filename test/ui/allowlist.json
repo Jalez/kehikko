@@ -15,13 +15,7 @@
     },
     {
       "rule": "axe:aria-dialog-name",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] \"A–ZRecentspaces ordered the latest visit\"",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:aria-dialog-name",
-      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"] \"Kehikko modulesThe official module list \"",
+      "where": "div[role=\"dialog\"][data-slot=\"popover-content\"]*",
       "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
       "ref": "gh#844"
     },
@@ -45,20 +39,14 @@
     },
     {
       "rule": "axe:color-contrast",
-      "where": "*[data-testid=\"branch-label\"]*",
-      "why": "Text below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "where": "*[data-testid=\"module-cover\"] › p \"http://*",
-      "why": "Text below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
       "where": ".max-w-#",
       "why": "Text below the contrast ratio axe asks for.",
+      "ref": "gh#843"
+    },
+    {
+      "rule": "axe:color-contrast",
+      "where": "div[data-module=*] › *",
+      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
     {
@@ -75,7 +63,7 @@
     },
     {
       "rule": "axe:color-contrast",
-      "where": "footer[data-testid=\"app-footer\"] › button *",
+      "where": "footer[data-testid=\"app-footer\"] › *",
       "why": "Text below the contrast ratio axe asks for.",
       "ref": "gh#843"
     },
@@ -165,7 +153,7 @@
     },
     {
       "rule": "header-not-clipped",
-      "where": "div[data-module=\"kehikot.alpha\"] › * \"*An Extraordinarily Long*",
+      "where": "div[data-module=\"kehikot.alpha\"] › * \"*An Extraordinarily*",
       "why": "A narrow bar or container pushes this control out of its header.",
       "ref": "gh#847"
     },

@@ -405,8 +405,20 @@ export function watchUi(win, send) {
     }
   }
 
-  /* Settled: two frames, then no change to the DOM for 150 ms (at most 1.5 s). */
-  const settle = () =>
+  /* Still moving: a finite animation or transition running (a fade, a fold). An endless one (a sliding bar) never ends. */
+  const moving = () =>
+    (doc.getAnimations?.() ?? []).some((one) => {
+      const timing = one.effect?.getComputedTiming?.()
+      return one.playState === 'running' && timing && timing.iterations !== Infinity && timing.endTime !== Infinity
+    })
+
+  /* Settled: two frames, then no change to the DOM for 150 ms (at most 1.5 s), then nothing fading or folding (at most 3 s more):
+     a box measured mid-fold, or a colour mid-fade, is not the page anyone reads. */
+  const settle = () => quiet().then(async () => {
+    for (let waited = 0; waited < 3000 && moving(); waited += 100) await new Promise((done) => setTimeout(done, 100))
+  })
+
+  const quiet = () =>
     new Promise((done) => {
       let quiet = null
       const end = () => {
