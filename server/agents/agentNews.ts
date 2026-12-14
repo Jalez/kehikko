@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { changedSince, type AgentChange, type HostChanges, type SessionModule } from 'kehikot-module-protocol'
+import { changedSince, compareVersions, type AgentChange, type HostChanges, type SessionModule } from 'kehikot-module-protocol'
 
 import { UPDATED_FROM } from '../messages/updateNews.ts'
 
@@ -23,6 +23,13 @@ import { UPDATED_FROM } from '../messages/updateNews.ts'
  * The versions last seen are kept in `frame.sqlite` (`agent_news_versions`), never in a project. A
  * source seen for the first time is recorded and says nothing: what it brought is the start's own. A
  * version that went back (a pin to an older release) says nothing either (`changesBetween`).
+ *
+ * And what each project was told, release by release (`agent_news_told`, #890): a release is said to a
+ * project once, whatever the versions do after. Without it a version that went back and forth (two hosts
+ * on one frame.sqlite, a restart onto the other build, a pin and its undo) said the same release again on
+ * every return to the newer one, because the version last seen was the older. Every release at or below
+ * the version a source was last seen at counts as known too, so an install that predates the table is not
+ * told again what it already ran.
  *
  * The host names no module itself: a module is said by its registered name, as the rule says it.
  */
@@ -60,6 +67,13 @@ export function ensureAgentNews(db: Database): void {
       version text    not null,
       at      integer not null
     );
+    create table if not exists agent_news_told (
+      project integer not null,
+      source  text    not null,
+      version text    not null,
+      at      integer not null,
+      primary key (project, source, version)
+    );
   `)
 }
 
@@ -94,10 +108,22 @@ export function lookForNews(deps: NewsDeps): number[] {
     if (canvas.project === null) continue
     for (const placement of canvas.placements) placedIn.set(placement.i, (placedIn.get(placement.i) ?? new Set()).add(canvas.project))
   }
-  const own = updated.find((one) => one.source.host)
+  const projects = deps.projects()
+  const known = deps.db.query<{ version: string }, [number, string]>('select version from agent_news_told where project = ? and source = ?')
+  const mark = deps.db.query('insert or ignore into agent_news_told (project, source, version, at) values (?, ?, ?, ?)')
+  /* What a source ran before this look is known to every project: its releases up to then are never news again (#890). */
+  for (const { source, from } of updated)
+    for (const project of projects) for (const change of source.changes) if (compareVersions(change.version, from) <= 0) mark.run(project, source.id, change.version, now)
+  /* Only the releases this project was not told yet; a source left with none says nothing. */
+  const fresh = <T extends { source: NewsModule & { host: boolean } }>(project: number, one: T): T => {
+    const told = new Set(known.all(project, one.source.id).map((row) => row.version))
+    return { ...one, source: { ...one.source, changes: one.source.changes.filter((change) => !told.has(change.version)) } }
+  }
   const told: number[] = []
-  for (const project of deps.projects()) {
-    const modules = updated.filter((one) => !one.source.host && placedIn.get(one.source.id)?.has(project))
+  for (const project of projects) {
+    const news = updated.map((one) => fresh(project, one)).filter((one) => one.source.changes.length > 0)
+    const own = news.find((one) => one.source.host)
+    const modules = news.filter((one) => !one.source.host && placedIn.get(one.source.id)?.has(project))
     const text = changedSince(
       {
         place: null,
@@ -109,6 +135,7 @@ export function lookForNews(deps: NewsDeps): number[] {
     )
     if (!text) continue
     deps.send(project, text)
+    for (const one of [...(own ? [own] : []), ...modules]) for (const change of one.source.changes) mark.run(project, one.source.id, change.version, now)
     told.push(project)
   }
   return told

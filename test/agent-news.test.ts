@@ -133,6 +133,43 @@ describe('an update', () => {
     expect(look()).toEqual([])
   })
 
+  /*
+   * Jalez/kehikko#890, replayed: Kehikot's notes about `read_orchestration` were said once (#3495), then seven times
+   * more in a row (#3615 … #3627). The host's version went back and forth: two hosts on one frame.sqlite, or a
+   * restart onto the other build. Each time it came back to the newer one, "the version last seen" was the older,
+   * so the same release was said again. A release is said to a project once, whatever the versions do after.
+   */
+  test('#890: a release is said once to a project, however often the version goes back and forth', () => {
+    look()
+    const told = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['read_orchestration keeps every run you started through a restart'] }, { version: '11.0.0', lines: ['eleven'] }] }
+    host = told
+    expect(look()).toEqual([thesis, other]) // #3495
+    for (let restart = 0; restart < 7; restart++) {
+      now += 60_000
+      host = { version: '11.0.0', changes: [{ version: '11.0.0', lines: ['eleven'] }] }
+      expect(look()).toEqual([])
+      now += 60_000
+      host = told
+      expect(look()).toEqual([]) // #3615, #3617 … #3627: not again
+    }
+    expect(bodies(thesis, session('root')).filter((one) => one.includes('read_orchestration keeps'))).toHaveLength(1)
+    /* The next release is still said, and only it. */
+    host = { version: '13.0.0', changes: [{ version: '13.0.0', lines: ['thirteen'] }, ...told.changes] }
+    expect(look()).toEqual([thesis, other])
+    const last = bodies(thesis, session('later')).at(-1)!
+    expect(last).toContain('thirteen')
+    expect(last).not.toContain('read_orchestration keeps')
+  })
+
+  test('#890: what was said is kept in frame.sqlite, so a restart of the host does not say it again', () => {
+    look()
+    host = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['twelve'] }] }
+    expect(look()).toEqual([thesis, other])
+    /* Restart: what the host held in memory is gone, the database is the same; the version last seen is put back. */
+    db.query("update agent_news_versions set version = '11.0.0' where source = 'kehikot.host'").run()
+    expect(look()).toEqual([])
+  })
+
   test('read from the copy a module runs: its notes’ “For agents” sections', () => {
     const copy = realpathSync(mkdtempSync(join(tmpdir(), 'agent-news-copy-')))
     folders.push(copy)

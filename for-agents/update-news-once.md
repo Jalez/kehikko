@@ -1,0 +1,1 @@
+- A "Kehikot updated" message says each release once per project, even when Kehikot restarts or its version goes back and forth; a release you were told about is never told again.
