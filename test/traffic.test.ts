@@ -19,8 +19,8 @@ import {
   untraced,
   type Unnumbered,
 } from '../server/base/traffic.ts'
-import { parseLsof, parseNettop, ProcessSampler } from '../server/base/trafficProcesses.ts'
-import { parseListeners, parsePs } from '../server/base/processTable.ts'
+import { EVERY_MS, parseLsof, ProcessSampler, QUIET_MS, TREE_MS } from '../server/base/trafficProcesses.ts'
+import { parseListeners, parsePs, runQuiet } from '../server/base/processTable.ts'
 import { owners } from '../server/base/callers.ts'
 import { trackerReason } from '../server/trackers/reading.ts'
 
@@ -289,26 +289,25 @@ describe('the process sampler', () => {
     expect(owner.has(800)).toBe(false)
   })
 
-  const NETTOP = [
-    ',bytes_in,bytes_out,',
-    'bun.601,1000,2000,',
-    'tcp4 127.0.0.1:8020<->*:*,,,',
-    'tcp4 127.0.0.1:8020<->127.0.0.1:55001,10,20,',
-    'tcp4 127.0.0.1:51000<->127.0.0.1:4180,300,400,',
-    'Google Chrome.700,5000,600,',
-    'tcp4 192.168.1.2:52000<->140.82.112.6:443,4000,500,',
-    'tcp6 fe80::1%en0.52001<->2606:4700::6810.443,7,8,',
-    'udp4 *:63738<->*:*,,,',
-    'bun.500,10,10,',
-    'tcp4 127.0.0.1:52100<->127.0.0.1:8020,10,10,',
+  const LSOF = [
+    'p601',
+    'cbun',
+    'PTCP',
+    'n127.0.0.1:8020',
+    'n127.0.0.1:8020->127.0.0.1:55001',
+    'n127.0.0.1:51000->127.0.0.1:4180',
+    'p700',
+    'cGoogle Chrome',
+    'PTCP',
+    'n192.168.1.2:52000->140.82.112.6:443',
+    'n[fe80::1%en0]:52001->[2606:4700::6810]:443',
+    'PUDP',
+    'n*:63738',
+    'p500',
+    'cbun',
+    'PTCP',
+    'n127.0.0.1:52100->127.0.0.1:8020',
   ].join('\n')
-
-  test('nettop’s lines are read', () => {
-    const sockets = parseNettop(NETTOP)
-    expect(sockets).toHaveLength(7)
-    expect(sockets[3]).toEqual({ pid: 700, process: 'Google Chrome', proto: 'tcp', localHost: '192.168.1.2', localPort: 52000, remoteHost: '140.82.112.6', remotePort: 443, bytesIn: 4000, bytesOut: 500 })
-    expect(sockets[4]).toMatchObject({ remoteHost: '2606:4700::6810', remotePort: 443 })
-  })
 
   test('lsof’s fields are read, listeners included; listeners by port', () => {
     const sockets = parseLsof(['p601', 'cbun', 'PTCP', 'n127.0.0.1:8020', 'n127.0.0.1:51000->127.0.0.1:4180'].join('\n'))
@@ -316,6 +315,7 @@ describe('the process sampler', () => {
       [8020, '*', 0],
       [51000, '127.0.0.1', 4180],
     ])
+    expect(parseLsof(LSOF)[4]).toMatchObject({ pid: 700, process: 'Google Chrome', localHost: 'fe80::1%en0', remoteHost: '2606:4700::6810', remotePort: 443 })
     expect(parseListeners(['p601', 'f10', 'n127.0.0.1:8020', 'p500', 'n*:4180'].join('\n'))).toEqual(
       new Map([
         [8020, 601],
@@ -324,46 +324,115 @@ describe('the process sampler', () => {
     )
   })
 
-  test('a look attributes each outgoing connection to its module, once, with no reason; the host’s own on this computer are already recorded', async () => {
+  /** A sampler over the fixtures, counting what it runs. */
+  const sampling = (clock = { at: 1000 }, roots = [{ module: 'kehikot.browser', pid: 600, group: true }]) => {
+    const ran: string[] = []
     const record = new TrafficRecord()
+    let lsof = LSOF
     const sampler = new ProcessSampler({
       record,
       self: 500,
-      now: () => 1000,
-      roots: async () => [{ module: 'kehikot.browser', pid: 600, group: true }],
-      run: async (argv) => (argv[0] === 'ps' ? PS : argv[0] === 'nettop' ? NETTOP : null),
+      now: () => clock.at,
+      roots: async () => roots,
+      run: async (argv) => {
+        ran.push(argv[0]!)
+        return argv[0] === 'ps' ? PS : argv[0] === 'lsof' ? lsof : null
+      },
       name: async (address) => (address === '140.82.112.6' ? 'lb-140-82-112-6-iad.github.com' : null),
     })
+    return { sampler, record, ran, clock, roots, setLsof: (text: string) => (lsof = text) }
+  }
+
+  test('a look attributes each outgoing connection to its module, once, with no reason; the host’s own on this computer are already recorded', async () => {
+    const { sampler, record } = sampling()
     sampler.want()
     sampler.stop()
     const seen = await sampler.look()
-    expect(seen.bytes).toBe(true)
+    expect(seen.bytes).toBe(false)
+    expect(seen.why).toContain('without the bytes')
     expect(seen.connections.map((one) => [one.by, one.process, one.remote, one.port, one.local])).toEqual([
       ['kehikot.browser', 'bun', '127.0.0.1', 4180, true],
       ['kehikot.browser', 'Google Chrome', 'lb-140-82-112-6-iad.github.com', 443, false],
       ['kehikot.browser', 'Google Chrome', '2606:4700::6810', 443, false],
     ])
+    expect(seen.connections[0]!.bytesIn).toBeUndefined()
     const rows = record.read(0, 10).calls
     expect(rows).toHaveLength(3)
-    expect(rows[1]).toMatchObject({ by: 'kehikot.browser', via: 'process', side: 'seen', reported: 'sampled', reason: null, kind: 'tcp', host: 'lb-140-82-112-6-iad.github.com:443', bytesIn: 4000 })
+    expect(rows[1]).toMatchObject({ by: 'kehikot.browser', via: 'process', side: 'seen', reported: 'sampled', reason: null, kind: 'tcp', host: 'lb-140-82-112-6-iad.github.com:443' })
     /* The same connections at the next look are not new. */
     await sampler.look()
     expect(record.newest).toBe(3)
   })
 
-  test('without nettop it lists connections without bytes, and says so', async () => {
+  test('it never runs nettop: one lsof a look, and the process tree once in TREE_MS', async () => {
+    const { sampler, ran, clock } = sampling()
+    await sampler.look()
+    clock.at += EVERY_MS
+    await sampler.look()
+    clock.at += EVERY_MS
+    await sampler.look()
+    expect(ran).toEqual(['ps', 'lsof', 'lsof', 'lsof'])
+    clock.at += TREE_MS
+    await sampler.look()
+    expect(ran.slice(4)).toEqual(['ps', 'lsof'])
+  })
+
+  test('a module’s root that changed reads the process tree again at once', async () => {
+    const { sampler, ran, roots } = sampling()
+    await sampler.look()
+    roots[0] = { module: 'kehikot.browser', pid: 601, group: false }
+    await sampler.look()
+    expect(ran).toEqual(['ps', 'lsof', 'ps', 'lsof'])
+  })
+
+  test('looks that find the same connections to other computers wait longer, up to QUIET_MS; a change there looks again soon', async () => {
+    const { sampler, setLsof, record } = sampling()
+    await sampler.look()
+    expect(sampler.next).toBe(EVERY_MS)
+    await sampler.look()
+    expect(sampler.next).toBe(EVERY_MS * 2)
+    await sampler.look()
+    expect(sampler.next).toBe(EVERY_MS * 4)
+    for (let i = 0; i < 5; i++) await sampler.look()
+    expect(sampler.next).toBe(QUIET_MS)
+    /* A call on this computer that came and went does not hurry the next look, and is still recorded. */
+    setLsof(LSOF.replace('n127.0.0.1:51000->127.0.0.1:4180', 'n127.0.0.1:51009->127.0.0.1:4180'))
+    await sampler.look()
+    expect(sampler.next).toBe(QUIET_MS)
+    expect(record.newest).toBe(4)
+    setLsof(LSOF.replace('n192.168.1.2:52000->140.82.112.6:443', 'n192.168.1.2:52009->140.82.112.6:443'))
+    await sampler.look()
+    expect(sampler.next).toBe(EVERY_MS)
+  })
+
+  test('lsof’s answer counts even when it exits with an error, as it does when one of the pids has no socket', async () => {
+    const asked: { argv: string[]; printed: boolean }[] = []
     const sampler = new ProcessSampler({
       record: new TrafficRecord(),
       self: 500,
       roots: async () => [{ module: 'kehikot.browser', pid: 600, group: true }],
-      run: async (argv) => (argv[0] === 'ps' ? PS : argv[0] === 'lsof' ? ['p700', 'cGoogle Chrome', 'PTCP', 'n192.168.1.2:52000->140.82.112.6:443'].join('\n') : null),
+      run: async (argv, how) => {
+        asked.push({ argv, printed: how?.printed === true })
+        return argv[0] === 'ps' ? PS : LSOF
+      },
       name: async () => null,
     })
+    expect((await sampler.look()).connections).toHaveLength(3)
+    expect(asked.map((one) => [one.argv[0], one.printed])).toEqual([
+      ['ps', false],
+      ['lsof', true],
+    ])
+    /* With a real program: `lsof` exits 1 for a pid that has no socket, and its answer is still read. */
+    expect(await runQuiet(['sh', '-c', 'echo p1; exit 1'])).toBeNull()
+    expect(await runQuiet(['sh', '-c', 'echo p1; exit 1'], { printed: true })).toBe('p1\n')
+    expect(await runQuiet(['sh', '-c', 'exit 1'], { printed: true })).toBeNull()
+  })
+
+  test('without ps it says connections cannot be told apart, and lists none', async () => {
+    const sampler = new ProcessSampler({ record: new TrafficRecord(), self: 500, roots: async () => [], run: async () => null, name: async () => null })
     const seen = await sampler.look()
-    expect(seen.bytes).toBe(false)
-    expect(seen.why).toContain('without the bytes')
-    expect(seen.connections).toHaveLength(1)
-    expect(seen.connections[0]!.bytesIn).toBeUndefined()
+    expect(seen.connections).toEqual([])
+    expect(seen.why).toContain('(ps)')
   })
 })
 
