@@ -75,3 +75,10 @@ test('a violation says where, stably: named ancestors, the element, its words wi
   expect(one!.where).toContain('[role="progressbar"]')
   expect(one!.where).not.toMatch(/\d/)
 })
+
+test('an element axe could not hand over is said by its selector with ids and classes masked, the same every run', async () => {
+  const { axeSaid } = await import('./invariants.js')
+  expect(axeSaid('#space-row-sales')).toBe(axeSaid('#space-row-support\\/tools\\/drafting'))
+  expect(axeSaid('#space-row-sales')).toBe('axe-target #…')
+  expect(axeSaid('.max-w-12 > p')).toBe('axe-target .… > p')
+})

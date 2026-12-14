@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { TERM_GRACE_MS, type Runnable } from './launch.ts'
+import { PREVIOUS } from './moduleBundles.ts'
 
 /**
  * Restarting a module this host did not start — only when the host can prove
@@ -22,7 +23,8 @@ import { TERM_GRACE_MS, type Runnable } from './launch.ts'
  * claim than "stop what I started", and this does not make that claim. A port
  * names nothing; anything can be listening there. What is checked instead is
  * WHERE the listener is running from: its working directory must be the
- * registration's `dir`, or inside it — the directory the person named, holding
+ * registration's `dir`, or inside it (or the earlier generation of it an
+ * update moved aside, `generationsOf`) — the directory the person named, holding
  * the `run.sh` this host would run, which is where every module's dev server
  * runs from. A program on that port running from anywhere else is refused with
  * a sentence, and nothing is signalled.
@@ -94,6 +96,30 @@ export function within(path: string, root: string): boolean {
 }
 
 /**
+ * Where the module may be running from: its registered directory, and the
+ * earlier generation of it an update moved aside.
+ *
+ * An update of an installed module swaps folders (`swap` in `moduleBundles.ts`):
+ * `installed/<id>/` is renamed to `installed/.previous/<id>/` and the new
+ * version takes its name. A module set to keep running is not stopped for that,
+ * and a running process's working directory follows the rename — so the
+ * Terminal a person has open runs from `.previous/<id>` until it is restarted.
+ * That is still the module, and refusing it left no way to restart it at all.
+ *
+ * Only that one sibling, named by the swap's own rule: the module's folder
+ * name under `.previous/` next to it. Anything else is still elsewhere.
+ */
+export function generationsOf(dir: string): string[] {
+  const full = resolve(dir)
+  return [full, join(dirname(full), PREVIOUS, basename(full))]
+}
+
+/** Whether `path` is the module's directory, an earlier generation of it (`generationsOf`), or inside one. */
+export function withinModule(path: string, dir: string): boolean {
+  return generationsOf(dir).some((one) => within(path, one))
+}
+
+/**
  * Whether the program on `run`'s port is the module, without touching it.
  *
  *  - `nothing`: nothing is listening.
@@ -130,7 +156,7 @@ export async function proveListener(run: Runnable, os: Processes): Promise<Proof
   if (pid === null) return { kind: 'nothing' }
 
   const cwd = await os.cwdOf(pid)
-  if (cwd === null || !within(cwd, run.dir)) {
+  if (cwd === null || !withinModule(cwd, run.dir)) {
     return unproven(`the program listening on port ${run.port} is not running from ${run.dir}.`, 'elsewhere')
   }
 
@@ -144,7 +170,7 @@ export async function proveListener(run: Runnable, os: Processes): Promise<Proof
      and running from elsewhere means the group is more than the module. */
   if (pgid !== pid) {
     const leader = await os.cwdOf(pgid)
-    if (leader !== null && !within(leader, run.dir)) {
+    if (leader !== null && !withinModule(leader, run.dir)) {
       return unproven(`the program on port ${run.port} shares a process group with something not running from ${run.dir}.`, 'group')
     }
   }
