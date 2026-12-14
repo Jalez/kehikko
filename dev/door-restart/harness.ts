@@ -4,7 +4,11 @@
  * initialize, open GET /mcp, tools/list. Then the host is restarted under them (front down, SIGTERM,
  * new host, front up) and each session reconnects at once, as Claude Code does after its stream drops.
  *
- *   bun harness.ts <host checkout> <front binary> [sessions]
+ *   RESTARTS=5 bun harness.ts <host checkout> <front binary> [sessions]
+ *
+ * tools/list is tried as Claude Code 2.1.346 tries it (its logs: "tools/list failed (ECONNRESET…); retrying in
+ * 250ms", then 500ms, then "Failed to fetch tools"): three times, and a session that fails all three has lost its
+ * tools until somebody types /mcp reconnect.
  */
 import { spawn, type Subprocess } from 'bun'
 import { mkdtempSync, mkdirSync, openSync } from 'node:fs'
@@ -104,7 +108,17 @@ async function connect(c: Client): Promise<void> {
     fetch(URL_, { headers: { accept: 'text/event-stream', ...(c.session ? { 'mcp-session-id': c.session } : {}) }, signal: ctl.signal })
       .then(async (r) => { for await (const _ of r.body ?? []) {} })
       .catch((e) => { if (!ctl.signal.aborted) say(`client ${c.id} stream: ${e.code ?? e.message}`) })
-    const list = await post(c.session, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    let list: Awaited<ReturnType<typeof post>> | null = null
+    for (const wait of [250, 500, -1]) {
+      try {
+        list = await post(c.session, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+        break
+      } catch (e) {
+        if (wait < 0) throw e
+        await Bun.sleep(wait)
+      }
+    }
+    if (!list) throw new Error('tools/list: no answer')
     if (list.status !== 200) throw new Error(`tools/list ${list.status} ${list.text.slice(0, 120)}`)
     const m = /\{"jsonrpc".*\}/.exec(list.text)
     c.tools = (JSON.parse(m ? m[0] : list.text).result?.tools ?? []).length
@@ -120,19 +134,27 @@ await startHost()
 await Promise.all(clients.map(connect))
 console.log(`before: ${clients.filter((c) => c.tools > 0).length}/${SESSIONS} have tools`)
 
-/* The restart. Clients notice their streams drop and reconnect at once, all together. */
-for (const c of clients) c.stream?.abort()
-await stopHost()
-if (process.env.NOKEEP) KEEP = false
-const reconnecting = Promise.all(clients.map(async (c) => { c.tools = -1; c.failures = []; await connect(c) }))
-await Bun.sleep(300)
-await startHost()
-await reconnecting
-
-const lost = clients.filter((c) => c.tools <= 0)
-console.log(`after: ${SESSIONS - lost.length}/${SESSIONS} have tools; ${lost.length} lost them`)
-for (const e of events.slice(0, 40)) console.log(e)
+const RESTARTS = Number(process.env.RESTARTS ?? 1)
+const lostPer: number[] = []
+for (let r = 1; r <= RESTARTS; r++) {
+  /* The restart. Clients notice their streams drop and reconnect at once, all together. */
+  for (const c of clients) c.stream?.abort()
+  await stopHost()
+  if (process.env.NOKEEP) KEEP = false
+  const reconnecting = Promise.all(clients.map(async (c) => { c.tools = -1; c.failures = []; await connect(c) }))
+  await Bun.sleep(300)
+  await startHost()
+  await reconnecting
+  const lost = clients.filter((c) => c.tools <= 0)
+  lostPer.push(lost.length)
+  console.log(`restart ${r}: ${SESSIONS - lost.length}/${SESSIONS} have tools; ${lost.length} lost them`)
+  /* A session that lost them gets them back the way the person does it, so the next restart starts whole. */
+  await Promise.all(lost.map(connect))
+}
+const lostTotal = lostPer.reduce((a, b) => a + b, 0)
+console.log(`over ${RESTARTS} restarts: ${lostTotal} session losses (${lostPer.join(', ')})`)
+for (const e of events.slice(0, 10)) console.log(e)
 await stopHost()
 front.kill()
 console.log(`logs in ${root}`)
-process.exit(lost.length ? 1 : 0)
+process.exit(lostTotal ? 1 : 0)
