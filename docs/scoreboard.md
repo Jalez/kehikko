@@ -16,7 +16,7 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 |---|---|---|---|---|
 | Idle requests a minute | 150 live idle (the person's reading); 293 live with 12 agents at work | **0.15** | 1000 | POLLING TO PUSH |
 | Idle CPU, every Kehikot process | 1.5 % CI host + 8 modules; 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
-| Idle wakes a minute | 4,622 CI (Linux, host + 8 modules) | **6** | 770 | POLLING TO PUSH |
+| Idle wakes a minute | re-baselining: every thread, 60 s after start (the first reading, 4,622, counted main threads during the start's GC tail) | **100** with a page open, **0–6** with nothing open | to the floor | POLLING TO PUSH |
 | Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
 | Cold start (host → open kehikko up) | 3.0 s live median, 17.8 s p95 (31 starts); 748 ms CI | **300 ms**, p95 600 ms | 10 / 30 | PERFORMANCE › Startup and memory |
 | Module start (started → answering) | 370 ms CI | **30 ms** | 12 | ONE PROCESS |
@@ -52,9 +52,11 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 Each quality's `measure` in `scoreboard.json` says it in full. In short:
 
 - Idle, memory, cold and module start: `dev/perf/bench.mjs` with `ENGINES=http`: a scratch host with 8 official
-  modules installed by the host's own install, five cold starts, each followed by `IDLE_HTTP_MS` (20 s) left alone with
-  a page's `/host/watch` stream open. It counts every call in the host's record of traffic, the CPU and memory of the
-  host and every module, and on Linux their wakes (voluntary context switches, `dev/perf/procs.mjs`).
+  modules installed by the host's own install, cold starts each followed, from 60 s after the host started
+  (`IDLE_AFTER_MS`, past the start's GC tail), by `IDLE_HTTP_MS` (30 s on CI) left alone with a page's `/host/watch`
+  stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
+  and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
+  scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
 - Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the

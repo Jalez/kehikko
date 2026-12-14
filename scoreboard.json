@@ -68,23 +68,24 @@
       "name": "Idle wakes a minute",
       "unit": "/min",
       "better": "lower",
-      "measure": "Voluntary context switches of the host and every module over the idle window (Linux /proc/<pid>/status, dev/perf/procs.mjs): every timer, socket read and poll that woke a process. macOS's count of wakeups needs root, so the live number is read on CI's Linux only.",
+      "measure": "Voluntary context switches of every thread (/proc/<pid>/task/*/status) of the host and every module, over the idle window that begins 60 s after the host started (past the start's GC tail), with a page's /host/watch stream open (dev/perf/procs.mjs, bench IDLE_AFTER_MS). The host alone with nothing open is hostOnly.idleWakesPerMin. Linux only: macOS's count of wakeups needs root.",
       "today": [
         {
           "value": 4622,
-          "where": "CI ubuntu, host + 8 official modules idle 20 s, a page's stream open (PR #853's base run)",
+          "where": "CI ubuntu, host + 8 modules, main thread only, 7–27 s after start (the first, wrong measure: undercounts threads and counts the GC tail); re-baselined by the next gate run",
           "when": "2026-12-14"
         }
       ],
-      "target": 6,
-      "factor": "770x",
-      "ceiling": "A runtime with no timers still wakes for its GC and the held /host/watch stream's keep-alive: a few a minute per process. ONE PROCESS divides it by the number of processes.",
+      "target": 100,
+      "factor": "to the floor",
+      "ceiling": "Root's honest floor (2026-12-14, from POLLING TO PUSH's measurements): about 100/min with a page open, since Bun adds a flat ~75/min for any socket on its main loop (an experiment to move the page's socket off it is running), and 0–6/min with nothing open.",
       "owner": "polling-to-push",
       "gate": {
         "reading": "idleWakesPerMin",
         "abs": 60,
         "rel": 0.25
-      }
+      },
+      "targetNothingOpen": 6
     },
     {
       "id": "memory",

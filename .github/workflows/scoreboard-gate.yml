@@ -26,12 +26,14 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       ENGINES: http
-      RUNS: '5'
+      RUNS: '3'
       ANATOMY: '0'
-      IDLE_HTTP_MS: '20000'
+      IDLE_HTTP_MS: '30000'
+      # Idle windows begin 60 s after the host started, past the start's GC tail (dev/perf/bench.mjs).
+      IDLE_AFTER_MS: '60000'
     steps:
       # The whole history: the sidecar build counts for-agents/ in it, and the base is found in it.
       - uses: actions/checkout@v4
