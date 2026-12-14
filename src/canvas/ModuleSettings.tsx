@@ -1,6 +1,7 @@
 import { Cable, FileJson, Lock, Plus, Settings as Gear, SlidersHorizontal, X } from 'lucide-react'
 import { ModeChoice, useDevelopment } from './Development.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -541,16 +542,26 @@ export function ModuleSettingsDialog({
   )
 }
 
-/** How wide the header this is drawn in is, as a menu mode, kept as it is resized. */
+/**
+ * How wide the header this is drawn in is, as a menu mode, kept as it is resized. Read from the observer's entry and
+ * never from `offsetWidth` as it mounts: that read forced a layout in every header's mount, one after another, in
+ * the press that switches a kehikko (`dev/perf/trace-summary.mjs`). The observer answers after layout and before
+ * the paint, and `flushSync` draws its answer in that same frame, so a narrow header never shows the wide one first.
+ */
 function useHeaderMode(anchor: RefObject<HTMLElement | null>): MenuMode {
   const [mode, setMode] = useState<MenuMode>('words')
   useLayoutEffect(() => {
     const header = anchor.current?.closest<HTMLElement>('.container-grip')
     if (!header) return
-    const measure = () => setMode(modeFor(header.offsetWidth || null))
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const watching = new ResizeObserver(measure)
+    if (typeof ResizeObserver === 'undefined') {
+      setMode(modeFor(header.offsetWidth || null))
+      return
+    }
+    const watching = new ResizeObserver(([entry]) => {
+      const width = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? 0
+      const next = modeFor(Math.round(width) || null)
+      flushSync(() => setMode(next))
+    })
     watching.observe(header)
     return () => watching.disconnect()
   }, [anchor])

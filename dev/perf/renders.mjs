@@ -127,6 +127,15 @@ const PROBE = () => {
     }).observe(document, { childList: true, subtree: true })
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchRemovals)
   else watchRemovals()
+  /* How long each removal itself takes, without a profiler: the slow ones (over 2 ms), with what was removed. */
+  const removeChild = Node.prototype.removeChild
+  Node.prototype.removeChild = function (child) {
+    const begun = performance.now()
+    const done = removeChild.call(this, child)
+    const took = performance.now() - begun
+    if (took > 2) counts.removed.push({ ...(describe(child) ?? { what: String(child?.nodeName), nodes: 0, iframes: 0 }), took: Math.round(took * 10) / 10 })
+    return done
+  }
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) counts.long.push(Math.round(entry.duration))
@@ -192,7 +201,7 @@ const read = (page) =>
     const p95 = sorted.length ? Math.round(sorted[Math.floor(sorted.length * 0.95)]) : 0
     /* A frame later than 1.5 intervals of 60 Hz missed at least one. */
     const dropped = frames.filter((ms) => ms > 25).length
-    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
+    return { frames: { count: frames.length, p95, dropped, worst: Math.round(sorted.at(-1) ?? 0) }, inp: Math.max(0, ...events), removed: [...removed].sort((a, b) => (b.took ?? 0) - (a.took ?? 0) || b.nodes - a.nodes).slice(0, 8), renders, commits, under: Object.entries(under).sort((a, b) => b[1] - a[1]), top: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 50), long: { count: long.length, total: long.reduce((a, b) => a + b, 0), max: Math.max(0, ...long) } }
   })
 const settled = (page) =>
   page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 30 }).catch(() => {})
@@ -207,7 +216,7 @@ const phase = async (page, name, run, results) => {
   if (tracing) await browser.stopTracing()
   const counted = await read(page)
   results[name] = { ms, ...counted }
-  if (counted.removed.length) log(`    removed: ${counted.removed.map((one) => `${one.what} ${one.nodes} nodes${one.iframes ? `, ${one.iframes} iframes` : ''}`).join('; ')}`)
+  if (counted.removed.length) log(`    removed: ${counted.removed.map((one) => `${one.what} ${one.nodes} nodes${one.iframes ? `, ${one.iframes} iframes` : ''}${one.took ? `, removeChild took ${one.took} ms` : ''}`).join('; ')}`)
   log(`  ${name}: ${ms} ms, frames ${counted.frames.count} (${counted.frames.dropped} dropped, p95 ${counted.frames.p95} ms), input→paint ${counted.inp} ms, ${counted.renders} renders in ${counted.commits} commits, long tasks ${counted.long.count} (${counted.long.total} ms, max ${counted.long.max})`)
 }
 
