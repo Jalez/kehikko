@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ORCHESTRATION, parentDigest, wakePace, type DigestFact } from 'kehikot-module-protocol'
+import { ORCHESTRATION, heartbeatAfterMs, parentDigest, wakePace, type DigestFact } from 'kehikot-module-protocol'
 
 import { HOLD_MOST_MS, QUIET_MS, SAME_NEWS_MS, WakeFold, folded, ofItsBudget, wakesAlone, weigh, type MessageKind, type Weighed } from '../server/agents/orchestrator/wakeRules.ts'
 import { isNews } from '../server/agents/orchestrator/wakeNews.ts'
@@ -112,6 +112,8 @@ describe('rule 4: every wake says what changed, one line per item', () => {
 
 interface LoggedFact extends DigestFact {
   messageKind?: MessageKind | null
+  /** The watcher's event key, where the line alone does not give it (a sub-space's turn and its streak). */
+  key?: string
 }
 interface Log {
   wakes: { n: number; at: number; facts: LoggedFact[] }[]
@@ -119,18 +121,22 @@ interface Log {
   depth: Record<string, number>
 }
 
-const LOG = JSON.parse(readFileSync(join(import.meta.dir, 'fixtures/root-wakes-2026-12-14.json'), 'utf8')) as Log
+const logOf = (name: string): Log => JSON.parse(readFileSync(join(import.meta.dir, 'fixtures', name), 'utf8')) as Log
+const LOG = logOf('root-wakes-2026-12-14.json')
+const AFTERNOON = logOf('root-wakes-2026-12-14-afternoon.json')
 
 /** An event's key, as the watcher makes it. */
 const keyOf = (fact: LoggedFact): string =>
-  fact.kind === 'run-finished' ? `run-finished:${fact.start}` : fact.kind === 'child-report' ? `child-report:${fact.message}` : fact.kind === 'thread-reply' ? `thread-reply:${fact.message}` : `${fact.kind}:${fact.queued ?? ''}`
+  fact.key ?? (fact.kind === 'run-finished' ? `run-finished:${fact.start}` : fact.kind === 'child-report' ? `child-report:${fact.message}` : fact.kind === 'thread-reply' ? `thread-reply:${fact.message}` : `${fact.kind}:${fact.queued ?? ''}`)
 
 interface Rules {
-  /** Rule 1: whether a fact of this run is told at all at that moment. */
-  told(fact: LoggedFact, at: number): boolean
+  /** Rule 1: whether a fact of this run is told at all at that moment, by the log's closes and depths. */
+  told(log: Log, fact: LoggedFact, at: number): boolean
   weigh(items: readonly Weighed[], saidLately: (fact: DigestFact) => boolean): { facts: DigestFact[]; wakes: number }
   quietMs: number
   folds: boolean
+  /** Whether what rides along is sent with the heartbeat (`heartbeatAfterMs` after the last wake, never backing off here: the most it can send). */
+  heartbeat: boolean
 }
 
 /** The rules before this change: every run's event, every news kind wakes but a thread's message, nothing folded. */
@@ -139,14 +145,16 @@ const BEFORE: Rules = {
   weigh: (items) => ({ facts: items.map((one) => one.fact), wakes: items.filter((one) => isNews(one.fact) && one.fact.kind !== 'thread-reply').length }),
   quietMs: 0,
   folds: false,
+  heartbeat: false,
 }
 
 /** The rules now: `ofItsBudget`, `weigh`, `WakeFold` — the watcher's own. */
 const AFTER: Rules = {
-  told: (fact, at) => fact.start === undefined || ofItsBudget({ id: Number(fact.start), depth: LOG.depth[fact.start] ?? 1 }, new Set(Object.entries(LOG.closed).filter(([, when]) => when <= at).map(([id]) => Number(id)))),
+  told: (log, fact, at) => fact.start === undefined || ofItsBudget({ id: Number(fact.start), depth: log.depth[fact.start] ?? 1 }, new Set(Object.entries(log.closed).filter(([, when]) => when <= at).map(([id]) => Number(id)))),
   weigh,
   quietMs: QUIET_MS,
   folds: true,
+  heartbeat: true,
 }
 
 /**
@@ -154,14 +162,21 @@ const AFTER: Rules = {
  * what is weighed, the quiet period, then the protocol's pace (one a minute, twenty an hour). What did not wake waits
  * for the next wake. The wakes sent, with their lines.
  */
-function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[] }[] {
+function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[]; heart: boolean }[] {
   const fold = new WakeFold(rules.quietMs)
-  const sent: { at: number; facts: DigestFact[] }[] = []
+  const sent: { at: number; facts: DigestFact[]; heart: boolean }[] = []
   let pending: Weighed[] = []
   const look = (now: number): number | null => {
     const { facts, wakes } = rules.weigh(pending, (fact) => rules.folds && fold.saidLately(0, fact, now))
     if (!wakes) {
       fold.clear(0)
+      /* The heartbeat: what rode along goes once it is due, and only with news (`wakeNews.ts`). */
+      if (!rules.heartbeat || !facts.some(isNews)) return null
+      const due = (sent.at(-1)?.at ?? log.wakes[0]!.at) + heartbeatAfterMs(true, 0)!
+      if (now < due) return due
+      sent.push({ at: now, facts, heart: true })
+      fold.sent(0, facts, now)
+      pending = []
       return null
     }
     const gate = fold.gate(0, pending.map((one) => one.key), now)
@@ -170,7 +185,7 @@ function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[] }[] {
     const pace = wakePace({ lastWakeAt: sent.at(-1)?.at ?? null, wakesLastHour: hour.length, now })
     if (pace.act === 'merge') return pace.at
     if (pace.act === 'capped') return hour[0]!.at + 3_600_000 + 1
-    sent.push({ at: now, facts })
+    sent.push({ at: now, facts, heart: false })
     fold.sent(0, facts, now)
     pending = []
     return null
@@ -186,7 +201,7 @@ function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[] }[] {
     }
     const wake = log.wakes[i++]!
     for (const fact of wake.facts) {
-      if (!rules.told(fact, wake.at)) continue
+      if (!rules.told(log, fact, wake.at)) continue
       const { messageKind, ...digest } = fact
       pending.push({ fact: digest, key: keyOf(fact), ...(messageKind ? { kind: messageKind } : {}) })
     }
@@ -208,11 +223,13 @@ describe('replay: Root’s wakes #100 to #136 of 2026-12-14', () => {
     expect(before).toHaveLength(37)
   })
 
-  test('the new rules: 18 wakes, each with something for Root', () => {
+  test('the new rules: 21 wakes, 18 with something for Root and 3 heartbeats carrying what rode along', () => {
     const saved = before.length - after.length
-    console.log(`wakes #100–#136: ${before.length} before, ${after.length} after; ${saved} fewer, about ${((saved * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's at ${Math.round(TOKENS_A_WAKE / 1000)}k a wake`)
-    expect(after).toHaveLength(18)
-    for (const wake of after) expect(weigh(wake.facts.map((fact) => ({ fact, key: keyOf(fact), kind: 'report' }))).wakes).toBeGreaterThan(0)
+    const hearts = after.filter((one) => one.heart)
+    console.log(`wakes #100–#136: ${before.length} before, ${after.length} after (${hearts.length} of them the heartbeat); ${saved} fewer, about ${((saved * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's at ${Math.round(TOKENS_A_WAKE / 1000)}k a wake`)
+    expect(after).toHaveLength(21)
+    expect(hearts).toHaveLength(3)
+    for (const wake of after.filter((one) => !one.heart)) expect(weigh(wake.facts.map((fact) => ({ fact, key: keyOf(fact), kind: 'report' }))).wakes).toBeGreaterThan(0)
   })
 
   test('run 35, closed hours before, is never said; and no line is said twice', () => {
@@ -229,5 +246,36 @@ describe('replay: Root’s wakes #100 to #136 of 2026-12-14', () => {
 
   test('one pace for both: no wake comes within a minute of the one before', () => {
     for (let n = 1; n < after.length; n += 1) expect(after[n]!.at - after[n - 1]!.at).toBeGreaterThanOrEqual(ORCHESTRATION.WAKE_EVERY_MS)
+  })
+})
+
+describe('replay: Root’s wakes #137 to #210 of 2026-12-14, the afternoon', () => {
+  const before = replay(AFTERNOON, BEFORE)
+  const after = replay(AFTERNOON, AFTER)
+  const only = (wake: { facts: readonly DigestFact[] }) => wake.facts.length > 0 && wake.facts.every((fact) => fact.kind === 'run-finished')
+
+  test('the old rules replay the log as it was: 74 wakes, 37 of them only runs’ turns ending', () => {
+    expect(before).toHaveLength(74)
+    expect(AFTERNOON.wakes.filter(only)).toHaveLength(37)
+  })
+
+  test('a run that ends turn after turn with nothing for its parent (run 36, #208 to #210) wakes nobody', () => {
+    const at = (n: number) => AFTERNOON.wakes.find((one) => one.n === n)!.at
+    const then = after.filter((one) => one.at >= at(208) && one.at < at(210) + QUIET_MS + ORCHESTRATION.WAKE_EVERY_MS)
+    expect(then).toEqual([])
+  })
+
+  test('turns’ ends alone come at most with the heartbeat, every half hour or less often, one line each', () => {
+    const hearts = after.filter((one) => one.heart)
+    console.log(`wakes #137–#210: ${before.length} before, ${after.length} after (${hearts.length} of them the heartbeat); ${before.length - after.length} fewer, about ${(((before.length - after.length) * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's`)
+    for (let n = 1; n < hearts.length; n += 1) expect(hearts[n]!.at - hearts[n - 1]!.at).toBeGreaterThanOrEqual(ORCHESTRATION.HEARTBEAT_MS)
+    for (const wake of after) expect(new Set(wake.facts.map((fact) => JSON.stringify(fact))).size).toBe(wake.facts.length)
+    expect(after.filter((one) => !one.heart && weigh(one.facts.map((fact) => ({ fact, key: keyOf(fact), kind: 'report' }))).wakes === 0)).toEqual([])
+  })
+
+  test('nothing for Root is lost: every report, question and freed limit of the log is said', () => {
+    const forRoot = AFTERNOON.wakes.flatMap((one) => one.facts).filter((fact) => fact.kind === 'child-report' || fact.kind === 'limit-freed' || (fact.kind === 'thread-reply' && (fact.messageKind === 'report' || fact.messageKind === 'question')))
+    const said = new Set(after.flatMap((one) => one.facts.map((fact) => (fact.kind === 'limit-freed' ? 'limit' : fact.message))))
+    for (const fact of forRoot) expect(said.has(fact.kind === 'limit-freed' ? 'limit' : fact.message)).toBe(true)
   })
 })
