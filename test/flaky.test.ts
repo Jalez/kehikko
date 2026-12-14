@@ -30,6 +30,12 @@ describe('the failed tests of a run', () => {
     ])
   })
 
+  test('on GitHub, where bun puts each file in a log group', () => {
+    expect(parseFailures('##[group]test/connections-browser.test.ts:\n(fail) Providers & Consumers is drawn, says what is off, and fits [56241.83ms]\n##[endgroup]')).toEqual([
+      { file: 'test/connections-browser.test.ts', name: 'Providers & Consumers is drawn, says what is off, and fits' },
+    ])
+  })
+
   test('a run that failed with no (fail) line names none', () => {
     expect(parseFailures('src/x.ts(3,1): error TS2304: Cannot find name')).toEqual([])
   })
