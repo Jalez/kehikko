@@ -14,7 +14,6 @@ import {
 
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
-import type { FactsAnswer } from './factsCache.ts'
 
 /**
  * Whose turn each step of an epic is (`steps.status`, protocol 2.119.0), worked out on EVERY ask and kept
@@ -269,6 +268,12 @@ export async function askFacts(
   ms: number,
 ): Promise<FactsSaid> {
   return (await askFactsAnswer(deps, one, ms)).said
+}
+
+/** One ask's answer, and the conversation its module says the token is (`sessionIdOf`), when it says. */
+export interface FactsAnswer {
+  said: FactsSaid
+  session: string | null
 }
 
 /** `askFacts`, with the conversation its module says the token is (`sessionIdOf`) when it says one: what `FactsCache` keys a report by. */

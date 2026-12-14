@@ -1,6 +1,6 @@
 import { reportedSession } from 'kehikot-module-protocol'
 
-import type { FactsSaid } from './stepStatus.ts'
+import type { FactsAnswer, FactsSaid } from './stepStatus.ts'
 
 /**
  * What the agent modules said of their conversations (`facts` beside the recorded place, protocol 2.114.0), held
@@ -25,12 +25,7 @@ import type { FactsSaid } from './stepStatus.ts'
 /** How long an answer stands when no report says its conversation moved. */
 export const KEEP_MS = 5 * 60_000
 
-/** One ask's answer, and the conversation its module says the token is (`sessionIdOf`), when it says. */
-export interface FactsAnswer {
-  said: FactsSaid
-  session: string | null
-}
-
+export type { FactsAnswer }
 export type FactsAsk = (one: { module: string; token: string; project: string }, ms: number) => Promise<FactsAnswer>
 
 interface Kept {
