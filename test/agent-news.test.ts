@@ -174,3 +174,67 @@ describe('a session that starts later', () => {
     expect(newsWords(messages.all(thesis), now)).toBe('')
   })
 })
+
+/**
+ * #890, as its issue tells it: the same "Kehikot updated" lines reached a conversation seven times in a row (reports
+ * #3615–#3627, one every other id), after the one real notice earlier that day (#3495). Two hosts on one frame.sqlite
+ * (the app and a host run from a checkout, or the old one and the new one across a restart) each record the version
+ * they run under the one key: back says nothing, forward says the same lines again, at every look.
+ */
+describe('#890: one notice per release a project was not told about', () => {
+  const old: HostChanges = { version: '11.0.0', changes: [{ version: '11.0.0', lines: ['eleven'] }] }
+  const updated: HostChanges = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['read_orchestration keeps runs through a restart'] }] }
+
+  test('two hosts at two versions, looking in turn, tell each project once', () => {
+    host = old
+    look()
+    const root = session('root')
+    for (let turn = 0; turn < 8; turn += 1) {
+      host = updated
+      look()
+      now += 60_000
+      host = old
+      look()
+      now += 60_000
+    }
+    for (const each of [thesis, other]) expect(bodies(each, root).filter((one) => one.includes('read_orchestration keeps runs'))).toHaveLength(1)
+  })
+
+  test('a release told once is not told again after a pin back and forward', () => {
+    host = old
+    look()
+    host = updated
+    expect(look()).toEqual([thesis, other])
+    host = old
+    expect(look()).toEqual([])
+    host = updated
+    expect(look()).toEqual([])
+  })
+
+  test('the next release is still said, and only it (from #894)', () => {
+    host = old
+    look()
+    const told = { version: '12.0.0', changes: [...updated.changes, ...old.changes] }
+    host = told
+    expect(look()).toEqual([thesis, other])
+    host = old
+    look()
+    host = { version: '13.0.0', changes: [{ version: '13.0.0', lines: ['thirteen'] }, ...told.changes] }
+    expect(look()).toEqual([thesis, other])
+    const last = bodies(thesis, session('later')).at(-1)!
+    expect(last).toContain('thirteen')
+    expect(last).not.toContain('read_orchestration keeps')
+  })
+
+  test('what was told survives a restart: it is kept in frame.sqlite', () => {
+    host = old
+    look()
+    host = updated
+    look()
+    host = old
+    look()
+    expect(db.query<{ n: number }, []>('select count(*) as n from agent_news_told').get()?.n).toBeGreaterThan(0)
+    host = updated
+    expect(look()).toEqual([])
+  })
+})
