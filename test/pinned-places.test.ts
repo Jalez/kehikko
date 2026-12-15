@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { createCanvas, deleteCanvas, listCanvases, open } from '../server/projects/canvases.ts'
-import { epicFile, epicsDir } from '../server/base/hostData.ts'
+import { epicsDir } from '../server/base/hostData.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { editPinnedPlaces, ensurePinnedPlaces, readPinnedPlaces } from '../server/projects/pinnedPlaces.ts'
+import { editSpaces } from '../server/projects/spaces.ts'
 import { addProject, forgetDescribed, forgetProject, type Project } from '../server/projects/projects.ts'
 import { planJump, sameView, type Place } from '../src/shared/jump.ts'
 import {
@@ -16,8 +17,10 @@ import {
   movedBy,
   movedOnto,
   normalTarget,
+  followPin,
   pinEditSchema,
   pinnedHere,
+  PINNED_SAYS,
   PINNED_MAX,
   placeOf,
   resolvePin,
@@ -107,6 +110,7 @@ describe('the rules', () => {
   test('the wire takes a pin, an unpin or an order, and nothing else', () => {
     expect(pinEditSchema.safeParse({ pin: { project: 1, kehikko: 'k', epic: null, scope: 'epic', parts: [] } }).success).toBe(true)
     expect(pinEditSchema.safeParse({ unpin: 3 }).success).toBe(true)
+    expect(pinEditSchema.safeParse({ repin: 3 }).success).toBe(true)
     expect(pinEditSchema.safeParse({ order: [3, 1] }).success).toBe(true)
     expect(pinEditSchema.safeParse({ pin: { project: 1, kehikko: 'k', epic: null, scope: 'epic', parts: [], label: '<b>' } }).success).toBe(false)
     expect(pinEditSchema.safeParse({ unpin: 3, order: [] }).success).toBe(false)
@@ -119,11 +123,13 @@ describe('the rules', () => {
       target: { project: 5, kehikko: 'k1', epic: 'thesis', scope: 'epic', parts: ['methods', 'results'] },
       names: { project: 'CS-DEGREE', kehikko: 'Wide', epic: 'Thesis', parts: { methods: 'Methods', results: 'Results' } },
     }
+    type Node = { id: string; name: string; children: Node[] }
+    const node = (id: string, name: string, children: Node[] = []): Node => ({ id, name, children })
+    const thesisNode = (parts = [node('methods', 'Methods'), node('results', 'Results')]) => node('thesis', 'Thesis', parts)
     const facts = (over: Partial<PinFacts> = {}): PinFacts => ({
       project: { id: 5, name: 'CS-DEGREE', missing: false },
       kehikot: new Map([['k1', 'Wide']]),
-      epics: new Map([['thesis', 'Thesis']]),
-      parts: new Map([['methods', 'Methods'], ['results', 'Results']]),
+      tree: [thesisNode()],
       ...over,
     })
 
@@ -143,19 +149,109 @@ describe('the rules', () => {
       expect(now.label).toBe('CS-DEGREE › Thesis › Methods, Results · Wide')
     })
     test('the epic gone', () => {
-      expect(resolvePin(stored, facts({ epics: new Map(), parts: null })).stale).toBe('The space Thesis is gone.')
+      const now = resolvePin(stored, facts({ tree: [] }))
+      expect(now.stale).toBe('The space Thesis is gone.')
+      /* The way out: the project's Root, on the same kehikko. */
+      expect(now.instead).toEqual({ target: { project: 5, kehikko: 'k1', epic: null, scope: 'project', parts: [] }, label: 'CS-DEGREE › Root · Wide' })
     })
     test('some parts gone: the rest kept, and said', () => {
-      const now = resolvePin(stored, facts({ parts: new Map([['results', 'Results']]) }))
+      const now = resolvePin(stored, facts({ tree: [thesisNode([node('results', 'Results')])] }))
       expect(now.stale).toBeNull()
       expect(now.target.parts).toEqual(['results'])
       expect(now.note).toBe('Methods is gone from the space; the rest are kept.')
     })
     test('every part gone: stale', () => {
-      expect(resolvePin(stored, facts({ parts: new Map() })).stale).toBe('Methods and Results are gone from the space.')
+      const now = resolvePin(stored, facts({ tree: [thesisNode([])] }))
+      expect(now.stale).toBe('Methods and Results are gone from the space.')
+      expect(now.instead?.target).toEqual({ project: 5, kehikko: 'k1', epic: 'thesis', scope: 'epic', parts: [] })
     })
     test('a project found again under a new id keeps the pin', () => {
       expect(resolvePin(stored, facts({ project: { id: 9, name: 'CS-DEGREE', missing: false } })).target.project).toBe(9)
+    })
+    test('a tree that cannot be read says nothing is gone', () => {
+      const now = resolvePin(stored, facts({ tree: null }))
+      expect(now.stale).toBeNull()
+      expect(now.target).toEqual(normalTarget(stored.target))
+    })
+  })
+
+  describe('a pin follows its space by id', () => {
+    const facts = (tree: PinFacts['tree']): PinFacts => ({ project: { id: 3, name: 'kollekti', missing: false }, kehikot: new Map([['d', 'Design']]), tree })
+    type Node = { id: string; name: string; children: Node[] }
+    const n = (id: string, name: string, children: Node[] = []): Node => ({ id, name, children })
+    const pinOf = (target: Omit<PinTarget, 'project' | 'kehikko'>, epic: string | null = null): StoredPin => ({
+      id: 4,
+      target: { project: 3, kehikko: 'd', ...target },
+      names: { project: 'kollekti', kehikko: 'Design', epic, parts: {} },
+    })
+
+    test('a space moved up from a part, with no epic record, is there (the reported pin)', () => {
+      /* hippos-3d was a part of cleaning-up-permissions, then moved to the top: it holds no epic of its own. */
+      const tree = [n('cleaning-up-permissions', 'Cleaning up permissions'), n('hippos-3d', 'Hippos 3D', [n('athletes', 'Athletes')])]
+      const now = followPin(pinOf({ epic: 'hippos-3d', scope: 'epic', parts: [] }), facts(tree))
+      expect(now.place.stale).toBeNull()
+      expect(now.place.label).toBe('kollekti › Hippos 3D · Design')
+      expect(now.place.target).toEqual({ project: 3, kehikko: 'd', epic: 'hippos-3d', scope: 'epic', parts: [] })
+      /* Its name is learnt and kept for the day it is gone. */
+      expect(now.follow?.names.epic).toBe('Hippos 3D')
+    })
+
+    test('moved under another space: followed there, and stored so', () => {
+      const tree = [n('auth', 'Auth'), n('billing', 'Billing', [n('login', 'Login')])]
+      const now = followPin(pinOf({ epic: 'auth', scope: 'epic', parts: ['login'] }), facts(tree))
+      expect(now.place.stale).toBeNull()
+      expect(now.place.target).toEqual({ project: 3, kehikko: 'd', epic: 'billing', scope: 'epic', parts: ['login'] })
+      expect(now.place.label).toBe('kollekti › Billing › Login · Design')
+      expect(now.follow?.target).toEqual(now.place.target)
+    })
+
+    test('moved deeper: the path is kept beside epic and parts', () => {
+      const tree = [n('auth', 'Auth'), n('billing', 'Billing', [n('invoices', 'Invoices', [n('login', 'Login')])])]
+      const now = followPin(pinOf({ epic: 'auth', scope: 'epic', parts: ['login'] }), facts(tree))
+      expect(now.place.stale).toBeNull()
+      expect(now.place.target).toEqual({ project: 3, kehikko: 'd', epic: 'billing', scope: 'epic', parts: ['invoices'], space: ['billing', 'invoices', 'login'] })
+      expect(now.place.label).toBe('kollekti › Billing › Invoices › Login · Design')
+    })
+
+    test('a deep space moved to the top', () => {
+      const tree = [n('billing', 'Billing', [n('invoices', 'Invoices')]), n('login', 'Login')]
+      const now = followPin(pinOf({ epic: 'billing', scope: 'epic', parts: ['invoices'], space: ['billing', 'invoices', 'login'] }), facts(tree))
+      expect(now.place.target).toEqual({ project: 3, kehikko: 'd', epic: 'login', scope: 'epic', parts: [] })
+      expect(placeOf(now.place.target).space).toBeUndefined()
+    })
+
+    test('renamed: the same id, named as it is called now, nothing written when nothing changed', () => {
+      const first = followPin(pinOf({ epic: 'auth', scope: 'epic', parts: [] }, 'Auth'), facts([n('auth', 'Sign-in')]))
+      expect(first.place.stale).toBeNull()
+      expect(first.place.label).toBe('kollekti › Sign-in · Design')
+      expect(first.follow?.names.epic).toBe('Sign-in')
+      expect(followPin(first.follow!, facts([n('auth', 'Sign-in')])).follow).toBeNull()
+    })
+
+    test('gone only when no space has its id; then the nearest space it was in', () => {
+      const tree = [n('billing', 'Billing', [n('invoices', 'Invoices')])]
+      const now = followPin(
+        { ...pinOf({ epic: 'billing', scope: 'epic', parts: ['invoices'], space: ['billing', 'invoices', 'refunds'] }, 'Billing'), names: { project: 'kollekti', kehikko: 'Design', epic: 'Billing', parts: { invoices: 'Invoices' }, spaces: { refunds: 'Refunds' } } },
+        facts(tree),
+      )
+      expect(now.place.stale).toBe('The space Refunds is gone.')
+      expect(now.place.instead).toEqual({ target: { project: 3, kehikko: 'd', epic: 'billing', scope: 'epic', parts: ['invoices'] }, label: 'kollekti › Billing › Invoices · Design' })
+      /* What it was is not written over while it is gone. */
+      expect(now.follow?.target ?? null).toBeNull()
+    })
+
+    test('a pin and the place on screen deeper than epic and parts are the same place', () => {
+      const here: Place = { project: 3, kehikko: 'd', epic: 'billing', parts: ['invoices'], space: ['billing', 'invoices', 'login'], step: null }
+      const target = targetOf(here)!
+      expect(target.space).toEqual(['billing', 'invoices', 'login'])
+      expect(sameTarget(target, { ...target, space: undefined })).toBe(false)
+      expect(placeOf(target).space).toEqual(['billing', 'invoices', 'login'])
+    })
+
+    test('unpinning never says delete: the key is drawn as a key', () => {
+      expect(PINNED_SAYS.unpinKey).not.toMatch(/delete/i)
+      expect(PINNED_SAYS.unpinRow('kollekti › Hippos 3D')).toBe('Unpin kollekti › Hippos 3D')
+      expect(PINNED_SAYS.unpinRow('x')).not.toMatch(/delete|remove/i)
     })
   })
 })
@@ -265,18 +361,64 @@ describe('the store', () => {
 
     test('an epic deleted', () => {
       pin(thesis())
-      unlinkSync(epicFile(a.path, 'thesis'))
-      expect(readPinnedPlaces(db)[0]!.stale).toBe('The space thesis is gone.')
+      expect(editSpaces(a.path, { remove: { path: ['thesis'], confirm: true } }).outcome).toBe('changed')
+      /* The pin is of methods, which went with thesis; the way out is the project's Root. */
+      const [gone] = readPinnedPlaces(db)
+      expect(gone!.stale).toBe('The space methods is gone.')
+      expect(gone!.instead?.label).toBe('CS-DEGREE › Root · Wide')
     })
 
     test('one part removed keeps the other', () => {
       pin(thesis(['methods', 'results']))
-      writeFileSync(epicFile(a.path, 'thesis'), JSON.stringify({ slug: 'thesis', title: 'thesis', steps: [], parts: [{ id: 'results', name: 'results' }] }))
+      expect(editSpaces(a.path, { remove: { path: ['thesis', 'methods'], confirm: true } }).outcome).toBe('changed')
       const [now] = readPinnedPlaces(db)
       expect(now!.stale).toBeNull()
       expect(now!.target.parts).toEqual(['results'])
       expect(now!.note).toBe('methods is gone from the space; the rest are kept.')
       expect(now!.label).toBe('CS-DEGREE › thesis › methods, results · Wide')
+    })
+
+    test('a part moved to the top of the tree, with no epic record of its own, is followed (the reported pin)', () => {
+      const [pinned] = pin(thesis(['methods']))
+      expect(editSpaces(a.path, { move: { path: ['thesis', 'methods'], parent: [] } }).path).toEqual(['methods'])
+      const [now] = readPinnedPlaces(db)
+      expect(now!.stale).toBeNull()
+      expect(now!.target).toEqual({ project: a.id, kehikko: 'wide', epic: 'methods', scope: 'epic', parts: [] })
+      expect(now!.label).toBe('CS-DEGREE › methods · Wide')
+      /* Stored so: read again, it says the same, and pinning the place on screen there is the same pin. */
+      expect(readPinnedPlaces(db)).toEqual([now!])
+      const again = pin({ project: a.id, kehikko: 'wide', epic: 'methods', scope: 'epic', parts: [] })
+      expect(again.map((one) => one.id)).toEqual([pinned!.id])
+    })
+
+    test('a space pinned at the top that holds no epic record is not gone', () => {
+      expect(editSpaces(a.path, { move: { path: ['thesis', 'methods'], parent: [] } }).path).toEqual(['methods'])
+      const [now] = pin({ project: a.id, kehikko: 'wide', epic: 'methods', scope: 'epic', parts: [] })
+      expect(now!.stale).toBeNull()
+    })
+
+    test('a space removed: gone, and the way out is the space it was in', () => {
+      pin(thesis(['methods']))
+      expect(editSpaces(a.path, { remove: { path: ['thesis', 'methods'], confirm: true } }).outcome).not.toBe('declined')
+      const [gone] = readPinnedPlaces(db)
+      expect(gone!.stale).toBe('The space methods is gone.')
+      expect(gone!.instead?.label).toBe('CS-DEGREE › thesis · Wide')
+      const done = editPinnedPlaces(db, { repin: gone!.id })
+      expect(done.ok && done.pinned.map((one) => [one.label, one.stale])).toEqual([['CS-DEGREE › thesis · Wide', null]])
+    })
+
+    test('across projects: a pin reads its own project’s tree, whichever is open', () => {
+      editSpaces(b.path, { create: { parent: ['draft'], name: 'Intro' } })
+      const intro = readPinnedPlaces(db).length
+      expect(intro).toBe(0)
+      pin({ project: b.id, kehikko: 'main', epic: 'draft', scope: 'epic', parts: ['intro'] })
+      /* A space of the same id in the other project changes nothing. */
+      editSpaces(a.path, { create: { parent: [], name: 'Intro' } })
+      expect(editSpaces(b.path, { move: { path: ['draft', 'intro'], parent: [] } }).path).toEqual(['intro'])
+      const [now] = readPinnedPlaces(db)
+      expect(now!.stale).toBeNull()
+      expect(now!.target).toEqual({ project: b.id, kehikko: 'main', epic: 'intro', scope: 'epic', parts: [] })
+      expect(now!.label).toBe('Paper › Intro · Main')
     })
 
     test('a project forgotten', () => {
