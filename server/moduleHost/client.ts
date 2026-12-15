@@ -1,4 +1,5 @@
 import { connect, type Socket } from 'node:net'
+import type { Readable, Writable } from 'node:stream'
 
 import { LINE_MAX, Lines, line, parseLine, type Event, type StartModule, type Stopped, type WorkerState } from './wire.ts'
 
@@ -32,7 +33,19 @@ export interface ModuleHostClient {
 
 export async function connectModuleHost(path: string, token: string, timeoutMs = 3000): Promise<ModuleHostClient> {
   const socket: Socket = connect(path)
-  socket.setEncoding('utf8')
+  return await over(socket, socket, { token, timeoutMs, where: path })
+}
+
+/**
+ * The host's channel to a module host it started: the child's stdout (`input`) and stdin (`output`).
+ * No hello: only the host holds the pipe. Costs an idle loop nothing, where a socket costs ~75 wakes a minute.
+ */
+export async function moduleHostOver(input: Readable, output: Writable): Promise<ModuleHostClient> {
+  return await over(input, output, null)
+}
+
+async function over(input: Readable, output: Writable, greet: { token: string; timeoutMs: number; where: string } | null): Promise<ModuleHostClient> {
+  input.setEncoding('utf8')
   const lines = new Lines(LINE_MAX)
   const listeners = new Set<(event: Event) => void>()
   const waiting = new Map<number, { done: (value: Record<string, unknown>) => void; fail: (error: Error) => void }>()
@@ -41,12 +54,12 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
 
   let greeted: (error: Error | null) => void = () => {}
   const greeting = new Promise<void>((done, fail) => (greeted = (error) => (error ? fail(error) : done())))
-  const timer = setTimeout(() => greeted(new Error(`The supervisor at ${path} did not answer within ${timeoutMs} ms.`)), timeoutMs)
-
-  socket.on('connect', () => socket.write(line({ op: 'hello', token })))
-  socket.on('data', (chunk: string) => {
+  const timer = greet ? setTimeout(() => greeted(new Error(`The supervisor at ${greet.where} did not answer within ${greet.timeoutMs} ms.`)), greet.timeoutMs) : undefined
+  if (greet) input.on('connect', () => output.write(line({ op: 'hello', token: greet.token })))
+  else greeted(null)
+  input.on('data', (chunk: string) => {
     const got = lines.push(chunk)
-    if (got === null) return socket.destroy(new Error('The supervisor sent a line too long.'))
+    if (got === null) return input.destroy(new Error('The supervisor sent a line too long.'))
     for (const text of got) {
       const said = parseLine(text)
       if (!said) continue
@@ -64,7 +77,7 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
     }
   })
   const closed = new Promise<void>((done) => {
-    socket.on('close', () => {
+    input.on('close', () => {
       ended ??= new Error('The connection to the supervisor ended.')
       greeted(ended)
       for (const one of waiting.values()) one.fail(ended)
@@ -72,7 +85,7 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
       done()
     })
   })
-  socket.on('error', (error) => {
+  input.on('error', (error) => {
     ended = error
   })
 
@@ -84,10 +97,10 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
 
   const ask = (request: Record<string, unknown>) =>
     new Promise<Record<string, unknown>>((done, fail) => {
-      if (ended || socket.destroyed) return fail(ended ?? new Error('The connection to the supervisor ended.'))
+      if (ended || output.destroyed) return fail(ended ?? new Error('The connection to the supervisor ended.'))
       asks += 1
       waiting.set(asks, { done, fail })
-      socket.write(line({ ...request, ask: asks }))
+      output.write(line({ ...request, ask: asks }))
     })
 
   return {
@@ -110,7 +123,7 @@ export async function connectModuleHost(path: string, token: string, timeoutMs =
     },
     closed,
     close() {
-      socket.end()
+      output.end()
     },
   }
 }

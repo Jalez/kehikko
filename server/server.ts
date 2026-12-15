@@ -59,7 +59,6 @@ import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
 import { MODULE_HOST_ID, trafficWorkers } from './supervisor/shared.ts'
-import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
@@ -1414,8 +1413,6 @@ const {
   versionRuns,
   materialiser,
   versions: VERSIONS,
-  /* Official modules as Workers, when KEHIKOT_SHARED_RUNTIME is on: the module host of this host's public port. */
-  moduleHost: { socket: () => moduleHostSocket(PORT), token: () => moduleHostToken() },
   development,
   bundles,
   follower,

@@ -92,8 +92,6 @@ export interface SupervisorWiringDeps extends Pick<Catalog, 'development' | 'bun
   materialiser: BundleMaterialiser
   /** Where the versions a container is pinned to are kept (`VERSIONS`). */
   versions: string
-  /** The module host's socket and token, for official modules as Workers when `KEHIKOT_SHARED_RUNTIME` is on (`supervisor/shared.ts`). */
-  moduleHost?: { socket(): string; token(): string | null }
 }
 
 /**
@@ -131,10 +129,9 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
    * is run, and the only writer of the nursery's children. An end that is news goes to `Supervisor.ended`.
    */
   /* Official modules as Workers in one module host, only while the switch is on (`supervisor/shared.ts`). */
-  const shared = deps.moduleHost && sharedRuntimeOn()
+  const shared = sharedRuntimeOn()
     ? new SharedRuntime({
       nursery,
-      ...deps.moduleHost,
       killed: (id, why) => tellInboxes(`${spokenName(id)} was stopped and started again: ${why}.`),
     })
     : null

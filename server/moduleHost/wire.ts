@@ -33,6 +33,9 @@ import { runDir } from '../base/machineDirs.ts'
  * whenever something happens to a Worker, to every client that said hello.
  */
 
+/** `stdio` in the module host's env: the host talks to it over its stdin and stdout (`main.ts`). */
+export const MODULE_HOST_ENV = 'KEHIKOT_MODULE_HOST'
+
 /** The HMAC label the supervisor's token is derived under. Never changes: a host and a supervisor of different builds must agree. */
 export const TOKEN_USE = 'kehikot supervisor'
 

@@ -1,13 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 
-import { connectModuleHost, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
 import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule } from '../server/moduleHost/wire.ts'
-import { Nursery, start as startProcess, type Runnable } from '../server/modules/launch.ts'
-import { MODULE_HOST_ID, SharedRuntime } from '../server/supervisor/shared.ts'
+import { connectModuleHost, moduleHostOver, type ModuleHostClient } from '../server/moduleHost/client.ts'
+import { Nursery, type Runnable } from '../server/modules/launch.ts'
+import { MODULE_HOST_ID, SharedRuntime, spawnModuleHost } from '../server/supervisor/shared.ts'
 
 /*
  * The module host's watchdog (hybrid B, H4) and the module host dying under the host (H3), with
@@ -94,7 +94,7 @@ describe('the watchdog', () => {
   test('a hung Worker and a leaking one are ended with why, while another keeps answering', async () => {
     const host = await openModuleHost({ socket: join(scratch, 'run', 'w.sock'), token: TOKEN, watch: { everyMs: 200, heapBytes: 48 * 1024 * 1024, hungMs: 400 } })
     opened.push(host)
-    const client = await connectModuleHost(host.socket, TOKEN)
+    const client = await connectModuleHost(host.socket!, TOKEN)
     clients.push(client)
     const events: Event[] = []
     client.on((event) => events.push(event))
@@ -140,7 +140,7 @@ describe('a beat (H5)', () => {
   test('says the Worker’s own thread CPU, how busy its loop was since the last beat, and its uptime', async () => {
     const host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 } })
     opened.push(host)
-    const client = await connectModuleHost(host.socket, TOKEN)
+    const client = await connectModuleHost(host.socket!, TOKEN)
     clients.push(client)
     const [busy, idle] = await Promise.all([faulty('kehikot.busy'), faulty('kehikot.idle')])
     for (const one of [busy, idle]) await client.start(one)
@@ -186,18 +186,15 @@ describe('a beat (H5)', () => {
 
 describe('the module host under the host', () => {
   test('started lazily for the first shared module, it dies: every module it held counts as exited, and the next waits a backoff', async () => {
-    const socket = join(scratch, 'run', 's.sock')
     const nursery = new Nursery()
     const said: string[] = []
     const runtime = new SharedRuntime({
       nursery,
-      socket: () => socket,
-      token: () => TOKEN,
       log: (line) => void said.push(line),
       command: { script: process.execPath, args: [MAIN] },
       spawn: (run, exited) => {
-        const ran = startProcess({ ...run, env: { ...run.env, KEHIKOT_WORKER_SAMPLE_S: '0.2' }, log: join(scratch, 'logs', 'module-host.log') }, exited)
-        if (ran.child) pids.push(ran.child.pid)
+        const ran = spawnModuleHost({ ...run, env: { ...run.env, KEHIKOT_WORKER_SAMPLE_S: '0.2' }, log: join(scratch, 'logs', 'module-host.log') }, exited)
+        if (ran.ok) pids.push(ran.child.pid)
         return ran
       },
     })
@@ -255,22 +252,18 @@ describe('the module host under the host', () => {
     expect(await nursery.ended(b.id, 8_000)).toBe(true)
     expect(nursery.holds(MODULE_HOST_ID)).toBe(true)
     expect(await get(b.port!, '/', 300)).toBe(0)
-    expect(existsSync(socket)).toBe(true)
   }, 40000)
 })
 
 describe('stopping the module host', () => {
   /* With two or more Workers holding a PTY, Bun 1.4.4 stops delivering SIGTERM to the process (compat
-     audit), so the host never relies on it: `quit` over the socket, then SIGKILL to the group. */
+     audit), so the host never relies on it: `quit` over its stdin, then SIGKILL to the group. */
   function runtimeAt(name: string) {
-    const socket = join(scratch, 'run', `${name}.sock`)
     const nursery = new Nursery()
     const signals: [number, string][] = []
     const exits: (number | null)[] = []
     const runtime = new SharedRuntime({
       nursery,
-      socket: () => socket,
-      token: () => TOKEN,
       log: () => {},
       command: { script: process.execPath, args: [MAIN] },
       signal: (pid, sig) => {
@@ -278,15 +271,15 @@ describe('stopping the module host', () => {
         process.kill(pid, sig)
       },
       spawn: (run, exited) => {
-        const ran = startProcess({ ...run, log: join(scratch, 'logs', `${name}.log`) }, (code) => {
+        const ran = spawnModuleHost({ ...run, log: join(scratch, 'logs', `${name}.log`) }, (code) => {
           exits.push(code)
-          exited?.(code)
+          exited(code)
         })
-        if (ran.child) pids.push(ran.child.pid)
+        if (ran.ok) pids.push(ran.child.pid)
         return ran
       },
     })
-    return { socket, nursery, runtime, signals, exits }
+    return { nursery, runtime, signals, exits }
   }
 
   async function oneIn(w: ReturnType<typeof runtimeAt>, id: string): Promise<number> {
@@ -298,15 +291,30 @@ describe('stopping the module host', () => {
     return port
   }
 
-  test('quit stops every Worker, removes the socket and exits 0, with no signal sent', async () => {
+  test('quit stops every Worker and exits 0, with no signal sent', async () => {
     const w = runtimeAt('q')
     const port = await oneIn(w, 'kehikot.q')
     expect(w.nursery.stop(MODULE_HOST_ID)).toBe('stopped')
     expect(await w.nursery.ended(MODULE_HOST_ID, 6_000)).toBe(true)
     expect(w.exits).toEqual([0])
     expect(w.signals).toEqual([])
-    expect(existsSync(w.socket)).toBe(false)
     expect(await get(port, '/', 300)).toBe(0)
+  }, 20000)
+
+  test('a module host whose stdin closes (the host gone) stops its Workers and exits 0 by itself', async () => {
+    const run = { id: MODULE_HOST_ID, dir: FIXTURES, script: process.execPath, args: [MAIN], port: null, url: '', command: 'module host', log: join(scratch, 'logs', 'alone.log') } as Runnable
+    const exits: (number | null)[] = []
+    const ran = spawnModuleHost(run, (code) => void exits.push(code))
+    if (!ran.ok) throw new Error(ran.why)
+    pids.push(ran.child.pid)
+    const client = await moduleHostOver(ran.input, ran.output)
+    const one = await faulty('kehikot.alone')
+    await client.start(one)
+    await until(async () => (await get(one.port, '/')) === 200)
+    ran.output.end()
+    await until(() => exits.length > 0, 8_000)
+    expect(exits).toEqual([0])
+    expect(await get(one.port, '/', 300)).toBe(0)
   }, 20000)
 
   test('a module host that does not quit is SIGKILLed with its group at the deadline', async () => {

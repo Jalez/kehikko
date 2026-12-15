@@ -1,5 +1,6 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Server, type Socket } from 'node:net'
+import type { Readable, Writable } from 'node:stream'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
 
@@ -60,6 +61,11 @@ import {
  * The preload each Worker runs before its module: it answers the watchdog from the Worker's own
  * event loop. Plain JS written beside the socket at start, since a compiled host has no file of its own
  * to hand a Worker (and Bun takes no `blob:` preload).
+ *
+ * `heapSize` is the heap as of the last collection. With Bun's GC timer off (`BUN_GC_TIMER_DISABLE`,
+ * which the host sets for every module) an idle Worker is never collected, so a leak stays under the
+ * ceiling forever (measured, Bun 1.4.4: 64 MB held read as 48 MB for good). So it collects first:
+ * ~5 ms on 64 MB and 300k objects, once a beat, and no extra wake, since the beat already woke it.
  */
 export const SAMPLER = `import { parentPort } from 'node:worker_threads'
 import { performance as perf } from 'node:perf_hooks'
@@ -81,6 +87,7 @@ parentPort?.on('message', (said) => {
   if (since && since.idle + since.active > 0) [elu, eluFrom] = [since.utilization, 'loop']
   else if (now.cpu !== null && last.cpu !== null && wall > 0) [elu, eluFrom] = [Math.min(1, (now.cpu - last.cpu) / wall), 'cpu']
   last = now
+  Bun.gc(true)
   parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize, cpuMs: now.cpu, elu, eluFrom, uptimeS: process.uptime() })
 })
 `
@@ -99,10 +106,17 @@ interface Held {
 }
 
 export interface ModuleHostOptions {
-  /** The control socket's path (`moduleHostSocket`). Its folder is made 0700. */
-  socket: string
-  /** The token a client must say in hello (`moduleHostToken`). */
-  token: string
+  /**
+   * The host's channel: the module host's stdin and stdout (`main.ts`). An idle socket in a Bun loop
+   * costs ~75 wakes a minute at each end; a pipe costs none (measured, Bun 1.4.4).
+   */
+  stdio?: { input: Readable; output: Writable }
+  /** Or a control socket (`moduleHostSocket`), for tests and diagnostics. Its folder is made 0700. */
+  socket?: string
+  /** The token a socket client must say in hello (`moduleHostToken`). */
+  token?: string
+  /** The folder 0700 the watchdog's preload is written in: the socket's, or this. */
+  dir?: string
   now?: () => Date
   /** The watchdog's ceilings (`WATCH_DEFAULTS`). */
   watch?: Partial<Watch>
@@ -115,7 +129,7 @@ export interface ModuleHostOptions {
 }
 
 export interface ModuleHost {
-  socket: string
+  socket: string | null
   workers(): WorkerState[]
   /** Stop every Worker it holds, at once, each with its grace. */
   stopAll(graceMs?: number): Promise<void>
@@ -369,10 +383,17 @@ async function answer(workers: Workers, asked: Record<string, unknown>, quit: (g
 }
 
 /** The connections to the socket: hello first, then requests; events to all who said hello. */
+/** Where lines go: a socket, or the module host's own stdout. */
+interface Out {
+  write(text: string): unknown
+  readonly destroyed?: boolean
+  destroy(): void
+}
+
 class Connections {
   /* Those that said hello (told every event), and every connection (closed by `close`). */
-  readonly clients = new Set<Socket>()
-  readonly all = new Set<Socket>()
+  readonly clients = new Set<Out>()
+  readonly all = new Set<Out>()
   readonly #token: string
   readonly #workers: () => Workers
   readonly #quit: (graceMs: number) => void
@@ -386,6 +407,22 @@ class Connections {
   tell(event: Event): void {
     const said = line(event)
     for (const client of this.clients) client.write(said)
+  }
+
+  /**
+   * The host's own channel: the module host's stdin and stdout, which only the process that started it
+   * holds. No hello: the pipe is the proof. Its end (the host gone) is a quit.
+   */
+  trusted(input: Readable, output: Writable): void {
+    const out: Out = { write: (text) => output.write(text), destroy: () => {} }
+    this.all.add(out)
+    this.clients.add(out)
+    input.setEncoding('utf8')
+    const lines = new Lines(LINE_MAX)
+    input.on('data', (chunk: string) => {
+      for (const text of lines.push(chunk) ?? []) this.#asked(out, parseLine(text))
+    })
+    input.once('end', () => this.#quit(STOP_GRACE_MS))
   }
 
   welcome(client: Socket): void {
@@ -424,7 +461,7 @@ class Connections {
     client.on('error', gone)
   }
 
-  #asked(client: Socket, said: Record<string, unknown> | null): void {
+  #asked(client: Out, said: Record<string, unknown> | null): void {
     if (!said) {
       client.write(line({ answer: -1, ok: false, why: 'not JSON' }))
       return
@@ -442,9 +479,11 @@ class Connections {
 }
 
 export async function openModuleHost(options: ModuleHostOptions): Promise<ModuleHost> {
-  const { socket: path, token } = options
-  readyFolder(dirname(path))
-  if (existsSync(path)) {
+  const path = options.socket ?? null
+  const folder = path ? dirname(path) : options.dir
+  if (!folder || (path && !options.token) || (!path && !options.stdio)) throw new Error('A module host needs its stdio, or a socket and a token, and a folder.')
+  readyFolder(folder)
+  if (path && existsSync(path)) {
     if (await answering(path)) throw new Error(`Another module host already listens at ${path}.`)
     unlinkSync(path)
   }
@@ -456,20 +495,23 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
       options.quitted?.()
     })()
   }
-  const connections: Connections = new Connections(token, () => workers, quit)
-  /* Beside the socket, in the folder only this user may enter. */
-  const sampler = join(dirname(path), `module-host-sampler-${process.pid}.js`)
+  const connections: Connections = new Connections(options.token ?? '', () => workers, quit)
+  /* In the folder only this user may enter. */
+  const sampler = join(folder, `module-host-sampler-${process.pid}.js`)
   writeFileSync(sampler, SAMPLER, { mode: 0o600 })
   const workers = new Workers(options.now ?? (() => new Date()), (event) => connections.tell(event), sampler, { ...WATCH_DEFAULTS, ...options.watch })
-  const server: Server = createServer((client) => connections.welcome(client))
-  await new Promise<void>((done, fail) => {
-    server.once('error', fail)
-    server.listen(path, () => {
-      server.off('error', fail)
-      done()
+  const server: Server | null = path ? createServer((client) => connections.welcome(client)) : null
+  if (server && path) {
+    await new Promise<void>((done, fail) => {
+      server.once('error', fail)
+      server.listen(path, () => {
+        server.off('error', fail)
+        done()
+      })
     })
-  })
-  chmodSync(path, 0o600)
+    chmodSync(path, 0o600)
+  }
+  if (options.stdio) connections.trusted(options.stdio.input, options.stdio.output)
 
   const host: ModuleHost = {
     socket: path,
@@ -485,6 +527,7 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
         /* Already gone. */
       }
       connections.closeAll()
+      if (!server || !path) return
       await new Promise<void>((done) => server.close(() => done()))
       try {
         unlinkSync(path)
