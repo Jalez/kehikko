@@ -264,6 +264,35 @@ describe('reading and updating an installed bundle', () => {
     expect(gh.asked).toEqual([])
   })
 
+  /*
+   * Found on #878's budget run: under "the host waits for a module it started", the host fetched
+   * raw.githubusercontent.com/Jalez/kehikko-monitor/v0.16.0/package.json — a newer tag had appeared between install and
+   * start, the kept list knew the tag but not what it needs, and the read without a fetch asked GitHub for it. Starting
+   * reads the installed copy and what this host already knows; a tag whose need it does not know waits for the check.
+   */
+  test('a newer tag whose need is not known yet: a read without a fetch asks GitHub nothing and does not wait', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })
+    await installed(root, gh, 'v1.0.0')
+    /* What a check left: the tag listed (the versions list reads tags, not needs), its need never read. */
+    writeFileSync(join(root, '.releases.json'), JSON.stringify({ releases: { [`https://github.com/${REPO}.git`]: ['v1.1.0', 'v1.0.0'] }, needs: {} }))
+    gh.asked.length = 0
+    /* GitHub that never answers: a read that asked it would hang here for its timeout. */
+    const hanging = desk(root, { ...gh, get: async (url: string) => (gh.asked.push(url), new Promise<Response>(() => {})) }, { have: '2.102.0' })
+    const started = Date.now()
+    const reading = await readCheckout({ id: ID, name: 'Sample', dir: join(root, ID), bundles: hanging }, false)
+    if ('error' in reading) throw new Error(reading.error)
+    expect(gh.asked).toEqual([])
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(reading.release?.installed).toBe('v1.0.0')
+    /* Not offered until the check has read what it needs. */
+    expect(reading.release?.target).toBeNull()
+    /* The check, which fetches, reads it and offers it. */
+    const checked = await readCheckout(placeIn(root, gh), true)
+    if ('error' in checked) throw new Error(checked.error)
+    expect(checked.release?.target).toBe('v1.1.0')
+  })
+
   test('a kept list that is unreadable is no list: the first look reads the installed release, as before', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })

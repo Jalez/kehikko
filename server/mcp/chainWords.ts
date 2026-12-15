@@ -24,11 +24,15 @@ function edgesOf(door: ChainReads, root: string): { from: string[]; to: string[]
   return (door.spaceLinks?.links(root)?.edges ?? []).filter((edge) => edge.kind === 'blocks').map((edge) => ({ from: [...edge.from], to: [...edge.to] }))
 }
 
-/** A space's chain now: its sub-spaces' order, the unconnected ones, what is next and whether it is done (a sub-space is done when its state is). */
+/**
+ * A space's chain now: its sub-spaces' order, the unconnected ones, what is next and whether it is done. A sub-space
+ * is done when its state is, or when it was finished (`finish_space`, the person's Finish; #866): a finished space
+ * whose state still reads otherwise — its last conversation ended its turn, say — is never named next up again.
+ */
 export async function chainAt(door: ChainReads, root: string, space: readonly string[]): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }> {
   const tree = spaceTreeView(root)
   const states = (await door.spaceStates?.states(root, space).catch(() => null)) ?? null
-  const done = new Set((states?.states ?? []).filter((row) => row.state === 'done').map((row) => row.space.join('/')))
+  const done = new Set((states?.states ?? []).filter((row) => row.state === 'done' || row.finished === true).map((row) => row.space.join('/')))
   return { tree, chain: chainOf(rootedOnce(tree), edgesOf(door, root), space, (ids) => done.has(ids.join('/'))) }
 }
 

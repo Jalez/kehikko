@@ -1,44 +1,95 @@
-# Installs Playwright's Chromium and its system packages. The install goes
-# through apt (`--with-deps`), which fails now and then on a runner ("Failed to
-# install browsers", exit code 100) for no fault of the code, so it is tried up
-# to five times, waiting 15, 30, 60 and 120 seconds between (apt mirrors that
-# answer 5xx come back in minutes, not seconds: three tries in 30 seconds failed
-# kehikko's visual jobs on 10 and 14 December). If apt still fails, the browsers
-# alone are installed (no apt): the runner image already carries most of what
-# Chromium needs, and a browser that then cannot start fails the test that
-# starts it, by name, instead of this step.
+# Installs Playwright's browsers and their system packages, without hanging a
+# job on a slow apt mirror.
 #
-# Some runners come up with no Ubuntu archive in apt's sources at all (only
-# packages.microsoft.com), and then every font package is "Unable to locate"
-# however often it is retried. So before each attempt, when no source names
-# the Ubuntu archive or the runner's mirror list, one is added for the
-# runner's own release and the lists are read again.
+# Why it is built this way: on 14 December the runner's Azure apt mirror served
+# packages at a crawl (150-220 s per package while fetching the gcc-14
+# toolchain a WebKit dependency pulls in), and an unguarded
+# `playwright install --with-deps webkit` sat until the job's 15-minute timeout
+# cancelled it (#855 skeleton-shots, #882 waiting-shots). Earlier, apt failed
+# outright ("Failed to install browsers", exit 100; 403 from
+# packages.microsoft.com; no Ubuntu archive in the sources).
 #
-# The runner image's own packages.microsoft.com source is not needed for
-# Playwright's dependencies, and when it answers 403 Forbidden `apt-get update`
-# fails and takes the install with it. So before each attempt every Microsoft
-# source is moved aside (a name apt does not read), leaving the Ubuntu archive.
-# Run it after `bun install`: it uses node_modules/playwright-core.
+# So:
+# - The .deb files apt downloads are cached (actions/cache, keyed on the runner
+#   image, the browsers and bun.lock, which pins playwright-core) and put back in
+#   apt's archive before installing. apt then downloads only what changed, and
+#   a warm job installs its system packages without touching a mirror.
+# - The browsers (~/.cache/ms-playwright) are cached the same way.
+# - Both caches are saved right after the install, not at the end of the job, so
+#   a job whose tests fail still warms them.
+# - Every attempt has a hard limit (APT_LIMIT, BROWSER_LIMIT seconds). A stuck
+#   apt is killed, dpkg is repaired, and the next attempt goes to the main
+#   Ubuntu archive instead of the runner's mirror.
+# - Microsoft's apt sources (not needed; can answer 403) are set aside, and an
+#   Ubuntu archive is added when the runner image has none.
+# - If the system packages never install, the browsers are installed alone: the
+#   image carries most of what they need, and a browser that cannot start fails
+#   the test that starts it, by name.
+#
+# `optional` browsers (WebKit, where the pictures fall back to Chromium) only
+# warn when they do not install. Run this after `bun install`: it uses
+# node_modules/playwright-core.
 name: playwright browsers
-description: Install Playwright Chromium (and, asked, WebKit) with system dependencies, retrying a transient apt failure.
+description: Install Playwright browsers and system dependencies from a cache, with a time limit and retries.
 
 inputs:
   browsers:
-    description: The Playwright browsers to install, space-separated.
+    description: The Playwright browsers that must install, space-separated.
     default: chromium
+  optional:
+    description: Browsers to install as well, only warning when they do not (space-separated).
+    default: ""
 
 runs:
   using: composite
   steps:
-    # The browser download is kept between runs, keyed on the lockfile (which
-    # pins playwright-core). System packages still come from apt either way.
-    - uses: actions/cache@v4
+    - id: keys
+      shell: bash
+      env:
+        WANT: ${{ inputs.browsers }} ${{ inputs.optional }}
+      run: |
+        # shellcheck disable=SC2086
+        set -- $WANT
+        echo "browsers=$(printf '%s\n' "$@" | sort -u | paste -sd- -)" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+        echo "debs=$RUNNER_TEMP/playwright-debs" >> "$GITHUB_OUTPUT"
+
+    - id: debs
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.keys.outputs.debs }}
+        key: playwright-debs-${{ steps.keys.outputs.image }}-${{ steps.keys.outputs.browsers }}-${{ hashFiles('bun.lock') }}
+        restore-keys: |
+          playwright-debs-${{ steps.keys.outputs.image }}-${{ steps.keys.outputs.browsers }}-
+          playwright-debs-${{ runner.os }}-
+
+    - id: browsers
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ inputs.browsers }}-${{ hashFiles('bun.lock') }}
+        key: playwright-${{ runner.os }}-${{ steps.keys.outputs.browsers }}-${{ hashFiles('bun.lock') }}
 
     - shell: bash
+      env:
+        REQUIRED: ${{ inputs.browsers }}
+        OPTIONAL: ${{ inputs.optional }}
+        DEBS: ${{ steps.keys.outputs.debs }}
+        APT_LIMIT: "300"
+        BROWSER_LIMIT: "300"
       run: |
+        cli=node_modules/playwright-core/cli.js
+        start=$SECONDS
+
+        # Keep what apt downloads, give up on a dead connection, and put back
+        # what the last job downloaded.
+        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::http::Timeout "30";' 'Acquire::Retries "2";' \
+          | sudo tee /etc/apt/apt.conf.d/99playwright-cache >/dev/null
+        sudo rm -f /etc/apt/apt.conf.d/docker-clean
+        mkdir -p "$DEBS"
+        cached=$(find "$DEBS" -name '*.deb' | wc -l)
+        if [ "$cached" -gt 0 ]; then sudo cp "$DEBS"/*.deb /var/cache/apt/archives/; fi
+        echo "apt: $cached cached package files"
+
         drop_microsoft() {
           local f
           for f in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
@@ -46,7 +97,6 @@ runs:
             echo "::notice::apt: setting aside $f (not needed; its host can answer 403)"
             sudo mv "$f" "$f.disabled"
           done
-          # a Microsoft line kept in the main list file
           sudo sed -i '/packages\.microsoft\.com/s/^/# /' /etc/apt/sources.list 2>/dev/null || true
         }
         ensure_archive() {
@@ -58,33 +108,81 @@ runs:
           echo "::warning::apt has no Ubuntu archive source; adding one for $VERSION_CODENAME"
           printf '%s\n' \
             'Types: deb' \
-            'URIs: http://azure.archive.ubuntu.com/ubuntu/' \
+            'URIs: http://archive.ubuntu.com/ubuntu/' \
             "Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports $VERSION_CODENAME-security" \
             'Components: main restricted universe multiverse' \
             'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
             | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources >/dev/null
-          sudo apt-get update || true
         }
-        tries=5
-        wait=15
-        for attempt in $(seq 1 $tries); do
+        # After a slow or failed attempt: off the runner's mirror, onto the main archive.
+        other_mirror() {
+          echo "::notice::apt: switching from the runner's mirror to archive.ubuntu.com"
+          sudo sed -i -E 's#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g; s#https?://azure\.archive\.ubuntu\.com/ubuntu/?#http://archive.ubuntu.com/ubuntu/#g' \
+            /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+        }
+        # A killed install can leave apt running and dpkg half-done.
+        unstick() {
+          sudo pkill -x apt-get 2>/dev/null || true
+          sudo pkill -x dpkg 2>/dev/null || true
+          sleep 2
+          sudo dpkg --configure -a || true
+        }
+
+        deps=no
+        for attempt in 1 2 3 4; do
           ensure_archive
-          if node node_modules/playwright-core/cli.js install --with-deps ${{ inputs.browsers }}; then
-            exit 0
+          if [ "$attempt" -gt 1 ]; then other_mirror; fi
+          t=$SECONDS
+          # shellcheck disable=SC2086
+          # install-deps runs apt-get update and install itself, through sudo.
+          if timeout -k 15 "$APT_LIMIT" node "$cli" install-deps $REQUIRED $OPTIONAL; then
+            deps=yes
+            echo "System packages installed in $((SECONDS - t)) s (attempt $attempt)."
+            break
+          else
+            code=$?
           fi
-          if [ "$attempt" -lt "$tries" ]; then
-            echo "::warning::Playwright install failed (attempt $attempt of $tries); retrying in ${wait}s"
-            sleep "$wait"
-            wait=$((wait * 2))
-            sudo apt-get update || true
-          fi
+          over=""
+          if [ "$code" = 124 ]; then over=", over the ${APT_LIMIT} s limit"; fi
+          echo "::warning::System packages did not install (attempt $attempt of 4, $((SECONDS - t)) s, exit $code$over)"
+          unstick
+          if [ "$attempt" -lt 4 ]; then sleep $((attempt * 15)); fi
         done
-        echo "::warning::Playwright's system packages did not install after $tries attempts; installing the browsers alone"
+        if [ "$deps" != yes ]; then
+          echo "::warning::Playwright's system packages did not install after 4 attempts; installing the browsers alone"
+        fi
+
+        installed=no
         for attempt in 1 2 3; do
-          if node node_modules/playwright-core/cli.js install ${{ inputs.browsers }}; then
-            exit 0
-          fi
-          sleep $((attempt * 20))
+          # shellcheck disable=SC2086
+          if timeout -k 15 "$BROWSER_LIMIT" node "$cli" install $REQUIRED; then installed=yes; break; fi
+          echo "::warning::Browsers did not install (attempt $attempt of 3)"
+          sleep $((attempt * 15))
         done
-        echo "::error::Playwright install failed: $tries attempts with system packages, 3 without"
-        exit 1
+        if [ "$installed" != yes ]; then
+          echo "::error::Playwright could not install $REQUIRED"
+          exit 1
+        fi
+        if [ -n "$OPTIONAL" ]; then
+          # shellcheck disable=SC2086
+          timeout -k 15 "$BROWSER_LIMIT" node "$cli" install $OPTIONAL || echo "::warning::$OPTIONAL did not install; drawn in Chromium"
+        fi
+
+        # What apt fetched, for the cache.
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -n {} "$DEBS"/ \; 2>/dev/null || true
+        sudo chown -R "$(id -u):$(id -g)" "$DEBS"
+        echo "Playwright ready in $((SECONDS - start)) s ($cached package files were cached, $(find "$DEBS" -name '*.deb' | wc -l) now)."
+
+    - if: steps.debs.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.keys.outputs.debs }}
+        key: playwright-debs-${{ steps.keys.outputs.image }}-${{ steps.keys.outputs.browsers }}-${{ hashFiles('bun.lock') }}
+
+    - if: steps.browsers.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.keys.outputs.browsers }}-${{ hashFiles('bun.lock') }}

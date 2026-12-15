@@ -92,6 +92,64 @@ export interface WorkerSample {
   at: string
   /** How long the answer took: its event loop's delay. */
   answeredMs: number
+  /**
+   * CPU its thread has used since it started, ms (`process.threadCpuUsage()` inside it): a window's
+   * CPU is the difference of two samples. Null where the runtime cannot say it per thread.
+   */
+  cpuMs: number | null
+  /** How busy its event loop was since the last beat, 0 to 1, and how that was told (`Busy`); null when neither could. */
+  elu: number | null
+  eluFrom: Busy | null
+  /** Seconds since its thread started (`process.uptime()` inside it). */
+  uptimeS: number
+}
+
+/**
+ * How a beat's `elu` was told. `loop`: `performance.eventLoopUtilization()`, when the runtime measures it.
+ * `cpu`: the thread's CPU over the time since the last beat — Bun 1.4 answers `eventLoopUtilization()` with
+ * zeros, and a loop that is busy is a thread using CPU, short of what it waits on synchronously.
+ */
+export type Busy = 'loop' | 'cpu'
+
+/** What the Worker's preload answers a `SAMPLE` with: the fields of `WorkerSample` it measures itself. */
+export function sampledFrom(said: Record<string, unknown>): Omit<WorkerSample, 'at' | 'answeredMs'> | null {
+  const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
+  const heapBytes = number(said.heapBytes)
+  if (heapBytes === null) return null
+  const elu = number(said.elu)
+  return {
+    heapBytes,
+    cpuMs: number(said.cpuMs),
+    elu: elu === null ? null : Math.min(1, elu),
+    eluFrom: elu !== null && (said.eluFrom === 'loop' || said.eluFrom === 'cpu') ? said.eluFrom : null,
+    uptimeS: number(said.uptimeS) ?? 0,
+  }
+}
+
+/**
+ * One module run as a Worker, as the host tells it beside its per-pid numbers (H5): the module host's
+ * pid it shares, and the watchdog's last sample of it.
+ */
+export interface WorkerStat {
+  id: string
+  /** The module host's pid: never one to signal for this module. */
+  pid: number
+  heapBytes: number
+  cpuMs: number | null
+  elu: number | null
+  eluFrom: Busy | null
+  uptimeS: number
+  /** When it was sampled, ISO. */
+  at: string
+}
+
+/** The live, sampled Workers of a `status` as stats, under the module host's pid. */
+export function workerStats(states: readonly WorkerState[], pid: number): WorkerStat[] {
+  return states.flatMap((one) =>
+    one.alive && one.sample
+      ? [{ id: one.id, pid, heapBytes: one.sample.heapBytes, cpuMs: one.sample.cpuMs, elu: one.sample.elu, eluFrom: one.sample.eluFrom, uptimeS: one.sample.uptimeS, at: one.sample.at }]
+      : [],
+  )
 }
 
 /** macOS refuses a socket path longer than 103 bytes (`sun_path` is 104 with its NUL). */

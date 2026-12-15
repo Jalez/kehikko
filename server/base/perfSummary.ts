@@ -54,6 +54,11 @@ export interface ProcessCpu {
   profile: string | null
   /** Why not, when there is none. */
   why?: string
+  /** A module run as a Worker (H5): the id of the process it runs in, whose pid it shares; its heap, loop use and age. */
+  under?: string
+  heapMb?: number
+  elu?: number | null
+  uptimeS?: number
 }
 
 export interface PerfSummary {
@@ -234,7 +239,7 @@ export function summaryText(summary: PerfSummary): string {
   lines.push('| process | pid | CPU s | with its children, CPU s | profile |')
   lines.push('|---|---:|---:|---:|---|')
   for (const one of summary.processes) {
-    lines.push(`| ${cell(one.name)} | ${one.pid} | ${one.cpuS === null ? '?' : one.cpuS.toFixed(1)} | ${one.treeCpuS === null ? '?' : one.treeCpuS.toFixed(1)} | ${one.profile ?? cell(one.why ?? 'none')} |`)
+    lines.push(`| ${one.under ? '↳ ' : ''}${cell(one.name)} | ${one.pid} | ${one.cpuS === null ? '?' : one.cpuS.toFixed(1)} | ${one.treeCpuS === null ? '?' : one.treeCpuS.toFixed(1)} | ${one.profile ?? cell(one.why ?? 'none')} |`)
   }
   lines.push('')
   const profile = summary.host.profile

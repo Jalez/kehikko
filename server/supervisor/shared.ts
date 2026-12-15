@@ -3,12 +3,13 @@ import { closeSync, openSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
+import { LIMITS, TRAFFIC_WORKERS_MAX, type TrafficWorker } from 'kehikot-module-protocol'
 import { BUNDLE_FORMAT, readBundleInfo, runsOf, type BundleInfo } from 'kehikot-module-protocol/bundle'
 
 import { compiled } from '../base/asBun.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { moduleHostOver, type ModuleHostClient } from '../moduleHost/client.ts'
-import { MODULE_HOST_ENV, STOP_GRACE_MS, type Event, type WorkerState } from '../moduleHost/wire.ts'
+import { MODULE_HOST_ENV, STOP_GRACE_MS, workerStats, type Event, type WorkerStat, type WorkerState } from '../moduleHost/wire.ts'
 import { mintStartToken, moduleEnv, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
@@ -58,6 +59,13 @@ export function sharedEntry(id: string, dir: string | undefined, placement: Plac
 export const BACKOFF_MS = [500, 2_000, 5_000, 15_000, 30_000]
 /** A module host that ran this long before it ended starts the count again. */
 const STEADY_MS = 60_000
+/** Stats as `traffic.read` says them (protocol 2.180.0, `trafficWorkerSchema`): `at` in ms, at most `TRAFFIC_WORKERS_MAX`. */
+export function trafficWorkers(stats: readonly WorkerStat[]): TrafficWorker[] {
+  return stats.slice(0, TRAFFIC_WORKERS_MAX).map((one) => ({ ...one, id: one.id.slice(0, LIMITS.TRAFFIC_BY), at: Math.max(0, Date.parse(one.at) || 0) }))
+}
+
+/** How old the stats `latest` answers with may be before they are read again: half a beat. */
+export const LATEST_MS = 5_000
 /** What a stop of the module host leaves between its Workers' grace and the SIGKILL to its group. */
 export const QUIT_MARGIN_MS = 2_000
 
@@ -124,6 +132,9 @@ export class SharedRuntime {
   readonly #workers = new Map<string, Worker>()
   #client: Promise<ModuleHostClient> | null = null
   #pid = 0
+  /** The last `stats()`, for a synchronous reader (`latest`), and the read under way. */
+  #seen: { at: number; stats: WorkerStat[] } | null = null
+  #reading: Promise<void> | null = null
   #deaths = 0
   #notBefore = 0
 
@@ -170,6 +181,39 @@ export class SharedRuntime {
   async status(): Promise<WorkerState[]> {
     if (!this.#client) return []
     return await (await this.#client).status()
+  }
+
+  /**
+   * Each live module's last beat, under the module host's pid (H5): what a performance recording shows
+   * per module where its pid says nothing. Empty when no module host runs or it does not answer.
+   */
+  async stats(): Promise<WorkerStat[]> {
+    const pid = this.#pid
+    if (!pid) return []
+    try {
+      return workerStats(await this.status(), pid)
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * The last stats without waiting: what `traffic.read` answers with (protocol 2.180.0), which is synchronous.
+   * Read again in the background when older than `LATEST_MS`, so a reader asking every second costs one
+   * question to the module host per `LATEST_MS`; empty while no module host runs.
+   */
+  latest(now: number = Date.now()): WorkerStat[] {
+    if (!this.#pid) return []
+    if (!this.#reading && (!this.#seen || now - this.#seen.at >= LATEST_MS)) {
+      this.#reading = this.stats()
+        .then((stats) => {
+          this.#seen = { at: Date.now(), stats }
+        })
+        .finally(() => {
+          this.#reading = null
+        })
+    }
+    return this.#seen?.stats ?? []
   }
 
   #ready(): Promise<ModuleHostClient> {
@@ -240,6 +284,7 @@ export class SharedRuntime {
   #died(at: number, code: number | null): void {
     this.#client = null
     this.#pid = 0
+    this.#seen = null
     this.#deaths = Date.now() - at > STEADY_MS ? 1 : this.#deaths + 1
     const wait = BACKOFF_MS[Math.min(this.#deaths, BACKOFF_MS.length) - 1]!
     this.#notBefore = Date.now() + wait

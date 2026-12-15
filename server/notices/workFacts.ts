@@ -11,9 +11,11 @@ import { Sessions, type SessionsDeps } from './sessions.ts'
  * Its own `Sessions`, apart from the board's, and asked only while somebody looks: opening a list must not
  * change what the board tells agents, nor what it asks of their modules. Each conversation is asked at most
  * once a minute (`NOTICE_LIMITS.FACTS_EVERY_MS`); a module that says no facts is not asked, and its
- * conversations are then not known to work anywhere.
+ * conversations are then not known to work anywhere. A module that pushes its sessions' moves (protocol
+ * 2.179.0, `pushes`, the same the board reads) has a conversation asked only when it moved, and by the safety
+ * net: a list opened on every Inbox report or tracker reading asks it nothing more.
  */
-export interface WorkDeps extends Pick<SessionsDeps, 'asksOf' | 'originOf' | 'now' | 'fetch'> {
+export interface WorkDeps extends Pick<SessionsDeps, 'asksOf' | 'originOf' | 'now' | 'fetch' | 'pushes'> {
   db: Database
   projectOf(project: number): { uid: string; path: string } | null
 }

@@ -1,5 +1,5 @@
 /* A module that misbehaves on request, without the protocol: it never answers kehikot.stop.
-   GET /throw, /exit, /block, /leak — each fault the module host must keep inside this Worker. */
+   GET /throw, /exit, /block, /leak — each fault the module host must keep inside this Worker; /burn keeps its thread busy for 300 ms. */
 const held: Uint8Array[] = []
 Bun.serve({
   hostname: '127.0.0.1',
@@ -9,7 +9,10 @@ Bun.serve({
     if (path === '/throw') setTimeout(() => { throw new Error('faulty threw on purpose') }, 10)
     else if (path === '/exit') setTimeout(() => process.exit(7), 10)
     else if (path === '/block') setTimeout(() => { for (;;) {} }, 10)
-    else if (path === '/leak') for (let i = 0; i < 64; i += 1) held.push(new Uint8Array(1024 * 1024).fill(i))
+    else if (path === '/burn') {
+      const until = performance.now() + 300
+      while (performance.now() < until) {}
+    } else if (path === '/leak') for (let i = 0; i < 64; i += 1) held.push(new Uint8Array(1024 * 1024).fill(i))
     return new Response(path === '/leak' ? `holding ${held.length} MB` : 'ok')
   },
 })
