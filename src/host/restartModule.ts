@@ -52,11 +52,33 @@ export function restartable(presence: Pick<Presence, 'run' | 'dir' | 'reached'>)
 /** What the server answers a restart with, read as one thing. */
 export type RestartAnswer = { ok: true } | { ok: false; why: string; detail: string[]; busy?: true }
 
-export async function askRestart(id: string): Promise<RestartAnswer> {
+export async function askRestart(id: string, how: { kept?: boolean } = {}): Promise<RestartAnswer> {
   decide('press', `restart ${id} pressed`)
-  const answer = await restartAsked(id)
+  const answer = how.kept ? await keptRestartAsked(id) : await restartAsked(id)
   decide('press', `restart ${id}: ${answer.ok ? 'done' : `not done: ${answer.why}`}`)
   return answer
+}
+
+/**
+ * A module set to stay running is restarted by "Restart anyway" (`server/modules/anyway.ts`), which
+ * keep does not refuse: the row's two presses are the person's say-so, so the server's arm and its
+ * confirm are asked one after the other. The server still names and proves the process it stops.
+ */
+async function keptRestartAsked(id: string): Promise<RestartAnswer> {
+  const post = async (body: unknown) => {
+    const response = await fetch('/host/restart-anyway', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    return (await response.json().catch(() => null)) as { ok?: boolean; why?: string; detail?: unknown; armed?: { token?: unknown } } | null
+  }
+  const armed = await post({ module: id, press: 'arm' })
+  const token = armed?.armed?.token
+  if (!armed?.ok || typeof token !== 'string') return { ok: false, why: armed?.why ?? 'it could not be restarted, and Kehikot did not say why', detail: [] }
+  const done = await post({ module: id, press: 'confirm', token })
+  if (done?.ok) return { ok: true }
+  return {
+    ok: false,
+    why: done?.why ?? 'it could not be restarted, and Kehikot did not say why',
+    detail: Array.isArray(done?.detail) ? done.detail.filter((line): line is string => typeof line === 'string') : [],
+  }
 }
 
 async function restartAsked(id: string): Promise<RestartAnswer> {

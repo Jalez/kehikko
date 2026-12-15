@@ -25,6 +25,11 @@
 /** Where Bun keeps a compiled binary's own modules: `Bun.main` starts here inside one (`B:\~BUN\` on Windows). */
 const COMPILED = /^(\/\$bunfs\/|[A-Za-z]:\\~BUN\\)/
 
+/** Whether this host is the app's compiled binary, not `bun server/server.ts` from a checkout. */
+export function compiled(main: string = Bun.main): boolean {
+  return COMPILED.test(main)
+}
+
 /**
  * The arguments to hand Bun, or null to start the host. Pure. `argv` is
  * `process.argv` — in a compiled binary `['bun', Bun.main, ...what it was given]`.

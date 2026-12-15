@@ -9,7 +9,9 @@
  *     usage(before, after)   // { host: { cpu: %, rss: MB }, modules: { id: … }, browser: … }
  *
  * CPU is the time the processes ran between the two samples over the wall time between them, as a
- * percentage of one core (100 = one core busy the whole time).
+ * percentage of one core (100 = one core busy the whole time). Wakes, on Linux only, are the voluntary context
+ * switches of every thread between the two samples (a process that slept and was woken: a timer, a socket, a poll), a minute; on
+ * macOS they are null (its count of wakeups needs root).
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs'
@@ -28,7 +30,29 @@ function cpuMs(text) {
   return Math.round(((Number(days) * 24 + h) * 3600 + m * 60 + s) * 1000)
 }
 
-/** Every process: pid, parent, CPU ms so far, resident KB, working folder (or null). */
+/**
+ * A process's wakes so far (Linux): the voluntary context switches of EVERY thread of it, summed over
+ * `/proc/<pid>/task/*\/status`. `/proc/<pid>/status` counts the main thread only, and Bun's own threads (its
+ * allocator's scavenger, the GC's heap helpers) wake 1.5–3× as often again. Null when it cannot be read.
+ */
+function wakesOf(pid) {
+  let total = 0
+  let read = false
+  try {
+    for (const task of readdirSync(`/proc/${pid}/task`)) {
+      try {
+        const count = Number(/^voluntary_ctxt_switches:\s*(\d+)/m.exec(readFileSync(`/proc/${pid}/task/${task}/status`, 'utf8'))?.[1] ?? NaN)
+        if (Number.isFinite(count)) {
+          total += count
+          read = true
+        }
+      } catch {}
+    }
+  } catch {}
+  return read ? total : null
+}
+
+/** Every process: pid, parent, CPU ms so far, resident KB, working folder (or null), wakes so far (Linux). */
 function table() {
   const rows = new Map()
   if (LINUX) {
@@ -48,7 +72,7 @@ function table() {
         try {
           command = readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ').slice(0, 300)
         } catch {}
-        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command })
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: wakesOf(name) })
       } catch {}
     }
     return rows
@@ -57,7 +81,7 @@ function table() {
   for (const line of listed.split('\n')) {
     const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
     if (!pid) continue
-    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' ') })
+    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null })
   }
   let cwds = ''
   try {
@@ -123,13 +147,15 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
   const sum = (pids) => {
     let cpu = 0
     let rss = 0
+    let wakes = LINUX ? 0 : null
     for (const pid of pids) {
       const row = rows.get(pid)
       if (!row) continue
       cpu += row.cpu
       rss += row.rss
+      if (wakes !== null && row.wakes !== null) wakes += row.wakes
     }
-    return { cpu, rss, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, kind: kindOf(row.command ?? '') })) }
+    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, kind: kindOf(row.command ?? '') })) }
   }
   return {
     at,
@@ -139,10 +165,20 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
   }
 }
 
-/** CPU (% of one core) and memory (MB, at the second reading) between two readings. */
+/** CPU (% of one core), memory (MB, at the second reading) and, on Linux, wakes a minute between two readings. */
 export function usage(before, after) {
   const wall = after.at - before.at
-  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, processes: b?.pids.length ?? 0 })
+  /* Wakes of the processes in both readings only: one that started or ended between them would count its whole life. */
+  const wokeBetween = (a, b) => {
+    if (!a || !b || a.wakes === null || b.wakes === null) return null
+    let woke = 0
+    for (const now of b.each ?? []) {
+      const was = (a.each ?? []).find((one) => one.pid === now.pid)
+      if (was && was.wakes !== null && now.wakes !== null) woke += Math.max(0, now.wakes - was.wakes)
+    }
+    return (woke / wall) * 60_000
+  }
+  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, wakesPerMin: wokeBetween(a, b), processes: b?.pids.length ?? 0 })
   /* Each kind of browser process's share of the CPU between the readings. */
   const kinds = {}
   for (const now of after.browser.each ?? []) {

@@ -11,6 +11,7 @@ import {
   type TrafficCache,
   type TrafficCall,
   type TrafficLimits,
+  type TrafficWorker,
   type TrafficNote,
   type TrafficNoteResult,
   type TrafficProcesses,
@@ -453,12 +454,15 @@ export function trafficDoor(deps: {
   read?(): void
   /** Ask the sampler to look (for a while), and what it last saw. */
   processes(wanted: boolean): TrafficProcesses | null
+  /** The modules run as Workers in the module host, each with its last beat (protocol 2.180.0); none while none runs. */
+  workers?(): TrafficWorker[]
 }): TrafficDoor {
   return {
     read({ since, limit, sample }) {
       deps.read?.()
       const limits = deps.limits?.()
-      return { ...deps.record.read(since, limit), budgets: deps.budgets(), processes: sample ? deps.processes(true) : null, ...(limits ? { limits } : {}) }
+      const workers = deps.workers?.() ?? []
+      return { ...deps.record.read(since, limit), budgets: deps.budgets(), processes: sample ? deps.processes(true) : null, ...(limits ? { limits } : {}), ...(workers.length ? { workers } : {}) }
     },
     note: (module, via, calls) => takeNotes(deps.record, module, via, calls),
   }

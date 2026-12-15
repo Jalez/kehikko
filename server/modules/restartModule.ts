@@ -49,7 +49,7 @@ export const STARTED_OUTSIDE = 'Started outside Kehikot: restart it where it run
 
 export type Restarted =
   | { ok: true; answered: boolean; detail: string[]; presence: unknown }
-  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean }
+  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean; external?: true }
 
 export interface RestartModuleDeps {
   /** The registration as it is on disk at the press. */

@@ -21,6 +21,7 @@ import { fromAConversation, onceEach, parentReader, senderSpace, subSpaceReports
 import type { ParentStore } from './store.ts'
 import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
+import { closedRuns } from '../runCloses.ts'
 
 export { heldReadsOf, runsAgentsOf } from './heldReads.ts'
 
@@ -148,7 +149,7 @@ export function threadNewsOf(
     .filter((one) => strictlyBelow(space, senderSpace(one)))
     .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
     .filter((one) => !shown(one.id) && !answered(one))
-    .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name }))
+    .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name, kind: one.kind }))
     .sort((a, b) => a.id - b.id)
 }
 
@@ -292,6 +293,8 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
       return found ? { turn: found.turn, change: changeOf(found.refs), waits: found.runs.some((one) => one.state === 'waits') } : null
     },
     links,
+    /* What its parents closed is never news again (`wakeRules.ts`, rule 1). */
+    closed: () => closedRuns(w.db),
     threadNews: (project, self, space, after, since) => threadNewsOf(w.messages(project), self, space, after, since, (id) => w.shown(project, self, id), runsAgents()),
     /* A report named to a parent is one it may read and was not handed yet (`subSpaceReports.ts`, #688, #666). */
     reports: (project, space, since, exact, to) =>

@@ -54,9 +54,12 @@ import { checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
+import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
+import { MODULE_HOST_ID, trafficWorkers } from './supervisor/shared.ts'
+import { moduleHostSocket, moduleHostToken } from './moduleHost/wire.ts'
 import { agentsWiring } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
@@ -92,7 +95,7 @@ import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusSt
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
-import { HOLD_CHECK_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
+import { HOLD_CHECK_MS, HOLD_SAFETY_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
@@ -106,7 +109,7 @@ import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type U
 import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
-import { systemProcesses } from './modules/takeover.ts'
+import { generationsOf, proveListener, systemProcesses, within } from './modules/takeover.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
@@ -232,6 +235,8 @@ import { inFlight, lastReason } from './base/trafficContext.ts'
 import { askGit } from './base/projectIdentity.ts'
 import { askOriginDefaults } from './git/baseBranch.ts'
 import { LoopStalls, doingSaid } from './base/loopStalls.ts'
+import { armedClock } from './base/armedClock.ts'
+import { whenFolderGone } from './projects/describedWatch.ts'
 import { perfRecorder } from './base/perfRecorder.ts'
 import { heardRoots } from './base/kehikotEvents.ts'
 import { perfDesk } from './page/perfRoutes.ts'
@@ -330,7 +335,9 @@ function diagnosticFacts(): Record<string, string | number | boolean | null> {
 }
 
 /** How often a missing project's bookmark is asked where its folder went. */
-const FOLLOW_EVERY_MS = 5_000
+/* Followed when a described project's folder is heard gone (`whenFolderGone`) and when a page reads the projects; this
+   is the slow net under both, for a project no watch holds. */
+const FOLLOW_SAFETY_MS = 60_000
 
 /* `HOST_REPO` — the repository feedback on the host itself is filed in when
    there is no checkout to ask, and where the published module list is read
@@ -662,9 +669,10 @@ setInterval(() => watchOpenProjects(), 60_000).unref?.()
 /**
  * A project folder renamed or moved while this host runs is followed by
  * itself, through its bookmark (`followProjects`, `bookmarks.ts`): the same
- * relink as "Locate…", then the same news to every page. Checked every few
- * seconds and whenever a page reads the projects; a pass with no project
- * missing is one `stat` per project and asks CoreFoundation nothing.
+ * relink as "Locate…", then the same news to every page. Checked when a
+ * watched project folder is heard gone, whenever a page reads the projects,
+ * and once a minute under both; a pass with no project missing is one `stat`
+ * per project and asks CoreFoundation nothing.
  */
 function followMoved(): void {
   const followed = followProjects(db)
@@ -677,7 +685,17 @@ function followMoved(): void {
     wakes.projectsChanged()
   }
 }
-setInterval(() => followMoved(), FOLLOW_EVERY_MS).unref?.()
+/* A folder heard gone is followed a moment later, once, however many went at once: a move is a remove here and a make there. */
+let followQueued = false
+whenFolderGone(() => {
+  if (followQueued) return
+  followQueued = true
+  setTimeout(() => {
+    followQueued = false
+    followMoved()
+  }, 250).unref?.()
+})
+setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()
 
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
 treeWrites.noted = (root, path) => contentWatch.noted(root, path)
@@ -1125,6 +1143,8 @@ const { portListeners, peers, receivedFrom, trafficReading } = trafficWiring({
   knownName: (id) => knownName(id),
   account,
   github,
+  /* Bound below, once the supervisor holds the module host. */
+  workers: () => trafficWorkers(workersNow()),
 })
 
 /* A container pinned to a tag runs that tag beside the module's checkout, as `versionHosting.ts` runs it. */
@@ -1363,6 +1383,8 @@ const {
   buildPlace,
   copiesPass,
   halt,
+  workerStats,
+  workersNow,
 } = supervisorWiring({
   db,
   book,
@@ -1392,6 +1414,8 @@ const {
   versionRuns,
   materialiser,
   versions: VERSIONS,
+  /* Official modules as Workers, when KEHIKOT_SHARED_RUNTIME is on: the module host of this host's public port. */
+  moduleHost: { socket: () => moduleHostSocket(PORT), token: () => moduleHostToken() },
   development,
   bundles,
   follower,
@@ -1505,9 +1529,41 @@ function tellInboxes(sentence: string): void {
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
-async function keptAndRunning(): Promise<string[]> {
+/**
+ * The running modules set to keep running that this host can restart: the ones whose row offers
+ * "Restart now". Held by this host, or proven to be the module (`proveListener`, its folder or the
+ * generation before it) — a copy somebody runs from their own folder is not, and "Restart now" would
+ * only be refused there: that one is `outside`. Asks the system only about kept modules this host does not hold.
+ */
+async function keptAndRunning(): Promise<{ kept: string[]; outside: string[] }> {
   const presences = sweeper.seen ? ((await sweeper.seen.catch(() => null))?.presences ?? []) : []
-  return presences.filter((presence) => presence.reached && registered.get(presence.id)?.keep === true).map((presence) => presence.id)
+  const out: string[] = []
+  const outside: string[] = []
+  for (const presence of presences) {
+    const registration = registered.get(presence.id)
+    if (!presence.reached || registration?.keep !== true) continue
+    if (nursery.holds(presence.id)) {
+      out.push(presence.id)
+      continue
+    }
+    const can = startable(registration)
+    const proof = can.ok ? await proveListener(can.run, systemProcesses) : null
+    if (!can.ok || proof?.kind !== 'proven') {
+      /* Answering as the module, from somewhere this host cannot prove: somebody's own copy. */
+      if (presence.module && proof?.kind === 'unproven') outside.push(presence.id)
+      continue
+    }
+    out.push(presence.id)
+    /* Proven, and running from the folder an update moved aside: the version before, said as stale
+       (`Staleness.leftBehind`), which the row shows with "Restart now". Forgotten at its next start. */
+    const pid = can.run.port === null ? null : await systemProcesses.listenerOf(can.run.port).catch(() => null)
+    const cwd = pid === null ? null : await systemProcesses.cwdOf(pid)
+    const before = generationsOf(can.run.dir)[1]
+    if (cwd !== null && before !== undefined && within(cwd, before) && staleness.staleness(presence.id) === null) {
+      staleness.leftBehind(presence.id, `${spokenName(presence.id)} still runs the version from before its last update, from ${before}.`)
+    }
+  }
+  return { kept: out, outside }
 }
 
 /*
@@ -1919,8 +1975,11 @@ watching.watcher.start()
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
  */
+/* Protocol 2.179.0: what modules pushed of their sessions' moves, read by the board and the checkouts list alike. */
+const factsPushes = new FactsPushes()
 const noticeRoutes = noticeDesk({
   db,
+  pushes: factsPushes,
   notices: noticeBoard,
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
@@ -1994,6 +2053,7 @@ for (const [list, say] of [
   }
 }
 noticesOnRead = (project) => noticeRoutes.trackersRead(project)
+/* kehikot-polling: allow notices that end by themselves (a ref closed, a branch gone) are settled on the minute; module facts are pushed (protocol 2.179.0), and asked here only of a session that has not pushed, the 10-min safety net, and a WORKING session while a notice names paths, a branch or refs — its module tells a turn's ends, not each file it changes mid-turn, and tellMet tells it the notices its work meets as it works. Bounded to a working session plus such a notice. */
 setInterval(() => void because('notices: what ends by itself', () => noticeRoutes.tick()).catch(() => undefined), 60_000).unref?.()
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
@@ -2065,7 +2125,16 @@ async function restartHoldOver(): Promise<void> {
   tellInboxes(said)
   wakes.restartChanged()
 }
-setInterval(() => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)), HOLD_CHECK_MS).unref?.()
+/* Looked over every HOLD_CHECK_MS only while a restart is held: armed by the news that a hold moved (`restartChanged`), under a slow net. */
+const holdClock = armedClock({
+  everyMs: HOLD_CHECK_MS,
+  safetyMs: HOLD_SAFETY_MS,
+  wanted: () => restartHold.holder() !== null,
+  tick: () => holdTick(restartHold, () => void because('is the holder of a held restart still there', restartHoldOver).catch(() => undefined)),
+})
+wakes.listen((news) => {
+  if ('restart' in news) holdClock.arm()
+})
 
 /*
  * A module's server asking what its page would be told (protocol 2.19.0): the
@@ -2570,6 +2639,7 @@ setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const workingIn = workOf({
   db,
+  pushes: factsPushes,
   projectOf: (project) => {
     const at = projectById(db, project)
     return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
@@ -2675,6 +2745,8 @@ async function reloadSeen(id: string): Promise<ReloadSeen> {
 
 /** The programs a module's server is running now, by name; null when its process could not be found or read. */
 async function programsOf(id: string): Promise<string[] | null> {
+  /* A Worker's pid is the module host's, which runs every shared module: its programs are not this one's. */
+  if (nursery.shares(id)) return null
   const held = nursery.pidOf(id)
   const port = portOfUrl(registered.get(id)?.url ?? '')
   const pid = held ?? (port === null ? null : ((await portListeners.read().catch(() => null))?.get(port) ?? null))
@@ -2947,9 +3019,13 @@ perfRecorder.configure({
   traffic,
   roots: heardRoots,
   modules: () => nursery.ids.flatMap((id) => {
-    const pid = nursery.pidOf(id)
+    /* A Worker's pid is the module host's: it is sampled once, under the module host's own id. */
+    const pid = nursery.shares(id) ? null : nursery.pidOf(id)
     return pid === null ? [] : [{ id, pid }]
   }),
+  /* …and each of them under it, by its own thread's CPU and heap from the watchdog's beat (H5). */
+  workers: () => workerStats(),
+  workersUnder: MODULE_HOST_ID,
   moduleOf: (host) => receivedFrom.moduleAt?.(`http://${host}`) ?? null,
   facts: () => ({ app: process.env.KEHIKKO_APP_VERSION ?? null, host: HOST_VERSION, protocol: PACKAGE_VERSION, runtime: `bun ${Bun.version}`, platform: `${process.platform} ${process.arch}`, cores: cpus().length, 'memory GB': Math.round(totalmem() / 1024 ** 3), bundled: BUNDLED }),
   hostBy: TRAFFIC_HOST_BY,

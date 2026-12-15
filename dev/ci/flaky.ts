@@ -144,16 +144,23 @@ function summary(judged: Judged[], ok: boolean): string {
 async function runCommand(command: string[]): Promise<{ code: number; output: string }> {
   const child = Bun.spawn(command, { cwd: HOST, stdout: 'pipe', stderr: 'pipe', env: process.env })
   let output = ''
+  // Whole lines only: bun's `file:` headers and `(fail)` lines are on stderr, a test's own logs on stdout, and
+  // the two arrive in chunks. Joined chunk by chunk, a log could land inside a header and lose the file.
   const pump = async (stream: ReadableStream<Uint8Array>, to: NodeJS.WriteStream) => {
     const decoder = new TextDecoder()
     const reader = stream.getReader()
+    let partial = ''
     for (;;) {
       const { done, value } = await reader.read()
+      const text = done ? decoder.decode() : decoder.decode(value, { stream: true })
+      if (text) to.write(text)
+      partial += text
+      const cut = done ? partial.length : partial.lastIndexOf('\n') + 1
+      output += partial.slice(0, cut)
+      partial = partial.slice(cut)
       if (done) break
-      const text = decoder.decode(value, { stream: true })
-      output += text
-      to.write(text)
     }
+    if (output && !output.endsWith('\n')) output += '\n'
   }
   await Promise.all([pump(child.stdout, process.stdout), pump(child.stderr, process.stderr)])
   return { code: await child.exited, output }

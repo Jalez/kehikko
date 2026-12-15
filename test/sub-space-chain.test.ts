@@ -58,10 +58,13 @@ function links() {
   const edges: SpaceEdge[] = []
   const edits: { raw: unknown; who: EditWho }[] = []
   const done = new Set<string>()
+  /* Finished (`finish_space`), whatever its state still reads: a conversation in it ended its turn (#866). */
+  const finished = new Set<string>()
   return {
     edges,
     edits,
     done,
+    finished,
     door: {
       spaceLinks: {
         links: () => ({ edges, off: null }),
@@ -74,7 +77,7 @@ function links() {
         },
       },
       spaceStates: {
-        states: async () => ({ states: [...done].map((key) => ({ space: key.split('/'), state: 'done' })) }) as never,
+        states: async () => ({ states: [...[...done].map((key) => ({ space: key.split('/'), state: 'done', finished: false })), ...[...finished].map((key) => ({ space: key.split('/'), state: 'you', finished: true }))] }) as never,
       },
     },
   }
@@ -136,6 +139,20 @@ describe('my_place says next up and what is linked to no sibling', () => {
       expect(await chainWords(chain.door, dir, at)).toContain(`(${[...at, 'build'].join('/')}) — the first sub-space not done`)
       chain.done.add([...at, 'build'].join('/'))
       chain.done.add([...at, 'ship'].join('/'))
+      expect(await chainWords(chain.door, dir, at)).toContain('Its chain of sub-spaces is done')
+    })
+
+    test(`${name}: a finished sub-space is done for the chain though its state is not (#866)`, async () => {
+      const dir = project(at)
+      sub(dir, at, 'Quick wins', 'News feed')
+      const chain = links()
+      chain.edges.push(blocks([...at, 'quick-wins'], [...at, 'news-feed']))
+      expect(await chainWords(chain.door, dir, at)).toContain(`(${[...at, 'quick-wins'].join('/')})`)
+      chain.finished.add([...at, 'quick-wins'].join('/'))
+      const said = await chainWords(chain.door, dir, at)
+      expect(said).not.toContain(`(${[...at, 'quick-wins'].join('/')})`)
+      expect(said).toContain(`(${[...at, 'news-feed'].join('/')}) — the first sub-space not done`)
+      chain.finished.add([...at, 'news-feed'].join('/'))
       expect(await chainWords(chain.door, dir, at)).toContain('Its chain of sub-spaces is done')
     })
 

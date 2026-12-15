@@ -15,6 +15,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import { sessionIdOf } from '../messages/agentMessages.ts'
+import { FactsPushes } from './factsPushes.ts'
 import { PLACE_PARAM, RECORDED_PLACE_PATH, spaceOfRecord } from '../messages/doorPlaces.ts'
 
 /**
@@ -47,7 +48,7 @@ const AT_ONCE = 8
 export const MATCH_MS = 100
 
 /** A session as its module last said it. */
-interface Known {
+export interface Known {
   project: number
   token: string
   module: string
@@ -76,6 +77,14 @@ export interface SessionsDeps {
   /** Injected by tests: the time spent matching, in ms. */
   spent?: () => number
   fetch?: typeof fetch
+  /** Protocol 2.179.0: what the modules pushed of their sessions' moves, shared by every `Sessions` of the host. */
+  pushes?: FactsPushes
+  /**
+   * The board's: a session that works now is asked each `FACTS_EVERY_MS` while a notice names paths, a branch or refs,
+   * pushed or not. Its module tells a turn's start and end, not each file it changes on the way, and a notice its work
+   * meets is told to it while it works (`tellMet`).
+   */
+  askWorking?: boolean
 }
 
 /** What one ask came to. */
@@ -88,14 +97,16 @@ export class Sessions {
   /** Where the next look at a session's work goes on, when the last was cut short. */
   readonly #from = new Map<string, number>()
   /**
-   * Protocol 2.179.0: the sessions whose module pushes their facts (`content.changed` with topic `facts`), and of those
-   * the ones that moved since they were last asked. A pushing session is asked when it moved, and otherwise only after
-   * `RESTING_MS`, the safety net; a module that never pushes is asked as before.
+   * Protocol 2.179.0: where the pushes stood when each session was last asked (`FactsPushes.seq`). A session whose
+   * module pushes is asked when it moved since, and otherwise only after `RESTING_MS`, the safety net; a module that
+   * has not pushed is asked as before.
    */
-  readonly #pushes = new Set<string>()
-  readonly #moved = new Set<string>()
+  readonly #askedAt = new Map<string, number>()
+  readonly pushes: FactsPushes
 
-  constructor(private readonly deps: SessionsDeps) {}
+  constructor(private readonly deps: SessionsDeps) {
+    this.pushes = deps.pushes ?? new FactsPushes()
+  }
 
   /** The host heard from this session just now: it is there, so a resting one is asked at the next look. What its work was stays known. */
   heard(token: string): void {
@@ -105,15 +116,14 @@ export class Sessions {
   }
 
   /** Protocol 2.179.0: a session's module said its place or facts moved. It is asked at the next look, once. */
-  told(token: string): void {
-    this.#pushes.add(token)
-    this.#moved.add(token)
+  told(module: string, token: string): void {
+    this.pushes.told(module, token)
     this.heard(token)
   }
 
-  /** Whether its module pushes this session's facts. */
-  pushes(token: string): boolean {
-    return this.#pushes.has(token)
+  /** Whether a session's module pushes its moves, and none came since it was last asked: what it said then holds. */
+  #holds(known: Known): boolean {
+    return this.pushes.pushes(known.module) && !this.pushes.movedSince(known.token, this.#askedAt.get(known.token) ?? -1)
   }
 
   /** Whether its module said it is closed for good. */
@@ -131,7 +141,7 @@ export class Sessions {
     const known = token === null ? undefined : this.#known.get(token)
     if (!known) return null
     /* A session whose module pushes is told of when it moves: what it last said holds until then, or the safety net. */
-    const holds = this.#resting(known) || (this.#pushes.has(known.token) && !this.#moved.has(known.token))
+    const holds = this.#resting(known) || this.#holds(known)
     return this.deps.now() - known.at <= (holds ? RESTING_MS + FRESH_MS : FRESH_MS) ? known : null
   }
 
@@ -170,21 +180,31 @@ export class Sessions {
    */
   async look(project: { id: number; path: string }, tokens: readonly { token: string; module: string }[], facts: boolean, at: (module: string, token: string, session: string) => void): Promise<void> {
     const now = this.deps.now()
+    /* The asks that only the safety net made: what they find moved, no push told. */
+    const safety = new Set<string>()
     const due = tokens.filter(({ token, module }) => {
       if (this.#closed.has(token) || !this.deps.asksOf(module)) return false
       const last = this.#asked.get(token)
+      /* (a) Never asked: what the host knows of it is nothing, after its own start too. */
       if (last === undefined) return true
-      if (this.#moved.has(token)) return true
       const known = this.#known.get(token)
-      /* Pushed: nothing moved, so only the safety net asks. */
-      if (this.#pushes.has(token)) return now - last >= RESTING_MS
-      return now - last >= (known && this.#resting(known) && !known.heard ? RESTING_MS : NOTICE_LIMITS.FACTS_EVERY_MS)
+      const clock = now - last >= (known && this.#resting(known) && !known.heard ? RESTING_MS : NOTICE_LIMITS.FACTS_EVERY_MS)
+      /* (b) A module that has not pushed (before protocol 2.179.0, or not yet since this host started): its clock. */
+      if (!this.pushes.pushes(module)) return clock
+      if (this.pushes.movedSince(token, this.#askedAt.get(token) ?? -1)) return true
+      /* Facts are wanted now and were not asked last time: once. */
+      if (facts && known && !known.factsAsked) return true
+      if (this.deps.askWorking && facts && known?.facts?.working === true) return clock
+      /* (c) Nothing moved: only the safety net asks. */
+      if (now - last < RESTING_MS) return false
+      safety.add(token)
+      return true
     })
     for (let i = 0; i < due.length; i += AT_ONCE) {
       await Promise.all(
         due.slice(i, i + AT_ONCE).map(async ({ token, module }) => {
           this.#asked.set(token, now)
-          this.#moved.delete(token)
+          this.#askedAt.set(token, this.pushes.seq())
           const said = await this.#ask(module, token, project.path, facts)
           if (said.answered && said.closed) {
             this.#closed.add(token)
@@ -193,7 +213,8 @@ export class Sessions {
           }
           const place = said.answered ? said.place : null
           const session = place ? sessionIdOf(place.conversation, token) : null
-          this.#known.set(token, {
+          const was = this.#known.get(token)
+          const is: Known = {
             project: project.id,
             token,
             module,
@@ -204,7 +225,12 @@ export class Sessions {
             session,
             place: place ? { epic: place.epic, parts: place.parts, kehikko: place.kehikko, space: spaceOfRecord(place as Parameters<typeof spaceOfRecord>[0]) } : null,
             facts: place?.facts ?? null,
-          })
+          }
+          this.#known.set(token, is)
+          if (safety.has(token) && was && !this.pushes.movedSince(token, this.#askedAt.get(token)!)) {
+            const moved = movedUntold(was, is)
+            if (moved) this.pushes.caught(module, moved)
+          }
           if (session) at(module, token, session)
         }),
       )
@@ -219,8 +245,8 @@ export class Sessions {
       this.#asked.delete(token)
       this.#known.delete(token)
       this.#from.delete(token)
-      this.#pushes.delete(token)
-      this.#moved.delete(token)
+      this.#askedAt.delete(token)
+      this.pushes.forget(token)
     }
   }
 
@@ -327,4 +353,28 @@ export class Sessions {
   shown(project: number): string {
     return JSON.stringify(this.pairs(project).map((one) => [one.one.module, one.one.session, overlapKey(one)]))
   }
+}
+
+/**
+ * What moved between two answers about a session that no push told of, in a few words; null when nothing did. Only what
+ * a module tells on a move is compared: its place, whether it runs and works, its folders and branches, its refs. The
+ * paths it changed are told at a turn's end, so a file changed by hand between turns is not a module's miss, and what
+ * it was warned of is the host's own doing. Two answers that were not both asked with facts compare their place only.
+ */
+export function movedUntold(was: Pick<Known, 'answered' | 'factsAsked' | 'placed' | 'place' | 'facts'>, is: Pick<Known, 'answered' | 'factsAsked' | 'placed' | 'place' | 'facts'>): string | null {
+  if (!was.answered || !is.answered) return null
+  if (was.placed !== is.placed) return is.placed ? 'it was placed' : 'its place went'
+  if (JSON.stringify(was.place) !== JSON.stringify(is.place)) return 'its place'
+  if (!was.factsAsked || !is.factsAsked) return null
+  const told = (facts: SessionFacts | null) => ({
+    running: facts?.running ?? null,
+    working: facts?.working ?? null,
+    waits: facts?.waits ?? null,
+    work: (facts?.work ?? []).map((one) => [one.folder, (one as { branch?: unknown }).branch ?? null]),
+    refs: facts?.refs ?? [],
+  })
+  const [a, b] = [told(was.facts), told(is.facts)]
+  const WORDS = { running: 'whether it runs', working: 'whether it works', waits: 'what it waits for', work: 'its folder or branch', refs: 'its refs' } as const
+  for (const key of Object.keys(WORDS) as (keyof typeof WORDS)[]) if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) return WORDS[key]
+  return null
 }

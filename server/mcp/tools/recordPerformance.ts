@@ -18,7 +18,8 @@ export const recordPerformance = doorTool({
     description:
       'Record how Kehikot’s host spends its time, for a report of slowness: a CPU profile of the host for a window '
       + '(seconds, 10 to 120, default 45), with every stall of its event loop over 100 ms, per-route timings, calls to '
-      + 'and from modules, watcher events, memory and the open projects’ size. Saved as a folder in Kehikot’s logs '
+      + 'and from modules, watcher events, memory and the open projects’ size, and the CPU of each module process — a module run '
+      + 'as a Worker in the shared module host is a row under it, with its own thread’s CPU, heap and how busy its loop was. Saved as a folder in Kehikot’s logs '
       + 'folder; the answer is the folder’s path and the summary: the top functions by self and total time, the stalls '
       + 'with what ran during each, and the tables. No file contents, issue titles, message text or names of spaces '
       + 'are recorded. It only starts a recording and waits for it: it changes nothing, and while a recording runs '

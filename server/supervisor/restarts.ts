@@ -16,6 +16,7 @@ import type { ReleaseWaits } from '../modules/releaseWait.ts'
 import type { RestartEnv } from '../modules/restartHold.ts'
 import { STARTED_OUTSIDE } from '../modules/restartModule.ts'
 import { InFlight, joinsStart } from '../base/startOnce.ts'
+import { planHalt } from '../modules/haltPlan.ts'
 import { proveListener, systemProcesses, takeOver } from '../modules/takeover.ts'
 import type { Place, Swapped } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
@@ -33,7 +34,8 @@ const PATIENT_FROM_MS = 60_000
  */
 export type Halted =
   | { ok: true; was: 'running' | 'not-running'; hung?: true; moved?: Moved }
-  | { ok: false; why: string; kept?: boolean }
+  /** `external`: what answers is somebody else's to stop; pressing again changes nothing until they do. */
+  | { ok: false; why: string; kept?: boolean; external?: true }
 
 /** A module started on another port because another program held its own: where it goes, and what to say. */
 export type Moved = { runnable: Runnable; line: string }
@@ -44,7 +46,7 @@ export type Came =
 
 export type Restarted =
   | { ok: true; answered: boolean; detail: string[]; presence: Presence | null; moved?: Moved }
-  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean }
+  | { ok: false; why: string; detail?: string[]; refused?: boolean; kept?: boolean; external?: true }
 
 /** Why a plain restart was refused: something waits that this start would have to settle (`restartPlain`). */
 const UNSETTLED = (name: string) => `${name} has a version that was put in place while it was not running and has not been started yet, so only the person starts it.`
@@ -72,7 +74,7 @@ export interface RestartDeps<V extends Viewed = Viewed> {
   /** Kehikko development: a module set to keep running moves at its next start (`bringUpSettled`). */
   development: Pick<ReturnType<typeof developmentDesk>, 'owes' | 'beforeStart'>
   /** A release a check found while the module ran goes in while it is down (`restart`). */
-  releases: Pick<ReleaseWaits, 'waiting' | 'apply'>
+  releases: Pick<ReleaseWaits, 'waiting' | 'apply' | 'pressed'>
   /** A build put off while the module ran (`restart`). */
   builds: Pick<ModuleBuilds, 'owes' | 'stopped'>
   /** The versions swapped in: settled or rolled back (`moduleBundles.ts`). */
@@ -240,28 +242,34 @@ export class Restarts<V extends Viewed = Viewed> {
       }
       return { ok: true, was: 'not-running', ...(hung ? { hung } : {}) }
     }
-    /* "Restart module" (`heldOnly`): something answers, and it is not the child this host holds.
-       Nothing is proven, taken over or moved off — that program is left exactly as it is. */
-    if (heldOnly && !nursery.holds(id)) return { ok: false, why: STARTED_OUTSIDE }
-    /* Something answers there. When it is not the module — no manifest, or
-       another module's, from somewhere other than the module's directory —
-       the module is run on another port instead, and the program there is left
-       alone. Before `keep`, because nothing of the module's is stopped; except
-       a kept module whose own process this host still holds, which is not
-       stopped to do it. See `portTaken.ts`. */
-    if (registration && !(registration.keep === true && nursery.holds(id))) {
-      const occupied = judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url))
-      if (occupied.kind === 'foreign') {
-        if (plain) return { ok: false, why: `Another program answers at ${registration.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
-        const moved = await this.#moveOff(id, registration, runnable)
-        if (!moved.ok) return { ok: false, why: moved.why }
-        /* A copy this host started that never got the port goes too, or it and the new one are two. */
-        if (nursery.holds(id)) halt(id)
-        return { ok: true, was: 'not-running', moved: moved.moved }
-      }
+    /* What it comes to is decided once, before anything is stopped (`haltPlan.ts`), the same function
+       the lifecycle model checks. "Restart module" (`heldOnly`) with something answering that is not
+       the child this host holds: nothing is proven, taken over or moved off. A port another program
+       holds — no manifest, or another module's, from somewhere other than the module's directory —
+       is left alone and the module run on another port (`portTaken.ts`). */
+    const plan = await planHalt({
+      reached: true,
+      registered: registration !== null,
+      heldOnly,
+      holds: nursery.holds(id),
+      keep: registration?.keep === true,
+      plain,
+      anyway: anyway !== undefined,
+      occupied: async () => judge(id, await proveListener(runnable, systemProcesses), await answersAs(runnable.url)),
+    })
+    if (plan.do === 'refuse' && plan.refusal === 'started-outside') return { ok: false, why: STARTED_OUTSIDE, external: true }
+    if (plan.do === 'refuse' && plan.refusal === 'plain-foreign') {
+      return { ok: false, why: `Another program answers at ${registration?.url ?? runnable.url}, so ${this.#deps.spokenName(id)} was left as it is.` }
     }
-    if (registration?.keep === true) {
-      if (!anyway) return { ok: false, kept: true, why: keptSentence(id, runnable.url) }
+    if (plan.do === 'move' && registration) {
+      const moved = await this.#moveOff(id, registration, runnable)
+      if (!moved.ok) return { ok: false, why: moved.why }
+      /* A copy this host started that never got the port goes too, or it and the new one are two. */
+      if (nursery.holds(id)) halt(id)
+      return { ok: true, was: 'not-running', moved: moved.moved }
+    }
+    if (plan.do === 'refuse' && plan.refusal === 'kept') return { ok: false, kept: true, why: keptSentence(id, runnable.url) }
+    if (plan.do === 'stop-anyway' && anyway) {
       const stopped = await stopAnyway(id, runnable, anyway.pid, this.#deps.anyway)
       if (!stopped.ok) return { ok: false, kept: true, why: stopped.why }
       console.log(
@@ -277,7 +285,7 @@ export class Restarts<V extends Viewed = Viewed> {
     if (heldOnly && stopped !== 'stopped') return { ok: false, why: STARTED_OUTSIDE }
     if (stopped === 'not-ours') {
       const taken = await takeOver(id, runnable, systemProcesses)
-      if (taken.kind === 'refused') return { ok: false, why: taken.why }
+      if (taken.kind === 'refused') return { ok: false, why: taken.why, external: true }
       if (taken.kind === 'stopped') {
         console.log(
           `kehikko: stopped ${id} (process group ${taken.pgid}${taken.killed ? ', killed' : ''}) `
@@ -450,7 +458,10 @@ export class Restarts<V extends Viewed = Viewed> {
       if (plain) return await this.bringUpOnce(id, runnable, within, undefined, undefined, true)
       /* A release a check found while it ran goes in now, while it is down
          (and is built as it goes in); else a build put off while it ran. */
-      const waiting = releases.waiting(id) === null ? null : this.#deps.installedPlace(id)
+      const place = this.#deps.installedPlace(id)
+      /* "Restart now" (`anyway`) also puts in a release this host forgot when it relaunched. */
+      if (anyway && place) await releases.pressed(place)
+      const waiting = releases.waiting(id) === null ? null : place
       if (waiting) await releases.apply(waiting)
       else if (builds.owes(id)) {
         const place = this.#deps.installedPlace(id)

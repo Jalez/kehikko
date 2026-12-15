@@ -275,7 +275,8 @@ function CanvasContainerNow({ placement, wiring }: { placement: Placement; wirin
       showing={showing(presence, found && { ...found, stale: staleOf(presence.id, found), held: drawing.has(presence.id), label: loadingCovers.get(presence.id) ?? null }, askedFor === openId, restarts.of(presence.id))}
       loading={!drawing.has(presence.id) && loadingCovers.has(presence.id) ? { label: loadingCovers.get(presence.id) ?? null } : null}
       restart={restarts.of(presence.id)}
-      onRestart={() => restarts.restart(presence.id)}
+      /* A kept module that answers is restarted by Restart anyway's two presses; one that does not is simply started. */
+      onRestart={() => restarts.restart(presence.id, { kept: presence.keep === true && presence.reached === true })}
       /* A pinned version's process is the version's, not the module's own copy a restart names. */
       restartBlocked={placement.version ? PINNED_VERSION : undefined}
       /* "Reload page", in the Container menu and on a page that went silent or failed: a new document, as a restart gives. */

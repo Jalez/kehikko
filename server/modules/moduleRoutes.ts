@@ -26,7 +26,7 @@ export const MODULE_ROUTES = {
 /** What a pressed start came to (`startOnce`). */
 type StartDone =
   | { ok: true; answered: boolean; detail: string[]; presence: unknown; moved?: { runnable: { command: string }; line: string } }
-  | { ok: false; why: string; detail?: string[]; kept?: boolean }
+  | { ok: false; why: string; detail?: string[]; kept?: boolean; external?: true }
 
 export interface ModuleRouteDeps<View extends { presences: readonly Presence[] }> {
   startup: Pick<StartupTimeline, 'mark'>
@@ -178,7 +178,7 @@ export function moduleDesk<View extends { presences: readonly Presence[] }>(deps
       /* A person's press: what they stopped is theirs to start again. */
       stoppedByPerson.pressed(named)
       const done = await startOnce(named, registration, can.run, ANSWERS_WITHIN_PRESS_MS)
-      if (!done.ok) return json({ ok: false, why: done.why, detail: done.detail ?? [], ...(done.kept ? { kept: true } : {}) }, 409)
+      if (!done.ok) return json({ ok: false, why: done.why, detail: done.detail ?? [], ...(done.kept ? { kept: true } : {}), ...(done.external ? { external: true } : {}) }, 409)
       return json({
         ok: true,
         command: done.ok && done.moved ? done.moved.runnable.command : can.run.command,

@@ -44,6 +44,7 @@ import { BootWindow } from './supervisor/boot.ts'
 import { moduleUpdates } from './supervisor/moduleUpdate.ts'
 import { Processes, type ProcessDeps } from './supervisor/processes.ts'
 import { Restarts } from './supervisor/restarts.ts'
+import { SharedRuntime, sharedEntry, sharedRuntimeOn } from './supervisor/shared.ts'
 import { ModuleStates } from './supervisor/state.ts'
 import { Supervisor } from './supervisor/supervisor.ts'
 import type { Sweeper } from './supervisor/sweep.ts'
@@ -91,6 +92,8 @@ export interface SupervisorWiringDeps extends Pick<Catalog, 'development' | 'bun
   materialiser: BundleMaterialiser
   /** Where the versions a container is pinned to are kept (`VERSIONS`). */
   versions: string
+  /** The module host's socket and token, for official modules as Workers when `KEHIKOT_SHARED_RUNTIME` is on (`supervisor/shared.ts`). */
+  moduleHost?: { socket(): string; token(): string | null }
 }
 
 /**
@@ -127,6 +130,16 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
    * The module processes this host runs (`supervisor/processes.ts`): the only place a module's script
    * is run, and the only writer of the nursery's children. An end that is news goes to `Supervisor.ended`.
    */
+  /* Official modules as Workers in one module host, only while the switch is on (`supervisor/shared.ts`). */
+  const shared = deps.moduleHost && sharedRuntimeOn()
+    ? new SharedRuntime({
+      nursery,
+      ...deps.moduleHost,
+      killed: (id, why) => tellInboxes(`${spokenName(id)} was stopped and started again: ${why}.`),
+    })
+    : null
+  const placement = { on: shared !== null, official: (id: string) => official.current().some((one) => one.id === id) }
+
   const processes = new Processes({
     states,
     nursery,
@@ -137,6 +150,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     manifests: { forget: (id) => (manifests.forget(id), deps.stopping?.(id)) },
     staleness,
     onEnded: (id, at, code) => void supervisor.ended(id, at, code),
+    ...(shared ? { shared: { entry: (id, run) => sharedEntry(id, run.dir, placement), start: (id, run, entry, exited) => shared.start(id, run, entry, exited) } } : {}),
     started: (id, dir) => {
       if (dir && isInstalled(dir)) unbuilt.started({ id, name: knownName(id) ?? id, dir })
       deps.moduleStarted?.(id)
@@ -567,5 +581,9 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     buildPlace,
     copiesPass,
     halt,
+    /** The modules run as Workers, each with its last beat (`SharedRuntime.stats`); empty while the switch is off. */
+    workerStats: () => shared?.stats() ?? Promise.resolve([]),
+    /** The same without waiting, as last read (`SharedRuntime.latest`): what `traffic.read` answers with. */
+    workersNow: () => shared?.latest() ?? [],
   }
 }

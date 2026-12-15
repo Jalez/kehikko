@@ -63,6 +63,13 @@ export interface PerfDeps {
   roots(): string[]
   /** The module processes this host started. */
   modules(): { id: string; pid: number }[]
+  /**
+   * The modules run as Workers in the module host, each with its last beat (`SharedRuntime.stats`): their
+   * pid is the module host's, so they are rows under it, told by their own thread's CPU and heap.
+   */
+  workers?(): Promise<WorkerBeat[]>
+  /** The module host's id, which those rows are put under. */
+  workersUnder?: string
   /** Which module a loopback address is, by its port; null when none. */
   moduleOf(host: string): string | null
   /** Versions and the machine, first in the summary. */
@@ -80,6 +87,7 @@ interface Window {
   startCpu: NodeJS.CpuUsage
   startStore: Record<string, number>
   startPs: Map<number, PsRow> | null
+  startWorkers: WorkerBeat[]
   profiler: SelfProfiler | null
   profileWhy: string | null
   /** When the profiler started, in `performance.now()`: the middle of the call that started it. */
@@ -126,6 +134,7 @@ export class PerfRecorder {
     if (this.#window || this.#saving) return { ok: false, why: 'A recording is already running.', state: this.#state }
     const length = Math.round(Math.min(RECORD_MS_MOST, Math.max(RECORD_MS_LEAST, Number.isFinite(ms) ? ms : RECORD_MS)))
     const startPs = await psTable()
+    const startWorkers = (await deps.workers?.()) ?? []
     const before = performance.now()
     const started = await startSelfProfile()
     const after = performance.now()
@@ -139,6 +148,7 @@ export class PerfRecorder {
       startCpu: process.cpuUsage(),
       startStore: { ...storeReads },
       startPs,
+      startWorkers,
       profiler: started.ok ? started.profiler : null,
       profileWhy: started.ok ? null : started.why,
       profileMid: (before + after) / 2,
@@ -245,6 +255,7 @@ export class PerfRecorder {
           }
         }
         const endPs = await psTable()
+        const endWorkers = (await deps.workers?.()) ?? []
         const dir = join(deps.dir(), `performance-${stamp(window.startedAt)}`)
         await mkdir(dir, { recursive: true })
         let reading: ReturnType<typeof readProfile> | null = null
@@ -283,6 +294,7 @@ export class PerfRecorder {
             why: 'not profiled: this version profiles the host only',
           })),
         ]
+        underModuleHost(processes, workerRows(window.startWorkers, endWorkers, windowMs, deps.workersUnder ?? 'the module host'))
         const projects: PerfSummary['projects'] = []
         for (const [n, root] of deps.roots().entries()) {
           const size = await projectSize(root)
@@ -328,6 +340,56 @@ export class PerfRecorder {
     window.settle(state)
     return state
   }
+}
+
+/** A module run as a Worker as the module host last sampled it (`WorkerStat` in `server/moduleHost/wire.ts`, said again here: base imports no module host). */
+export interface WorkerBeat {
+  id: string
+  /** The module host's pid. */
+  pid: number
+  heapBytes: number
+  /** Its thread's CPU since it started, ms. */
+  cpuMs: number | null
+  elu: number | null
+  eluFrom: 'loop' | 'cpu' | null
+  uptimeS: number
+}
+
+/**
+ * One row per module run as a Worker (H5), from the module host's beats at the window's two ends. Its CPU
+ * is its own thread's over the window: the difference of the two beats when it ran through the window,
+ * all of it when it started inside the window, and unknown when it was started again in between or a
+ * beat did not say. A beat is at most one watchdog round old (10 s), at either end.
+ */
+export function workerRows(start: readonly WorkerBeat[], end: readonly WorkerBeat[], windowMs: number, under: string): ProcessCpu[] {
+  return end.map((last) => {
+    const first = start.find((one) => one.id === last.id)
+    const sameRun = first !== undefined && last.uptimeS >= first.uptimeS
+    let cpuMs: number | null = null
+    if (last.cpuMs !== null && sameRun && first.cpuMs !== null) cpuMs = Math.max(0, last.cpuMs - first.cpuMs)
+    else if (last.cpuMs !== null && first === undefined && last.uptimeS * 1000 <= windowMs) cpuMs = last.cpuMs
+    const heapMb = round(last.heapBytes / 1024 / 1024)
+    const busy = last.elu === null ? 'its loop’s use unknown' : `loop ${Math.round(last.elu * 100)}% busy${last.eluFrom === 'cpu' ? ' (by its thread’s CPU)' : ''}`
+    return {
+      name: last.id,
+      pid: last.pid,
+      cpuS: cpuMs === null ? null : round(cpuMs / 1000),
+      treeCpuS: null,
+      profile: null,
+      why: `a Worker in ${under}: heap ${heapMb} MB, ${busy}, up ${Math.round(last.uptimeS)} s`,
+      under,
+      heapMb,
+      elu: last.elu,
+      uptimeS: Math.round(last.uptimeS),
+    }
+  })
+}
+
+/** Put the Worker rows right after the module host's own row, or last when it has none. */
+export function underModuleHost(processes: ProcessCpu[], rows: ProcessCpu[]): void {
+  if (rows.length === 0) return
+  const at = processes.findIndex((one) => one.name === rows[0]!.under)
+  processes.splice(at === -1 ? processes.length : at + 1, 0, ...rows)
 }
 
 interface PsRow {

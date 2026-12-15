@@ -31,6 +31,7 @@ import { issuerOf, tokensOf, type Here } from '../messages/doorPlaces.ts'
 import { MESSAGE_ROUTE_SAYS, type MessageAsked } from '../messages/messageRoutes.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { endedOf, NOTICES_SAY, NOWHERE, type Held, type Notices, type Poster } from './notices.ts'
+import type { FactsPushes } from './factsPushes.ts'
 import { Sessions, type SessionsDeps } from './sessions.ts'
 
 /**
@@ -98,6 +99,8 @@ export interface NoticeDeps {
   now?: () => number
   spent?: () => number
   fetch?: typeof fetch
+  /** Protocol 2.179.0: the sessions' pushed moves, shared with the checkouts list (`workFacts.ts`). */
+  pushes?: FactsPushes
 }
 
 export const NOTICE_ROUTE_SAYS = {
@@ -158,13 +161,14 @@ const boardIdOf = (here: Here, into: { id: number } | null): number => (into ?? 
 async function factsMoved(deps: Pick<NoticeDeps, 'resolve'>, sessions: Sessions, module: string, token: string): Promise<boolean> {
   const here = (await deps.resolve(token).catch(() => null))?.here ?? null
   if (!here || here.via !== 'token' || !here.token || here.module !== module) return false
-  sessions.told(token)
+  sessions.told(module, token)
   return true
 }
 
-export function noticeDesk(deps: NoticeDeps) {
-  const { db, notices } = deps
-  const sessions = new Sessions({
+/** The board's own `Sessions`: asked of the modules that say the board, a working session each minute while a notice names something. */
+function boardSessions(deps: NoticeDeps): Sessions {
+  const { notices } = deps
+  return new Sessions({
     asksOf: (module) => deps.known(module) && notices.saysBoard(module),
     originOf: deps.originOf,
     nameOf: deps.nameOf,
@@ -173,7 +177,14 @@ export function noticeDesk(deps: NoticeDeps) {
     now: deps.now ?? Date.now,
     ...(deps.spent ? { spent: deps.spent } : {}),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(deps.pushes ? { pushes: deps.pushes } : {}),
+    askWorking: true,
   })
+}
+
+export function noticeDesk(deps: NoticeDeps) {
+  const { db, notices } = deps
+  const sessions = boardSessions(deps)
 
   /** The session a resolved place is, as a poster and a reader. A conversation carried on under another id keeps what it posted. */
   function posterOf(here: Here & { module: string }, token: string, into: { id: number } | null = null): Poster {
@@ -494,6 +505,7 @@ export function noticeDesk(deps: NoticeDeps) {
   /** A module was uninstalled. */
   function moduleGone(module: string): void {
     for (const project of notices.moduleGone(module)) deps.changed(project)
+    sessions.pushes.moduleGone(module)
   }
 
   const factsTold = (module: string, token: string) => factsMoved(deps, sessions, module, token)
