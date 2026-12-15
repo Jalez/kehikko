@@ -234,7 +234,8 @@
 - `server/moduleHost/` runs modules as Workers in ONE process: `main.ts` is the
   script, `supervisor.ts` holds the Workers, `client.ts` is the host's side,
   `wire.ts` the lines between them.
-- The host uses it only with `KEHIKOT_SHARED_RUNTIME=1` (off by default):
+- The host uses it unless `KEHIKOT_SHARED_RUNTIME=off` (on by default since H6;
+  `off`, `0`, `false` or `no` is the rollback, and every module is spawned again):
   `server/supervisor/shared.ts`. `sharedEntry` is the whole placement rule (the
   switch, an installed bundle with `runs: "worker"`, an official id); everything
   else, pinned versions included, is spawned. `Processes.run` is still the only
