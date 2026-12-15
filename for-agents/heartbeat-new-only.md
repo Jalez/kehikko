@@ -1,0 +1,1 @@
+- A heartbeat wake to a parent space says only lines no wake said to it in the last day. A sub-space that keeps finishing turns is told once, not every 30 minutes; with nothing new, no heartbeat is sent.
