@@ -769,7 +769,8 @@ export class OrchestratorWatcher {
       return null
     }
     this.#clear(`heart:${row.id}`)
-    return this.#paced(project, row, self, facts, true, now)
+    const unheard = this.#fold.unheard(row.id, facts, now) // Only what no wake said: never the same idle turn again.
+    return unheard.length ? this.#paced(project, row, self, unheard, true, now) : null
   }
 
   /** Its line in the Inbox past the hour's cap, said once per capped stretch (named by the oldest wake still counted, not by the clock's hour); the project's lines are sent whole. */

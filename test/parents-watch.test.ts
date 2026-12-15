@@ -305,6 +305,37 @@ describe('the heartbeat: only while business is open, only with news, and backin
     expect(Math.max(...timers.map((one) => one.at)) - last).toBe(half)
   })
 
+  /* Seen live on 2026-12-15 (Community portal, wakes #208–#210): a sub-space's session kept ending turns, and three heartbeats 30 minutes apart each said "… finished its turn" again, the same line. */
+  test('a heartbeat says only what no wake said: the same finished turn once, then nothing until something new', async () => {
+    run('long', { state: 'working' })
+    await look()
+    const beat = async () => {
+      now = Math.max(now + ORCHESTRATION.LOOK_EVERY_MS, ...timers.map((one) => one.at))
+      return look()
+    }
+    const woke: { heart: boolean; kinds: string[] }[] = []
+    for (let n = 0; n < 4; n += 1) {
+      entry('s-login', ['auth', 'login'], 'working')
+      await look()
+      entry('s-login', ['auth', 'login'], 'done', 'e-s-login', `step ${n} done`) // new words each turn: not a stall, so "finished its turn" each time
+      for (let tries = 0; tries < 2; tries += 1) {
+        const got = await beat()
+        if (got.woke !== null) woke.push({ heart: got.heart, kinds: got.facts.map((one) => one.kind) })
+      }
+    }
+    expect(woke).toEqual([{ heart: true, kinds: ['child-finished'] }])
+    expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(1)
+    /* Something new rides along: a heartbeat carries it, and not the turn said already. */
+    threads.push({ id: 300, thread: 300, from: 'Login' })
+    const hearts: boolean[] = []
+    for (let tries = 0; tries < 3; tries += 1) {
+      const got = await beat()
+      if (got.woke !== null) hearts.push(got.heart)
+    }
+    expect(hearts).toEqual([true])
+    expect(said.at(-1)!.body).not.toContain('finished its turn')
+  })
+
   test('no open business, no heartbeat and no poll', async () => {
     run('done', { state: 'finished', change: 'merged', turn: 'done' })
     expect((await look()).woke).toBe(1)
