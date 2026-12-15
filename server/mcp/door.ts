@@ -5,7 +5,7 @@ import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLoc
 import type { SettingsSection } from '../../src/shared/agentSettings.ts'
 import type { Checkouts } from '../../src/shared/checkouts.ts'
 import type { ConnectionModule } from '../../src/shared/connections.ts'
-import type { Pressed, Pressing } from '../../src/shared/header.ts'
+import type { Pressing } from '../../src/shared/header.ts'
 import type { SettingsAnswer, SettingsListed } from '../../src/shared/moduleSettings.ts'
 import type { StorageReport } from '../../src/shared/storage.ts'
 import type { AgentMessages } from '../messages/agentMessages.ts'
@@ -188,7 +188,7 @@ export interface Door {
     on(kehikko: number): ReadonlyMap<string, readonly HeaderItem[]> | null
     /** What the containers declared for their footers (protocol 2.38.0), as `on` says their headers. */
     footers?(kehikko: number): ReadonlyMap<string, readonly FooterItem[]> | null
-    press(kehikko: number, module: string, press: Pressing): Promise<Pressed | null>
+    press(kehikko: number, module: string, press: Pressing): Promise<Came | null>
     /**
      * Where in a change's code somebody is pointing on a kehikko (protocol
      * 2.13.0), as the page that has it open last said: `null` for nobody,
@@ -206,7 +206,7 @@ export interface Door {
      * into a container that shows pages, and nowhere else. `null` when no
      * listening page has it open.
      */
-    openAddress?(kehikko: number, url: string, title?: string): Promise<Pressed | null>
+    openAddress?(kehikko: number, url: string, title?: string): Promise<Came | null>
     /**
      * An agent's `jump`, carried out by the page that has `kehikko` — the one
      * on screen — open, which says what came of it and who followed a step.

@@ -49,7 +49,7 @@ export interface HostRouteDeps<View extends { presences: readonly Presence[] }> 
   standings(presences: readonly Presence[], now: number): Standing[]
   /** What `/host/modules` answers, from a sweep in hand: sent with news so no page asks for it again. */
   pageView(view: View): Promise<unknown>
-  wakes: Pick<Wakes, 'registryChanged' | 'listen'>
+  wakes: Pick<Wakes, 'registryChanged' | 'listen' | 'resting'>
   versionRuns: Pick<VersionRuns, 'all'>
   moduleProxy: Pick<ModuleProxy, 'answer'>
   openness: Pick<Openness, 'reported' | 'streamed' | 'closed'>
@@ -173,6 +173,7 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
       const body = (await request.json().catch(() => null)) as {
         page?: unknown
         kehikko?: unknown
+        resting?: unknown
       } | null
       const page = typeof body?.page === 'string' && body.page.length > 0 && body.page.length <= 64 ? body.page : null
       if (!page) return json({ ok: false, error: 'A report of what is open names the page making it.' }, 400)
@@ -181,6 +182,11 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
           ? body.kehikko
           : null
       openness.reported(page, kehikko)
+      /* `resting`: the page is hidden and about to let go of its stream; orders for it are kept
+         (`heldOrders.ts`). Its report stands, so nothing else changes and nothing is swept. */
+      const rests = body?.resting === true && kehikko !== null
+      wakes.resting(page, rests)
+      if (rests) return json({ ok: true, started: false })
       if (kehikko !== null) startup.mark('page reported its kehikko')
       /* A page on its way out has no frames left to have declared anything. */
       if (kehikko === null) {

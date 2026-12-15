@@ -209,3 +209,75 @@ describe('after the host went away', () => {
     expect(FakeSource.last).toBe(first)
   })
 })
+
+/**
+ * A page nobody looks at lets go of its stream (`restWhileAway`), and on the
+ * way back opens it as a REOPENING: what changed while it rested is read again,
+ * since nothing is replayed.
+ */
+describe('a page away from the screen', () => {
+  const opened = (source: FakeSource | null) => {
+    if (!source) throw new Error('no stream was opened')
+    source.readyState = 1
+    source.onopen?.()
+  }
+
+  test('hidden for AWAY_MS: says it rests, lets go; shown mid-change: reopens on the same url and reads again', async () => {
+    const { AWAY_MS } = await import('../src/host/awayRest.ts')
+    const listeners = new Map<string, () => void>()
+    let visible = true
+    const page = globalThis as { document?: unknown; setTimeout: typeof setTimeout; fetch: typeof fetch }
+    const had = { document: page.document, setTimeout: page.setTimeout, fetch: page.fetch }
+    const held: (() => void)[] = []
+    const posted: unknown[] = []
+    page.document = {
+      addEventListener: (kind: string, on: () => void) => listeners.set(kind, on),
+      removeEventListener: (kind: string) => listeners.delete(kind),
+      get visibilityState() {
+        return visible ? 'visible' : 'hidden'
+      },
+    }
+    page.setTimeout = ((run: () => void, ms?: number) => (ms === AWAY_MS ? held.push(run) : had.setTimeout(run, ms))) as typeof setTimeout
+    page.fetch = (async (url: string, init?: RequestInit) => {
+      posted.push([url, JSON.parse(String(init?.body))])
+      return new Response('{"ok":true}')
+    }) as typeof fetch
+    try {
+      const said: boolean[] = []
+      let looked = 0
+      const woke: number[] = []
+      const stop = watchCanvases(7, { woke: (id) => woke.push(id), looked: () => (looked += 1), opened: (again) => said.push(again) })
+      const first = FakeSource.last
+      opened(first)
+      /* Only visibility is heard: a window that merely lost focus stays live. */
+      expect([...listeners.keys()]).toEqual(['visibilitychange'])
+
+      visible = false
+      listeners.get('visibilitychange')?.()
+      expect(first?.closed).toBe(false)
+      held.splice(0).forEach((run) => run())
+      expect(first?.closed).toBe(true)
+      /* Said before letting go, so the host keeps orders for it rather than answering "not listening". */
+      expect(posted).toEqual([['/host/open', { page: expect.any(String), kehikko: 7, resting: true }]])
+
+      /* A kehikko changes while it rests: the host says it to streams, and this page holds none.
+         What catches it up is the reopening below — `looked`, and `opened(true)` re-reading. */
+      expect(woke).toEqual([])
+
+      visible = true
+      listeners.get('visibilitychange')?.()
+      const second = FakeSource.last
+      expect(second).not.toBe(first)
+      expect(second?.url).toBe(first?.url ?? '')
+      opened(second)
+      expect(said).toEqual([false, true])
+      expect(looked).toBe(1)
+      stop()
+      expect(listeners.size).toBe(0)
+    } finally {
+      page.document = had.document
+      page.setTimeout = had.setTimeout
+      page.fetch = had.fetch
+    }
+  })
+})

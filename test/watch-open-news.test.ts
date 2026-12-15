@@ -28,7 +28,7 @@ describe('the stream a page opens', () => {
       govern: () => void (governed += 1),
       standings: () => [toStart],
       pageView: async () => reading,
-      wakes: { registryChanged: (modules?: unknown) => void told.push(modules), listen: () => () => {} },
+      wakes: { registryChanged: (modules?: unknown) => void told.push(modules), listen: () => () => {}, resting: () => {} },
       versionRuns: { all: () => [] },
       moduleProxy: { answer: async () => null } as never,
       openness: { reported: () => {}, streamed: () => {}, closed: () => {} } as never,

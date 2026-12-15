@@ -171,6 +171,7 @@ async function pressOn(
         + 'to make the press.',
     )
   }
+  if (came.held) return { text: `${press.item} in ${module} on kehikko ${canvas.id} (${canvas.name}): ${came.why}`, failed: false }
   if (!came.ok) return { text: `Not pressed: ${came.why}`, failed: true }
 
   const item = inFooter ? footer.find((one) => one.id === press.item) : items.find((one) => one.id === press.item)
