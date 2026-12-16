@@ -45,6 +45,8 @@ const SERVER: Record<string, readonly string[]> = {
   answers: ['base', 'messages', 'projects', 'trackers'],
   settings: ['base', 'git', 'inbox', 'modules', 'projects'],
   agents: ['base', 'inbox', 'messages', 'modules', 'projects', 'settings'],
+  /* Connected apps: what an app relays, delivered to a project's Inbox and its spaces' agents. */
+  connect: ['base', 'inbox', 'messages', 'projects'],
   mcp: ['answers', 'base', 'inbox', 'messages', 'modules', 'notices', 'page', 'projects', 'trackers'],
 }
 

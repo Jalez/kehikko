@@ -1,5 +1,5 @@
 import { Bell, Blocks, Cable, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
-import { useEffect, useState, type ComponentProps } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
@@ -7,7 +7,6 @@ import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, on
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
-import { ConnectedAppsPage } from './ConnectedApps.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import type { TrackersDoor } from './TrackerSettings.tsx'
@@ -180,6 +179,9 @@ export type ModuleRef = {
   icon?: string | null
   events?: readonly { id: string; says: string; state: 'working' | 'attention' | 'done'; sound?: string }[]
 }
+
+/* Connected apps is loaded when its page is opened: the page's first load does not carry it. */
+const ConnectedAppsPage = lazy(() => import('./ConnectedApps.tsx').then((module) => ({ default: module.ConnectedAppsPage })))
 
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
   tools: { title: 'Module tools', icon: Plug },
@@ -504,7 +506,11 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
     case 'apps':
-      return shown === 'apps' ? <ConnectedAppsPage /> : null
+      return shown === 'apps' ? (
+        <Suspense fallback={<Loading className="text-sm" label="Reading the connected apps…" />}>
+          <ConnectedAppsPage />
+        </Suspense>
+      ) : null
     case 'computer':
       /* Only while it is shown: it reads the app's shell while it is on screen. */
       return shown === 'computer' ? <ComputerPage /> : null
