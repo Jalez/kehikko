@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.KEEP_FRAMES_DOM === '1'
-const TESTS = 3
+const TESTS = 4
 
 if (!inChild) {
   test('a switch keeps and moves the page of a module on both kehikot, rendered in a process of its own', () => {
@@ -104,6 +104,8 @@ type Kehikko = { name: string; slot: string; at: Record<string, Rect> }
 const WIDE: Kehikko = { name: 'Wide', slot: 'p1|', at: { alpha: { x: 0, y: 0, width: 600, height: 400 }, beta: { x: 600, y: 0, width: 600, height: 400 } } }
 const PAIR: Kehikko = { name: 'Pair', slot: 'p1|', at: { alpha: { x: 800, y: 0, width: 400, height: 800 }, gamma: { x: 0, y: 0, width: 800, height: 800 } } }
 const ELSEWHERE: Kehikko = { ...PAIR, name: 'Elsewhere', slot: 'p2|' }
+/* Pair as another space of the same project uses it. */
+const REVIEW: Kehikko = { ...PAIR, name: 'Review', slot: 'p1|review' }
 const IDS = ['alpha', 'beta', 'gamma']
 
 function framingsOn(kehikko: Kehikko): Framing[] {
@@ -139,7 +141,8 @@ async function mount(first: Kehikko) {
     return (
       <>
         <div ref={calm.incomingRef} data-switch={calm.phase} style={Switching.layerStyle(calm.incoming)}>
-          <div className="react-grid-layout" key={kehikko.name}>
+          {/* One grid for every kehikko, its items keyed by module, as `app/CanvasGrid.tsx` draws it. */}
+          <div className="react-grid-layout">
             {Object.entries(kehikko.at).map(([id, rect]) => (
               <div key={id} className="react-grid-item" data-rect={JSON.stringify(rect)}>
                 <div data-module={id} data-body={id} data-rect={JSON.stringify(rect)} />
@@ -225,9 +228,12 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     const alpha = canvas.iframe('alpha')
     const src = alpha.getAttribute('src')
     const sets = srcSets(alpha)
+    const chrome = document.querySelector('[data-module="alpha"]')
     const { phases, dimmest, copyHeld } = await canvas.switchTo(PAIR)
 
     expect(phases).toEqual(['preparing', 'arriving', 'shown'])
+    /* Its container is the one it had: moved, never mounted again. */
+    expect(document.querySelector('[data-module="alpha"]')).toBe(chrome)
     expect(canvas.iframe('alpha')).toBe(alpha)
     expect(alpha.getAttribute('src')).toBe(src)
     expect(sets()).toBe(0)
@@ -279,7 +285,21 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     canvas.end()
   })
 
-  test('into another project or space: the same iframe still, faded through as before, nothing glides', async () => {
+  test('into another space of the project: the same iframe and container, gliding as within one space', async () => {
+    reduced = false
+    const canvas = await mount(WIDE)
+    const alpha = canvas.iframe('alpha')
+    const chrome = document.querySelector('[data-module="alpha"]')
+    const { phases, dimmest } = await canvas.switchTo(REVIEW)
+    expect(phases).toEqual(['preparing', 'arriving', 'shown'])
+    expect(canvas.iframe('alpha')).toBe(alpha)
+    expect(document.querySelector('[data-module="alpha"]')).toBe(chrome)
+    expect(dimmest).toBe(1)
+    expect(boxAnimation(canvas.box('alpha'))?.ms).toBe(Switching.TIMING.glideMs)
+    canvas.end()
+  })
+
+  test('into another project: the same iframe still, faded through as before, nothing glides', async () => {
     reduced = false
     const canvas = await mount(WIDE)
     const alpha = canvas.iframe('alpha')

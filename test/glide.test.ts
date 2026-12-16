@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Framing, Rect } from '@/host/framing.ts'
-import { boxKeyframes, chromeKeyframes, gliders, toldAt } from '@/host/glide.ts'
+import { boxKeyframes, chromeKeyframes, gliders, projectOfSlot, toldAt } from '@/host/glide.ts'
 import { arrivalMs, ask, finish, held, looks, shown, STILL, step, TIMING, type Switch } from '@/host/switching.ts'
 
 /* The rule of a glide (`host/glide.ts`): which pages glide, and what the switch does when some do. */
@@ -25,7 +25,7 @@ const framing = (id: string, over: Partial<Framing> = {}): Framing =>
   }) as unknown as Framing
 
 describe('which pages glide', () => {
-  test('seen on the kehikko left, shown on the one arriving, in the same project and space', () => {
+  test('seen on the kehikko left, shown on the one arriving, in the same project', () => {
     const before = [framing('a'), framing('b'), framing('c', { shown: false })]
     const seen = new Map([
       ['a', at(0)],
@@ -34,9 +34,18 @@ describe('which pages glide', () => {
     const was = toldAt(before)
     const now = [framing('a', { rect: at(300) }), framing('b', { shown: false, away: true }), framing('c')]
     expect([...gliders(seen, was, now)]).toEqual(['a'])
-    /* Another project or space: the same module, another instance. Nothing glides. */
+    /* Another space of the project: the same page, moved, and told the space as it is released. */
+    expect([...gliders(seen, was, [framing('a', { slot: 'p1|methods' })])]).toEqual(['a'])
+    /* Another project: another set of pages for the person. Nothing glides. */
     expect([...gliders(seen, was, [framing('a', { slot: 'p2|' })])]).toEqual([])
+    expect([...gliders(seen, was, [framing('a', { slot: 'p2|methods' })])]).toEqual([])
     expect([...gliders(null, was, now)]).toEqual([])
+  })
+
+  test('the project of a slot', () => {
+    expect(projectOfSlot('12|a/b')).toBe('12')
+    expect(projectOfSlot('12|')).toBe('12')
+    expect(projectOfSlot(null)).toBeNull()
   })
 
   test('keyframes: a page box absolutely, a copied container by translate from its old place', () => {

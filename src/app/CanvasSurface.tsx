@@ -30,7 +30,6 @@ export interface CanvasSurfaceProps {
   open: Pick<Canvas, 'id' | 'placements'> | null
   calm: ReturnType<typeof useCalmSwitch>
   width: number | null
-  openId: GridProps['openId']
   moving: GridProps['moving']
   gliding: GridProps['gliding']
   laid: GridProps['laid']
@@ -74,7 +73,6 @@ export function CanvasSurface({
   open,
   calm,
   width,
-  openId,
   moving,
   gliding,
   laid,
@@ -201,7 +199,6 @@ export function CanvasSurface({
         >
         {width === null ? null : (
         <CanvasGrid
-          openId={openId}
           width={width}
           moving={moving}
           gliding={gliding}
