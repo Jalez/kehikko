@@ -305,3 +305,88 @@ describe('who wrote a comment: an automated account or a person (protocol 2.109.
     ])
   })
 })
+
+describe('commits (protocol 2.187.0)', () => {
+  const sha = (n: number) => n.toString(16).padStart(40, '0')
+
+  test('GitHub: the item query asks for the newest TRACKER_COMMITS, in the same query', () => {
+    expect(githubItemQuery(gh, 5)).toContain(`history: commits(last: ${LIMITS.TRACKER_COMMITS}) { totalCount nodes { commit { oid messageHeadline authoredDate author { name user { login } } } } }`)
+  })
+
+  test("GitHub: a pull request's commits, oldest first, as text, with who and when", () => {
+    const facts = githubItemFacts(
+      {
+        ...pull,
+        history: {
+          totalCount: 2,
+          nodes: [
+            { commit: { oid: sha(1), messageHeadline: 'feat: the first', authoredDate: '2026-11-01T10:00:00Z', author: { name: 'Ada L', user: { login: 'ada' } } } },
+            { commit: { oid: sha(2), messageHeadline: '<b>fix</b>: the second', authoredDate: 'not a time', author: { name: 'Bob', user: null } } },
+            { commit: { oid: '', messageHeadline: 'no sha, left out' } },
+          ],
+        },
+      },
+      'github.com',
+    )
+    expect(facts.commits).toEqual([
+      { sha: sha(1), title: 'feat: the first', author: 'ada', at: '2026-11-01T10:00:00.000Z' },
+      { sha: sha(2), title: '<b>fix</b>: the second', author: 'Bob' },
+    ])
+    expect(facts.commitsClipped).toBe(false)
+    expect(facts.commitCount).toBe(2)
+    expect(trackerDetailSchema.parse({ ...facts, readAt: NOW }).commits).toHaveLength(2)
+  })
+
+  test('GitHub: more than were read says clipped; an issue has none', () => {
+    const nodes = Array.from({ length: LIMITS.TRACKER_COMMITS }, (_, i) => ({ commit: { oid: sha(i + 1), messageHeadline: `c${i}` } }))
+    const facts = githubItemFacts({ ...pull, history: { totalCount: 120, nodes } }, 'github.com')
+    expect(facts.commits).toHaveLength(LIMITS.TRACKER_COMMITS)
+    expect(facts.commitsClipped).toBe(true)
+    expect(facts.commitCount).toBe(120)
+    expect(githubItemFacts({ __typename: 'Issue', comments: { totalCount: 0, nodes: [] } }, 'github.com').commits).toBeUndefined()
+  })
+
+  test('GitLab: the detail query asks for them with the rest, newest first, and they become oldest first', async () => {
+    const run = runner([
+      [
+        'glab api --hostname gitlab.example.org graphql',
+        ok({
+          data: {
+            project: {
+              mergeRequests: {
+                nodes: [
+                  {
+                    iid: '7',
+                    description: '',
+                    diffHeadSha: sha(2),
+                    diffStats: [],
+                    approvedBy: { nodes: [] },
+                    commitCount: 60,
+                    commits: {
+                      nodes: [
+                        { sha: sha(2), title: 'add test', authoredDate: '2026-11-02T10:00:00+02:00', authorName: 'Pat', author: { username: 'pat' } },
+                        { sha: sha(1), title: 'feat: the first', authoredDate: '2026-11-01T10:00:00Z', authorName: 'Someone Gone', author: null },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      ],
+    ])
+    const got = await gitlabAdapter(run).detail(gl, [row({})], NOW)
+    const facts = (got as Map<string, { commits?: unknown; commitsClipped?: boolean; commitCount?: number }>).get('!7')
+    expect(facts?.commits).toEqual([
+      { sha: sha(1), title: 'feat: the first', author: 'Someone Gone', at: '2026-11-01T10:00:00.000Z' },
+      { sha: sha(2), title: 'add test', author: 'pat', at: '2026-11-02T08:00:00.000Z' },
+    ])
+    expect(facts?.commitsClipped).toBe(true)
+    expect(facts?.commitCount).toBe(60)
+    const query = run.asked[0]!.find((a) => a.startsWith('query='))!
+    expect(query).toContain(`commitCount commits(first: ${LIMITS.TRACKER_COMMITS}) { nodes { sha title authoredDate authorName author { username } } }`)
+    /* No new call: the commits come in the detail query already made. */
+    expect(run.asked.filter((argv) => argv.join(' ').includes('/commits'))).toEqual([])
+  })
+})
