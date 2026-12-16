@@ -1063,7 +1063,7 @@ export function App() {
   const containers = placements
 
   /* A fold's glide, and the arrangement as the grid is given it with how tall each container may become: `app/useLaid.ts`. */
-  const laid = useLaid({ openId, containers, glide, pulling })
+  const { laid, onLayout } = useLaid({ openId, containers, glide, pulling, rowHeight, width, onLayoutChange })
   const placed = placements.map((p) => p.i)
 
   /* Where a new container landed, ringed and brought into view: `useArrivals` in `app/landed.ts`. */
@@ -1354,7 +1354,7 @@ export function App() {
         gliding={gliding}
         laid={laid}
         rowHeight={rowHeight}
-        onLayoutChange={onLayoutChange}
+        onLayoutChange={onLayout}
         gestures={gestures}
         containers={containers}
         framings={framings}

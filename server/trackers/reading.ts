@@ -26,6 +26,8 @@ import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
+import { cliToken, githubHtml } from './cliReads.ts'
+import { changedAny, Peeks } from './peek.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -549,6 +551,8 @@ export interface TrackersOptions {
   images?: Partial<ImageFetch>
   /** Where a picture that could not be given is said, with why (`host.log` through the console by default). */
   log?: (line: string) => void
+  /** How a source is peeked at while somebody looks (`peek.ts`); the person's CLIs' tokens and real `fetch` by default. */
+  peeks?: Peeks
 }
 
 export class Trackers {
@@ -569,6 +573,7 @@ export class Trackers {
   #me = new Map<string, { me: Me; until: number }>()
   /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
+  #peeks: Peeks
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
@@ -581,41 +586,13 @@ export class Trackers {
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
     this.#images = {
-      token: options.images?.token ?? ((tracker, host) => this.#token(tracker, host)),
+      token: options.images?.token ?? ((tracker, host) => cliToken(this.#run, tracker, host)),
       fetch: options.images?.fetch ?? ((url, init) => fetch(url, init)),
       gitlabApi: options.images ? options.images.gitlabApi : glabBytes,
-      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => this.#githubHtml(host, repo, number),
+      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
-  }
-
-  /** The person's own token for a host, from their CLI, for one request. Never stored, never sent to a page. */
-  async #token(tracker: Source['tracker'], host: string): Promise<string | null> {
-    const argv = tracker === 'github' ? ['gh', 'auth', 'token', '--hostname', host] : ['glab', 'config', 'get', 'token', '--host', host]
-    const ran = await this.#run(argv)
-    const token = ran.code === 0 ? ran.out.trim() : ''
-    return token || null
-  }
-
-  /**
-   * A GitHub item's description and comments as GitHub renders them (`body_html`), where a private
-   * repository's attachments carry their signed addresses. Read through the person's own `gh`, like
-   * every other GitHub read.
-   */
-  async #githubHtml(host: string, repo: string, number: number): Promise<string[] | null> {
-    const at = host !== 'github.com' ? ['--hostname', host] : []
-    const accept = ['-H', 'Accept: application/vnd.github.html+json']
-    const item = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}`, ...accept, '--jq', '.body_html // ""', ...at])
-    if (item.code !== 0) return null
-    const comments = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}/comments?per_page=100`, ...accept, '--jq', '[.[].body_html // ""]', ...at])
-    let more: string[] = []
-    try {
-      const parsed: unknown = comments.code === 0 ? JSON.parse(comments.out) : []
-      if (Array.isArray(parsed)) more = parsed.filter((x): x is string => typeof x === 'string')
-    } catch {
-      /* the description alone */
-    }
-    return [item.out, ...more]
+    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
   }
 
   /**
@@ -809,7 +786,7 @@ export class Trackers {
   refusal(root: string, by: ReadBy): string | null {
     const { mode } = this.#modeOf(root)
     if (mode === 'off') return MODE_REFUSED.off
-    if (by === 'press' || by === 'looking' || (by === 'schedule' && mode === 'schedule')) return null
+    if (by === 'press' || by === 'looking' || ((by === 'schedule' || by === 'news') && mode === 'schedule')) return null
     return MODE_REFUSED[mode]
   }
 
@@ -1370,7 +1347,7 @@ export class Trackers {
    */
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
-    held.lookedAt = Date.now()
+    if (by !== 'schedule' && by !== 'news') held.lookedAt = Date.now() /* Neither the schedule nor news is somebody looking. */
     const named = this.#agentNamed(root, scope, by)
     if (named !== null && !named.ok) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: named.why })
     if (named?.ok) by = 'looking'
@@ -1613,6 +1590,26 @@ export class Trackers {
     this.#saves.get(root)?.flush()
     this.#saves.delete(root)
     this.#held.delete(root)
+  }
+
+  /**
+   * The project's own repository moved (`nudge.ts`): read what changed now rather than at the next `every`, as the
+   * schedule would — only a project held and looked at in the last half hour, in `schedule` mode (`refusal`), and
+   * joining a read already running. Starts nothing for a project that is not held: news never adds one.
+   */
+  nudged(root: string, now: number = Date.now()): void {
+    const held = this.#held.get(root)
+    if (!held || now - held.lookedAt > LOOKED_AT_MS) return
+    void this.refresh(root, { space: [] }, 'news').catch(() => {})
+  }
+
+  /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
+  async peek(root: string): Promise<boolean> {
+    const held = this.#held.get(root)
+    if (!held || held.running || held.stored.at === null || this.#modeOf(root).mode !== 'schedule') return false
+    if (!(await changedAny(this.#peeks, this.#sourcesFor(held))) || !this.#held.has(root)) return false
+    void this.refresh(root, { space: [] }, 'news').catch(() => {})
+    return true
   }
 
   /**

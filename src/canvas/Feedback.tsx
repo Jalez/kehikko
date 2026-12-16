@@ -193,7 +193,7 @@ function FeedbackWaiting({ feedback }: { feedback: FeedbackState }) {
 
 const STATUS_LOOK: Record<Status, string> = {
   open: 'text-foreground',
-  completed: 'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+  completed: 'border-transparent bg-emerald-500/15 text-emerald-800 dark:text-emerald-400',
   'not planned': 'border-transparent bg-muted text-muted-foreground',
   closed: 'border-transparent bg-muted text-muted-foreground',
 }

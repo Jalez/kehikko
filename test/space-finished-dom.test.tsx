@@ -66,7 +66,7 @@ if (!inChild) {
       await settle()
       return { calls, done: () => (act(() => root.unmount()), host.remove()) }
     }
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="gridcell"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
     /* Finish space is on the space gone into: go in, and press it there. */
     const finishIn = (key: string) => {
       click(document.querySelector(`[data-space-row="${key}"] [data-space-into]`)!)

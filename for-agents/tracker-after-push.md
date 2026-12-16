@@ -1,0 +1,1 @@
+- Your own `git push` or `git fetch` in a project has its tracker read at once, then again 20 s, 1 min and 3 min later (schedule mode only). A pull request you just opened shows up in seconds without a refresh. Ask `read_tracker` with `refresh` only when you need it sooner than that.

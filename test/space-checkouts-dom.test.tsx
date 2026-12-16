@@ -103,7 +103,7 @@ if (!inChild) {
     }
     const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
     const line = (key: string) => row(key)?.querySelector('[data-space-checkouts]')?.textContent ?? null
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="gridcell"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
     const loose = () => document.querySelector('[data-loose-checkouts]')
     const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
@@ -116,7 +116,7 @@ if (!inChild) {
       await view.reads[0]!.answer(ALL)
       expect(['auth', 'billing', 'search'].map(row)).toEqual(before)
       /* Nothing came between two rows or above the list: each line is inside its row, the rest is the last thing. */
-      expect([...document.querySelectorAll('[data-space-checkouts]')].every((one) => one.closest('[role="option"][data-space-row]'))).toBe(true)
+      expect([...document.querySelectorAll('[data-space-checkouts]')].every((one) => one.closest('[role="gridcell"][data-space-row]'))).toBe(true)
       expect(document.querySelector('[data-space-picker]')!.lastElementChild).toBe(loose())
       view.done()
     })

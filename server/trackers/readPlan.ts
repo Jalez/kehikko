@@ -64,9 +64,10 @@ export function planRead(sources: readonly Source[], refs: readonly string[], wh
  * Who a read is for, which the project's mode lets through or not (`Trackers.refusal`): the
  * person's press of Refresh all or Check, the schedule's tick, the one item somebody has open or
  * whose text an agent asks (`looking`, read in any mode but off, rate-limited in `Trackers.#look`), or a module's or an
- * agent's refresh, which no mode reads for.
+ * agent's refresh, which no mode reads for; or `news`: the project's own repository moved (a push or a fetch from this
+ * computer, `nudge.ts`), which reads what the schedule would read, sooner, and only where the schedule reads.
  */
-export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking'
+export type ReadBy = 'press' | 'schedule' | 'asked' | 'looking' | 'news'
 
 /** What the reading held of a source's last listing: when it listed cleanly, whole or not, and what it read. */
 export interface ListedBefore {

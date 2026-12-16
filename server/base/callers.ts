@@ -50,6 +50,8 @@ export const PROCS_MS = 1500
 /** How long a process once named is known by its pid: a new connection from it asks for its pid and nothing else. */
 export const FOUND_MS = 60_000
 const PEERS_MAX = 4000
+/** The most connections one listing asks for by port; more waiting at once lists the ports whole, as before. */
+export const WANTED_MAX = 32
 
 /** One TCP connection's ends and the pid of the process holding it, as `lsof` lists it. */
 export interface NetRow {
@@ -286,6 +288,8 @@ export class PeerLookup {
   #byPid = new Map<number, { at: number; found: Found }>()
   /** The callers' connections to the shell's front (`LookupDeps.front`), filed by the caller's port, as `#peers` is. */
   #clients = new Map<number, { at: number; pid: number }>()
+  /** The ports the next listing is for: the connections a lookup waits on, and nothing else (`#fileLsof`). */
+  #wanted = new Set<number>()
 
   constructor(deps: LookupDeps) {
     this.#deps = deps
@@ -322,13 +326,14 @@ export class PeerLookup {
   }
 
   /** One listing of the connections, filed by the client's port; shared by every lookup that asked before it began. */
-  #look(): Promise<void> {
+  #look(port: number): Promise<void> {
+    this.#wanted.add(port)
     /* Not begun yet: joined, so the requests that arrived in the same moment share one listing. */
     if (this.#running && !this.#begun) return this.#running
     if (this.#running) {
       this.#next ??= this.#running.then(() => {
         this.#next = null
-        return this.#look()
+        return this.#look(port)
       })
       return this.#next
     }
@@ -336,7 +341,9 @@ export class PeerLookup {
     this.#running = (async () => {
       await new Promise((done) => setTimeout(done, 0))
       this.#begun = true
-      await this.#fileLsof(this.#now())
+      const wanted = [...this.#wanted]
+      this.#wanted.clear()
+      await this.#fileLsof(this.#now(), wanted)
       const now = this.#now()
       if (this.#peers.size > PEERS_MAX) for (const [port, one] of this.#peers) if (now - one.at > PEERS_MS) this.#peers.delete(port)
       if (this.#clients.size > PEERS_MAX) for (const [port, one] of this.#clients) if (now - one.at > PEERS_MS) this.#clients.delete(port)
@@ -348,14 +355,17 @@ export class PeerLookup {
   }
 
   /**
-   * The connections to this host's port and to the front's, by one `lsof` of those ports alone: a few
-   * dozen lines, where a listing of every connection on the computer (`netstat -anv`) was hundreds of
-   * kilobytes to read on every new connection.
+   * The connections a lookup waits on, by one `lsof` of their callers' ports alone: a few lines. A listing of
+   * this host's whole port (and the front's) was every connection to it — 61 kB and ~1500 connections with
+   * twenty agent sessions open, parsed on every new connection — and a listing of every connection on the
+   * computer (`netstat -anv`) hundreds of kilobytes. `-iTCP:<port>` names either end, of any connection: what
+   * is not a connection to this host's port or the front's is passed over below. More than `WANTED_MAX`
+   * waiting at once (a burst): this host's port and the front's, whole.
    */
-  async #fileLsof(now: number): Promise<void> {
+  async #fileLsof(now: number, wanted: readonly number[]): Promise<void> {
     const self = this.#self()
     const front = this.#deps.front
-    const ports = [this.#deps.port, ...(front ? [front.port] : [])]
+    const ports = wanted.length && wanted.length <= WANTED_MAX ? wanted : [this.#deps.port, ...(front ? [front.port] : [])]
     const text = await this.#run(['lsof', '-nP', ...ports.map((port) => `-iTCP:${port}`), '-sTCP:ESTABLISHED', '-F', 'pn'])
     const frontPid = front?.pid() ?? null
     for (const row of parseLsofPeers(text ?? '')) {
@@ -422,7 +432,7 @@ export class PeerLookup {
       known.at = this.#now()
       return known.found
     }
-    if (!this.known(port)) await this.#look()
+    if (!this.known(port)) await this.#look(port)
     const peer = this.#peers.get(port)
     if (!peer || peer.pid === null) {
       if (!this.known(port)) this.#peers.set(port, { at: this.#now(), listed: this.#now(), pid: null, found: null })
@@ -447,7 +457,7 @@ export class PeerLookup {
     if (client === null) return null
     let at = this.#clients.get(client)
     if (!at || this.#now() - at.at >= PEERS_MS) {
-      await this.#look()
+      await this.#look(client)
       at = this.#clients.get(client)
     }
     return at ? this.#named(at.pid, at.at) : null

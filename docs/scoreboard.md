@@ -104,10 +104,17 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
   together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
   to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load. Each budget is the
   number it was set from with its noise on top, so a slow runner does not fail a change and a real step up does.
+  A start's time is the fastest of the runs: noise on a shared runner only adds time, and now and then the host
+  notices one module ~400 ms late, which flipped a median (#940). A change that slows every start still shows.
 - **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's wall time, read from GitHub. A pull
   request cannot slow runs that already ended, so it is not judged there.
 
 The trend column is every budget a number has had, oldest first: the board's history.
+
+A pull request's checks list a neutral **scoreboard summary** whose title says it in one line, without the log:
+`over: pageGzipKb 555.91>555.67 (base same)` (over a budget, and whether its base was already), `worse:
+openKehikkoUpMs 649→1042` (worse than its base), or that nothing is. A gate red only on a budget main is already over,
+with the base the same, is merged (Root, 2026-12-16).
 
 <!-- budgets:start — written by `node dev/scoreboard/budgets.mjs board`; edit dev/scoreboard/budgets.json -->
 
@@ -121,7 +128,7 @@ The trend column is every budget a number has had, oldest first: the board's his
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip | 556 KB | 556 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
@@ -142,6 +149,18 @@ Files over 64 KB, each held at its size (no other file may pass 64 KB, and none 
 | `test/space-checkout.test.ts` | 68 KB |
 
 <!-- budgets:end -->
+
+### Budgets held in other repositories
+
+A number measured by a bench that runs in a module or kit repository is held by that repository's own CI, in the same
+format and with the same ratchet (a copy of `budgets.mjs`). The host's CI does not run those benches, so they are not in
+`budgets.json`:
+
+| repository | number | budget | lowered by |
+|---|---|---:|---|
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page CPU, 7 live agent terminals (1 on screen, 6 kept hidden) | 27.4 % | PERFORMANCE › Canvas rendering |
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page memory at most, the same 7 terminals | 449 MB | PERFORMANCE › Canvas rendering |
+
 
 ## The daily measurement
 

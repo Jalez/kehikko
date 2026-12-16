@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { createCanvas, editCanvas, open, setSubject, type Canvas } from '../server/projects/canvases.ts'
 import { openSession, PLACE_PARAM, projectByUid, sessionOf, settledPlace } from '../server/messages/doorPlaces.ts'
 import { createEpic, editParts } from '../server/projects/holdings.ts'
+import { editSpaces } from '../server/projects/spaces.ts'
 import { epicFile } from '../server/base/hostData.ts'
 import { Inbox } from '../server/inbox/inbox.ts'
 import { UPDATED_FROM } from '../server/messages/updateNews.ts'
@@ -426,6 +427,33 @@ describe('a conversation nobody started from a place', () => {
     expect((await doorFor(null, session)).here?.epic).toBe('methods')
   })
 
+  test('set_my_place by the older epic takes a top-level space with no epic file: a part moved up', async () => {
+    /* The class of the pin that would not open (`space-resolution.test.ts`): the tree says what is at the top, not the files. */
+    expect(editSpaces(folder, { move: { path: ['methods', 'data'], parent: [] } }).path).toEqual(['data'])
+    const session = openSession(db, 'Claude Code')
+    const done = await text('set_my_place', await doorFor(null, session), { epic: 'data', kehikko: canvas.id })
+    expect(done.content[0]!.text).toContain('Recorded. This conversation belongs to')
+    expect((await doorFor(null, session)).here?.epic).toBe('data')
+    /* Its parts are what the tree has under it now: methods no longer has data. */
+    const strangers = await text('set_my_place', await doorFor(null, session), { epic: 'methods', parts: ['data'], kehikko: canvas.id })
+    expect(strangers.isError).toBe(true)
+  })
+
+  test('jump and read_canvas by the older epic and parts read the tree: a part moved up, and one moved in', async () => {
+    expect(editSpaces(folder, { move: { path: ['methods', 'data'], parent: [] } }).path).toEqual(['data'])
+    expect(editSpaces(folder, { create: { parent: ['results'], name: 'Charts', id: 'charts' } }).path).toEqual(['results', 'charts'])
+    const jumped = await text('jump', await doorFor(TOKEN_A), { epic: 'data' })
+    expect(jumped.content[0]!.text).not.toContain('has no top-level space')
+    const parted = await text('jump', await doorFor(TOKEN_A), { epic: 'results', parts: ['charts'] })
+    expect(parted.content[0]!.text).not.toContain('charts is not')
+    expect(parted.content[0]!.text).not.toMatch(/no (direct )?sub-space/)
+    /* What read_canvas says of the sub-spaces of the place: the tree's, so charts is one of results'. */
+    setSubject(db, project.id, { epic: 'results', parts: ['charts'] })
+    const canvasSaid = (await text('read_canvas', await doorFor(TOKEN_B))).content[0]!.text
+    expect(canvasSaid).toContain('direct sub-spaces of results')
+    expect(canvasSaid).toContain('charts — "Charts" [picked]')
+  })
+
   test('a conversation with a token is never re-recorded by the host: with no way to ask its module, set_my_place says the ways', async () => {
     await issue(TOKEN_A, canvas.key)
     const refused = await text('set_my_place', await doorFor(TOKEN_A, openSession(db, 'x')), { epic: 'results' })
@@ -501,13 +529,12 @@ describe('to a module that installs skills for its own agent, the skills kept fo
 })
 
 describe('what an update changed for agents (#578)', () => {
-  test('my_place says the last day’s, as the host said it to the project', async () => {
+  test('my_place never repeats an update: it was said once, as the host’s message', async () => {
     await issue(TOKEN_A, canvas.key)
     const store = new AgentMessages(db)
     store.send(project.id, { ...UPDATED_FROM, session: '', epic: null, parts: [], kehikko: null }, 'Kehikot: what changed — "twelve"', { project: true }, null, { kind: 'report' })
     const said = (await text('my_place', { ...(await doorFor(TOKEN_A)), messages: store })).content[0]!.text
-    expect(said).toContain(`Updated in the last day (each said once as a message under ⟦${UPDATED_FROM.name}⟧):`)
-    expect(said).toContain('"twelve"')
-    expect((await text('my_place', { ...(await doorFor(TOKEN_A)), messages: new AgentMessages(new Database(':memory:')) })).content[0]!.text).not.toContain('Updated in the last day')
+    expect(said).not.toContain('Updated in the last day')
+    expect(said).not.toContain('"twelve"')
   })
 })

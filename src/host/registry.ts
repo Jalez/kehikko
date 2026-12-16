@@ -290,6 +290,8 @@ export interface PinView {
 export interface RegistryView {
   /** Which of the host's sweeps this reading is (`swept` in `server/server.ts`). Absent from an older host. */
   swept?: number
+  /** Which host process made it: `swept` counts again from 1 in each. Absent from an older host. */
+  boot?: string
   presences: Presence[]
   /**
    * Optional for the reason `reacts` is: a server older than this page answers
@@ -351,14 +353,18 @@ export function registryIn(value: unknown): RegistryView | null {
   const body = value as RegistryView | null
   if (!body || typeof body !== 'object' || !Array.isArray(body.presences)) return null
   if (body.swept !== undefined && !Number.isInteger(body.swept)) return null
+  if (body.boot !== undefined && typeof body.boot !== 'string') return null
   return onAddresses(body)
 }
 
 /**
  * Whether `got` may replace `held`. A look's answer and the host's news can cross: a look asked
  * before a module came up may land after the news that it did, and must not put "starting" back.
- * A reading without a number (an older host) is always taken.
+ * A reading without a number (an older host) is always taken, and so is one from another host
+ * process: the host counts its sweeps again from 1 when it restarts, under a page that stays.
  */
 export function newerReading(held: RegistryView | null, got: RegistryView): boolean {
-  return held?.swept === undefined || got.swept === undefined || got.swept >= held.swept
+  if (held?.swept === undefined || got.swept === undefined) return true
+  if (held.boot !== got.boot) return true
+  return got.swept >= held.swept
 }
