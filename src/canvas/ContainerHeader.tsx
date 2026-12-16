@@ -549,17 +549,8 @@ export function ContainerHeader({
          * button has to say, before it is pressed, that nothing is being
          * stopped.
          */}
-        {layout.row.includes('fold') ? (
-          <FoldControl
-            collapsed={collapsed}
-            tiled={tiled}
-            makes={collapseMakes}
-            foldedBy={foldedBy}
-            rows={foldRows === 2 && footerDrawn ? 2 : 1}
-            onCollapse={onCollapse}
-            onTile={onTile}
-          />
-        ) : null}
+        {layout.row.includes('fold') ? <FoldControl collapsed={collapsed} tiled={tiled} makes={collapseMakes} foldedBy={foldedBy}
+          rows={foldRows === 2 && footerDrawn ? 2 : 1} onCollapse={onCollapse} onTile={onTile} /> : null}
 
         {/*
          * There is no pin button here any more, and the pin itself is still
