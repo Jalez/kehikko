@@ -17,6 +17,7 @@ import type { Waited } from '../server/modules/manifests.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 import { Processes } from '../server/supervisor/processes.ts'
 import { ModuleStates } from '../server/supervisor/state.ts'
+import { whereItRuns } from '../server/supervisor/shared.ts'
 import { Supervisor, type Seen, type SupervisorDeps } from '../server/supervisor/supervisor.ts'
 
 /*
@@ -506,5 +507,14 @@ describe('the watch leaves a module be whose going is pushed', () => {
     const standing = w.supervisor.standings([{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence], w.now())
     await w.supervisor.watch(standing, new Set([ID]))
     expect(asked).toHaveLength(2)
+  })
+})
+
+describe('where a started module runs, as its start line says it', () => {
+  test('a process by its own pid; a Worker by the module host’s, never "pid 0" before that host is up', () => {
+    expect(whereItRuns({ pid: 101 })).toBe('pid 101')
+    expect(whereItRuns({ pid: 5864, shared: true })).toBe('a Worker in the module host, pid 5864')
+    /* The first Worker of a start: the module host has not booted, so its pid is not known yet. */
+    expect(whereItRuns({ pid: 0, shared: true })).toBe('a Worker in the module host, which is starting')
   })
 })

@@ -296,3 +296,13 @@ export class SharedRuntime {
     for (const worker of held) worker.ended(1)
   }
 }
+
+/**
+ * Where a module the host started runs, as its start line says it: its own pid, or, for a Worker, the
+ * module host's. The first Worker starts before the module host has booted, when that pid is not known
+ * yet (it was logged as "pid 0"); the module host's own line, next, names it.
+ */
+export function whereItRuns(child: Pick<Child, 'pid' | 'shared'>): string {
+  if (!child.shared) return `pid ${child.pid}`
+  return child.pid ? `a Worker in the module host, pid ${child.pid}` : 'a Worker in the module host, which is starting'
+}
