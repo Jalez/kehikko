@@ -15,8 +15,8 @@ import { UPDATED_FROM } from '../messages/updateNews.ts'
  *
  * It goes through the message record (`agentMessages.ts`), addressed to the project, so it is what any
  * message is: typed in between tools by the module that runs a session, or said in its notes, once
- * per session (its cursor), and still unread for a session that starts within a day
- * (`LIMITS.MESSAGES_UNREAD_MS`). `my_place` says it for that day too (`newsWords`, `messages/updateNews.ts`). An update whose
+ * per session (its cursor). It says what changed since a session was told, so a session that began after it is
+ * never handed it (`began` in `agentMessages.ts`): it started on that version. `my_place` does not repeat it. An update whose
  * releases say nothing to agents says nothing. The place answer no longer carries these lines, so a
  * session is not told the same at its next prompt as well.
  *

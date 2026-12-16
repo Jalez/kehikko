@@ -316,12 +316,10 @@ export interface Door {
   }
   /**
    * Messages between agent sessions (protocol 2.41.0): only how many a project
-   * keeps, and the host's own word of the last day's updates (`all`, read for
-   * `newsWords` in `messages/updateNews.ts`), for `my_place`. No tool here reads anybody
-   * else's, sends, deletes or clears one — an agent reads its own through the
-   * module that runs it.
+   * keeps, for `my_place`. No tool here reads anybody else's, sends, deletes or
+   * clears one — an agent reads its own through the module that runs it.
    */
-  messages?: Pick<AgentMessages, 'count'> & Partial<Pick<AgentMessages, 'all'>>
+  messages?: Pick<AgentMessages, 'count'>
   /**
    * The storage overview, for `storage`: every project's `.kehikot/` by module
    * and this machine's Kehikot data. Read-only. See `server/projects/storage.ts`.

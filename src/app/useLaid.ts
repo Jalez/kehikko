@@ -3,7 +3,7 @@ import type { Layout } from 'react-grid-layout'
 
 import type { Placement } from '../shared/canvases.ts'
 import { arranged as settledOn, drawnWidth, mostFor, mostUp, type RowsAt } from '../shared/columns.ts'
-import { leastColumns, stackedColumn, stacksAt } from '../shared/narrowCanvas.ts'
+import { leastColumns } from '../shared/narrowCanvas.ts'
 import { CANVAS_ROWS, MIN_W } from '../shared/fit.ts'
 import { foldsOnlyChanged } from '../host/switching.ts'
 import { MARGIN } from './CanvasGrid.tsx'
@@ -20,18 +20,16 @@ export interface LaidDeps {
   rowHeight: number
   /** What the grid reports, from `useDragResize`: not called while the canvas is one column, which is only drawn. */
   onLayoutChange: (next: Layout[]) => void
-  /** The canvas's width, once measured: under `STACK_UNDER_PX` a container, the canvas is one column (`stacksAt`). */
+  /** The canvas's width, once measured: no container is resized under 120 pixels at it (`leastColumns`). */
   width: number | null
 }
 
 /** The arrangement as the grid is given it, and whether it is drawn as one column (nothing then is dragged, resized or written). */
 export interface Laid {
   laid: Layout[]
-  /** `onLayoutChange`, or nothing while the canvas is one column. */
+  /** What the grid reports, `onLayoutChange`. */
   onLayout: (next: Layout[]) => void
 }
-
-const drawnOnly = () => {}
 
 /** The arrangement as the grid is given it, and the glide of a fold. */
 export function useLaid({ openId, containers, glide, pulling, rowHeight, width, onLayoutChange }: LaidDeps): Laid {
@@ -100,13 +98,11 @@ export function useLaid({ openId, containers, glide, pulling, rowHeight, width, 
           }) as Layout,
       )
     /*
-     * A narrow canvas is one column (gh#847): where some container would be drawn under 120 pixels, every
-     * container is drawn the whole width, one under the other, and is not dragged or resized while it is —
-     * `static`, and the page writes nothing the grid reports (`App.tsx`). The stored arrangement comes back
-     * as it was when the window is wide again.
+     * Every container stays where its kehikko puts it, inside the canvas, at every width: a kehikko is the
+     * app's own size and everything on it is seen at once. A narrow window is never redrawn as one column
+     * (that grew the page past the window, and it scrolled); a narrow container's header folds its own
+     * controls instead (`modeFor`).
      */
-    const stacked = width !== null && stacksAt(containers, width, rowsAt.gap)
-    if (!stacked) return { laid, onLayout: onLayoutChange }
-    return { laid: stackedColumn(laid).map((one) => ({ ...one, static: true, minW: one.w, maxH: one.h })), onLayout: drawnOnly }
+    return { laid, onLayout: onLayoutChange }
   }, [containers, pulling, rowsAt, width, onLayoutChange])
 }

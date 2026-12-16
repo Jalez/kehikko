@@ -44,6 +44,8 @@ export interface FrameParts {
    * while, and put back. Nothing in the arrangement changes. Absent: no row.
    */
   expand?: { on: boolean; onChange(on: boolean): void }
+  /** The fold button as a row, where the header is under `FOLD_IN_MENU_BELOW` (`foldAct`). Absent: the button is in the row. */
+  fold?: { label: string; shut: boolean; press(): void }
   /**
    * The module's settings (protocol 2.15.0). A "Settings…" row only where the header's gear is not
    * drawn (`layoutOf`): one entry, never two.

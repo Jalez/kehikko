@@ -103,6 +103,20 @@ function differ(a, b, at = '', out = []) {
   return out
 }
 
+/** What a person and their agents leave behind in an hour: spaces made, moved and finished, a pin, Inbox lines. */
+async function seed(send, project, canvas) {
+  await fixtureEpic(project.path, 'thesis', 'Thesis')
+  await fixtureEpic(project.path, 'billing', 'Billing')
+  await send('POST', '/host/spaces', { project: project.id, create: { parent: ['thesis'], name: 'Methods', id: 'methods' } })
+  await send('POST', '/host/spaces', { project: project.id, create: { parent: ['billing'], name: 'Invoices', id: 'invoices' } })
+  await send('POST', '/host/spaces', { project: project.id, move: { path: ['billing', 'invoices'], parent: ['thesis'] } })
+  await send('PATCH', '/host/subject', { project: project.id, epic: 'thesis', parts: ['methods'] })
+  await send('POST', '/host/pinned-places', { pin: { project: project.id, kehikko: canvas.key, epic: 'thesis', scope: 'epic', parts: ['methods'] } })
+  await send('POST', '/host/inbox/notice', { project: project.id, module: 'kehikot.alpha', name: 'Alpha', line: { epic: 'thesis', message: 'Alpha finished a run', level: 'done', refs: [] } })
+  await send('POST', '/host/inbox/report', { project: project.id, module: 'kehikot.alpha', name: 'Alpha', items: [{ id: 'one', state: 'attention', label: 'Alpha needs you' }] })
+  await send('POST', '/host/spaces/finish', { project: project.id, space: ['billing'] })
+}
+
 async function main() {
   const check = process.env.CHECK === '1'
   await bootHost('restart-same')
@@ -119,17 +133,7 @@ async function main() {
   const project = listed.projects.find((one) => one.path.endsWith('project-a'))
   const canvas = listed.canvases.find((one) => one.project === project.id)
 
-  /* What a person and their agents leave behind in an hour. */
-  await fixtureEpic(project.path, 'thesis', 'Thesis')
-  await fixtureEpic(project.path, 'billing', 'Billing')
-  await send('POST', '/host/spaces', { project: project.id, create: { parent: ['thesis'], name: 'Methods', id: 'methods' } })
-  await send('POST', '/host/spaces', { project: project.id, create: { parent: ['billing'], name: 'Invoices', id: 'invoices' } })
-  await send('POST', '/host/spaces', { project: project.id, move: { path: ['billing', 'invoices'], parent: ['thesis'] } })
-  await send('PATCH', '/host/subject', { project: project.id, epic: 'thesis', parts: ['methods'] })
-  await send('POST', '/host/pinned-places', { pin: { project: project.id, kehikko: canvas.key, epic: 'thesis', scope: 'epic', parts: ['methods'] } })
-  await send('POST', '/host/inbox/notice', { project: project.id, module: 'kehikot.alpha', name: 'Alpha', line: { epic: 'thesis', message: 'Alpha finished a run', level: 'done', refs: [] } })
-  await send('POST', '/host/inbox/report', { project: project.id, module: 'kehikot.alpha', name: 'Alpha', items: [{ id: 'one', state: 'attention', label: 'Alpha needs you' }] })
-  await send('POST', '/host/spaces/finish', { project: project.id, space: ['billing'] })
+  await seed(send, project, canvas)
 
   const routes = getRoutes().filter((route) => !(route in SKIPPED))
   const query = `project=${project.id}&kehikko=${encodeURIComponent(canvas.key)}&canvas=${canvas.id}`

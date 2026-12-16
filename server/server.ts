@@ -2598,7 +2598,8 @@ inbox.onTurned = (project) => {
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesMoved(root)
-  if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
+  /* Told only where whose turn a step is moved: `recheck` works it out again, and `status` compares (PERFORMANCE). */
+  if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)
 }
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; messages?: number }

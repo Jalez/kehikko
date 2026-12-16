@@ -1,5 +1,7 @@
 import {
   AppWindow,
+  ChevronDown,
+  ChevronUp,
   Ellipsis,
   FolderInput,
   Maximize2,
@@ -92,6 +94,7 @@ export function frameEntriesOf(parts: FrameParts): FrameEntry[] {
   const out: FrameEntry[] = []
   if (parts.standing?.length) out.push('standing')
   if (parts.expand) out.push('expand')
+  if (parts.fold) out.push('fold')
   if (parts.scope) out.push('scope')
   if (parts.onSettings) out.push('settings')
   if (toolsSaying(parts.agent, parts.name)) out.push('tools')
@@ -138,6 +141,12 @@ export function FrameRows({ parts, entries }: { parts: FrameParts; entries: read
         >
           {parts.expand.on ? <Minimize2 className="text-muted-foreground size-3.5" /> : <Maximize2 className="text-muted-foreground size-3.5" />}
           <span className="flex-1">{parts.expand.on ? SHRINK_WORD : EXPAND_WORD}</span>
+        </DropdownMenuItem>
+      ) : null}
+      {has('fold') && parts.fold ? (
+        <DropdownMenuItem className={ROW} title={parts.fold.label} data-frame="fold" onSelect={parts.fold.press}>
+          {parts.fold.shut ? <ChevronDown className="text-muted-foreground size-3.5" /> : <ChevronUp className="text-muted-foreground size-3.5" />}
+          <span className="flex-1 first-letter:uppercase">{parts.fold.label}</span>
         </DropdownMenuItem>
       ) : null}
       {has('scope') && scope ? (
