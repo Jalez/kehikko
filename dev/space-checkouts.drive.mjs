@@ -95,7 +95,7 @@ hold('results', (epic) => ({ ...epic, refs: ['gh#15'] }))
 /* Their own, as the page has them made: one each, beside the repository. */
 for (const space of [['methods'], login, ['results']]) {
   const { result } = await send('POST', '/host/spaces/checkout', { project: project.id, space })
-  expect(result.outcome === 'made' && result.checkout.folder === join(scratch.root, 'project-a-worktrees', space.join('--')), `a worktree of ${space.join('/')} is made beside the repository (${JSON.stringify(result)})`)
+  expect(result.outcome === 'made' && result.checkout.folder === join(scratch.root, 'project-a-worktrees.noindex', space.join('--')), `a worktree of ${space.join('/')} is made beside the repository (${JSON.stringify(result)})`)
 }
 /* Reads by itself: a git write by the host would show as a changed file of the repository. */
 const stamp = () => git(join(scratch.root, 'project-a'), 'worktree', 'list', '--porcelain') + git(join(scratch.root, 'project-a'), 'for-each-ref')

@@ -490,7 +490,8 @@
   (`server/modules/source.ts`), so a module somebody started by hand is caught too.
   `bun dev/source.probe.ts` prints the same for every module.
 - An agent changing a module works in a git worktree of that module's
-  repository and opens a PR; it never edits the installed copy and never runs
+  repository, under a folder whose name ends in `.noindex` (e.g.
+  `<repository>-worktrees.noindex/<name>`: Spotlight indexes nothing there), and opens a PR; it never edits the installed copy and never runs
   `bun run register`. To see a change running it starts its own dev server from
   the worktree on a spare port (`PORT=… ./run.sh`) — protocol 2.0.0's `serves()`
   will not take over the app's registration from another folder — and stops it
@@ -814,7 +815,8 @@
   Spaces finished before the rule are swept only on a press: `tidy_worktrees`, or the one-time Inbox offer
   (`offerTidy`). Never on a timer. A worktree with no live conversation and no change a space holds is not known
   to be any space's, and is left alone.
-  - Where: `<folder above>/<repository>-worktrees/<space ids joined by -->`, outside every enclosing working tree
+  - Where: `<folder above>/<repository>-worktrees.noindex/<space ids joined by -->`, outside every enclosing working tree
+    (`.noindex`: Spotlight indexes none of it; worktrees made before stay in `<repository>-worktrees` and are still found)
     (`server/git/checkoutPlace.ts`), every step of the way `lstat`ed. Only for the project's own folder and the
     repositories directly in it, which is what an agent module runs in (protocol `taskFolder`).
   - `space_checkouts` (`frame.sqlite`) says whose a folder and branch are, nothing else: what state one is in is read
