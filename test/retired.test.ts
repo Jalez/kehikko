@@ -159,4 +159,42 @@ describe('the retired modules still installed: one Inbox item, one press to unin
     await offer.offer()
     expect(inbox.open(project)).toEqual([])
   })
+  describe('a machine-level question, asked once across every project', () => {
+    const more: string[] = []
+    const another = (name: string): number => {
+      const dir = mkdtempSync(join(tmpdir(), `kehikko-retired-${name}-`))
+      more.push(dir)
+      const added = addProject(db, dir, name)
+      if (!added.ok) throw new Error(added.why)
+      return added.project.id
+    }
+    afterEach(() => {
+      for (const dir of more.splice(0)) rmSync(dir, { recursive: true, force: true })
+    })
+    const held = () => inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM)
+    const make = (where: () => number[]) =>
+      retiredOffer({ inbox, where, changed: () => undefined, still: async () => retiredStill(retired, [...registered], () => null), uninstall: async () => ({ ok: false, why: 'no' }) as never, tell: () => undefined })
+
+    test('with several projects open it is in ONE of them, and stays there when the person switches', async () => {
+      const two = another('two')
+      const three = another('three')
+      let open = [three, two, project]
+      const asked = make(() => open)
+      await asked.offer()
+      expect(held()).toHaveLength(1)
+      const home = held()[0]!
+      open = [two]
+      await asked.offer()
+      expect(held()).toEqual([home])
+    })
+
+    test('copies an earlier run left in every project are closed, one is kept', async () => {
+      const two = another('two')
+      const three = another('three')
+      for (const one of [project, two, three]) inbox.report(one, RETIRED_INBOX_MODULE, 'Kehikot', [retiredItem(['Atlas', 'Notifications', 'Tests'])], { origin: 'host' })
+      expect(held()).toHaveLength(3)
+      await make(() => [three, two]).offer()
+      expect(held()).toHaveLength(1)
+    })
+  })
 })

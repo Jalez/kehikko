@@ -130,7 +130,8 @@ import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_ST
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
-import { BY as HOST_BY, RETIRED_INBOX_MODULE, retiredOffer, retiredStill } from './modules/retired.ts'
+import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
+import { machineHome } from './inbox/machineHome.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
@@ -1737,10 +1738,11 @@ const retiredOffers = retiredOffer({
   still: async () => (book.lastRegistry ? retiredStill(official.retired(), [...book.lastRegistry], (id) => knownName(id)) : null),
   uninstall: (id) => uninstalling.uninstall(id),
   tell: (line) => {
-    for (const project of settingsProjects()) {
-      const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
-      wakes.inboxChanged(project, out.rev)
-    }
+    /* About this computer: said once, where the offer is (`machineHome`). */
+    const project = machineHome(inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM), settingsProjects())
+    if (project === null) return
+    const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
+    wakes.inboxChanged(project, out.rev)
   },
   ...retiredStops((id) => lastPresences.get(id)?.reached ?? null, (id) => registered.get(id), systemProcesses),
 })
