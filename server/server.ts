@@ -19,12 +19,11 @@ import { pullOf } from './projects/finishWorktrees.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { Steer } from './agents/orchestrator/steer.ts'
-import { followPaths } from './projects/followPaths.ts'
+import { spaceFollowers } from './projects/followSpaces.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
-import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
@@ -79,7 +78,6 @@ import { ensureKnown, known } from './projects/known.ts'
 import {
   databaseFile,
   epicFromKehikot,
-  followSubjects,
   listCanvases,
   open,
   readSubject,
@@ -402,33 +400,8 @@ const stepSpaces = new SpacePlanKeys(db)
 const linkMarks = new LinkMarks(db)
 /* The spaces the person finished, folded away until reopened, follow the space too. `checkoutCare.ts`. */
 const finishedSpaces = new FinishedSpaces(db)
-setSpaceChanges((root, change) => {
-  try {
-    spaceCheckoutRows.follow(root, change)
-  } finally {
-    try {
-      spaceKehikot.follow(root, change)
-    } finally {
-      try {
-        stepSpaces.follow(root, change)
-      } finally {
-        /* The project's links between spaces follow too, and their marks with them. `spaceLinks.ts`. */
-        const said = followSpaceLinks(root, change)
-        const uid = listProjects(db).find((one) => one.path === root)?.uid
-        if (uid && (said.removed.length || said.moved.length)) linkMarks.follow(uid, said)
-        /* The spaces the person finished follow too. `checkoutCare.ts`. */
-        if (uid) finishedSpaces.follow(uid, change)
-        /* And a project standing in a moved space stands in it where it is now. `followSubjects` in `canvases.ts`. */
-        for (const id of followSubjects(db, root, change)) keep(db, id)
-        /* A parent space's row (its switches, log, limits) and the starts made in a space follow it too. `followPaths.ts`. */
-        for (const one of listProjects(db).filter((project) => project.path === root)) {
-          followPaths(db, 'space_parents', one.id, change, true)
-          followPaths(db, 'agent_starts', one.id, change, false)
-        }
-      }
-    }
-  }
-})
+/* What is kept of a space by its path follows its moves and removals, whoever edits the tree. `followSpaces.ts`. */
+setSpaceChanges(spaceFollowers(db, { checkouts: spaceCheckoutRows, kehikot: spaceKehikot, planKeys: stepSpaces, linkMarks, finished: finishedSpaces }))
 const spaceCheckouts = new SpaceCheckouts({
   rows: spaceCheckoutRows,
   projectById: (id) => projectById(db, id),
