@@ -282,6 +282,10 @@ async function driveBar(page, kind, scheme) {
     const run = `${kind} ${scheme} bar ${width}px`
     await page.setViewportSize({ width, height: 700 })
     await page.waitForTimeout(250)
+    /* The "⋯" is loaded when a bar first folds: wait for it, or for the bar's own buttons. */
+    await page
+      .waitForFunction(() => Boolean(document.querySelector('header[data-testid="bar"] [data-bar-more], header[data-testid="bar"] [data-testid="settings-gear"]')), null, { timeout: 6000 })
+      .catch(() => {})
     const { bad, state } = await page.evaluate(MEASURE_BAR)
     await page.locator('header[data-testid="bar"]').screenshot({ path: join(SHOTS, `${kind}-${scheme}-bar-${width}.png`) })
     say(`${bad.length ? 'FAIL' : 'ok  '} ${run}: bar ${state.width}x${state.height}px, pinned ${state.word}, pin button ${state.pin}, trailing ${state.trail}${bad.length ? `\n      ${bad.slice(0, 6).join('\n      ')}` : ''}`)
