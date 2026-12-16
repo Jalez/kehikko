@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ActivityItem, MessagePlace } from 'kehikot-module-protocol'
 
@@ -15,6 +15,7 @@ import {
   type Delivery,
   type Region,
 } from '../../src/shared/connect.ts'
+import { makeUnderRoot } from '../base/projectRoot.ts'
 import type { ConnectItem, ConnectStore } from './connectStore.ts'
 
 /** A space of the live tree, as much of it as finding a path needs. */
@@ -172,7 +173,7 @@ function keepFiles(
         status: 400,
         why: `“${clip(one.name, 60)}” is not the ${one.type} it says it is. Nothing was done.`,
       }
-    mkdirSync(dir, { recursive: true })
+    if (!makeUnderRoot(root, dir)) return { ok: false, status: 400, why: 'This project’s folder cannot be written to, so the attachment has nowhere to go. Nothing was done.' }
     /* Screenshots are not the project's to commit: the folder says so to git itself. */
     const ignore = join(dir, '..', '.gitignore')
     if (!existsSync(ignore)) writeFileSync(ignore, '*\n')

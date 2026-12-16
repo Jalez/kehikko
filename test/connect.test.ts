@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityItem } from 'kehikot-module-protocol'
@@ -46,6 +46,7 @@ function rig(now = { at: 1_000_000 }) {
   const store = new ConnectStore(db, () => now.at)
   const said: Said = { reports: [], tells: [] }
   const root = join(scratch, `p${Math.random().toString(36).slice(2)}`)
+  mkdirSync(root)
   const deps: DeliverDeps = {
     store,
     projects: () => [

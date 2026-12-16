@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { fetchProjects } from '@/host/projectsClient.ts'
-import { CONNECT_PATHS, CONNECT_SAYS, type ConnectedApp } from '@/shared/connect.ts'
+import { CONNECT_PATHS, CONNECT_SAYS, type ConnectedApp } from '@/shared/connectWords.ts'
 import { Heading, Rows, SettingTrouble } from './settingsKit.tsx'
 
 /**

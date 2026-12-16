@@ -1,7 +1,7 @@
 import { bearerOf } from 'kehikot-module-protocol/serve'
 
 import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_REFUSED, CONNECT_SAYS, eventSchema, helloSchema, isAppId, type ConnectedApp } from '../../src/shared/connect.ts'
-import { json, routes, type Desk } from '../base/routes.ts'
+import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { deliver, sayList, type DeliverDeps } from './deliver.ts'
 
 /**
@@ -19,7 +19,7 @@ export const CONNECT_ROUTES = {
   events: { method: 'POST', path: CONNECT_PATHS.events },
   apps: { method: 'GET', path: '/host/connect/apps' },
   act: { method: 'POST', path: '/host/connect/apps', pageOnly: true },
-} as const
+} as const satisfies RouteTable
 
 const refuse = (said: { status: number; why: string }) => json({ refused: said.why }, said.status)
 
