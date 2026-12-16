@@ -1,6 +1,6 @@
-import { doorSpace, epicPartsOf, findSpace, type SpaceNode, type SpaceStep } from 'kehikot-module-protocol'
+import { doorSpace, epicPartsOf, findSpace, nodeAt, type SpaceNode, type SpaceStep } from 'kehikot-module-protocol'
 
-import { heldAt, positional } from './spaceHeld.ts'
+import { heldAt, pathOfHeld, positional } from './spaceHeld.ts'
 
 /**
  * How a tool names a space, and what a space's path means for what older records keep: ONE reading for every door
@@ -53,4 +53,28 @@ export function refsHeldAt(tree: readonly SpaceNode[], ids: readonly string[]): 
 export function conversationPlaceAt(tree: readonly SpaceNode[], ids: readonly string[], kehikko: string | null): { epic: string | null; parts: string[]; kehikko: string | null; space?: string[] } {
   const said = epicPartsOf(ids)
   return { ...said, kehikko, ...(ids.length > 2 || (ids.length > 0 && !positional(tree, ids)) ? { space: [...ids] } : {}) }
+}
+
+/**
+ * The space an older place names (an epic and parts, and the path when it says one), found in the tree at any depth:
+ * its path, and its holding key — where refs filed in it are kept (`refsHeldAt`). The epic and parts may be the
+ * space's holding key, or its position (a space moved up from a part is the epic `<its id>` by position, and holds
+ * that part of its old epic): both find it. An epic record is never needed. Null when the tree has no such space, or
+ * when several parts name no one space.
+ */
+export function spaceOfNamed(
+  tree: readonly SpaceNode[],
+  epic: string,
+  parts: readonly string[] = [],
+  space?: readonly string[] | null,
+): { ids: string[]; epic: string; parts: string[] } | null {
+  const at = (ids: readonly string[]) => {
+    const held = nodeAt(tree, ids) ? refsHeldAt(tree, ids) : null
+    return held ? { ids: [...ids], ...held } : null
+  }
+  if (space && space.length) return at(space)
+  if (parts.length > 1) return null
+  /* Its holding key first: what the epic files and older modules say. */
+  const owner = pathOfHeld(tree, parts.length ? { epic, part: parts[0]! } : { epic })
+  return (owner && at(owner)) ?? at([epic, ...parts])
 }
