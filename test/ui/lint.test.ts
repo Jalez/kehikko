@@ -16,6 +16,10 @@ import { allowed } from './allow.mjs'
  *  - lint:not-colour-alone: an element with no contents in a state's colour (a dot) carries words for
  *    readers (`aria-label`, `title`, `role="img"` with a label), or is `aria-hidden` beside words — which the
  *    DOM rule `not-colour-alone` then checks in every drawn state.
+ *  - lint:menu-in-portal: a menu, popover or tooltip is drawn in a portal, over the page, never in the flow of
+ *    what opened it (where its box would push what is beside it: `menu-no-layout-shift`). Outside
+ *    `src/components/ui/` a floating Radix primitive's root or content is not used — the shared component is,
+ *    and there every content of one sits in its `Portal`.
  *
  * A finding fails unless `test/ui/allowlist.json` lists it.
  */
@@ -52,6 +56,9 @@ const STATE_BG = /\b(?:bg|fill)-(?:red|green|amber|emerald|yellow|orange|rose|li
 /* A self-closing span, div or i, with attributes that may hold expressions two braces deep. */
 const EMPTY_TAG = /<(span|div|i)\s((?:[^<>{}]|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*?)\/>/g
 
+/* The Radix packages whose content floats over the page. */
+const FLOATING = /import \* as (\w+) from '@radix-ui\/react-(?:dropdown-menu|popover|tooltip|select|hover-card|context-menu|menubar|navigation-menu)'/g
+
 export function lint(path: string, text: string): Finding[] {
   const file = relative(HOST, path)
   const out: Finding[] = []
@@ -65,6 +72,15 @@ export function lint(path: string, text: string): Finding[] {
   }
   for (const match of text.matchAll(/dangerouslySetInnerHTML|\.innerHTML\s*=(?!=)/g)) {
     out.push({ rule: 'lint:no-inner-html', where: file, detail: said(text.slice(Math.max(0, match.index - 20), match.index + 50)) })
+  }
+  for (const [, name] of text.matchAll(FLOATING)) {
+    const contents = [...text.matchAll(new RegExp(`<${name}\\.(?:Sub)?Content\\b`, 'g'))].length
+    if (!file.startsWith('src/components/ui/')) {
+      if (contents || new RegExp(`<${name}\\.Root\\b`).test(text)) out.push({ rule: 'lint:menu-in-portal', where: file, detail: `${name}'s root or content drawn here: use the shared one in src/components/ui/, which draws it in a portal` })
+      continue
+    }
+    const portals = [...text.matchAll(new RegExp(`<${name}\\.Portal\\b`, 'g'))].length
+    if (contents > portals) out.push({ rule: 'lint:menu-in-portal', where: file, detail: `${contents} contents of ${name}, ${portals} in a portal: each content sits in its Portal` })
   }
   for (const match of text.matchAll(EMPTY_TAG)) {
     const attrs = match[2] ?? ''
@@ -93,4 +109,10 @@ test('each lint rule finds what it is for', () => {
   expect(lint(at, '<span className="size-2 rounded-full bg-red-500" aria-hidden />')).toEqual([])
   expect(lint(at, '<span className="size-2 rounded-full bg-red-500" title="failed" />')).toEqual([])
   expect(lint(at, '<span className="size-2 rounded-full bg-muted" />')).toEqual([])
+  const menu = "import * as Menu from '@radix-ui/react-dropdown-menu'\n"
+  expect(lint(at, `${menu}<Menu.Root><Menu.Content /></Menu.Root>`).map((one) => one.rule)).toEqual(['lint:menu-in-portal'])
+  expect(lint(at, `${menu}<Menu.RadioItem value="a" />`)).toEqual([])
+  const ui = join(SRC, 'components', 'ui', 'example.tsx')
+  expect(lint(ui, `${menu}<Menu.Content />`).map((one) => one.rule)).toEqual(['lint:menu-in-portal'])
+  expect(lint(ui, `${menu}<Menu.Portal><Menu.Content /></Menu.Portal>`)).toEqual([])
 })

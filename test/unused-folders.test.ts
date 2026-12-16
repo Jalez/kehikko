@@ -88,20 +88,20 @@ describe('unused folders', () => {
     const r = root()
     const a = checkout(r, 'kehikko-a')
     const b = checkout(r, 'kehikko-b')
-    const clean = checkout(join(r, 'kehikko-a-worktrees'), 'one')
+    const clean = checkout(join(r, 'kehikko-a-worktrees.noindex'), 'one')
     mkdirSync(join(r, 'kehikko-b-worktrees'), { recursive: true })
     const messy = checkout(join(r, 'kehikko-b-worktrees'), 'two', 'uncommitted')
     const { deps, trashed } = world([a, b])
     const listed = await inspect(deps)
     expect(listed.map((one) => [one.dir, one.trash, one.worktrees])).toEqual([
       [a, true, false],
-      [`${a}-worktrees`, true, true],
+      [`${a}-worktrees.noindex`, true, true],
       [b, true, false],
       [`${b}-worktrees`, false, true],
     ])
     expect(listed[3]!.why).toBe('two has uncommitted changes')
     await trashUnused(listed.filter((one) => one.trash).map((one) => one.dir), deps)
-    expect(trashed.sort()).toEqual([a, `${a}-worktrees`, b].sort())
+    expect(trashed.sort()).toEqual([a, `${a}-worktrees.noindex`, b].sort())
     expect(existsSync(clean) && existsSync(messy)).toBe(true)
   })
 

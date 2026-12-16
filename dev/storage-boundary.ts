@@ -186,9 +186,9 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
   },
   {
     id: 'space-worktrees',
-    match: /-worktrees[`'"/]/,
+    match: /-worktrees(\.noindex)?[`'"/]/,
     file: /(^|\/)server\/git\/checkoutPlace\.ts$/,
-    reason: '<folder above a repository>/<repository>-worktrees/ holds the git worktrees this host makes for spaces (host server/git/checkoutPlace.ts `containerOf`): copies of the repository\'s own files on a branch, which is what git keeps and not data of Kehikot\'s; beside the repository because one inside a working tree is found by that tree\'s tools and its git. What Kehikot keeps of them is in frame.sqlite, and a project\'s .kehikot is always its main checkout\'s',
+    reason: '<folder above a repository>/<repository>-worktrees.noindex/ (before: -worktrees/) holds the git worktrees this host makes for spaces (host server/git/checkoutPlace.ts `containerOf`): copies of the repository\'s own files on a branch, which is what git keeps and not data of Kehikot\'s; beside the repository because one inside a working tree is found by that tree\'s tools and its git. What Kehikot keeps of them is in frame.sqlite, and a project\'s .kehikot is always its main checkout\'s',
   },
   {
     id: 'claude-config',
@@ -345,7 +345,7 @@ function walk(root: string, rel: string, skip: Set<string>, into: string[]): voi
       continue
     }
     if (stat.isDirectory()) {
-      if (SKIP_DIRS.has(name) || name.endsWith('-worktrees')) continue
+      if (SKIP_DIRS.has(name) || name.endsWith('-worktrees') || name.endsWith('-worktrees.noindex')) continue
       walk(root, path, skip, into)
     } else if (SOURCE.has(extname(name)) && !SKIP_FILE.test(name)) {
       into.push(path)

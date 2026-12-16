@@ -273,6 +273,30 @@ describe('adopting, bringing along, Undo and untrack', () => {
     expect(bring.body).toMatchObject({ to: { epic: 'auth', parts: ['login'], kehikko: 'k1', space: ['auth', 'login', 'errors'] } })
   })
 
+  test('adopting into a space moved up from a part, with no epic record of its own: found by the tree, kept at the part it holds', async () => {
+    const f = fakes([{ session: 's1', title: 'Fix login', match: 'created', reason: 'created !4721', lastActive: 5 }])
+    /* `login` was a part of auth, moved up to the top: no epic file names it, and it holds auth's part login. */
+    const tree = () => [
+      { id: 'auth', name: 'Auth', children: [] },
+      { id: 'login', name: 'Login', held: { epic: 'auth', part: 'login' }, children: [] },
+    ]
+    const got = await make(f, { tree }).adopt(project, TRACKER_NOTICES_MODULE, id, 'login', [], 'k1', [], ['login'])
+    expect(got).toMatchObject({ outcome: 'adopted', why: '' })
+    expect(edits).toEqual(['+auth:!4721:login'])
+    expect(got.said).toBe('Added to Login · its Agent CLI conversation came along')
+    const bring = f.calls.find((one) => one.path === '/api/bring')!
+    expect(bring.body).toMatchObject({ to: { epic: 'login', parts: [], kehikko: 'k1', space: ['login'] } })
+    /* Said by its position alone, with no path: the same space. */
+    edits.length = 0
+    await make(f, { tree }).undo(project, TRACKER_NOTICES_MODULE, id)
+    edits.length = 0
+    expect((await make(f, { tree }).adopt(project, TRACKER_NOTICES_MODULE, id, 'login', [], 'k1')).outcome).toBe('adopted')
+    expect(edits).toEqual(['+auth:!4721:login'])
+    /* A space the tree does not have is still no space. */
+    await make(f, { tree }).undo(project, TRACKER_NOTICES_MODULE, id)
+    expect(await make(f, { tree }).adopt(project, TRACKER_NOTICES_MODULE, id, 'nowhere', [], 'k1')).toMatchObject({ outcome: 'declined', why: 'This project has no space nowhere.' })
+  })
+
   test('a weak match is not brought; one filed under another place is not moved, and said', async () => {
     const f = fakes([
       { session: 'weak', title: 'Some work', match: 'folder', reason: 'worked in this repository', lastActive: 9 },

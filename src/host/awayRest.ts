@@ -7,7 +7,7 @@
  * An open `/host/watch` stream is one kept-alive HTTP connection, and Bun's
  * server wakes the thread holding one about 75 times a minute whether anything
  * is said on it or not (measured, Bun 1.4.4: ~155 a minute over all threads,
- * against 0–6 for a host with no page). A desktop app left in the background
+ * against 0–6 for a host with no page; upstream: https://github.com/oven-sh/bun/issues/50825). A desktop app left in the background
  * all afternoon was most of the wakes on the machine for news nobody could see.
  *
  * ## What is let go, and what is not
