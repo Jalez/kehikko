@@ -17,7 +17,7 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 | Idle requests a minute | 150 live idle (the person's reading); 293 live with 12 agents at work | **0.15** | 1000 | POLLING TO PUSH |
 | Idle CPU, every Kehikot process | 0.2 % CI host + 8 modules, at rest; 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
 | Idle wakes a minute | 1,402 CI with a page open (host ~1,100, references 182, queue ~55, six modules 4–16); 1,494 host alone with nothing open | **100** with a page open, **0–6** with nothing open | 14 / 250 | POLLING TO PUSH |
-| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
+| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone; 610 MB with 16 modules shared, against 660 MB as processes (scratch host, 27 modules); 240 MB live for the module host with 14 modules as Workers | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
 | Cold start (host → open kehikko up) | 3.0 s live median, 17.8 s p95 (31 starts); 748 ms CI | **300 ms**, p95 600 ms | 10 / 30 | PERFORMANCE › Startup and memory |
 | Module start (started → answering) | 370 ms CI | **30 ms** | 12 | ONE PROCESS |
 | p95 click, input → paint | 24 ms bee (Inbox popover; 78 ms to drawn) | **16 ms** | 1.5 | PERFORMANCE › Canvas rendering |
