@@ -22,6 +22,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/quiet': 'the page asks whether modules are quiet',
   '/host/canvases': 'the page reads or saves the kehikot',
   '/host/connections': 'the person switches how a kehikko’s modules affect each other',
+  '/host/connect/apps': 'the person’s connected apps',
+  '/connect/v1': 'a connected app delivers what it relays',
   '/host/subject': 'the page says which space is open',
   '/host/spaces': 'the page edits the project’s spaces',
   '/host/layouts': 'the page’s suggested layouts',
