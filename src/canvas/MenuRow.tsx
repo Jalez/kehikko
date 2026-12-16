@@ -11,7 +11,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu.tsx'
  * and its actions, shown under the pointer or the keyboard.
  *
  * Where it stands differs, and only that: in a Radix menu (`kind: 'menu'`) the row is an item the arrow keys reach
- * and its own press picks it; in a listbox the keyboard moves through by `aria-activedescendant` (`kind: 'list'`)
+ * and its own press picks it; in a grid the keyboard moves through by `aria-activedescendant` (`kind: 'list'`)
  * the name is the press. The look, the eye and the rules are the same.
  */
 

@@ -240,7 +240,7 @@ describe('the breadcrumbs', () => {
     await wait(20)
     await typeIn('bug')
     await act(async () => void $('[data-space-filter]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
-    expect(document.activeElement?.getAttribute('role')).toBe('listbox')
+    expect(document.activeElement?.getAttribute('role')).toBe('grid')
     await act(async () => void (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     expect(heard).toEqual(['pick support/tools/review', 'pick support/bugs'])
     /* Escape, from a list just opened, with the keyboard in its search box. */
