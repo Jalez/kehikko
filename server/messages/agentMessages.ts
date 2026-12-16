@@ -194,7 +194,7 @@ export function ensureAgentMessages(db: Database): void {
   `)
 }
 
-export interface Row {
+type Row = {
   id: number
   at: number
   from_module: string
