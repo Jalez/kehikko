@@ -19,17 +19,16 @@
  *
  *     CHECK=1 node dev/bar-drag-tint.drive.mjs
  */
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { HOST, bootHost, scratch, stop } from './scratch-host.mjs'
+import { bootHost, stop } from './scratch-host.mjs'
+import { drag, openPage, sleep, tint } from './tint-measure.mjs'
 
 const pw = await import('playwright-core')
-const checker = readFileSync(join(HOST, 'test/ui/invariants.js'), 'utf8').replace(/^export /gm, '')
 const SHOTS = join(process.env.SHOTS ?? tmpdir(), 'bar-drag-tint')
 mkdirSync(SHOTS, { recursive: true })
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 /** A control whose name says pressing it DOES something (beyond opening a menu): dragged from, never clicked. */
 const ACTS = /restart|reload|quit|stop|remove|delete|uninstall|forget|clear|dismiss|sign out|log out|update now|install/i
@@ -40,39 +39,12 @@ const OPENED = '[role="menu"], [role="listbox"], [role="dialog"], [data-radix-po
 const failures = []
 const results = []
 
-/** What tints the canvas now: `no-canvas-tint`, and words of the canvas under a selection outside `within`. */
-async function tint(page, within = null) {
-  return page.evaluate(([source, within]) => {
-    if (!window.__tint) window.__tint = new Function(`${source}; return { checkUi, selectable }`)()
-    const found = window.__tint.checkUi(document, { layout: true }).filter((one) => one.rule === 'no-canvas-tint')
-    const selection = document.getSelection()
-    let words = 0
-    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
-      const range = selection.getRangeAt(0)
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        const el = node.parentElement
-        if (!el || !node.textContent?.trim() || el.closest('[role="menu"]')) continue
-        if (within && el.closest(within)?.contains(range.startContainer)) continue
-        if (range.intersectsNode(node) && window.__tint.selectable(el)) words += 1
-      }
-    }
-    return { found: found.map((one) => `${one.where}: ${one.detail}`), words }
-  }, [checker, within])
-}
-
 async function step(engine, page, name, within = null) {
   const seen = await tint(page, within)
   const ok = seen.found.length === 0 && seen.words === 0
   if (!ok) await page.screenshot({ path: join(SHOTS, `${engine}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 80)}.png`) }).catch(() => {})
   results.push(`${ok ? 'ok  ' : 'TINT'} ${engine}: ${name}${ok ? '' : ` — ${seen.words} selected text(s) on the canvas; ${seen.found.join('; ') || 'no rule found'}`}`)
   if (!ok) failures.push(`${engine}: ${name}`)
-}
-
-async function drag(page, from, to) {
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  for (let i = 1; i <= 12; i += 1) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12)
 }
 
 /** Back to rest: whatever is open closed, nothing selected, the pointer up. */
@@ -121,14 +93,8 @@ async function wordsIn(page) {
 try {
   const url = await bootHost('bar-drag-tint')
   for (const [engine, kind] of [['webkit', pw.webkit], ['chromium', pw.chromium]]) {
-    const browser = await kind.launch(engine === 'chromium' && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+    const { browser, page } = await openPage(engine, kind, url, failures)
     try {
-      const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-      await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
-      const page = await context.newPage()
-      page.on('pageerror', (error) => failures.push(`${engine}: the page threw: ${error.message}`))
-      await page.goto(url, { waitUntil: 'domcontentloaded' })
-      await page.waitForSelector('.react-grid-item', { timeout: 60_000 })
       await page.waitForSelector('[data-testid="bar"]', { timeout: 60_000 })
       await sleep(3_000)
       const far = { x: 1300, y: 820 }
