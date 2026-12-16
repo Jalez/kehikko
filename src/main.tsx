@@ -16,6 +16,7 @@ import { announce } from './host/theme.ts'
 import { tellStartup } from './host/startupReport.ts'
 import { capturePage, decide } from './host/pageLog.ts'
 import { addressOnly } from './shared/logLine.ts'
+import { keepFocus } from './lib/focusKeep.ts'
 import { guardSelection } from './host/gestures.ts'
 
 /* A selection starts only in reading text, stays in its block, and Escape takes it away: nothing is painted over the kehikko. */
@@ -41,6 +42,9 @@ tellStartup('page script')
    would otherwise be stale in the shell for a launch. In a browser this does
    nothing at all, silently. */
 announce()
+
+/* Focus never comes to rest on the body after a press (`focus-not-lost`, `lib/focusKeep.ts`). */
+keepFocus(document)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('the page has no root to mount on')
