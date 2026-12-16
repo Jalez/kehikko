@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
+import { createRef, type ReactNode } from 'react'
 import { headerItemsSchema, type HeaderItem } from 'kehikot-module-protocol'
 
+import { BarMore } from '@/canvas/BarFold.tsx'
 import { HeaderMenus } from '@/canvas/HeaderMenus.tsx'
+import { barTrailFor } from '@/host/barFold.ts'
 import { ModuleList } from '@/canvas/Modules.tsx'
 import { UpdatesContext, type UpdatesEngine } from '@/canvas/Updates.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
@@ -20,6 +22,8 @@ import { checkout, offered, useStandInEngine } from './moduleUpdatesStandIn.tsx'
  *    running, step by step), a failed update, restarting.
  *  - Update rows: offered, updating, failed.
  *  - A module's header menus in words, in icons and folded into one "⋯".
+ *  - The window bar's trailing controls folded into one "⋯" beside the Inbox, as a window under 480 pixels
+ *    draws them (`host/barFold.ts`, gh#847).
  *
  * A state added to a component is a row added here.
  */
@@ -167,6 +171,22 @@ export function StateMatrix({ openAll = true }: { openAll?: boolean }): ReactNod
           <div tabIndex={-1} className="h-6" data-matrix-page={mode} aria-label="Paper’s page" role="region" />
         </section>
       ))}
+      <section data-matrix="bar-folded" aria-label="The bar, folded">
+        <header className="flex h-8 min-w-0 items-center gap-0.5 px-1" data-matrix-bar="folded">
+          <span className="min-w-0 flex-1 truncate text-xs">project › space</span>
+          <UpdatesContext.Provider value={engine}>
+            <BarMore
+              folded={barTrailFor(320).folded}
+              returnTo={createRef<HTMLButtonElement>()}
+              tools={{ kind: 'untold' }}
+              onTools={() => {}}
+              modules={{ label: 'Kehikko modules — 1 needs you: Failed update', needing: 1 }}
+              kehikko={null}
+              space={null}
+            />
+          </UpdatesContext.Provider>
+        </header>
+      </section>
     </TooltipProvider>
   )
 }

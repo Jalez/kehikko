@@ -129,7 +129,7 @@ export function withBoard(text, budgets) {
 /** A bench directory's readings: the gate's, the median over the runs. */
 export function benchFrom(dir) {
   const load = (name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), 'utf8')) : null)
-  return benchReadings(load('results.json'), load('door.json'))
+  return benchReadings(load('results.json'), load('door.json'), load('answers.json'))
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -31,7 +31,7 @@ export function BranchMark({ source, text = true, quiet = true, tight = false }:
           text ? 'max-w-[18ch] min-w-[9ch] shrink-[1000]' : 'shrink-0'
         } ${
           marked
-            ? `text-amber-700 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`
+            ? `text-amber-800 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`
             : `text-muted-foreground${tight && !text ? '' : ' px-0.5'}`
         }`}
       >

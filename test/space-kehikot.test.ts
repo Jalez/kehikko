@@ -137,7 +137,10 @@ describe('the page’s wiring', () => {
 
   test('the host follows every space edit with the memory, beside the worktrees, and hands the store to its desk', () => {
     const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    expect(server).toMatch(/setSpaceChanges\(\(root, change\) => \{[\s\S]{0,200}spaceCheckoutRows\.follow\(root, change\)[\s\S]{0,80}spaceKehikot\.follow\(root, change\)/)
+    /* Every follower is in one place (`spaceFollowers`): the worktrees first, then the memory beside them. */
+    expect(server).toMatch(/setSpaceChanges\(spaceFollowers\(db, \{ checkouts: spaceCheckoutRows, kehikot: spaceKehikot,/)
+    const followers = readFileSync(join(import.meta.dir, '..', 'server', 'projects', 'followSpaces.ts'), 'utf8')
+    expect(followers).toMatch(/keepers\.checkouts\.follow\(root, change\),\n\s*\(\) => keepers\.kehikot\.follow\(root, change\)/)
     expect(server).toContain('kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })')
   })
 })

@@ -49,7 +49,7 @@ describe('the module list button', () => {
     const button = trigger(bar([fine, broken]))
     expect(button).toContain('aria-label="Kehikko modules — 1 needs you: Source"')
     expect(button).toContain('data-needing="1"')
-    expect(button).toContain('text-amber-600')
+    expect(button).toContain('text-amber-800')
     expect(button).toMatch(/data-modules-mark=""[^>]*>!<\/span>/)
   })
 

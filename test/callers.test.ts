@@ -12,6 +12,7 @@ import {
   parseLsofPeers,
   PeerLookup,
   PEERS_MS,
+  WANTED_MAX,
   remoteCaller,
   type Found,
 } from '../server/base/callers.ts'
@@ -186,11 +187,11 @@ describe('peer port → pid → owner', () => {
   const count = (ran: string[][], what: 'connections' | 'ps') =>
     ran.filter((argv) => (what === 'ps' ? argv[0] === 'ps' : argv[0] === 'lsof' && argv.includes('-sTCP:ESTABLISHED'))).length
 
-  test('cheap: one listing for lookups asked together, of the host’s port alone; none for a connection already known', async () => {
+  test('cheap: one listing for lookups asked together, of their connections’ ports alone; none for a connection already known', async () => {
     const { lookup, ran } = stubbed()
     await Promise.all([lookup.find(51001), lookup.find(51002), lookup.find(51006)])
     expect(count(ran, 'connections')).toBe(1)
-    expect(ran.find((argv) => argv.includes('-sTCP:ESTABLISHED'))).toEqual(['lsof', '-nP', `-iTCP:${HOST_PORT}`, '-sTCP:ESTABLISHED', '-F', 'pn'])
+    expect(ran.find((argv) => argv.includes('-sTCP:ESTABLISHED'))).toEqual(['lsof', '-nP', '-iTCP:51001', '-iTCP:51002', '-iTCP:51006', '-sTCP:ESTABLISHED', '-F', 'pn'])
     expect(ran.some((argv) => argv[0] === 'netstat')).toBe(false)
     const listings = ran.length
     expect(lookup.known(51001)).toBe(true)
@@ -267,6 +268,13 @@ describe('peer port → pid → owner', () => {
     expect(await lookup.find(51008)).toMatchObject({ pid: 603, exe: 'git', owner: 'kehikot.paper' })
   })
 
+  test('a burst of more than WANTED_MAX connections at once lists the host’s port whole, once', async () => {
+    const { lookup, ran } = stubbed()
+    await Promise.all(Array.from({ length: WANTED_MAX + 1 }, (_one, at) => lookup.find(52000 + at)))
+    const listings = ran.filter((argv) => argv.includes('-sTCP:ESTABLISHED'))
+    expect(listings).toEqual([['lsof', '-nP', `-iTCP:${HOST_PORT}`, '-sTCP:ESTABLISHED', '-F', 'pn']])
+  })
+
   test('never a command line: ps is asked for the accounting name only, lsof only for the executable', async () => {
     const { lookup, ran } = stubbed()
     await Promise.all([lookup.find(51002), lookup.find(51003)])
@@ -275,7 +283,7 @@ describe('peer port → pid → owner', () => {
     for (const argv of ps) expect(argv).toEqual(['ps', '-A', '-o', 'pid=,ppid=,pgid=,ucomm='])
     for (const argv of ran) expect(argv.join(' ')).not.toMatch(/\bcomm=|\bargs\b|\bcommand\b/)
     for (const argv of ran.filter((one) => one[0] === 'lsof' && one.includes('-p'))) expect(argv).toEqual(['lsof', '-a', '-p', '950', '-d', 'txt', '-F', 'n'])
-    for (const argv of ran.filter((one) => one[0] === 'lsof' && !one.includes('-p'))) expect(argv.join(' ')).toMatch(/^lsof -nP -iTCP(:\d+)? -sTCP:(ESTABLISHED|LISTEN) -F pn$/)
+    for (const argv of ran.filter((one) => one[0] === 'lsof' && !one.includes('-p'))) expect(argv.join(' ')).toMatch(/^lsof -nP( -iTCP(:\d+)?)+ -sTCP:(ESTABLISHED|LISTEN) -F pn$/)
     expect(exeName('/usr/bin/curl')).toBe('curl')
     expect(exeName('-zsh')).toBe('zsh')
     expect(exeName('x'.repeat(80)).length).toBe(LIMITS.TRAFFIC_KIND)
