@@ -81,8 +81,10 @@ async function drive(kind) {
   const now = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
   const bKehikko = now.canvases.find((one) => one.project === b.id && one.key)
   await send('POST', '/host/pinned-places', { pin: { project: b.id, kehikko: bKehikko?.key ?? null, epic: 'plan', scope: 'epic', parts: [] } })
-  /* The bar hears of the pin and draws its Pinned menu first: arriving while the projects menu is open, it would push
-     the bar along under it, which the UI guard counts as the menu's doing (`menu-no-layout-shift`). */
+  /* A pin made elsewhere is read when the window comes to the front (`usePinnedPlaces`): brought there now, so the bar
+     draws its Pinned menu first. Read as the projects menu's press focuses the window, it would push the bar along
+     under that menu, which the UI guard counts as the menu's doing (`menu-no-layout-shift`). */
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.locator('[data-testid="pinned-menu"]').waitFor({ timeout: 10000 })
   await page.waitForTimeout(300)
   await switchTo('project-a')
