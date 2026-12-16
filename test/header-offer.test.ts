@@ -31,6 +31,9 @@ import {
  * menus' order.
  */
 
+/* Every host entry a header of 120 px or wider offers: under that the fold is a row of the "⋯" too (`FOLD_IN_MENU_BELOW`). */
+const WIDE_ENTRIES = FRAME_ENTRIES.filter((one) => one !== 'fold')
+
 const WIDTHS = [null, 780, 440, 380, 360, 359, 300, 299, 280, 240, 220, 219, 200, 160, 120] as const
 const FOLDS: Fold[] = [0, 1, 2]
 
@@ -44,9 +47,9 @@ const ITEMS = headerItemsSchema.parse([
 ])
 
 const OFFERS: Record<string, Offer> = {
-  'menus and every host entry': { items: ITEMS, frame: [...FRAME_ENTRIES], help: [...HELP_ENTRIES], controls: [...CONTROLS] },
+  'menus and every host entry': { items: ITEMS, frame: WIDE_ENTRIES, help: [...HELP_ENTRIES], controls: [...CONTROLS] },
   'menus, no settings': { items: ITEMS, frame: ['tools', 'prompts'], help: ['feedback'] },
-  'no menus, every host entry': { items: [], frame: [...FRAME_ENTRIES], help: [...HELP_ENTRIES], controls: [...CONTROLS] },
+  'no menus, every host entry': { items: [], frame: WIDE_ENTRIES, help: [...HELP_ENTRIES], controls: [...CONTROLS] },
   'no menus, only clear': { items: [], frame: ['prompts', 'remove'], help: ['notes', 'feedback'], controls: ['clear'] },
   'no menus, the least': { items: [], frame: ['prompts'], help: ['feedback'] },
   'no help at all': { items: ITEMS, frame: ['prompts'] },
@@ -95,7 +98,7 @@ describe('where an entry goes', () => {
     expect(where(380)['item:compile']).toBe('row')
     expect(where(380)['frame:settings']).toBe('row')
     const frame = layout.triggers.at(-1)!.sections[0]!
-    expect(frame.kind === 'frame' && frame.entries).toEqual(FRAME_ENTRIES.filter((one) => one !== 'settings' && one !== 'remove'))
+    expect(frame.kind === 'frame' && frame.entries).toEqual(WIDE_ENTRIES.filter((one) => one !== 'settings' && one !== 'remove'))
     expect(where(380)['frame:remove']).toBe('row')
   })
 
@@ -110,7 +113,7 @@ describe('where an entry goes', () => {
     expect(layout.triggers.map((one) => one.which)).toEqual(['more'])
     expect(layout.triggers[0]!.sections.map((one) => (one.kind === 'module' ? one.menu.menu : one.kind))).toEqual(['view', 'go', 'run', 'controls', 'help', 'frame'])
     const frame = layout.triggers[0]!.sections.at(-1)!
-    expect(frame.kind === 'frame' && frame.entries).toEqual([...FRAME_ENTRIES])
+    expect(frame.kind === 'frame' && frame.entries).toEqual(WIDE_ENTRIES)
   })
 
   test('the overflow keeps the separate menus’ order, labels and disabled reasons', () => {
@@ -406,5 +409,15 @@ describe('About <name>, for a module with no how-to', () => {
       summary: 'Same.',
       sections: [{ title: 'How to use', points: [NO_HOW_TO] }],
     })
+  })
+})
+
+describe('a header under 120 px', () => {
+  test('the fold is a row of the "⋯" and leaves the row, so the checkbox, the icon and the "⋯" fit', () => {
+    const layout = layoutOf({ items: [], frame: ['fold', 'prompts'], help: ['feedback'] }, 'merged', false)
+    expect(layout.row).not.toContain('fold')
+    expect(layout.row).toEqual(['select', 'icon', 'overflow', 'name'])
+    const more = layout.triggers.at(-1)!
+    expect(more.sections.some((section) => section.kind === 'frame' && section.entries.includes('fold'))).toBe(true)
   })
 })

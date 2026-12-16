@@ -71,6 +71,12 @@ export const MERGE_BELOW = 220
  * container's header, not the window.
  */
 export const PINNED_BELOW = 360
+/**
+ * Under this many pixels of header the fold button is a row of the "⋯" instead (`fold` in
+ * `FRAME_ENTRIES`): the checkbox, the icon, the "⋯" and the fold do not fit in less, and a container
+ * is drawn where its kehikko puts it at every width, so a header can be this narrow (gh#847).
+ */
+export const FOLD_IN_MENU_BELOW = 120
 
 /** The mode for a header this wide. `null` is "not measured yet", which is drawn as the widest. */
 export function modeFor(width: number | null): MenuMode {
@@ -97,7 +103,7 @@ export function pinsFor(width: number | null): boolean {
  * container whatever the module declared (`host/restartModule.ts`): disabled with their reason, never
  * left out.
  */
-export const FRAME_ENTRIES = ['standing', 'expand', 'scope', 'settings', 'tools', 'skills', 'inbox', 'messages', 'move', 'prompts', 'reload', 'restart', 'remove'] as const
+export const FRAME_ENTRIES = ['standing', 'fold', 'expand', 'scope', 'settings', 'tools', 'skills', 'inbox', 'messages', 'move', 'prompts', 'reload', 'restart', 'remove'] as const
 export type FrameEntry = (typeof FRAME_ENTRIES)[number]
 
 /**
@@ -110,6 +116,7 @@ export const FRAME_TITLE = 'Container'
 /** What each of the host's entries is called in the Container trigger's tooltip. */
 export const FRAME_SAID: Record<FrameEntry, string> = {
   standing: 'its state',
+  fold: 'fold',
   expand: 'show large',
   scope: 'scope',
   settings: 'settings',
@@ -234,7 +241,7 @@ export function layoutOf(offer: Offer, mode: MenuMode, pins: boolean, fold: Fold
         { which: 'frame', sections: [frame] },
       ]
     : [{ which: 'more', sections: [...modules, ...folded, ...help, frame] }]
-  const row: RowPart[] = [...ROW_PRIORITY]
+  const row: RowPart[] = ROW_PRIORITY.filter((part) => part !== 'fold' || !has.has('fold'))
   if (roomy && menus.length) row.push('menus')
   if (controls.length) row.push('controls')
   if (roomy && help.length) row.push('help')

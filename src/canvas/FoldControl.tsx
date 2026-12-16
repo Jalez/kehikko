@@ -14,15 +14,17 @@ import { IconButton } from './IconButton.tsx'
  * container's press unfolds it and a tile's restores it, whatever the setting says now, so the
  * press that undoes a state is always the one on this button.
  */
-export function FoldControl({
-  collapsed,
-  tiled = false,
-  makes = 'fold',
-  foldedBy,
-  rows,
-  onCollapse,
-  onTile = () => {},
-}: {
+/** What a press on the fold control does and says, for the button and for its "⋯" row under `FOLD_IN_MENU_BELOW`. */
+export function foldAct({ collapsed, tiled = false, makes = 'fold', foldedBy, rows, onCollapse, onTile = () => {} }: FoldProps): { label: string; press(): void } {
+  const tile = tiled || (!collapsed && makes === 'tile')
+  const label = tile
+    ? (tiled ? 'restore this container from its tile' : 'make this container a tile') + (foldedBy ? ` — ${tiled ? 'made a tile' : 'put back'} by ${foldedBy}` : '')
+    : (collapsed ? 'unfold this container' : rows === 2 ? 'fold this container down to its header and footer' : 'fold this container down to its header')
+      + (foldedBy ? ` — ${collapsed ? 'folded' : 'unfolded'} by ${foldedBy}` : '')
+  return { label, press: () => (tiled ? onTile(false) : collapsed ? onCollapse(false) : makes === 'tile' ? onTile(true) : onCollapse(true)) }
+}
+
+export type FoldProps = {
   collapsed: boolean
   /** Drawn as a tile now: this button is its restore control. */
   tiled?: boolean
@@ -33,12 +35,24 @@ export function FoldControl({
   rows: FoldRows
   onCollapse(collapsed: boolean): void
   onTile?(tiled: boolean): void
-}) {
+}
+
+export function FoldControl(props: FoldProps) {
+  const { collapsed, tiled = false, makes = 'fold', foldedBy, rows } = props
+  const { label, press } = foldAct(props)
+  return <FoldButton {...{ collapsed, tiled, makes, foldedBy, rows, label, press }} />
+}
+
+function FoldButton({
+  collapsed,
+  tiled,
+  makes,
+  foldedBy,
+  rows,
+  label,
+  press,
+}: Omit<FoldProps, 'onCollapse' | 'onTile'> & { label: string; press(): void }) {
   const tile = tiled || (!collapsed && makes === 'tile')
-  const label = tile
-    ? (tiled ? 'restore this container from its tile' : 'make this container a tile') + (foldedBy ? ` — ${tiled ? 'made a tile' : 'put back'} by ${foldedBy}` : '')
-    : (collapsed ? 'unfold this container' : rows === 2 ? 'fold this container down to its header and footer' : 'fold this container down to its header')
-      + (foldedBy ? ` — ${collapsed ? 'folded' : 'unfolded'} by ${foldedBy}` : '')
   const shut = collapsed || tiled
   const className = foldedBy
     ? 'bg-primary text-primary-foreground hover:bg-primary/85 hover:text-primary-foreground size-6 cursor-default'
@@ -50,7 +64,7 @@ export function FoldControl({
   return (
     <IconButton
       label={label}
-      about={tile ? tileHint(tiled, foldedBy) : foldHint(collapsed, foldedBy, rows)}
+      about={tile ? tileHint(tiled === true, foldedBy) : foldHint(collapsed, foldedBy, rows)}
       side="left"
       aria-expanded={!shut}
       data-tour="fold"
@@ -60,7 +74,7 @@ export function FoldControl({
       data-folded-by={foldedBy ?? undefined}
       className={className}
       onMouseDown={(event) => event.stopPropagation()}
-      onClick={() => (tiled ? onTile(false) : collapsed ? onCollapse(false) : makes === 'tile' ? onTile(true) : onCollapse(true))}
+      onClick={press}
     >
       {icon}
     </IconButton>
