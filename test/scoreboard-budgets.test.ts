@@ -7,7 +7,7 @@ import { board, judge, loadBudgets, overLine, ratchet, withBoard } from '../dev/
 // @ts-expect-error a plain .mjs script, no types
 import { judge as gateJudge, startTime, worseLine } from '../dev/scoreboard/gate.mjs'
 // @ts-expect-error a plain .mjs script, no types
-import { wall } from '../dev/scoreboard/ciWall.mjs'
+import { running, wall } from '../dev/scoreboard/ciWall.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { loopHolds } from '../dev/perf/stats.mjs'
 // @ts-expect-error a plain .mjs script, no types
@@ -163,6 +163,16 @@ describe('the runner’s readings', () => {
       run('z', '.github/workflows/ci.yml', 0, 99, 'failure'),
     ]
     expect(wall(runs)).toMatchObject({ ciWallMin: 12, gatesWallMin: 12, runs: 3 })
+  })
+
+  test('CI wall time is the time a job ran: waiting for a runner, and the watcher, are left out', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 16, 0, minute)).toISOString()
+    const job = (name: string, from: number, to: number) => ({ name, started_at: at(from), completed_at: at(to), conclusion: 'success' })
+    /* Queued 20 minutes, then plan 1 min, test and browser side by side for 8, a gap, result 1: 10 minutes ran. */
+    const jobs = [job('early', 0, 31), job('plan', 20, 21), job('test', 21, 29), job('browser', 22, 28), job('result', 30, 31)]
+    expect(running(jobs)).toBe(10)
+    const runs = [{ id: 1, head_sha: 'a', path: '.github/workflows/ci.yml', run_started_at: at(0), updated_at: at(31), conclusion: 'success' }]
+    expect(wall(runs, () => jobs)).toMatchObject({ ciWallMin: 10, ciQueueMin: 21, ciWallWithQueueMin: 31 })
   })
 })
 

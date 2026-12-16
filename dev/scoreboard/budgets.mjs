@@ -31,7 +31,9 @@ export const loadBudgets = (file = BUDGETS) => JSON.parse(readFileSync(file, 'ut
 
 /** Two decimals at most, never rounded to a whole number: a line that says 556>556 says nothing. */
 const exact = (value) => String(Math.round(value * 100) / 100)
-const round = (value) => (value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : String(Math.round(value * 100) / 100))
+/* Under 1, three decimals: a budget of 0.021 ms said as 0.02 hides its margin. */
+const round = (value) =>
+  value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : Math.abs(value) < 1 ? String(Math.round(value * 1000) / 1000) : String(Math.round(value * 100) / 100)
 
 /**
  * Each budget of one source judged against what was measured: `{ rows, over }`. A row: the budget, the value and its
