@@ -309,7 +309,7 @@ describe('only the host writes the links file', () => {
   })
 })
 
-describe('a turn that ended is not the space done (protocol 2.186.0, left)', () => {
+describe('a turn that ended is not the space done (protocol 2.188.0, left)', () => {
   const entry = (state: 'working' | 'attention' | 'done', extra: Record<string, unknown> = {}) =>
     ({ module: 'kehikot.claude', name: 'Claude', id: 'e', state, label: 'turn', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'module', session: 'e', place: { epic: 'auth', parts: ['docs'], space: ['auth', 'docs'] }, ...extra }) as never
   const docs = async (entries: unknown[]) => {
