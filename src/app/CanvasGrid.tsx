@@ -43,7 +43,7 @@ import type { useDragResize } from './useDragResize.ts'
  *
  * It used to be `WidthProvider(Responsive)`. `WidthProvider` renders once at a
  * hardcoded 1280 pixels, measures the element it rendered into, and renders
- * again at the real width — and the grid is keyed by kehikko, so that happened
+ * again at the real width — and the grid was then keyed by kehikko, so that happened
  * on EVERY switch, not once a load: every container drawn in the wrong column,
  * then moved. Its own answer, `measureBeforeMount`, was a trap of a different
  * kind: with it on, the measurement never arrived and the grid stayed at 1280
@@ -141,19 +141,7 @@ export interface CanvasWiring {
  * placement. Moved out of `App.tsx` as it was drawn there; the layer it sits
  * in, and the pages beneath it, stay in `App.tsx`.
  */
-export function CanvasGrid({
-  openId,
-  width,
-  moving,
-  gliding,
-  laid,
-  rowHeight,
-  onLayoutChange,
-  gestures,
-  containers,
-  wiring,
-}: {
-  openId: number | null
+export function CanvasGrid({ width, moving, gliding, laid, rowHeight, onLayoutChange, gestures, containers, wiring }: {
   width: number
   moving: string | null
   gliding: number
@@ -167,9 +155,19 @@ export function CanvasGrid({
   return (
     <Grid
       style={{ position: 'relative' }}
-      /* Keyed by the canvas, so switching them is a new grid rather than
-         the same grid being told every container moved at once. */
-      key={openId ?? 'none'}
+      /*
+       * ONE grid for every kehikko, never keyed by it. Keyed by the kehikko, every switch — of kehikko or
+       * of space — was a new grid: every container's header, menus and body unmounted and mounted again
+       * under the still copy, the modules on both kehikot as much as the rest (the person: "it looks like
+       * it re-renders the whole space when many modules are the same and only move").
+       *
+       * Now a switch is a diff. The grid is handed the arriving kehikko's arrangement, and its children
+       * are keyed by module (below), so a module on both keeps its container and is moved to its place;
+       * only a container new on the kehikko arriving mounts, and only one not on it unmounts
+       * (`dev/space-switch.drive.mjs`, `test/canvas-grid-keys.test.tsx`). It moves while it cannot be seen:
+       * the incoming layer is held invisible while the switch prepares, the grid animates nothing it is
+       * not told to (`in-motion`), and what the person sees move is the glide (`host/glide.ts`).
+       */
       /* Told, not measured: see `Grid` above. */
       width={width}
       /* Animated only for a person's own drag or resize, and a fold. */
@@ -216,7 +214,8 @@ export function CanvasGrid({
       resizeHandle={cornerHandle}
     >
       {containers.map((placement) => (
-        /* The grid's own child, keyed by the container: what it positions. */
+        /* The grid's own child, keyed by the module it holds (one container per module on a kehikko): what it
+           positions, and what a switch keeps when the module is on both kehikot. */
         <div key={placement.i}>
           <CanvasContainer placement={placement} wiring={wiring} />
         </div>

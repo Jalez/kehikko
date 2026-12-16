@@ -27,6 +27,7 @@
  * on only the kehikko left is still seen, or one on only the kehikko arriving is not.
  */
 import { bootHost, scratch, stop } from './scratch-host.mjs'
+import { ARM, clearOver, eachPage, launched, makePair, READ, sender } from './switch-counts.mjs'
 
 const CHECK = process.env.CHECK === '1'
 const BROWSERS = (process.env.BROWSERS ?? 'chromium,webkit').split(',').filter(Boolean)
@@ -39,27 +40,11 @@ const failures = []
 const say = (line) => console.log(line)
 
 const PAGE = await bootHost('keep-frames')
-const api = `http://127.0.0.1:${scratch.api}`
-const send = async (method, path, body) => {
-  const response = await fetch(`${api}${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
-  return response.json()
-}
-const listed = await (await fetch(`${api}/host/canvases`)).json()
+const send = sender()
+const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
 const a = listed.projects.find((one) => one.path.endsWith('project-a'))
 /* Two of the three, in places of their own: Beta is on Wide and Tall and not here. */
-await send('POST', '/host/canvases', {
-  name: 'Pair',
-  project: a.id,
-  placements: [
-    { i: 'kehikot.gamma', x: 0, y: 0, w: 16, h: 56 },
-    { i: 'kehikot.alpha', x: 16, y: 0, w: 8, h: 56 },
-  ],
-})
+await makePair(send, a.id)
 const ON = {
   Wide: ['kehikot.alpha', 'kehikot.beta', 'kehikot.gamma'],
   Tall: ['kehikot.alpha', 'kehikot.beta', 'kehikot.gamma'],
@@ -68,72 +53,11 @@ const ON = {
 const STEPS = ['Tall', 'Wide', 'Tall', 'Pair', 'Wide', 'Pair', 'Tall']
 const ports = new Map(scratch.modules.map((one) => [String(one.port), one.id]))
 
-/* In the host's page: a mark on every iframe, a count of its loads, and a sampler of every painted frame. */
-const ARM = () => {
-  const seen = (element) => {
-    let opacity = 1
-    for (let at = element; at && at !== document.documentElement; at = at.parentElement) {
-      const style = getComputedStyle(at)
-      if (style.display === 'none') return 0
-      opacity *= Number(style.opacity)
-    }
-    return getComputedStyle(element).visibility === 'hidden' ? 0 : opacity
-  }
-  window.__loads = {}
-  window.__marked = {}
-  for (const box of document.querySelectorAll('[data-frame]')) {
-    const id = box.getAttribute('data-frame')
-    const frame = box.querySelector('iframe')
-    if (!frame) continue
-    frame.__keep = id
-    window.__marked[id] = true
-    window.__loads[id] = 0
-    if (!frame.__counted) {
-      frame.__counted = true
-      frame.addEventListener('load', () => (window.__loads[id] = (window.__loads[id] ?? 0) + 1))
-    }
-  }
-  for (const element of document.querySelectorAll('[data-module]')) element.__keep = element.getAttribute('data-module')
-  window.__samples = []
-  window.__sampling = true
-  const t0 = performance.now()
-  const tick = () => {
-    if (!window.__sampling) return
-    const rows = {}
-    for (const box of document.querySelectorAll('[data-frame]')) {
-      const r = box.getBoundingClientRect()
-      rows[`page ${box.getAttribute('data-frame')}`] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), Math.round(seen(box) * 100) / 100]
-    }
-    for (const box of document.querySelectorAll('[data-module]')) {
-      const r = box.getBoundingClientRect()
-      rows[`container ${box.getAttribute('data-module')}`] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), Math.round(seen(box) * 100) / 100]
-    }
-    window.__samples.push({ t: Math.round(performance.now() - t0), phase: document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? null, rows })
-    requestAnimationFrame(tick)
-  }
-  tick()
-}
-const READ = () => {
-  window.__sampling = false
-  const same = {}
-  for (const id of Object.keys(window.__marked)) {
-    const frame = document.querySelector(`[data-frame="${CSS.escape(id)}"] iframe`)
-    same[id] = frame ? frame.__keep === id : null
-  }
-  const chrome = {}
-  for (const element of document.querySelectorAll('[data-module]')) chrome[element.getAttribute('data-module')] = element.__keep === element.getAttribute('data-module')
-  return { same, chrome, loads: window.__loads, samples: window.__samples }
-}
+/* In the host's page: a mark on every iframe and container, a count of their loads, and a sampler of every painted frame (`dev/switch-counts.mjs`). */
 
 /** In every module's page: what it is told, by type. */
 async function listen(page) {
-  for (const frame of page.frames()) {
-    if (frame === page.mainFrame()) continue
-    const id = await frame
-      .frameElement()
-      .then((element) => element.evaluate((one) => one.closest('[data-frame]')?.getAttribute('data-frame') ?? null))
-      .catch(() => null)
-    if (!id) continue
+  for (const [frame, id] of await eachPage(page)) {
     await frame
       .evaluate((own) => {
         window.__own = own
@@ -163,7 +87,7 @@ function judge(kind, from, to, read, requests, toldNow) {
   const both = ON[from].filter((id) => ON[to].includes(id))
   const gone = ON[from].filter((id) => !ON[to].includes(id))
   const fresh = ON[to].filter((id) => !ON[from].includes(id))
-  const { samples } = read
+  const samples = read.samples.map((one) => ({ ...one, t: one.at - read.pressedAt }))
   const pressedAt = 0
   const shownAt = samples.find((s, i) => i > 0 && s.phase === 'shown' && samples.slice(0, i).some((p) => p.phase !== 'shown'))?.t ?? null
   let settledAt = pressedAt
@@ -216,17 +140,9 @@ function judge(kind, from, to, read, requests, toldNow) {
 
 const rows = []
 for (const kind of BROWSERS) {
-  let browser
-  try {
-    browser = await pw[kind].launch()
-  } catch (error) {
-    failures.push(`${kind}: cannot launch (${String(error.message).split('\n')[0]})`)
-    continue
-  }
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: REDUCED ? 'reduce' : 'no-preference' })
-  await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
-  const page = await context.newPage()
-  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
+  const opened = await launched(pw, kind, REDUCED, failures)
+  if (!opened) continue
+  const { browser, context, page } = opened
   let requests = []
   page.on('request', (request) => {
     const url = new URL(request.url())
@@ -237,17 +153,8 @@ for (const kind of BROWSERS) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame] iframe', { state: 'attached', timeout: 30000 })
   const kehikko = () => page.locator('button[aria-label="switch kehikko"]').innerText().then((name) => name.trim())
-  /* Whatever is open over the canvas — a menu still closing, the question a fresh host asks once — is closed first. */
-  const clearOver = async () => {
-    for (let tries = 0; tries < 8 && (await page.locator('[role="dialog"], [role="menu"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(300)
-    }
-  }
   const pick = async (name) => {
-    await clearOver()
+    await clearOver(page)
     await page.locator('button[aria-label="switch kehikko"]').click()
     const item = page.locator('[role="menuitem"]', { hasText: name }).first()
     await item.waitFor()

@@ -45,7 +45,7 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
         was.remove()
         continue
       }
-      was.animate(chromeKeyframes(from, to), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
+      was.animate(chromeKeyframes(from, to, (was as HTMLElement).style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
       /* Under the copy for the glide, and a frame less: the two overlap for a frame at the end rather than leave one with neither. */
       item.animate(HIDDEN, { duration: Math.max(0, ms - FRAME_MS) })
     }
@@ -70,10 +70,14 @@ export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, s
     const at = element.current
     if (!glide || !was || !at || !canAnimate(at)) return
     if (was.seen && seen && glide.moves && moved(was.box, box)) {
-      /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now. */
-      const from = (running.current?.playState === 'running' ? drawnBox(at) : null) ?? was.box
+      /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now, and
+         landing when the glide it took over would have — never later. A second full glide outlasted the switch's
+         `arriving`, and a page still crossing its neighbours once the switch was shown took their pointer. */
+      const going = running.current?.playState === 'running' ? running.current : null
+      const from = (going ? drawnBox(at) : null) ?? was.box
+      const left = going ? Math.max(FRAME_MS, glide.ms - Number(going.currentTime ?? 0)) : glide.ms
       running.current?.cancel()
-      running.current = at.animate(boxKeyframes(from, box), { duration: glide.ms, easing: GLIDE_EASING })
+      running.current = at.animate(boxKeyframes(from, box), { duration: left, easing: going ? 'ease-out' : GLIDE_EASING })
     } else if (was.seen !== seen) {
       running.current?.cancel()
       running.current = at.animate(fadeKeyframes(seen), { duration: glide.ms, easing: seen ? 'ease-out' : 'ease-in' })
@@ -95,7 +99,7 @@ function drawnAt(element: Element): Rect {
   return { x: box.left, y: box.top, width: box.width, height: box.height }
 }
 
-/** A page box's place as drawn mid-animation: its computed `translate(x, y)` and size. */
+/** A page box's place as drawn mid-animation: its computed `matrix(sx, 0, 0, sy, x, y)` over its size. */
 function drawnBox(element: HTMLElement): Rect | null {
   const style = getComputedStyle(element)
   const matrix = /^matrix\(([^)]+)\)$/.exec(style.transform)
@@ -103,5 +107,5 @@ function drawnBox(element: HTMLElement): Rect | null {
   const width = parseFloat(style.width)
   const height = parseFloat(style.height)
   if (!parts || parts.length !== 6 || parts.some(Number.isNaN) || Number.isNaN(width) || Number.isNaN(height)) return null
-  return { x: parts[4]!, y: parts[5]!, width, height }
+  return { x: parts[4]!, y: parts[5]!, width: width * parts[0]!, height: height * parts[3]! }
 }
