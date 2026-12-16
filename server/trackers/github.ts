@@ -580,7 +580,7 @@ export function boardsOf(projectItems: unknown): Array<{ board: TrackerBoard; co
 }
 
 /** `column`, and `columns` when there is more than one, for a row; nothing when it is on no board. */
-export function placed(projectItems: unknown): { column?: TrackerColumn; columns?: TrackerColumn[] } {
+function placed(projectItems: unknown): { column?: TrackerColumn; columns?: TrackerColumn[] } {
   const columns = boardsOf(projectItems)
     .map((one) => one.column)
     .filter((one): one is TrackerColumn => one !== null)

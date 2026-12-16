@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "check:storage": "bun dev/storage-boundary.ts",
     "check:polling": "bun dev/polling-check.ts",
+    "check:health": "kehikot-check-health",
     "behaviour": "bun dev/behaviour.ts test",
     "behaviour:doc": "bun dev/behaviour.ts doc",
     "verify": "bun dev/verify.ts"

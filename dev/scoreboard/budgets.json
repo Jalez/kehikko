@@ -184,12 +184,12 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 555.67,
+      "max": 555.25,
       "set": {
-        "value": 554.67,
+        "value": 554.25,
         "noise": 1,
         "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+        "where": "CI ubuntu-24.04, scoreboard gate of #942 on main 420ef005 (after #920, which carried the cut)"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -197,6 +197,11 @@
           "on": "2026-12-16",
           "max": 555.67,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 555.25,
+          "why": "react-grid-layout imported from its own file, without WidthProvider and its ResizeObserver polyfill (-3.27 KB, landed with #920; the bar's fold added 1.59 KB)"
         }
       ]
     },

@@ -100,6 +100,17 @@ jobs:
             echo "The base has no budgets yet: nothing to hold this change to."
           fi
 
+      # Code health only goes down: files over 500 lines, functions over 80, import cycles, exported values nothing
+      # uses, `any` written out (the protocol's kehikot-check-health, health.json). Once per run, on ubuntu.
+      - name: Code health only goes down
+        if: runner.os == 'Linux' && strategy.job-index == 0
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            bun run check:health --against "origin/${{ github.base_ref }}"
+          else
+            bun run check:health
+          fi
+
       # check:storage scans this host; the protocol checkout and registered
       # modules are absent here and are reported as missing, not failures.
       # CI=true: every step runs, none replayed from an earlier pass; a failed

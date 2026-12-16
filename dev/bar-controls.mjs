@@ -11,9 +11,7 @@
 export const CRUMBS = 'nav[data-place-crumbs]'
 export const PROJECT_MENU = '[data-crumb-beside=""]'
 export const HERE = '[data-crumb-current]'
-export const BACK = '[data-place-back]'
 export const FORWARD = '[data-place-forward]'
-export const RELOAD_KEHIKKO = '[data-place-reload]'
 
 /** The open project's name. */
 export const projectName = (page) => page.locator(CRUMBS).getAttribute('data-project').then((name) => name ?? '')
