@@ -133,13 +133,6 @@ export function adoptedSaid(epicTitle: string, partNames: readonly string[], bro
 /** "Not tracked: !4721", the item's line after "Don't track this". */
 export const untrackedSaid = (ref: string): string => `Not tracked: ${ref}. Kehikot tells you nothing more about it here.`
 
-/** A candidate's place in words, for the page. */
-export function placeSaid(place: ConversationPlace | null, epicTitle: (slug: string) => string | null): string | null {
-  if (!place) return null
-  const epic = place.epic ? (epicTitle(place.epic) ?? place.epic) : 'Root'
-  return place.parts.length ? `${epic} › ${place.parts.join(', ')}` : epic
-}
-
 /* ---- which agent does the task ---- */
 
 /**

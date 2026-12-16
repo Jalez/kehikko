@@ -1,4 +1,4 @@
-import { LIMITS, placeIsRoot, spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
+import { LIMITS, placeIsRoot, spaceFromEpicParts, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
 
 /**
  * What the modules say they are doing (protocol 1.5.0, `activity.set`): the
@@ -35,8 +35,6 @@ export const ACTIVITY_WORDS: Record<ActivityState, string> = {
   working: 'working',
 }
 
-const RANK: Record<ActivityState, number> = { attention: 3, working: 2, done: 1 }
-
 /** Where the person is: the open epic, the picked parts (none is the whole epic) and the open kehikko's key. */
 export interface Where {
   epic: string | null
@@ -55,16 +53,6 @@ export function placeOpened(place: Place | undefined, at: Where): boolean {
   if (place.parts?.length && at.parts.length && !place.parts.every((id) => at.parts.includes(id))) return false
   if (place.kehikko !== undefined && place.kehikko !== at.kehikko) return false
   return true
-}
-
-/** The worst of the marks of every key except `except`. */
-export function worstOther(marks: ReadonlyMap<string, ActivityState>, except: string | null): ActivityState | null {
-  return worstActivity([...marks].filter(([key]) => key !== except).map(([, state]) => state))
-}
-
-/** The menu's order: worst first, then the most recently entered. */
-export function ordered(items: readonly HeldItem[]): HeldItem[] {
-  return [...items].sort((a, b) => RANK[b.state] - RANK[a.state] || b.entered - a.entered)
 }
 
 /** What names the place, in words: epic · parts · kehikko. Names the page does not know fall back to the id. */

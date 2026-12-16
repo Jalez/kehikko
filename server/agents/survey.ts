@@ -53,6 +53,8 @@ export interface SurveyDeps {
 export interface Survey {
   /** Which sweep this was (`sweeps`): a page takes a reading only over an older one (`newerReading`). */
   swept: number
+  /** Which host process swept (`HOST_BOOT`). */
+  boot: string
   presences: (Presence & { state: string | null; agent: AgentAwareness })[]
   /** The host's own door and whether the agent has been told about it. See `hostDoor`. */
   host: { id: string; as: string; url: string; agent: AgentAwareness }
@@ -81,6 +83,14 @@ export function surveyor(deps: SurveyDeps): (kept?: boolean) => Promise<Survey> 
  * modules would be twelve seconds of a person watching an empty canvas, and the
  * one thing this host must not do is make "not running" look like "broken".
  */
+/**
+ * Which host process made a reading. `swept` counts this process's sweeps and starts again at 1 when the host does,
+ * so a page that outlived a restart compares sweeps only within one process: a reading from another one is newer
+ * (`newerReading` in `src/host/registry.ts`). Without it the page held its old reading until the new host had swept
+ * as often as the old one had (`dev/restart-same.drive.mjs`).
+ */
+export const HOST_BOOT = `${process.pid}-${Date.now()}`
+
 async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean): Promise<Survey> {
   const { db, book, startup, official, own } = deps
   const { callers, registered, lastPresences, lastDeclared } = book
@@ -222,6 +232,7 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
 
   return {
     swept,
+    boot: HOST_BOOT,
     /*
      * Each module's kept state travels with its presence, because the page is
      * what greets a module and the greeting is where state has to be — a module

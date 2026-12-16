@@ -239,7 +239,7 @@ export function noteKind(note: Record<string, unknown>): LastActivityKind | null
 }
 
 /** What a note says beyond its kind (protocol 2.66.0): a review's verdict, a push's commits, a diff comment's place. */
-export function noteDetail(note: Record<string, unknown>, kind: LastActivityKind): Pick<TrackerActivity, 'verdict' | 'commits' | 'path' | 'line'> {
+function noteDetail(note: Record<string, unknown>, kind: LastActivityKind): Pick<TrackerActivity, 'verdict' | 'commits' | 'path' | 'line'> {
   const body = str(note.body).trim().toLowerCase()
   if (kind === 'review') return /^approved this merge request/.test(body) ? { verdict: 'approved' } : /^requested changes/.test(body) ? { verdict: 'changes' } : {}
   if (kind === 'commit') {
