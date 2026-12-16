@@ -1,4 +1,4 @@
-import { spaceAt } from 'kehikot-module-protocol'
+import { nodeAt, spaceAt } from 'kehikot-module-protocol'
 
 import type { Namer } from '../shared/activity.ts'
 import type { Entry } from '../shared/inbox.ts'
@@ -12,13 +12,14 @@ import { treeOf, type Epics } from '../shared/projects.ts'
 export function namerOf(held: Epics | null, kehikot: readonly { key?: string; name: string }[]): Namer {
   const tree = treeOf(held)
   return {
+    /* A space is named by its epic record, else by the tree: a space moved up from a part has no record of its own. */
     epic: (slug) => {
       const row = held?.epics.find((one) => one.slug === slug)
-      return row ? (row.title ?? row.slug) : null
+      return row ? (row.title ?? row.slug) : (nodeAt(tree, [slug])?.name ?? null)
     },
     part: (epic, id) => {
       const rows = epic === null ? [] : (held?.epics.find((one) => one.slug === epic)?.parts ?? [])
-      return rows.find((part) => part.id === id)?.heading ?? null
+      return rows.find((part) => part.id === id)?.heading ?? (epic === null ? null : (nodeAt(tree, [epic, id])?.name ?? null))
     },
     kehikko: (key) => kehikot.find((one) => one.key === key)?.name ?? null,
     space: (ids) => {

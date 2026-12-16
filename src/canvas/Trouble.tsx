@@ -47,7 +47,7 @@ export function Trouble({
      and `shrink-0` so the sentence gives way rather than the control. */
   return (
     <span data-trouble="" className="flex min-w-0 max-w-[40ch] items-center gap-1.5 text-[11px]">
-      <span className="text-destructive min-w-0 truncate" title={trouble} role="status">
+      <span data-reading="" className="text-destructive min-w-0 truncate" title={trouble} role="status">
         {trouble}
       </span>
       {silent ? (

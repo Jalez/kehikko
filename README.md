@@ -83,6 +83,8 @@ download the app from
 [kehikko-desktop](https://github.com/Jalez/kehikko-desktop/releases/latest).
 To help build it, read [CONTRIBUTING.md](CONTRIBUTING.md); to report a
 security problem, [SECURITY.md](SECURITY.md).
+How well it runs is [the scoreboard](docs/scoreboard.md): every number with
+the budget CI holds it to, which only goes down, and each budget it has had.
 
 ---
 
