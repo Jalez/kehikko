@@ -480,6 +480,8 @@ let noticesOnRead: (project: number) => void = () => {}
 let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
+  /* Each probe one request in this process, not a `gh` or `glab` process (`peek.ts`); the CLI when that cannot be. */
+  inProcess: true,
   told: (root, signal) => {
     /* A project read once is heard from then on: its own push or fetch reads it at once (`nudge.ts`). */
     void nudges.follow(root)

@@ -553,6 +553,8 @@ export interface TrackersOptions {
   log?: (line: string) => void
   /** How a source is peeked at while somebody looks (`peek.ts`); the person's CLIs' tokens and real `fetch` by default. */
   peeks?: Peeks
+  /** The adapters' probes made through `peeks` in this process, not a CLI process each (the server; tests say). */
+  inProcess?: boolean
 }
 
 export class Trackers {
@@ -579,9 +581,10 @@ export class Trackers {
     this.#run = options.run
     this.#told = options.told ?? (() => {})
     this.#landed = options.landed ?? (() => {})
+    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
     this.#adapters = {
-      github: options.adapters?.github ?? githubAdapter(options.run),
-      gitlab: options.adapters?.gitlab ?? gitlabAdapter(options.run),
+      github: options.adapters?.github ?? githubAdapter(options.run, undefined, undefined, options.inProcess ? this.#peeks.get : undefined),
+      gitlab: options.adapters?.gitlab ?? gitlabAdapter(options.run, undefined, undefined, options.inProcess ? this.#peeks.get : undefined),
     }
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
@@ -592,7 +595,6 @@ export class Trackers {
       githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
-    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
   }
 
   /**
