@@ -1,4 +1,4 @@
-import { memo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { memo, useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { ComponentProps } from 'react'
 import type { Layout } from 'react-grid-layout'
 import Responsive from 'react-grid-layout/build/ResponsiveReactGridLayout'
@@ -66,9 +66,10 @@ const Grid = Responsive
  * There is no `ROW_HEIGHT` here any more. A row is not a size this file
  * chooses; it is `room / CANVAS_ROWS`, decided in `fit.ts` for the same reason
  * a column is `room / COLUMNS` — see the essay there, and the two wrong answers it
- * records. What is left in this constant is the one piece of vertical geometry
- * that really is fixed: the eight pixels of air between rows, above the first
- * and below the last, which the fit has to subtract before it divides.
+ * records. What is left in this constant is the air: eight pixels between
+ * columns, and between rows at full size. Between rows it gives way on a short
+ * window, down to a pixel, so fifty-six rows always fit (`rowGapFor` in
+ * `fit.ts`): the grid is told the row gap the page worked out (`rowGap`).
  */
 export const MARGIN: [number, number] = [8, 8]
 
@@ -141,17 +142,20 @@ export interface CanvasWiring {
  * placement. Moved out of `App.tsx` as it was drawn there; the layer it sits
  * in, and the pages beneath it, stay in `App.tsx`.
  */
-export function CanvasGrid({ width, moving, gliding, laid, rowHeight, onLayoutChange, gestures, containers, wiring }: {
+export function CanvasGrid({ width, moving, gliding, laid, rowHeight, rowGap, onLayoutChange, gestures, containers, wiring }: {
   width: number
   moving: string | null
   gliding: number
   laid: Layout[]
   rowHeight: number
+  /** The gap between rows, above the first and below the last: `rowGapFor` the room (`fit.ts`). */
+  rowGap: number
   onLayoutChange: (next: Layout[]) => void
   gestures: ReturnType<typeof useDragResize>['gestures']
   containers: readonly Placement[]
   wiring: CanvasWiring
 }): ReactNode {
+  const margin = useMemo<[number, number]>(() => [MARGIN[0], rowGap], [rowGap])
   return (
     <Grid
       style={{ position: 'relative' }}
@@ -198,8 +202,8 @@ export function CanvasGrid({ width, moving, gliding, laid, rowHeight, onLayoutCh
        * placement, and this prop would not have stopped it.
        */
       maxRows={CANVAS_ROWS}
-      margin={MARGIN}
-      containerPadding={MARGIN}
+      margin={margin}
+      containerPadding={margin}
       draggableHandle=".container-grip"
       onLayoutChange={onLayoutChange}
       /* A drag by the grip and a pull on a corner, measured as they move: `gestures`, see

@@ -18,6 +18,8 @@ export interface LaidDeps {
   pulling: string | null
   /** The row height drawn: a fold is at least 24 pixels at it (`foldedRowsAt`). */
   rowHeight: number
+  /** The gap between rows drawn with it (`rowGapFor` in `fit.ts`). */
+  rowGap: number
   /** What the grid reports, from `useDragResize`: not called while the canvas is one column, which is only drawn. */
   onLayoutChange: (next: Layout[]) => void
   /** The canvas's width, once measured: no container is resized under 120 pixels at it (`leastColumns`). */
@@ -32,8 +34,8 @@ export interface Laid {
 }
 
 /** The arrangement as the grid is given it, and the glide of a fold. */
-export function useLaid({ openId, containers, glide, pulling, rowHeight, width, onLayoutChange }: LaidDeps): Laid {
-  const rowsAt = useMemo<RowsAt>(() => ({ rowHeight, gap: MARGIN[1] }), [rowHeight])
+export function useLaid({ openId, containers, glide, pulling, rowHeight, rowGap, width, onLayoutChange }: LaidDeps): Laid {
+  const rowsAt = useMemo<RowsAt>(() => ({ rowHeight, gap: rowGap }), [rowHeight, rowGap])
   const placements = containers
   /*
    * A fold or an unfold glides, whoever asked for it — the person's press, an
@@ -78,7 +80,7 @@ export function useLaid({ openId, containers, glide, pulling, rowHeight, width, 
    * (`arranged` in `columns.ts`) — so a kehikko is drawn where it ends up, on its first frame.
    */
   return useMemo(() => {
-    const least = width === null ? MIN_W : leastColumns(width, rowsAt.gap)
+    const least = width === null ? MIN_W : leastColumns(width, MARGIN[0])
     const laid = settledOn(containers, rowsAt).map(
         (one) =>
           ({

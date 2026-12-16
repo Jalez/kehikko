@@ -34,6 +34,7 @@ export interface CanvasSurfaceProps {
   gliding: GridProps['gliding']
   laid: GridProps['laid']
   rowHeight: GridProps['rowHeight']
+  rowGap: GridProps['rowGap']
   onLayoutChange: GridProps['onLayoutChange']
   gestures: GridProps['gestures']
   containers: GridProps['containers']
@@ -77,6 +78,7 @@ export function CanvasSurface({
   gliding,
   laid,
   rowHeight,
+  rowGap,
   onLayoutChange,
   gestures,
   containers,
@@ -137,7 +139,9 @@ export function CanvasSurface({
        * `dev/viewport.mjs` scrolls the canvas to the middle of its travel and
        * asserts every page is within zero pixels of its container's body.
        */}
-      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
+      {/* `data-canvas`: the kehikko's area, which every container lies inside and which never clips one
+          (`kehikko-fits` and `lint:no-clip-on-canvas`, docs/ui-rules.md). */}
+      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto" data-canvas="">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}
         {project?.missing ? (
@@ -206,6 +210,7 @@ export function CanvasSurface({
           gliding={gliding}
           laid={laid}
           rowHeight={rowHeight}
+          rowGap={rowGap}
           onLayoutChange={onLayoutChange}
           gestures={gestures}
         />

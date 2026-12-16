@@ -37,6 +37,7 @@ export const RULES = [
   'header-not-clipped',
   'header-no-overlap',
   'folded-least-height',
+  'kehikko-fits',
   'menu-no-layout-shift',
   'focus-not-lost',
   'no-control-in-control',
@@ -391,6 +392,44 @@ function tints(doc, scope, layout) {
   return out
 }
 
+/* The kehikko's canvas (`<main data-canvas>`, `src/app/CanvasSurface.tsx`) and the grid it draws (`.react-grid-layout`). */
+const KEHIKKO = '[data-canvas]'
+
+/* What `kehikkoFits` reads, as numbers: from a real element, or from a test. */
+/** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+/** @typedef {{ scrollWidth: number, scrollHeight: number, width: number, height: number }} Page */
+
+/**
+ * kehikko-fits, on numbers: every container drawn inside the canvas's own area (1 px allowed), and a document
+ * that does not scroll. A kehikko is the app's own size, and everything on it is seen at once: a container past
+ * an edge is one that has to be scrolled to (0.20.0 stacked a kehikko into one column and the canvas scrolled).
+ * `at` is the index of the container in `boxes`, or -1 for the document.
+ *
+ * @param {Box} canvas
+ * @param {Box[]} boxes
+ * @param {Page} page
+ * @returns {{ at: number, detail: string }[]}
+ */
+export function kehikkoFits(canvas, boxes, page) {
+  const out = []
+  const px = (n) => Math.round(n)
+  boxes.forEach((r, at) => {
+    const over = [
+      ['left', canvas.left - r.left],
+      ['top', canvas.top - r.top],
+      ['right', r.right - canvas.right],
+      ['bottom', r.bottom - canvas.bottom],
+    ].filter(([, by]) => Number(by) > 1)
+    if (!over.length) return
+    const said = over.map(([side, by]) => `${px(Number(by))}px past its ${side}`).join(', ')
+    out.push({ at, detail: `drawn ${px(r.right - r.left)}×${px(r.bottom - r.top)} at ${px(r.left - canvas.left)},${px(r.top - canvas.top)} in a canvas of ${px(canvas.right - canvas.left)}×${px(canvas.bottom - canvas.top)}: ${said}` })
+  })
+  const across = page.scrollWidth > page.width + 1
+  const down = page.scrollHeight > page.height + 1
+  if (across || down) out.push({ at: -1, detail: `the document scrolls: ${px(page.scrollWidth)}×${px(page.scrollHeight)} in a ${px(page.width)}×${px(page.height)} window` })
+  return out
+}
+
 /**
  * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
  * too. Never throws: a rule that cannot read the page says nothing.
@@ -570,6 +609,33 @@ export function checkUi(doc, options = {}) {
     const tall = box.getBoundingClientRect().height
     if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
   }
+
+  /* kehikko-fits: every container of the kehikko lies inside the canvas, and the document does not scroll. Only on
+     the host's page, where there is a kehikko: a module's own page opened in a window is that module's document.
+     The area is the canvas's client box, so a scrollbar the canvas grew is not counted as room. Not judged: a
+     container that is not shown (the still copy of a kehikko being left, `aria-hidden`; one being prepared,
+     `inert`), and a grid `in-motion` — a container in the person's hand follows the pointer, and a fold glides;
+     each is judged where it comes to rest, on the next check. */
+  for (const canvas of each(KEHIKKO)) {
+    if (!shown(canvas)) continue
+    const grid = canvas.querySelector('.react-grid-layout')
+    if (grid?.classList.contains('in-motion')) continue
+    const c = canvas.getBoundingClientRect()
+    const left = c.left + canvas.clientLeft
+    const top = c.top + canvas.clientTop
+    const area = { left, top, right: left + canvas.clientWidth, bottom: top + canvas.clientHeight }
+    /* The containers: a `[data-module]` with none above it inside the canvas (a job's bar inside one is not one). */
+    const boxes = [...canvas.querySelectorAll('[data-module]')].filter((el) => shown(el) && el.parentElement?.closest('[data-module]')?.closest(KEHIKKO) !== canvas)
+    const root = doc.documentElement
+    const body = doc.body
+    const page = {
+      scrollWidth: Math.max(root.scrollWidth, body?.scrollWidth ?? 0),
+      scrollHeight: Math.max(root.scrollHeight, body?.scrollHeight ?? 0),
+      width: win.innerWidth,
+      height: win.innerHeight,
+    }
+    for (const one of kehikkoFits(area, boxes.map((el) => el.getBoundingClientRect()), page)) said('kehikko-fits', one.at < 0 ? 'document' : boxes[one.at], one.detail)
+  }
   return out
 }
 
@@ -654,8 +720,29 @@ export function watchUi(win, send) {
      that moved on starts a fade (focus mode's header revealing or hiding) half way through, and axe reads the text's
      colour blended with what is behind it — a contrast that no still page has. A read is kept only when nothing began to
      move while it ran (`transitionrun`, `animationstart`: the events, not a time); one that saw something move is read
-     again once the page is still. Bounded: a page that keeps moving is read at most three times. */
+     again once the page is still. Bounded: a page that keeps moving is read at most three times.
+     A read also waits, before it starts, until nothing is fading or folding (`moving`, at most 3 s): a fade already
+     running when axe began sends no event, and one that ended before axe did was read mid-way. And a contrast found on
+     words under something not yet opaque (an ancestor's computed opacity under 1: two containers fading in on
+     place-in-gaps were read at 2%, #050505 on black) is read again once that is opaque, waited for at most 2 s; still
+     translucent on the last read, it is what a person sees, and is kept. */
   const MOTION = ['transitionrun', 'animationstart']
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  /** Something between `el` and the page is drawn translucent: its own or an ancestor's computed opacity under 1. */
+  const translucent = (el) => {
+    for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+      const opacity = Number.parseFloat(win.getComputedStyle(up).opacity)
+      if (!Number.isNaN(opacity) && opacity < 1) return true
+    }
+    return false
+  }
+  /** Until nothing moves and none of `els` is under anything translucent, every 100 ms, for at most `ceiling` ms. */
+  const opaque = async (els, ceiling) => {
+    for (let waited = 0; waited < ceiling; waited += 100) {
+      if (!moving() && !els.some((el) => el.isConnected && translucent(el))) return
+      await wait(100)
+    }
+  }
   const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
     if (!axe || axeRuns >= 12) return
@@ -664,6 +751,7 @@ export function watchUi(win, send) {
     const saw = () => {
       moved = true
     }
+    await opaque([], 3000)
     for (const kind of MOTION) doc.addEventListener(kind, saw, true)
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
@@ -675,6 +763,13 @@ export function watchUi(win, send) {
       if (moved || moving()) {
         if (again >= 2) return
         await settle()
+        return runAxe(again + 1)
+      }
+      const fading = result.violations
+        .filter((one) => one.id === 'color-contrast' && (one.impact === 'serious' || one.impact === 'critical'))
+        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && translucent(el)))
+      if (fading.length && again < 2) {
+        await opaque(fading, 2000)
         return runAxe(again + 1)
       }
       const found = []

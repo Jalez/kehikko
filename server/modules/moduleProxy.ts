@@ -4,11 +4,15 @@ import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
+import { DoorStreams, moduleUpstream } from './doorStreams.ts'
 import { holdsOpen } from './ownConnection.ts'
 import { ProbeWatch } from './probeWatch.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
-import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
+import { ADDRESS_CHECK_PATH, isModuleHost, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
+import { backHeaders, forwardHeaders } from './proxyHeaders.ts'
+
+export { forwardHeaders }
 
 /**
  * The host forwarding a request for a module to the process it knows is that module, at whatever
@@ -233,6 +237,16 @@ export interface ProxyDeps {
   pollMs?: number
   /** `IDENTIFY_TIMEOUT_MS`, for a test that cannot wait that long. */
   identifyMs?: number
+  /**
+   * Agents' listening streams at modules' MCP doors are served by this host (`doorStreams.ts`), never held at the
+   * module: what this host's own calls to a module carry (its launch secret). Absent: none, and every stream is the
+   * module's to serve, as before.
+   */
+  ownHeaders?: () => Record<string, string>
+  /** `fetch` for this host's own calls to a module (the launch secret added), not a caller's relayed. Absent: `fetch`. */
+  ownFetch?: typeof fetch
+  /** Whether module `id`'s MCP door is over HTTP (a listening stream is a stream to serve here), not SSE. Absent: yes. */
+  httpDoor?(id: string): boolean
 }
 
 /** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
@@ -256,22 +270,6 @@ type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; respo
 
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
 
-/** Never forwarded: they describe one connection, not the request. */
-const HOP_BY_HOP = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-])
-
-/** Set on a WebSocket handshake by the browser for the connection, never relayed as headers. */
-const HANDSHAKE = new Set(['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'sec-websocket-protocol', 'sec-websocket-accept'])
-
 /** A refusal as a response: a sentence and a status, and nothing forwarded. */
 export function refused(status: number, why: string, sandboxed = false): Response {
   /* Marked as the host's own, so `whyQuiet` repeats the sentence rather than blaming the module. */
@@ -285,55 +283,6 @@ export function fromABrowser(headers: Headers): boolean {
   return false
 }
 
-/** The address the request came by, as an origin plus base path, for putting a `Location` back. */
-function cameBy(route: ModuleRoute, port: number): { origin: string | null; base: string } {
-  if (route.kind === 'frame') return { origin: frameOriginOf(route, port), base: '' }
-  return { origin: `http://127.0.0.1:${port}`, base: new URL(machineBaseFor(route.id, port, route.version)).pathname }
-}
-
-/**
- * The headers the module is sent: the client's, without hop-by-hop ones, with `Host` the module's
- * own, and `Origin` and `Referer` the module's own when they named the module's frame address.
- */
-export function forwardHeaders(incoming: Headers, route: ModuleRoute, real: URL, port: number, socket = false): Headers {
-  const out = new Headers()
-  const named = (incoming.get('connection') ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean)
-  for (const [name, value] of incoming) {
-    const key = name.toLowerCase()
-    if (HOP_BY_HOP.has(key) || named.includes(key)) continue
-    if (socket && HANDSHAKE.has(key)) continue
-    out.set(key, value)
-  }
-  out.set('host', real.host)
-  const own = frameOriginOf(route, port)
-  const origin = incoming.get('origin')
-  if (origin !== null && own !== null && route.kind === 'frame' && origin === own) out.set('origin', real.origin)
-  const referer = incoming.get('referer')
-  if (referer !== null && own !== null && route.kind === 'frame' && referer.startsWith(`${own}/`)) out.set('referer', real.origin + referer.slice(own.length))
-  return out
-}
-
-/** The module's answer as this host sends it on: hop-by-hop headers gone, a `Location` put back on the address it came by. */
-function backHeaders(answer: Headers, route: ModuleRoute, real: URL, port: number): Headers {
-  const out = new Headers()
-  const named = (answer.get('connection') ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean)
-  for (const [name, value] of answer) {
-    const key = name.toLowerCase()
-    if (HOP_BY_HOP.has(key) || named.includes(key)) continue
-    /* `Headers` folds repeated headers into one; a cookie each is what a browser reads. */
-    if (key === 'set-cookie') continue
-    out.set(key, value)
-  }
-  for (const cookie of answer.getSetCookie?.() ?? []) out.append('set-cookie', cookie)
-  const location = answer.get('location')
-  if (location && location.startsWith(real.origin) && (location.length === real.origin.length || '/?#'.includes(location[real.origin.length]!))) {
-    const by = cameBy(route, port)
-    if (by.origin) out.set('location', by.origin + by.base + location.slice(real.origin.length))
-  }
-  if (route.kind === 'machine') out.append('content-security-policy', 'sandbox')
-  return out
-}
-
 export class ModuleProxy {
   readonly #deps: ProxyDeps
   readonly #fetch: typeof fetch
@@ -345,6 +294,8 @@ export class ModuleProxy {
   readonly #found = new Map<string, { origin: string; token: string | null; at: number; identity: Identity; confirmed?: number }>()
   /** How many requests are held per module right now (`HOLD_MOST`). */
   readonly #holding = new Map<string, number>()
+  /** Agents' listening streams at modules' MCP doors, served here (`doorStreams.ts`); null when `ownHeaders` is absent. */
+  readonly streams: DoorStreams | null
 
   constructor(deps: ProxyDeps) {
     this.#deps = deps
@@ -352,6 +303,12 @@ export class ModuleProxy {
     this.#direct = deps.direct ?? ownAsker
     this.#now = deps.now ?? Date.now
     this.#watch = deps.watch ?? new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
+    const ownHeaders = deps.ownHeaders
+    const reach = async (id: string, path: string) => {
+      const reached = await this.#reach({ kind: 'machine', id, path })
+      return reached.ok ? reached.real.origin : null
+    }
+    this.streams = ownHeaders ? new DoorStreams(moduleUpstream({ reach, ownHeaders, fetch: deps.ownFetch, direct: this.#direct }), { log: deps.log ?? console.log }) : null
   }
 
   /** Forget what was found about one module (all its versions), or all: its process changed. */
@@ -467,6 +424,12 @@ export class ModuleProxy {
 
   /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
+    /* An agent listening at a module's MCP door: served here, held at no module and counted as no use (`doorStreams.ts`). */
+    if (this.streams && isMcpDoor(route) && holdsOpen(request.method, request.headers) && !fromABrowser(request.headers) && (this.#deps.httpDoor?.(route.id) ?? true)) {
+      const url = new URL(request.url)
+      const served = await this.streams.open(route.id, route.path, url.search, request.headers.get('last-event-id'))
+      if (served) return served
+    }
     const end = wakesModule(route, request.method) ? this.#deps.using?.(route.id) : undefined
     return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
   }
@@ -493,6 +456,7 @@ export class ModuleProxy {
     if (!reached.ok && work) reached = await this.#ride(request, route, reached)
     if (!reached.ok) return machine ? sandbox(door ? await asRpcError(request, reached.response) : reached.response) : reached.response
     const { target, real } = reached
+    if (route.kind === 'machine' && !route.version) this.streams?.reached(route.id)
     const url = new URL(request.url)
     const method = request.method.toUpperCase()
     const init: RequestInit & { duplex?: 'half'; decompress?: boolean } = {

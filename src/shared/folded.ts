@@ -18,7 +18,7 @@ import { rowsHolding } from './fit.ts'
  * It is a count and not a computed number of rows. A row is `room /
  * CANVAS_ROWS` — 8 pixels on the canvas these arrangements were built for
  * (two of them and the gap between are the 24 one old row was), about 13 on a
- * tall monitor, 2 at the floor — and the header goes dense when folded, which is a change to one CSS
+ * tall monitor, 2 or less on a short window — and the header goes dense when folded, which is a change to one CSS
  * rule rather than to the grid. A folded container is TWO of whatever a row
  * is, in the same sense that a full-width container is every column. Making it depend on the drawn row height would put the
  * arrangement back in the business of reading its own scale, which is the

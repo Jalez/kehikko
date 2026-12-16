@@ -28,9 +28,9 @@
  *   2. folded: from the fold, the stream is closed and the page makes no request at all for
  *      FOLDED_MS; an edit made while folded is in the page within ARRIVE_MS of the unfold.
  *   3. another kehikko: switched to one Paper is not on, the same; and switched back.
- *   4. scrolled off: the window made short enough that the canvas scrolls (`shared/fit.ts`), Paper
- *      at the bottom of it and the canvas scrolled to the top: the same for OFF_MS; and scrolled
- *      back into view.
+ *
+ * Scrolled out of the canvas is not driven any more: a kehikko always fits the canvas, on a short
+ * window too (`rowGapFor` in `shared/fit.ts`, `kehikko-fits`), so no container is scrolled out of view.
  *
  * A hidden tab is not driven: a headless browser has no way to hide one of its pages.
  *
@@ -64,7 +64,6 @@ const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(B
 const IDLE_MS = Number(process.env.IDLE_MS ?? 150_000)
 const FOLDED_MS = Number(process.env.FOLDED_MS ?? 120_000)
 const AWAY_MS = Number(process.env.AWAY_MS ?? 60_000)
-const OFF_MS = Number(process.env.OFF_MS ?? 60_000)
 /* "Within about two seconds": the line a push must arrive by, with a little for a loaded machine. */
 const ARRIVE_MS = Number(process.env.ARRIVE_MS ?? 3_000)
 /* How long the page may take to close its stream once it is not shown. */
@@ -73,8 +72,6 @@ const BUN = process.env.BUN ?? 'bun'
 const KEEP = process.env.KEEP === '1'
 const ID = 'kehikot.paper'
 const VIEW = { width: 1400, height: 900 }
-/* Short enough that the canvas rows are at their floor and the canvas scrolls (`shared/fit.ts`). */
-const SHORT = { width: 1400, height: 320 }
 const CEILING = 30_000
 
 const say = (line) => console.log(line)
@@ -235,11 +232,6 @@ const where = (page) =>
       scrollable: Math.round((main?.scrollHeight ?? 0) - (main?.clientHeight ?? 0)),
     }
   }, ID)
-
-const scrollCanvas = (page, to) => page.evaluate((to) => {
-  const main = document.querySelector('main')
-  main.scrollTop = to === 'bottom' ? main.scrollHeight : 0
-}, to)
 
 /* ------------------------------------------------------------------ one browser */
 
@@ -406,29 +398,6 @@ async function drive(kind, browserType, url, paper) {
     /* --------------------------------------------------------------- 3. another kehikko */
     say(`  3. on another kehikko for ${Math.round(AWAY_MS / 1000)} s`)
     await notShown('3. another kehikko', () => chooseKehikko(page, 'Tall'), () => chooseKehikko(page, 'Wide'), AWAY_MS)
-
-    /* --------------------------------------------------------------- 4. scrolled off */
-    say(`  4. scrolled out of view for ${Math.round(OFF_MS / 1000)} s`)
-    {
-      await page.setViewportSize(SHORT)
-      await painted(page)
-      await sleep(500)
-      await scrollCanvas(page, 'bottom')
-      await sleep(500)
-      const inView = await where(page)
-      const shownAgain = await inPage(page, frame, () => window.__paperStreams?.open() === 1, null, 10_000)
-      if (!(inView.scrollable > 0) || inView.top < inView.mainTop - 1 || inView.bottom > inView.mainBottom + 1 || !shownAgain) {
-        verdict(kind, '4. scrolled off: the setup', false, `at ${SHORT.width}×${SHORT.height} the canvas scrolls ${inView.scrollable} px; scrolled to the bottom Paper is at ${inView.top}–${inView.bottom} in a canvas ${inView.mainTop}–${inView.mainBottom}; its stream ${shownAgain ? 'open' : 'not open'}`)
-      } else {
-        await sleep(1_500)
-        await notShown('4. scrolled off', async () => {
-          await scrollCanvas(page, 'top')
-          const off = await where(page)
-          if (off.top < off.mainBottom) throw new Error(`scrolled to the top, Paper still starts at ${off.top}, above the canvas's bottom at ${off.mainBottom}`)
-        }, () => scrollCanvas(page, 'bottom'), OFF_MS)
-      }
-      await page.setViewportSize(VIEW)
-    }
   } finally {
     await browser.close().catch(() => {})
   }
