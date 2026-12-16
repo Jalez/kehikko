@@ -15,6 +15,9 @@ export function followPaths(db: Database, table: 'space_parents' | 'agent_starts
   if (!from || from === to) return 0
   const rows = db.query<{ rid: number; space: string }, [number]>(`select rowid as rid, space from ${table} where project = ? and space is not null`).all(project)
   const within = (space: string, above: string): boolean => space === above || space.startsWith(`${above}/`)
+  /* A start's place (which places its conversation before the module records it, `startedPlace`) goes too, where the
+     table keeps one. */
+  const places = table === 'agent_starts' && db.query<{ name: string }, []>('pragma table_info(agent_starts)').all().some((one) => one.name === 'place')
   let moved = 0
   db.transaction(() => {
     if (unique) for (const row of rows) if (within(row.space, to) && !within(row.space, from)) db.query(`delete from ${table} where rowid = ?`).run(row.rid)
@@ -22,8 +25,7 @@ export function followPaths(db: Database, table: 'space_parents' | 'agent_starts
       if (!within(row.space, from)) continue
       const space = to + row.space.slice(from.length)
       db.query(`update ${table} set space = ? where rowid = ?`).run(space, row.rid)
-      /* A start's place (which places its conversation before the module records it, `startedPlace`) goes too. */
-      if (table === 'agent_starts') {
+      if (places) {
         const had = db.query<{ place: string | null }, [number]>('select place from agent_starts where rowid = ?').get(row.rid)?.place
         const place = had ? placeAt(had, space.split('/')) : null
         if (place) db.query('update agent_starts set place = ? where rowid = ?').run(place, row.rid)
