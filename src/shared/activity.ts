@@ -1,4 +1,4 @@
-import { LIMITS, placeIsRoot, spaceFromEpicParts, worstActivity, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
+import { LIMITS, placeIsRoot, spaceFromEpicParts, type ActivityItem, type ActivityState, type InboxPlace, type SpaceStep } from 'kehikot-module-protocol'
 
 /**
  * What the modules say they are doing (protocol 1.5.0, `activity.set`): the
@@ -34,8 +34,6 @@ export const ACTIVITY_WORDS: Record<ActivityState, string> = {
   done: 'finished',
   working: 'working',
 }
-
-const RANK: Record<ActivityState, number> = { attention: 3, working: 2, done: 1 }
 
 /** Where the person is: the open epic, the picked parts (none is the whole epic) and the open kehikko's key. */
 export interface Where {

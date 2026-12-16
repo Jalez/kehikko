@@ -1,9 +1,7 @@
 import { Pencil, Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu.tsx'
-import { Input } from '@/components/ui/input.tsx'
 import { IconButton } from './IconButton.tsx'
 
 /**
