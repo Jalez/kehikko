@@ -585,7 +585,9 @@ export function watchUi(win, send) {
           if (now.width === 0 && now.height === 0) continue
           const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
           if (moved > 1) {
-            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}`))
+            const opened = [...menus].map((one) => where(one)).join(', ')
+            const how = `x ${Math.round(now.left - r.left)}, y ${Math.round(now.top - r.top)}, w ${Math.round(now.width - r.width)}, h ${Math.round(now.height - r.height)}`
+            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px (${how}) when ${opened} opened from ${was.controlSaid || 'a press'}`))
             break
           }
         }
