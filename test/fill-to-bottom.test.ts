@@ -12,7 +12,7 @@ import { browserTest } from './browser-gate.ts'
  * Playwright's browsers.
  *
  * And a kehikko fits the app (`kehikko-fits`): a typical one and one of twelve
- * narrow columns, at 1280 × 823 and at 380, 280 and 200 pixels wide, every
+ * narrow columns, at 1280 × 823, 1280 × 520, 1280 × 360 and at 380, 280 and 200 pixels wide, every
  * container inside the canvas and nothing scrolling.
  */
 browserTest('a container resized to the bottom ends at the bottom, at every window height, with no scrollbar; and a kehikko fits the app at every size', () => {

@@ -77,13 +77,22 @@
  * same arrangement drawn larger — which is what happens across the width today
  * and what nobody has ever complained about.
  *
- * ## The floor, and the one case that still scrolls
+ * ## On a short window the gaps give way, and the kehikko still fits
  *
- * Shrinking has an end. A row is the unit of a container's height, and past
- * some point a container is too short to hold anything a person can read. So
- * this stops at `FLOOR_ROW` and the canvas scrolls below it — which happens on
- * a canvas under about 570 pixels tall, and is the only overflow this design
- * leaves. Fitting is a courtesy, not a promise.
+ * A kehikko is the app's own size, and everything on it is seen at once:
+ * nothing on the canvas scrolls. So the canvas never draws more than its room.
+ * Fifty-six rows and their fifty-seven gaps at full size need 568 pixels
+ * (a 2-pixel row under 8 pixels of gap). Below that, the gap between rows shrinks
+ * first (`rowGapFor`), down to `LEAST_GAP`, a pixel of air, so two containers
+ * never touch and their borders never merge. Only then do the rows themselves get
+ * shorter. A folded container still holds its whole header, at least 24 pixels a
+ * row it keeps (`foldedRowsAt`), because its count of rows is worked out from the
+ * row and the gap actually drawn.
+ *
+ * This replaced a floor (2-pixel rows and a fixed gap, and below 568 pixels the
+ * canvas scrolled). That is what `kehikko-fits` (docs/ui-rules.md) found on a
+ * 520-pixel window: containers past the bottom of the canvas, and the canvas
+ * scrolled to bring a new one into view.
  *
  * ## The feedback loop is now shut by construction
  *
@@ -253,16 +262,36 @@ export const MIN_W = wider(1)
 export const NOMINAL_ROW = 8
 
 /**
- * The shortest a row may be squeezed to.
- *
- * Two pixels, which with its gap is a step of 10 — half the old floor's 12 and
- * its gap, so two of these are exactly the row the old floor drew. That is the
- * point at which a folded container — `FOLDED_ROWS` of them, holding a header —
- * has visibly stopped being a thing you can press. Below it, scrolling a
- * correct-sized canvas is better than seeing all of a useless one, and the
- * canvas scrolls at the same 568 pixels it always did.
+ * The gap between rows at full size, and above the first and below the last: eight pixels.
+ * It is also the gap between columns, which never changes (`MARGIN` in `app/CanvasGrid.tsx`).
  */
-export const FLOOR_ROW = 2
+export const ROW_GAP = 8
+
+/**
+ * The row at which the gap starts to give way: two pixels. Fifty-six of them, plus
+ * fifty-seven full gaps, is 568 pixels. On a canvas any shorter, the gap shrinks
+ * so that the rows still fit (`rowGapFor`).
+ */
+export const SHORTEST_ROW = 2
+
+/** The least gap between rows: a pixel, so two containers never touch and their borders never merge. */
+export const LEAST_GAP = 1
+
+/**
+ * The gap between rows on a canvas `room` pixels tall. It is `ROW_GAP` wherever fifty-six
+ * `SHORTEST_ROW`s fit with it. Below that it is what makes them fit exactly, and never under
+ * `LEAST_GAP`. Like the row height, it depends on the room and on nothing else.
+ */
+export function rowGapFor(room: number | null, rows = CANVAS_ROWS): number {
+  if (room === null || room <= 0) return ROW_GAP
+  return Math.min(ROW_GAP, Math.max(LEAST_GAP, (room - rows * SHORTEST_ROW) / (rows + 1)))
+}
+
+/** The row height and the gap between rows a canvas `room` pixels tall draws with: together, exactly the room. */
+export function rowsFor(room: number | null): { rowHeight: number; rowGap: number } {
+  const rowGap = rowGapFor(room)
+  return { rowHeight: rowHeightFor({ room, gap: rowGap }), rowGap }
+}
 
 export interface Room {
   /** The height the canvas has to draw in, in pixels. `null` before it is measured. */
@@ -295,7 +324,7 @@ export interface Room {
 export function rowHeightFor(
   { room, gap }: Room,
   rows = CANVAS_ROWS,
-  floor = FLOOR_ROW,
+  floor = 0.1,
   nominal = NOMINAL_ROW,
 ): number {
   if (room === null || room <= 0 || rows <= 0) return nominal
@@ -306,6 +335,7 @@ export function rowHeightFor(
      how a fit ends up one gap too tall. */
   const air = gap * (rows + 1)
 
+  /* `floor`: a tenth of a pixel, only for a canvas under about 60 pixels, where no gap of a pixel is left to give. */
   return Math.max(floor, (room - air) / rows)
 }
 

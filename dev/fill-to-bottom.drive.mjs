@@ -21,7 +21,8 @@
  * Then a kehikko fits the app (`kehikko-fits`, docs/ui-rules.md): a typical
  * kehikko (two halves over a full-width row) and one of twelve narrow columns
  * the full height (each under 120 pixels at 1280, which 0.20.0 redrew as one
- * column and scrolled), at 1280 × 823 and at 380, 280 and 200 pixels wide:
+ * column and scrolled), at 1280 × 823, on short windows (1280 × 520 and
+ * 1280 × 360, where the gap between rows gives way) and at 380, 280 and 200 pixels wide:
  * every container inside the canvas's own area, and neither the canvas nor
  * the page scrolling. `FITS=0` skips it; `FITS=only` runs only it.
  */
@@ -54,6 +55,9 @@ const KEHIKOT = {
 }
 const FIT_SIZES = [
   { width: 1280, height: 823 },
+  /* Short windows, where the gap between rows gives way so the kehikko still fits (`rowGapFor`). */
+  { width: 1280, height: 520 },
+  { width: 1280, height: 360 },
   { width: 380, height: 700 },
   { width: 280, height: 700 },
   { width: 200, height: 700 },

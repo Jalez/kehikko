@@ -34,6 +34,7 @@ export interface CanvasSurfaceProps {
   gliding: GridProps['gliding']
   laid: GridProps['laid']
   rowHeight: GridProps['rowHeight']
+  rowGap: GridProps['rowGap']
   onLayoutChange: GridProps['onLayoutChange']
   gestures: GridProps['gestures']
   containers: GridProps['containers']
@@ -77,6 +78,7 @@ export function CanvasSurface({
   gliding,
   laid,
   rowHeight,
+  rowGap,
   onLayoutChange,
   gestures,
   containers,
@@ -208,6 +210,7 @@ export function CanvasSurface({
           gliding={gliding}
           laid={laid}
           rowHeight={rowHeight}
+          rowGap={rowGap}
           onLayoutChange={onLayoutChange}
           gestures={gestures}
         />
