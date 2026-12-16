@@ -17,6 +17,7 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
+import { isUpdateNews } from './updateNews.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
@@ -607,7 +608,30 @@ export class AgentMessages {
     /* Only the last `MESSAGES_UNREAD_MS` is unread: older rows are left in the query, not read into a message (zod, per
        row) and dropped after. A session new to a project has no cursor, and its first `POST /host/place` read every
        message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
-    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+    /* The host's word of an update says what changed since the session was told: one that began after it was said
+       started on that version, so it is no news to it (a note is never handed a session that came after it). */
+    const began = this.began(project, reader)
+    const before = (one: AgentMessage): boolean => began !== null && isUpdateNews(one) && Date.parse(one.at) < began
+    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && !before(one) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+  }
+
+  /**
+   * When a session first came to this project: when its place token was issued (`issue` in `doorPlaces.ts`, one token
+   * a session, kept across a resume). Null when the host holds none for it, and then nothing is held back.
+   */
+  private began(project: number, reader: SessionKey): number | null {
+    try {
+      return (
+        this.db
+          .query<{ made: number | null }, [number, string, string]>(
+            'select min(t.made) as made from door_tokens t join projects p on p.uid = t.project_uid where p.id = ? and t.module = ? and t.session = ?',
+          )
+          .get(project, reader.module, reader.session)?.made ?? null
+      )
+    } catch {
+      /* No token table yet: a host that issued none. */
+      return null
+    }
   }
 
   /**
