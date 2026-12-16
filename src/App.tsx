@@ -1284,10 +1284,10 @@ export function App() {
   })
 
   return (
-    /* The shell: the window's height, and nothing clipped. A kehikko fits the canvas by its rows and columns
-       (`kehikko-fits`); were anything taller, the window scrolls where a person sees it, never cut off unseen
-       (`lint:no-clip-on-canvas`, docs/ui-rules.md). */
-    <div className="flex h-screen flex-col" data-shell="">
+    /* The shell: one window tall, and it never scrolls (`test/shell.test.ts`): a scrolling document carries the
+       bar off the screen. The canvas inside scrolls instead, where it shows (`kehikko-fits`); this clip is the
+       one `lint:no-clip-on-canvas` lists, with that reason (docs/ui-rules.md). */
+    <div className="flex h-screen flex-col overflow-hidden" data-shell="">
       <Bar
         registry={registry}
         open={open}

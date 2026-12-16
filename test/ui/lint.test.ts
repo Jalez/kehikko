@@ -30,8 +30,8 @@ import { allowed } from './allow.mjs'
  *    `#root`, the shell (`data-shell`, the window's height), the canvas (`<main data-canvas>`) and the grid
  *    (`.react-grid-layout`, `<Grid>`). A kehikko too big for the app then scrolls where a person sees it, instead of
  *    being cut off where nobody looks (0.20.0 was noticed because it scrolled). In the stylesheets, in the page's
- *    `index.html`, on those elements in JSX, and set on `document.body`/`documentElement` at run time. None is
- *    listed: the shell's `overflow-hidden` was taken off when the rule came.
+ *    `index.html`, on those elements in JSX, and set on `document.body`/`documentElement` at run time. What is
+ *    there on purpose is listed in CLIP_KEPT, by file, with how many and why: today only the shell's.
  *
  * A finding fails unless `test/ui/allowlist.json` lists it.
  */
@@ -100,6 +100,14 @@ const CLIPPED_TAG = (tag: string, attrs: string) => ['main', 'Grid', 'Responsive
 /* At run time, on the document's own elements. */
 const CLIP_AT_RUN = /(?:body|documentElement)\.(?:style\.overflow\w*\s*=\s*['"`](?:hidden|clip)|style\.setProperty\(\s*['"`]overflow[\w-]*['"`]\s*,\s*['"`](?:hidden|clip)|classList\.(?:add|toggle)\([^)]*overflow(?:-[xy])?-(?:hidden|clip))/
 
+/** Clips on a guarded element that are there on purpose, by file: how many, and why. Only shrinks. */
+const CLIP_KEPT: Record<string, [count: number, why: string]> = {
+  'src/App.tsx': [
+    1,
+    'the shell (`flex h-screen flex-col overflow-hidden`): the document never scrolls, or the bar is carried off the screen (`test/shell.test.ts`). It clips nothing of a kehikko: the canvas inside it (`min-h-0 flex-1 overflow-auto`) scrolls where it shows, and `kehikko-fits` fails a container outside the canvas',
+  ],
+}
+
 /** The guarded elements a JSX source draws, with their attributes: what `lint:no-clip-on-canvas` reads. */
 export function clipGuarded(text: string): { tag: string; attrs: string }[] {
   return [...text.matchAll(OPEN_TAG)].map(([, tag = '', attrs = '']) => ({ tag, attrs })).filter(({ tag, attrs }) => CLIPPED_TAG(tag, attrs))
@@ -150,13 +158,16 @@ export function lint(path: string, text: string): Finding[] {
   if (faded !== count) {
     out.push({ rule: 'lint:text-full-strength', where: file, detail: `${faded} opacity-NN here, DIMMED lists ${count}${why ? ` (${why})` : ''}: words are a theme colour at full strength` })
   }
+  const clips: Finding[] = []
   for (const { tag, attrs } of clipGuarded(text)) {
     const clip = attrs.match(CLIP_CLASS)?.[0] ?? attrs.match(CLIP_STYLE)?.[0]
-    if (clip) out.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: `<${tag}> ${clip}: a kehikko that does not fit scrolls, it is never cut off` })
+    if (clip) clips.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: `<${tag}> ${clip}: a kehikko that does not fit scrolls, it is never cut off` })
   }
   for (const match of text.matchAll(new RegExp(CLIP_AT_RUN, 'g'))) {
-    out.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: said(match[0]) })
+    clips.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: said(match[0]) })
   }
+  const [kept, keptWhy] = CLIP_KEPT[file] ?? [0, '']
+  if (clips.length !== kept) out.push(...(kept ? [{ rule: 'lint:no-clip-on-canvas', where: file, detail: `${clips.length} clip(s) on html, body, the shell, the canvas or the grid here, CLIP_KEPT lists ${kept} (${keptWhy})` }] : clips))
   for (const match of text.matchAll(EMPTY_TAG)) {
     const attrs = match[2] ?? ''
     if (!STATE_BG.test(attrs)) continue
@@ -232,6 +243,12 @@ test('lint:no-clip-on-canvas finds a clip on html, body, the shell, the canvas a
   expect(css('.react-grid-layout:not(.in-motion) { overflow-x: hidden }')).toHaveLength(1)
   expect(css('/* body { overflow: hidden } */ .react-grid-layout .react-grid-item { overflow: hidden } html[data-x] .container-frame { overflow: hidden }')).toEqual([])
   expect(css('body { overflow: auto }')).toEqual([])
+})
+
+test('lint:no-clip-on-canvas keeps only what CLIP_KEPT lists: the shell, one window tall', () => {
+  const app = join(HOST, 'src', 'App.tsx')
+  expect(lint(app, '<div className="flex h-screen flex-col overflow-hidden" data-shell="">x</div>')).toEqual([])
+  expect(lint(app, '<div className="flex h-screen flex-col overflow-hidden" data-shell=""><main className="overflow-hidden" data-canvas="">x</main></div>').map((one) => one.rule)).toEqual(['lint:no-clip-on-canvas'])
 })
 
 test('lint:no-clip-on-canvas sees the shell, the canvas and the grid where they are drawn: it cannot go blind', () => {

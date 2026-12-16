@@ -136,16 +136,26 @@ async function pullToBottom(page, id) {
   await steadyBox(page, item)
 }
 
-async function drive(kind, browserType, PAGE) {
-  let browser
+/** The browser, or nothing (and a failure said) when it cannot start. */
+async function launched(kind, browserType) {
   try {
-    browser = await browserType.launch()
+    return await browserType.launch()
   } catch (error) {
     failures.push(`${kind}: cannot launch (${String(error.message).split('\n')[0]})`)
-    return
+    return null
   }
+}
+
+/** The kehikko the page opens on: project-a's Wide. */
+async function wideKehikko() {
   const canvases = (await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()).canvases
-  const target = canvases.find((one) => one.name === 'Wide' && one.project === canvases[0].project)
+  return canvases.find((one) => one.name === 'Wide' && one.project === canvases[0].project)
+}
+
+async function drive(kind, browserType, PAGE) {
+  const browser = await launched(kind, browserType)
+  if (!browser) return
+  const target = await wideKehikko()
   for (const height of HEIGHTS) {
     const run = `${kind} ${WIDTH}x${height}`
     await send('PATCH', `/host/canvases/${target.id}`, { placements: PLACEMENTS })
@@ -229,15 +239,9 @@ const FITTING = (ids) => {
 
 /** A typical kehikko and one of twelve narrow columns, at full size and at 380, 280 and 200 pixels: each fits the app. */
 async function fits(kind, browserType, PAGE) {
-  let browser
-  try {
-    browser = await browserType.launch()
-  } catch (error) {
-    failures.push(`${kind}: cannot launch (${String(error.message).split('\n')[0]})`)
-    return
-  }
-  const canvases = (await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()).canvases
-  const target = canvases.find((one) => one.name === 'Wide' && one.project === canvases[0].project)
+  const browser = await launched(kind, browserType)
+  if (!browser) return
+  const target = await wideKehikko()
   for (const [name, placements] of Object.entries(KEHIKOT)) {
     await send('PATCH', `/host/canvases/${target.id}`, { placements })
     const ids = placements.map((one) => one.i)
