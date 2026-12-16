@@ -25,10 +25,21 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
-/** The readings the gate knows, from one commit's measurements. Each is a median over the runs that measured it. */
+/**
+ * A start's time over the runs: the fastest. On a shared runner noise only ever adds time, and now and then the host
+ * notices one module ~400 ms late (its look comes a retry later). One such run flipped a median, two of three
+ * (#940) moved any mean, while a change that slows every start still moves the fastest.
+ */
+export const startTime = (values) => {
+  const kept = values.filter((one) => typeof one === 'number' && Number.isFinite(one))
+  return kept.length ? Math.min(...kept) : null
+}
+
+/** The readings the gate knows, from one commit's measurements: a median over the runs that measured it, a start's time by `startTime`. */
 export function readings(results, door = null) {
   const runs = (results?.runs ?? []).filter((one) => one.engine === 'http' && !one.failed)
   const each = (pick) => median(runs.map(pick))
+  const start = (pick) => startTime(runs.map(pick))
   const moduleStart = (run) =>
     median(Object.values(run.timeline ?? {}).map((one) => (one.started != null && one.answered != null ? one.answered - one.started : null)))
   return {
@@ -36,15 +47,15 @@ export function readings(results, door = null) {
     idleCpu: each((run) => run.idle?.allCpu),
     idleWakesPerMin: each((run) => run.idle?.allWakesPerMin),
     idleRssMb: each((run) => run.idle?.allRssMb),
-    openKehikkoUpMs: each((run) => run.cold?.openKehikkoUp),
+    openKehikkoUpMs: start((run) => run.cold?.openKehikkoUp),
     /* The first module's page answered, from the host's spawn: the soonest a person can see a frame drawn. */
-    firstFrameMs: each((run) => median([Math.min(...Object.values(run.timeline ?? {}).map((one) => one.answered ?? Infinity))].filter(Number.isFinite))),
-    moduleStartMs: each(moduleStart),
+    firstFrameMs: start((run) => median([Math.min(...Object.values(run.timeline ?? {}).map((one) => one.answered ?? Infinity))].filter(Number.isFinite))),
+    moduleStartMs: start(moduleStart),
     processRssMaxMb: each((run) => run.idle?.processRssMaxMb),
     workerHeapMaxMb: each((run) => run.idle?.workerHeapMaxMb),
     loopHolds: each((run) => run.loopHolds?.count),
     loopHoldWorstMs: each((run) => run.loopHolds?.worstMs),
-    hostHealthyMs: median((results?.hostOnly ?? []).map((one) => one.healthy)),
+    hostHealthyMs: startTime((results?.hostOnly ?? []).map((one) => one.healthy)),
     pageGzipKb: typeof results?.bundles?.page?.gzip === 'number' ? results.bundles.page.gzip / 1024 : null,
     doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
   }
@@ -80,6 +91,13 @@ export function judge(base, head, gates) {
 const round = (value) => (value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : String(Math.round(value * 100) / 100))
 const MARK = { better: '✓ better', same: '= same', worse: '✗ WORSE', unjudged: '? not measured' }
 
+/** The worse rows in one line: `worse: openKehikkoUpMs 649→1042`, or '' when nothing is worse. */
+export function worseLine({ rows }) {
+  const exact = (value) => String(Math.round(value * 100) / 100)
+  const worse = rows.filter((row) => row.verdict === 'worse').map((row) => `${row.reading} ${exact(row.base)}→${exact(row.head)}`)
+  return worse.length ? `worse: ${worse.join(', ')}` : ''
+}
+
 /** The table, as Markdown. */
 export function table({ rows, worse }, baseName = 'base', headName = 'head') {
   const lines = [
@@ -112,5 +130,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const said = table(verdict, `base ${baseResults?.commit ?? '?'}`, `head ${headResults.commit}`)
   console.log(said)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${said}\n`)
+  /* The one line the summary check shows (scoreboard-gate.yml), and an annotation readable without the log. */
+  const line = worseLine(verdict)
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `line=${line}\n`)
+  if (line && process.env.GITHUB_ACTIONS) console.log(`::error title=${line}::Worse than its base beyond its noise (dev/scoreboard/gate.mjs)`)
   if (verdict.worse) process.exit(1)
 }
