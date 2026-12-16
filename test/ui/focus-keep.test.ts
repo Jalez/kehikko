@@ -1,7 +1,7 @@
 import { Window } from 'happy-dom'
 import { expect, test } from 'bun:test'
 
-import { keepFocus } from '../../src/lib/focusKeep.ts'
+import { keepFocus } from '../../src/host/focusKeep.ts'
 
 /*
  * `focus-not-lost` (docs/ui-rules.md): after a press, focus never comes to rest on the body. Each case below is one

@@ -16,7 +16,7 @@ import { announce } from './host/theme.ts'
 import { tellStartup } from './host/startupReport.ts'
 import { capturePage, decide } from './host/pageLog.ts'
 import { addressOnly } from './shared/logLine.ts'
-import { keepFocus } from './lib/focusKeep.ts'
+import { keepFocus } from './host/focusKeep.ts'
 import { guardSelection } from './host/gestures.ts'
 
 /* A selection starts only in reading text, stays in its block, and Escape takes it away: nothing is painted over the kehikko. */
@@ -43,7 +43,7 @@ tellStartup('page script')
    nothing at all, silently. */
 announce()
 
-/* Focus never comes to rest on the body after a press (`focus-not-lost`, `lib/focusKeep.ts`). */
+/* Focus never comes to rest on the body after a press (`focus-not-lost`, `host/focusKeep.ts`). */
 keepFocus(document)
 
 const root = document.getElementById('root')

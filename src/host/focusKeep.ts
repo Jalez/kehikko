@@ -30,7 +30,7 @@ const CONTROLS = 'button,a,input,select,textarea,summary,[role]'
 /**
  * Focus `el` if it can hold it, quietly: focus handed back, not arrived at, raises no tooltip (`data-quiet-focus`,
  * which `Hint.tsx` reads). A mark the element carries of its own stays. The one way the page hands focus back:
- * here, Escape's selection (`host/gestures.ts`) and the release notes' opener (`ReleaseNotes.tsx`).
+ * here, Escape's selection (`gestures.ts`) and the release notes' opener (`ReleaseNotes.tsx`).
  */
 export function quietFocus(el: Element | null | undefined): boolean {
   const one = el as HTMLElement | null | undefined

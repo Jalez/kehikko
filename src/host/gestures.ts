@@ -11,7 +11,7 @@
  * selection is left alone.
  */
 
-import { quietFocus } from '../lib/focusKeep.ts'
+import { quietFocus } from './focusKeep.ts'
 
 export function endsGesture(win: Window, end: () => void): () => void {
   const stop = () => end()
