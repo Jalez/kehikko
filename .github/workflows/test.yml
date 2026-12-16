@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
-      os: ${{ steps.plan.outputs.os }}
+      include: ${{ steps.plan.outputs.include }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
@@ -35,6 +35,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # Each runner's part of `bun run verify` (VERIFY_STEPS, dev/verify.ts). The unit suite ran 473 s in one
+      # job; it is cut in shards of equal time (test/timings.json), and the checks that do not depend on the
+      # platform (storage, behaviour.md, typecheck, quarantine) run once, on ubuntu.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,27 +45,31 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          ubuntu='{"os":"ubuntu-latest","part":"checks","steps":"storage,behaviour.md,typecheck,quarantine,behaviour"}'
+          for i in 1 2 3 4; do ubuntu="$ubuntu,{\"os\":\"ubuntu-latest\",\"part\":\"unit $i/4\",\"steps\":\"unit:$i/4\"}"; done
+          macos='{"os":"macos-latest","part":"unit 1/2","steps":"unit:1/2,behaviour"},{"os":"macos-latest","part":"unit 2/2","steps":"unit:2/2"}'
+          both="[$ubuntu,$macos]"
           if [ "$EVENT" != pull_request ]; then
-            echo 'os=["ubuntu-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+            echo "include=$both" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           mapfile -t labels < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' 2>/dev/null || true)
           if [ "$(dev/ci/macos-needed.sh "$BASE" "${labels[@]}")" = true ]; then
-            echo 'os=["ubuntu-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+            echo "include=$both" >> "$GITHUB_OUTPUT"
           else
-            echo 'os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+            echo "include=[$ubuntu]" >> "$GITHUB_OUTPUT"
             echo "::notice::macOS skipped on this pull request: nothing platform-specific changed. Add the macos label and re-run to have it."
           fi
 
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}, ${{ matrix.part }})
     needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.os) }}
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
     steps:
       # The whole history: the numbers of for-agents/ are counted in it
       # (server/agents/forAgents.ts). On a pull request they are provisional.
@@ -82,6 +89,28 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git show "origin/${{ github.base_ref }}:test/quarantine.json" > "$RUNNER_TEMP/quarantine-base.json" 2>/dev/null || rm -f "$RUNNER_TEMP/quarantine-base.json"
 
+      # The scoreboard's budgets only go down: none removed, none raised (dev/scoreboard/budgets.mjs, docs/scoreboard.md).
+      # What the checkout itself measures is held by test/scoreboard-budgets.test.ts in the suite below.
+      - name: Budgets only go down
+        if: github.event_name == 'pull_request'
+        run: |
+          if git show "origin/${{ github.base_ref }}:dev/scoreboard/budgets.json" > "$RUNNER_TEMP/budgets-base.json" 2>/dev/null; then
+            node dev/scoreboard/budgets.mjs ratchet "$RUNNER_TEMP/budgets-base.json"
+          else
+            echo "The base has no budgets yet: nothing to hold this change to."
+          fi
+
+      # Code health only goes down: files over 500 lines, functions over 80, import cycles, exported values nothing
+      # uses, `any` written out (the protocol's kehikot-check-health, health.json). Once per run, on ubuntu.
+      - name: Code health only goes down
+        if: runner.os == 'Linux' && strategy.job-index == 0
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            bun run check:health --against "origin/${{ github.base_ref }}"
+          else
+            bun run check:health
+          fi
+
       # check:storage scans this host; the protocol checkout and registered
       # modules are absent here and are reported as missing, not failures.
       # CI=true: every step runs, none replayed from an earlier pass; a failed
@@ -90,6 +119,7 @@ jobs:
       - run: bun run verify
         env:
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
+          VERIFY_STEPS: ${{ matrix.steps }}
           QUARANTINE_BASE: ${{ github.event_name == 'pull_request' && format('{0}/quarantine-base.json', runner.temp) || '' }}
 
       # A test that passed only on a retry gets an issue with its history.
@@ -98,5 +128,5 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          FLAKY_JOB: test (${{ matrix.os }})
+          FLAKY_JOB: test (${{ matrix.os }}, ${{ matrix.part }})
         run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'

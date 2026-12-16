@@ -61,7 +61,7 @@ if (!inChild) {
       host.remove()
     }
   }
-  const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
+  const rowKeys = () => [...document.querySelectorAll('[role="gridcell"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
   const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
   const click = async (el: Element) => {
     await act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))

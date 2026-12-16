@@ -36,8 +36,14 @@ export const RULES = [
   'header-one-row',
   'header-not-clipped',
   'header-no-overlap',
+  'folded-least-height',
+  'kehikko-fits',
   'menu-no-layout-shift',
   'focus-not-lost',
+  'no-control-in-control',
+  'dialog-named',
+  'owned-roles',
+  'no-canvas-tint',
   'axe',
 ]
 
@@ -82,6 +88,58 @@ const CONTROLS = [
   '[role="spinbutton"]',
   '[role="treeitem"]',
 ].join(',')
+
+/* A control whose contents are presentational (ARIA's "children presentational"): what it holds is read as its
+   name, so a control inside one is a control nobody can reach. axe's `nested-interactive`, in happy-dom too. */
+const WHOLE_CONTROLS = ['button', 'checkbox', 'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'switch', 'tab', 'slider']
+
+/* What a role may hold (ARIA's "required owned elements", as axe's `aria-required-children` reads them). A `group`
+   that is allowed is looked into; so is an element with no role, no global aria attribute and no tabindex. */
+const OWNS = {
+  menu: ['group', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'menu', 'separator'],
+  menubar: ['group', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'menu', 'separator'],
+  listbox: ['group', 'option'],
+  grid: ['row', 'rowgroup'],
+  treegrid: ['row', 'rowgroup'],
+  rowgroup: ['row'],
+  row: ['cell', 'columnheader', 'gridcell', 'rowheader'],
+  tablist: ['tab'],
+  tree: ['group', 'treeitem'],
+  list: ['listitem'],
+}
+
+/* The roles the elements a menu or a list might hold have without saying so. */
+const IMPLICIT = { BUTTON: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', UL: 'list', OL: 'list', LI: 'listitem', HR: 'separator', NAV: 'navigation', TABLE: 'table', FIELDSET: 'group', DETAILS: 'group', DIALOG: 'dialog', H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading' }
+const GLOBAL_ARIA = ['aria-atomic', 'aria-busy', 'aria-controls', 'aria-current', 'aria-describedby', 'aria-details', 'aria-flowto', 'aria-keyshortcuts', 'aria-label', 'aria-labelledby', 'aria-live', 'aria-owns', 'aria-relevant', 'aria-roledescription']
+
+/** The role an element has, said or implied; null for none (and for `none`/`presentation`). */
+function roleOf(el) {
+  const said = el.getAttribute('role')?.trim().split(/\s+/)[0]
+  if (said) return said === 'none' || said === 'presentation' ? null : said
+  if (el.tagName === 'A' && el.hasAttribute('href')) return 'link'
+  if (el.tagName === 'INPUT') {
+    const type = el.getAttribute('type') ?? 'text'
+    if (type === 'hidden') return null
+    return { checkbox: 'checkbox', radio: 'radio', range: 'slider', button: 'button', submit: 'button', reset: 'button' }[type] ?? 'textbox'
+  }
+  if (el.tagName === 'IMG') return el.getAttribute('alt') === '' ? null : 'img'
+  return IMPLICIT[el.tagName] ?? null
+}
+
+/** What `parent` holds that its role does not allow, looking through what has no role. */
+function notOwned(parent, allowed, shown) {
+  const out = []
+  const queue = [...parent.children]
+  while (queue.length) {
+    const el = queue.shift()
+    if (!shown(el)) continue
+    const role = roleOf(el)
+    const marked = el.hasAttribute('tabindex') || GLOBAL_ARIA.some((attr) => el.hasAttribute(attr))
+    if ((!role && !marked) || (role === 'group' && allowed.includes('group'))) queue.push(...el.children)
+    else if (!role || !allowed.includes(role)) out.push(el)
+  }
+  return out
+}
 
 /* Where one fact lives once: a module's row (with the update drawn inside it), the app's update row. A dialog or a
    menu is a list of such things, where the same words in two rows are two facts ("not installed", twice). */
@@ -267,6 +325,111 @@ function topmost(el, selector) {
   return found
 }
 
+/* What the canvas is made of: a module's page, its frame, a container. */
+const CANVAS = 'iframe,[data-frame],.react-grid-item'
+
+/**
+ * Whether `el` is painted when a selection spans it: `user-select` as it resolves, `auto` taking its parent's
+ * (an editable field is always selectable). In happy-dom only inline styles say anything.
+ */
+export function selectable(el) {
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    if (up.isContentEditable || up.tagName === 'INPUT' || up.tagName === 'TEXTAREA') return true
+    const style = up.ownerDocument.defaultView?.getComputedStyle(up)
+    const value = style ? style.userSelect || style.webkitUserSelect || style.getPropertyValue('-webkit-user-select') : ''
+    if (value === 'none') return false
+    if (value && value !== 'auto') return true
+  }
+  return true
+}
+
+/** A colour's alpha, 0 to 1; 0 when it cannot be read. */
+function alphaOf(colour) {
+  if (!colour || colour === 'transparent') return 0
+  const m = colour.match(/rgba?\(([^)]+)\)/)
+  if (!m) return 1
+  const parts = m[1].split(/[\s,/]+/).filter(Boolean)
+  if (parts.length < 4) return 1
+  const a = parts[3]
+  return a.endsWith('%') ? Number(a.slice(0, -1)) / 100 : Number(a)
+}
+
+/** Every tint across the canvas: a selection painted over it, and (with layout) a translucent layer over most of the window. */
+function tints(doc, scope, layout) {
+  const out = []
+  const selection = doc.getSelection?.()
+  if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+    const range = selection.getRangeAt(0)
+    const start = range.commonAncestorContainer
+    const home = start.nodeType === 1 ? start : start.parentElement
+    if (!(home && (home.isContentEditable || home.closest?.('input,textarea')))) {
+      const over = [...scope.querySelectorAll(CANVAS)].filter((el) => {
+        try {
+          /* A selection held inside one container (reading text in its footer) is that container's, not a tint over it. */
+          return range.intersectsNode(el) && !el.contains(start) && selectable(el)
+        } catch {
+          return false
+        }
+      })
+      if (over.length) out.push({ el: over[0], detail: `a text selection is painted over ${over.length} part(s) of the canvas ("${mask(selection.toString().replace(/\s+/g, ' ').trim().slice(0, 40))}")` })
+    }
+  }
+  if (!layout) return out
+  const win = doc.defaultView
+  if (!win) return out
+  const area = win.innerWidth * win.innerHeight
+  const named = [...doc.querySelectorAll('[role="dialog"],[role="alertdialog"]')].some((one) => !hidden(one, true) && accessibleName(one))
+  if (named) return out
+  for (const el of scope.querySelectorAll('body *')) {
+    const box = el.getBoundingClientRect()
+    if (box.width * box.height < area * 0.6) continue
+    const style = win.getComputedStyle(el)
+    if (style.position !== 'fixed' && style.position !== 'absolute') continue
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue
+    const alpha = alphaOf(style.backgroundColor) * Number(style.opacity || 1)
+    if (alpha > 0 && alpha < 1) out.push({ el, detail: `a translucent layer (${style.backgroundColor}) covers ${Math.round(box.width)}×${Math.round(box.height)} with no named dialog to leave it by` })
+  }
+  return out
+}
+
+/* The kehikko's canvas (`<main data-canvas>`, `src/app/CanvasSurface.tsx`) and the grid it draws (`.react-grid-layout`). */
+const KEHIKKO = '[data-canvas]'
+
+/* What `kehikkoFits` reads, as numbers: from a real element, or from a test. */
+/** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+/** @typedef {{ scrollWidth: number, scrollHeight: number, width: number, height: number }} Page */
+
+/**
+ * kehikko-fits, on numbers: every container drawn inside the canvas's own area (1 px allowed), and a document
+ * that does not scroll. A kehikko is the app's own size, and everything on it is seen at once: a container past
+ * an edge is one that has to be scrolled to (0.20.0 stacked a kehikko into one column and the canvas scrolled).
+ * `at` is the index of the container in `boxes`, or -1 for the document.
+ *
+ * @param {Box} canvas
+ * @param {Box[]} boxes
+ * @param {Page} page
+ * @returns {{ at: number, detail: string }[]}
+ */
+export function kehikkoFits(canvas, boxes, page) {
+  const out = []
+  const px = (n) => Math.round(n)
+  boxes.forEach((r, at) => {
+    const over = [
+      ['left', canvas.left - r.left],
+      ['top', canvas.top - r.top],
+      ['right', r.right - canvas.right],
+      ['bottom', r.bottom - canvas.bottom],
+    ].filter(([, by]) => Number(by) > 1)
+    if (!over.length) return
+    const said = over.map(([side, by]) => `${px(Number(by))}px past its ${side}`).join(', ')
+    out.push({ at, detail: `drawn ${px(r.right - r.left)}×${px(r.bottom - r.top)} at ${px(r.left - canvas.left)},${px(r.top - canvas.top)} in a canvas of ${px(canvas.right - canvas.left)}×${px(canvas.bottom - canvas.top)}: ${said}` })
+  })
+  const across = page.scrollWidth > page.width + 1
+  const down = page.scrollHeight > page.height + 1
+  if (across || down) out.push({ at: -1, detail: `the document scrolls: ${px(page.scrollWidth)}×${px(page.scrollHeight)} in a ${px(page.width)}×${px(page.height)} window` })
+  return out
+}
+
 /**
  * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
  * too. Never throws: a rule that cannot read the page says nothing.
@@ -326,6 +489,11 @@ export function checkUi(doc, options = {}) {
     if (step !== 'queued' && !/\d+:\d\d/.test(line)) said('step-says-step-time-bar', box, `step "${step}" says no time: "${line}"`)
   }
 
+  /* no-canvas-tint: at rest, nothing washes the canvas. A text selection is painted over every selectable block
+     and frame it spans (WebKit fills the gaps between them too), so one that reaches the canvas is a tint; and a
+     translucent layer laid over most of the window is one unless a named dialog says what it is and how to leave. */
+  for (const found of tints(doc, scope, layout)) said('no-canvas-tint', found.el, found.detail)
+
   /* not-colour-alone: a coloured mark with no words of its own is named, or sits beside words. */
   for (const el of each('[class]')) {
     const cls = el.getAttribute('class') ?? ''
@@ -366,6 +534,27 @@ export function checkUi(doc, options = {}) {
       const apart = list.filter((one) => !list.some((other) => other !== one && other.contains(one)))
       if (apart.length > 1) said('text-once', apart[1], `"${text.slice(0, 60)}" is said ${apart.length} times`)
     }
+  }
+
+  /* no-control-in-control: nothing that can be pressed or focused inside a control whose contents are its name. */
+  for (const el of each(WHOLE_CONTROLS.map((role) => `[role="${role}"]`).join(',') + ',button')) {
+    if (!shown(el)) continue
+    const inner = [...el.querySelectorAll(`${CONTROLS},[tabindex]`)].find((one) => shown(one))
+    if (inner) said('no-control-in-control', el, `holds ${where(inner)}`)
+  }
+
+  /* dialog-named: a dialog says what it is (aria-label, aria-labelledby or a title). */
+  for (const el of each('[role="dialog"],[role="alertdialog"],dialog[open]')) {
+    if (!shown(el)) continue
+    const by = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.textContent?.trim() ?? '').join('')
+    if (!by && !el.getAttribute('aria-label')?.trim() && !el.getAttribute('title')?.trim()) said('dialog-named', el, 'a dialog with no name')
+  }
+
+  /* owned-roles: a menu holds menu items, a listbox options, a grid rows of cells — nothing else. */
+  for (const el of each(Object.keys(OWNS).map((role) => `[role="${role}"]`).join(','))) {
+    if (!shown(el)) continue
+    const role = /** @type {keyof typeof OWNS} */ (roleOf(el))
+    for (const one of notOwned(el, OWNS[role], shown)) said('owned-roles', one, `a ${roleOf(one) ?? one.tagName.toLowerCase()} inside a ${role}, which holds only ${OWNS[role].join(', ')}`)
   }
 
   /* module-text-is-text: a module's words never become markup. */
@@ -412,6 +601,41 @@ export function checkUi(doc, options = {}) {
       }
     }
   }
+
+  /* folded-least-height: a folded container is at least 24 px a row it keeps, so its header holds its 24 px controls. */
+  for (const box of each('[data-module][data-fold]')) {
+    if (!shown(box)) continue
+    const rows = Number(box.getAttribute('data-fold')) === 2 ? 2 : 1
+    const tall = box.getBoundingClientRect().height
+    if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
+  }
+
+  /* kehikko-fits: every container of the kehikko lies inside the canvas, and the document does not scroll. Only on
+     the host's page, where there is a kehikko: a module's own page opened in a window is that module's document.
+     The area is the canvas's client box, so a scrollbar the canvas grew is not counted as room. Not judged: a
+     container that is not shown (the still copy of a kehikko being left, `aria-hidden`; one being prepared,
+     `inert`), and a grid `in-motion` — a container in the person's hand follows the pointer, and a fold glides;
+     each is judged where it comes to rest, on the next check. */
+  for (const canvas of each(KEHIKKO)) {
+    if (!shown(canvas)) continue
+    const grid = canvas.querySelector('.react-grid-layout')
+    if (grid?.classList.contains('in-motion')) continue
+    const c = canvas.getBoundingClientRect()
+    const left = c.left + canvas.clientLeft
+    const top = c.top + canvas.clientTop
+    const area = { left, top, right: left + canvas.clientWidth, bottom: top + canvas.clientHeight }
+    /* The containers: a `[data-module]` with none above it inside the canvas (a job's bar inside one is not one). */
+    const boxes = [...canvas.querySelectorAll('[data-module]')].filter((el) => shown(el) && el.parentElement?.closest('[data-module]')?.closest(KEHIKKO) !== canvas)
+    const root = doc.documentElement
+    const body = doc.body
+    const page = {
+      scrollWidth: Math.max(root.scrollWidth, body?.scrollWidth ?? 0),
+      scrollHeight: Math.max(root.scrollHeight, body?.scrollHeight ?? 0),
+      width: win.innerWidth,
+      height: win.innerHeight,
+    }
+    for (const one of kehikkoFits(area, boxes.map((el) => el.getBoundingClientRect()), page)) said('kehikko-fits', one.at < 0 ? 'document' : boxes[one.at], one.detail)
+  }
   return out
 }
 
@@ -420,7 +644,13 @@ export function checkUi(doc, options = {}) {
 /* ------------------------------------------------------------------ */
 
 const MENUS = '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]'
-const MOVERS = 'button,[role="button"],a[href],[data-menu],header'
+/* A tooltip: the shared one says so (`data-slot`, `src/components/ui/tooltip.tsx`); Radix's own role is there only with an aria-label. */
+const TOOLTIP = '[data-slot="tooltip-content"],[role="tooltip"]'
+/** The menus open now: a tooltip is drawn in a popper's wrapper too, but a tooltip showing is no menu opening. */
+const openMenus = (doc) => [...doc.querySelectorAll(MENUS)].filter((el) => !el.querySelector(TOOLTIP) && !el.closest(TOOLTIP))
+/* Everything a person keeps their eye on behind a menu: every control, every landmark and header, every container,
+   every breadcrumb. Not only buttons: a crumb, a field or a container that slides is as much a shift. */
+const MOVERS = `${CONTROLS},[data-menu],header,footer,nav,main,aside,[data-module],[data-slot="breadcrumb-item"]`
 
 /**
  * Watch a page: check it once it has settled after loading, and again after every pointer or key press,
@@ -486,27 +716,77 @@ export function watchUi(win, send) {
       )
     })
 
-  const runAxe = async () => {
+  /* A read of the page by axe takes a while (most of a second in WebKit), and the page does not stop for it: a pointer
+     that moved on starts a fade (focus mode's header revealing or hiding) half way through, and axe reads the text's
+     colour blended with what is behind it — a contrast that no still page has. A read is kept only when nothing began to
+     move while it ran (`transitionrun`, `animationstart`: the events, not a time); one that saw something move is read
+     again once the page is still. Bounded: a page that keeps moving is read at most three times.
+     A read also waits, before it starts, until nothing is fading or folding (`moving`, at most 3 s): a fade already
+     running when axe began sends no event, and one that ended before axe did was read mid-way. And a contrast found on
+     words under something not yet opaque (an ancestor's computed opacity under 1: two containers fading in on
+     place-in-gaps were read at 2%, #050505 on black) is read again once that is opaque, waited for at most 2 s; still
+     translucent on the last read, it is what a person sees, and is kept. */
+  const MOTION = ['transitionrun', 'animationstart']
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  /** Something between `el` and the page is drawn translucent: its own or an ancestor's computed opacity under 1. */
+  const translucent = (el) => {
+    for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+      const opacity = Number.parseFloat(win.getComputedStyle(up).opacity)
+      if (!Number.isNaN(opacity) && opacity < 1) return true
+    }
+    return false
+  }
+  /** Until nothing moves and none of `els` is under anything translucent, every 100 ms, for at most `ceiling` ms. */
+  const opaque = async (els, ceiling) => {
+    for (let waited = 0; waited < ceiling; waited += 100) {
+      if (!moving() && !els.some((el) => el.isConnected && translucent(el))) return
+      await wait(100)
+    }
+  }
+  const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
     if (!axe || axeRuns >= 12) return
     axeRuns += 1
+    let moved = false
+    const saw = () => {
+      moved = true
+    }
+    await opaque([], 3000)
+    for (const kind of MOTION) doc.addEventListener(kind, saw, true)
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
          the focus held inside it) is read when it is not hidden, not as "hidden but focusable". */
       /* `elementRef`: the element itself, described as every other rule describes one — never axe's selector, whose ids
          change from run to run and which no longer finds an element that went away (a picker that closed). */
       const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false, elementRef: true })
+      for (const kind of MOTION) doc.removeEventListener(kind, saw, true)
+      if (moved || moving()) {
+        if (again >= 2) return
+        await settle()
+        return runAxe(again + 1)
+      }
+      const fading = result.violations
+        .filter((one) => one.id === 'color-contrast' && (one.impact === 'serious' || one.impact === 'critical'))
+        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && translucent(el)))
+      if (fading.length && again < 2) {
+        await opaque(fading, 2000)
+        return runAxe(again + 1)
+      }
       const found = []
       for (const one of result.violations) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
           const el = node.element ?? null
-          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}`))
+          /* A contrast finding says its colours and ratio (axe's own words), so a run says what to change. */
+          const measured = one.id === 'color-contrast' ? (node.any?.[0]?.message ?? '') : ''
+          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}`))
         }
       }
       tell(found)
     } catch {
       /* axe could not read this state; the next one is read again. */
+    } finally {
+      for (const kind of MOTION) doc.removeEventListener(kind, saw, true)
     }
   }
 
@@ -518,19 +798,29 @@ export function watchUi(win, send) {
     }
   }
 
-  /** @type {null | { control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
+  /** @typedef {{ control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect>, cut?: { rects: Map<Element, DOMRect>, menus: Element[] } }} Press */
+  /** @type {null | Press} */
   let pressed = null
+  /** Presses whose check is still to run: the next press ends what each of them is judged on (`cut`). */
+  /** @type {Set<Press>} */
+  const pending = new Set()
   let queue = Promise.resolve()
 
   const before = (event, keyboard) => {
     if (!event.isTrusted) return
+    /* What an earlier press is judged on ends here: what this press does (a row opened, a module added and scrolled to)
+       is this press's, not the earlier menu's. */
+    for (const one of pending) {
+      if (one.cut) continue
+      one.cut = { rects: new Map([...one.rects.keys()].filter((el) => el.isConnected).map((el) => [el, el.getBoundingClientRect()])), menus: openMenus(doc) }
+    }
     const target = /** @type {Element | null} */ (event.target instanceof win.Element ? event.target : null)
     const control = target?.closest(CONTROLS) ?? null
     const measure = () => {
       const rects = new Map()
       let n = 0
       for (const el of doc.querySelectorAll(MOVERS)) {
-        if (n > 400) break
+        if (n > 800) break
         if (el.closest(MENUS)) continue
         const r = el.getBoundingClientRect()
         if (r.width === 0 && r.height === 0) continue
@@ -539,7 +829,7 @@ export function watchUi(win, send) {
       }
       return rects
     }
-    const menus = doc.querySelectorAll(MENUS).length
+    const menus = openMenus(doc).length
     const press = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus, rects: measure() }
     pressed = press
     /* "Before" is the last frame before the menu appeared, not the moment of the press: what moved between the press and
@@ -547,7 +837,7 @@ export function watchUi(win, send) {
        until a menu is there, for at most 2 s. */
     const until = Date.now() + 2000
     const again = () => {
-      if (doc.querySelectorAll(MENUS).length > menus || Date.now() > until) return
+      if (openMenus(doc).length > menus || Date.now() > until) return
       press.rects = measure()
       win.requestAnimationFrame(again)
     }
@@ -558,6 +848,7 @@ export function watchUi(win, send) {
     if (!event.isTrusted || !pressed) return
     const was = pressed
     pressed = null
+    pending.add(was)
     queue = queue.then(async () => {
       await settle()
       check()
@@ -577,15 +868,19 @@ export function watchUi(win, send) {
         found.push({ ...(/** @type {Violation} */ (was.controlIs)), detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
       }
       /* menu-no-layout-shift: a menu that opened moved nothing behind it. */
-      const menus = doc.querySelectorAll(MENUS)
+      pending.delete(was)
+      const menus = was.cut?.menus ?? openMenus(doc)
       if (menus.length > was.menus) {
         for (const [el, r] of was.rects) {
-          if (!el.isConnected || el.closest(MENUS)) continue
-          const now = el.getBoundingClientRect()
+          if (was.cut ? !was.cut.rects.has(el) : !el.isConnected) continue
+          if (el.closest(MENUS)) continue
+          const now = was.cut?.rects.get(el) ?? el.getBoundingClientRect()
           if (now.width === 0 && now.height === 0) continue
           const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
           if (moved > 1) {
-            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}`))
+            const opened = [...menus].map((one) => where(one)).join(', ')
+            const how = `x ${Math.round(now.left - r.left)}, y ${Math.round(now.top - r.top)}, w ${Math.round(now.width - r.width)}, h ${Math.round(now.height - r.height)}`
+            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px (${how}) when ${opened} opened from ${was.controlSaid || 'a press'}`))
             break
           }
         }

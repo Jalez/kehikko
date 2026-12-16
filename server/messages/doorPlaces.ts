@@ -101,6 +101,12 @@ export function touchToken(db: Database, token: string, now = Date.now()): void 
   stampsOf(db).tokens.touch(token, now)
 }
 
+/** When a token was last used (the stored time, or a later one held in memory); null for one never issued. Touches none. */
+export function tokenUsedAt(db: Database, token: string): number | null {
+  const row = db.query<{ used: number }, [string]>('select used from door_tokens where token = ?').get(token)
+  return row ? stampsOf(db).tokens.at(token, row.used) : null
+}
+
 /** Token rows with `used` as it is now — the stored time, or the later one held in memory — most recently used first. */
 export function newestFirst<T extends { token: string; used: number }>(db: Database, rows: readonly T[]): T[] {
   const tokens = stampsOf(db).tokens
@@ -387,7 +393,8 @@ export function spaceOfRecord(place: { epic: string | null; parts: readonly stri
   /* With the project's tree, where the recorded space is NOW, after a move at any depth (`relocate`). */
   if (tree && tree.length) {
     const held = relocate(tree, place)
-    if (held) return held.picked.length === 1 ? [...held.ids, held.picked[0]!] : held.ids
+    /* The tree read says where it is, or that it is not there: never the record's own words over it. */
+    return held ? (held.picked.length === 1 ? [...held.ids, held.picked[0]!] : held.ids) : null
   }
   if (place.space && place.space.length && spaceAgrees(place.space, place.epic, place.parts)) return [...place.space]
   return spaceFromEpicParts(place.epic, place.parts)?.ids ?? null

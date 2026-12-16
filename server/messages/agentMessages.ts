@@ -17,6 +17,8 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
+import { readOnce } from './messageReads.ts'
+import { newsBefore } from './updateNews.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
@@ -178,6 +180,8 @@ export function ensureAgentMessages(db: Database): void {
     ['tell', 'integer not null default 0'],
     ['for_module', 'text'],
     ['for_session', 'text'],
+    /* #965: when its sender was told a message to one session was still not shown (`decisionAnswers.ts`, `tellUnshown`). */
+    ['unshown_told', 'integer'],
   ]
   for (const [name, type] of columns) if (!has.has(name)) db.exec(`alter table agent_messages add column ${name} ${type}`)
   db.exec(`
@@ -193,7 +197,7 @@ export function ensureAgentMessages(db: Database): void {
   `)
 }
 
-interface Row {
+type Row = {
   id: number
   at: number
   from_module: string
@@ -230,7 +234,10 @@ const parse = (text: string): unknown => {
   }
 }
 
-function toMessage(row: Row): AgentMessage | null {
+/** A row read into a message, once per row (`readOnce`, `messageReads.ts`). */
+const toMessage = (row: Row): AgentMessage | null => readOnce(row, readMessage)
+
+function readMessage(row: Row): AgentMessage | null {
   const place = parse(row.from_place) as { epic?: unknown; parts?: unknown; kehikko?: unknown; space?: unknown } | null
   const read = agentMessageSchema.safeParse({
     id: row.id,
@@ -607,7 +614,9 @@ export class AgentMessages {
     /* Only the last `MESSAGES_UNREAD_MS` is unread: older rows are left in the query, not read into a message (zod, per
        row) and dropped after. A session new to a project has no cursor, and its first `POST /host/place` read every
        message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
-    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+    /* An update said before the session began is no news to it: it started on that version (`newsBefore`). */
+    const before = newsBefore(this.db, project, reader)
+    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && !before(one) && isFor(one.to, reader) && this.mayHand(project, one, reader))
   }
 
   /**

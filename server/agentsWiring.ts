@@ -188,6 +188,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     open: (project) => inbox.open(project),
     pathOf: (project) => projectById(db, project)?.path ?? null,
     epics: adoptionEpics,
+    tree: (root) => spaceTreeView(root),
     rows: (root) => trackers.rowsHeld(root),
     editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
     providers: (service, root) => servicesHere(service, root, null),
@@ -217,6 +218,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     inbox,
     pathOf: (project) => projectById(db, project)?.path ?? null,
     epics: adoptionEpics,
+    tree: (root) => spaceTreeView(root),
     held: (root, epic, ref) => epicRefHeld(root, epic, ref),
     editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
     notices: trackerNotices,
@@ -265,6 +267,8 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     resolve: (token) => deps.placeRoutes().resolve(token, null),
     uidOf: (project) => projectById(db, project)?.uid ?? null,
     rule: () => readStartsRule(db),
+    /* A run said to work and quiet for too long frees its slot (#965, `quietRuns.ts`). */
+    stalled: (project, start) => deps.watching()?.watcher.stalled(project, start) ?? false,
     atWork: (one) => atWork({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one),
     list: (project, items) => wakes.inboxChanged(project, inbox.report(project, STARTS_MODULE, STARTS_BY, items, { origin: 'host' }).rev),
     failed: (row, why) => {
@@ -349,6 +353,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     orchestration,
     /* At work as the parents' budget counts it (#712): by the watcher's last look, held in memory. */
     runState: (project, start) => deps.watching()?.watcher.runState(project, start),
+    stalled: (project, start) => deps.watching()?.watcher.stalled(project, start) ?? false,
     projectAt: (root) => listProjects(db).find((one) => one.path === root && !one.missing) ?? null,
     projects: () => listProjects(db).filter((one) => !one.missing),
     nameOf: spokenName,

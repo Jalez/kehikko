@@ -40,14 +40,18 @@ export function KehikkoFooter({
   const { listed, sort } = useKehikkoOrder(canvases)
   const [held, setHeld] = useState<{ sort: string; ids: readonly number[] } | null>(null)
   const [retake, setRetake] = useState(0)
+  /* While the menu is open the reel is held as it is, whatever changes (a new kehikko, the sort, a visit read again):
+     the names beside the menu never move under it (`menu-no-layout-shift`, docs/ui-rules.md). It is taken again as the
+     menu closes. */
+  const [menuOpen, setMenuOpen] = useState(false)
   const ids = listed.map((one) => one.id)
-  const kept = heldOrder(held, sort, ids, false)
+  const kept = menuOpen && held ? held : heldOrder(held, sort, ids, false)
   useEffect(() => {
     if (kept !== held) setHeld(kept)
   }, [kept, held])
   useEffect(() => {
     if (retake) setHeld(heldOrder(null, sort, listed.map((one) => one.id), true))
-    // Only on the menu's opening: a visit alone never reorders the reel.
+    // Only when the menu closes: a visit alone never reorders the reel, and the reel never moves behind the open menu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retake])
   const byId = new Map(canvases.map((one) => [one.id, one]))
@@ -105,7 +109,7 @@ export function KehikkoFooter({
       data-kehikko-id={one.id}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onOpen(one.id)}
-      className="text-muted-foreground hover:text-foreground min-w-0 max-w-32 shrink-[3] truncate rounded-sm px-1 text-[11px] opacity-60 outline-none hover:opacity-100"
+      className="text-muted-foreground hover:text-foreground min-w-0 max-w-32 shrink-[3] truncate rounded-sm px-1 text-[11px] outline-none"
     >
       {one.name}
     </button>
@@ -127,7 +131,18 @@ export function KehikkoFooter({
         </IconButton>
         <div ref={track} data-kehikko-reel-track="" data-slide={moved ?? undefined} className="flex min-w-0 items-center gap-1">
           {mode === 'full' && reel.previous ? side(reel.previous, previousLabel, 'previous') : null}
-          <Canvases canvases={canvases} open={open} onOpen={onOpen} onCreate={onCreate} onDelete={onDelete} onMenu={(shown) => shown && setRetake((n) => n + 1)} describedBy={said} />
+          <Canvases
+            canvases={canvases}
+            open={open}
+            onOpen={onOpen}
+            onCreate={onCreate}
+            onDelete={onDelete}
+            onMenu={(shown) => {
+              setMenuOpen(shown)
+              if (!shown) setRetake((n) => n + 1)
+            }}
+            describedBy={said}
+          />
           {mode === 'full' && reel.next ? side(reel.next, nextLabel, 'next') : null}
         </div>
         <IconButton

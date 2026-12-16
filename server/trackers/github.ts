@@ -37,7 +37,7 @@ import {
   withPeople,
   type Adapter,
   type BoardsRead,
-  etags,
+  etags, type HttpGet,
   type ListHow,
   type Me,
   type Probe,
@@ -580,7 +580,7 @@ export function boardsOf(projectItems: unknown): Array<{ board: TrackerBoard; co
 }
 
 /** `column`, and `columns` when there is more than one, for a row; nothing when it is on no board. */
-export function placed(projectItems: unknown): { column?: TrackerColumn; columns?: TrackerColumn[] } {
+function placed(projectItems: unknown): { column?: TrackerColumn; columns?: TrackerColumn[] } {
   const columns = boardsOf(projectItems)
     .map((one) => one.column)
     .filter((one): one is TrackerColumn => one !== null)
@@ -754,8 +754,8 @@ interface GithubClient {
   wide: Map<string, string>
 }
 
-function githubClient(run: Runner, clock: () => number, pace: Pace): GithubClient {
-  return { clock, pace, timed: pace.runner(run, clock), probes: etags(), noScope: new Map(), noBranches: new Map(), wide: new Map() }
+function githubClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet): GithubClient {
+  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http), noScope: new Map(), noBranches: new Map(), wide: new Map() }
 }
 
 const gh = (hub: GithubClient, args: string[], source: Source) => hub.timed(['gh', ...args], source.host).then((ran) => ({ ran, source }))
@@ -809,7 +809,7 @@ async function changed(hub: GithubClient, source: Source, reader = ''): Promise<
   if (notOwnerRepo(source)) return UNKNOWN
   const path = `repos/${source.repo}/issues?state=all&sort=updated&direction=desc&per_page=1`
   const args = ['gh', 'api', path, ...(source.host !== 'github.com' ? ['--hostname', source.host] : [])]
-  return hub.probes.ask((argv) => hub.timed(argv, source.host), args, `${reader}|${source.host}|${path}`)
+  return hub.probes.ask((argv) => hub.timed(argv, source.host), args, `${reader}|${source.host}|${path}`, { tool: 'gh', host: source.host, path })
 }
 
 async function me(hub: GithubClient, host: string): Promise<Me> {
@@ -1017,8 +1017,8 @@ async function detail(hub: GithubClient, source: Source, rows: readonly TrackerR
 }
 
 /** The GitHub adapter: the parts above, over one client. */
-export function githubAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace()): Adapter {
-  const hub = githubClient(run, clock, pace)
+export function githubAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet): Adapter {
+  const hub = githubClient(run, clock, pace, http)
   /* An owner's every repository is read by search (`githubWide.ts`), with these. */
   const wide: WideTools = {
     graph: (source, build) => graph(hub, source, build),

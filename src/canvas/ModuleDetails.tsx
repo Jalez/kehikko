@@ -60,11 +60,11 @@ export function Details({ row, shown, onRemove }: { row: Registered; shown: stri
         ) : null}
       </dl>
       {opened ? <ReleaseDetails id={row.id} /> : null}
-      {line ? <p className="mt-1 leading-relaxed">{line}</p> : null}
+      {line ? <p data-reading="" className="mt-1 leading-relaxed">{line}</p> : null}
       {/* The list can come to name another repository for a module that is already here. Nothing
           follows it there; the details say so. */}
       {row.elsewhere ? (
-        <p className="mt-1 leading-relaxed break-words">
+        <p data-reading="" className="mt-1 leading-relaxed break-words">
           The official list names {row.elsewhere.listed} for this module. This one comes from {row.elsewhere.from} and stays there.
         </p>
       ) : null}
@@ -113,7 +113,7 @@ function ReleaseDetails({ id }: { id: string }) {
   const newer = needsNewerSaid(release, { app: read.app, protocol: read.protocol })
   if (!rows.length && !newer) return build
   return (
-    <div data-testid="module-release-details">
+    <div data-reading="" data-testid="module-release-details">
       {build}
       {rows.length ? (
         <dl className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
@@ -128,7 +128,7 @@ function ReleaseDetails({ id }: { id: string }) {
           ))}
         </dl>
       ) : null}
-      {newer ? <p className="mt-1 leading-relaxed">{newer}</p> : null}
+      {newer ? <p data-reading="" className="mt-1 leading-relaxed">{newer}</p> : null}
     </div>
   )
 }
@@ -158,8 +158,8 @@ function BuildLine({ build }: { build: BuildDetails }) {
         </dd>
       </dl>
       {log && build.failed ? (
-        <div data-testid="module-build-log">
-          <p className="mt-1 leading-relaxed break-words">{build.failed.why}</p>
+        <div data-reading="" data-testid="module-build-log">
+          <p data-reading="" className="mt-1 leading-relaxed break-words">{build.failed.why}</p>
           {build.failed.lines.length ? (
             <pre className="bg-muted mt-1 max-h-40 overflow-auto rounded px-2 py-1 font-mono text-[10px] leading-snug whitespace-pre-wrap">
               {build.failed.lines.join('\n')}
@@ -187,7 +187,7 @@ export function RemoveMine({ name, installed, onRemove }: { name: string; instal
     )
   }
   return (
-    <p className="text-muted-foreground mt-1 basis-full text-[11px] leading-relaxed">
+    <p data-reading="" className="text-muted-foreground mt-1 basis-full text-[11px] leading-relaxed">
       {installed
         ? `This stops ${name}, deletes the copy Kehikot installed, and takes it off My modules. What it kept in your projects stays. `
         : `This takes ${name} off My modules, and deletes anything an earlier install left. `}

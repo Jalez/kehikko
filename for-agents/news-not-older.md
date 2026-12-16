@@ -1,0 +1,2 @@
+- A "Kehikot updated" message reaches only the sessions that were running before that update; a session that starts later is not told it, since it starts on that version.
+- `my_place` no longer repeats the last day's updates.

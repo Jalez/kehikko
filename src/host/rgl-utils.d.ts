@@ -26,3 +26,10 @@ declare module 'react-grid-layout/build/utils' {
     allowOverlap?: boolean,
   ): T[]
 }
+
+/** The responsive grid alone, without the package index's `WidthProvider` and its polyfill. */
+declare module 'react-grid-layout/build/ResponsiveReactGridLayout' {
+  import type { Responsive } from 'react-grid-layout'
+  const ResponsiveReactGridLayout: typeof Responsive
+  export default ResponsiveReactGridLayout
+}

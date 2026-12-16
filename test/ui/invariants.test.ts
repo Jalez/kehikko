@@ -1,7 +1,7 @@
 import { Window } from 'happy-dom'
 import { expect, test } from 'bun:test'
 
-import { checkUi } from './invariants.js'
+import { checkUi, kehikkoFits } from './invariants.js'
 
 /*
  * Each rule of `checkUi` (`test/ui/invariants.js`) finds what it is for and nothing in its right form,
@@ -107,4 +107,128 @@ test('a violation says what the element is, the same wherever it renders, and th
   expect(named!.who).toBe('button[data-testid="gear"]')
   const { whoIs } = await import('./invariants.js')
   expect(whoIs(page('<p role="status" aria-label="Step 4 of 6">x</p>').querySelector('p')!)).toBe('status "Step # of #"')
+})
+
+/* A page with a bar, a menu and a canvas of two containers, one framing a module's page; `from`..`to` selected. */
+function selected(html: string, from: string, to: string): Document {
+  const doc = page(html)
+  const range = doc.createRange()
+  range.setStartBefore(doc.querySelector(from)!)
+  range.setEndAfter(doc.querySelector(to)!)
+  doc.getSelection()!.removeAllRanges()
+  doc.getSelection()!.addRange(range)
+  return doc
+}
+const CANVAS_PAGE = (bodyStyle: string) =>
+  `<div id="all" style="${bodyStyle}"><header id="bar" style="user-select: none">Pinned 2</header>` +
+  '<div role="menu" id="menu"><div id="label">pinned places</div></div>' +
+  '<div class="react-grid-item" id="inbox"><p>Needs you</p></div>' +
+  '<div class="react-grid-item" id="codex"><div data-frame="kehikot.codex"><iframe title="Codex"></iframe></div></div><p id="end">end</p></div>'
+const tinted = (doc: Document) => checkUi(doc, { layout: false }).filter((one) => one.rule === 'no-canvas-tint')
+
+test('no-canvas-tint: a resting page with nothing selected is not tinted', () => {
+  expect(tinted(page(CANVAS_PAGE('')))).toEqual([])
+})
+
+test('no-canvas-tint: a selection dragged from the pinned menu across the canvas paints it, and is found', () => {
+  /* The person's repro: a press in the Pinned menu's label, dragged out over the kehikko. */
+  const found = tinted(selected(CANVAS_PAGE(''), '#label', '#end'))
+  expect(found.length).toBe(1)
+  expect(found[0]?.detail).toContain('4 part(s) of the canvas')
+})
+
+test('no-canvas-tint: the same selection over chrome that is user-select: none paints nothing, and is not found', () => {
+  expect(tinted(selected(CANVAS_PAGE('user-select: none'), '#label', '#end'))).toEqual([])
+  /* A selection inside one island of text (a field, the menu alone) never reaches the canvas. */
+  expect(tinted(selected(CANVAS_PAGE(''), '#label', '#label'))).toEqual([])
+})
+
+test('no-canvas-tint: a selection held inside one container’s reading text is not a tint over it', () => {
+  const doc = selected(
+    '<div class="react-grid-item" id="box"><p data-reading id="said">A message to copy</p><iframe title="x"></iframe></div><div class="react-grid-item" id="other"></div>',
+    '#said',
+    '#said',
+  )
+  expect(tinted(doc)).toEqual([])
+})
+
+test('no-control-in-control: an option or a switch that holds a button is found; a grid cell that holds one is not', () => {
+  expect(rules('<div role="listbox" aria-label="l"><div role="option" aria-selected="false">Auth <button aria-label="rename">r</button></div></div>')).toContain('no-control-in-control')
+  expect(rules('<button role="switch" aria-checked="true" aria-label="s"><span role="button" tabindex="-1" aria-label="x"></span></button>')).toContain('no-control-in-control')
+  expect(rules('<div role="option" aria-selected="false">Auth</div>')).not.toContain('no-control-in-control')
+  expect(rules('<div role="grid" aria-label="g"><div role="row"><div role="gridcell">Auth <button aria-label="rename">r</button></div></div></div>')).not.toContain('no-control-in-control')
+})
+
+test('dialog-named: a dialog with no name is found; a label, labelledby or a title names it', () => {
+  expect(rules('<div role="dialog">Spaces</div>')).toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-label="Spaces">x</div>')).not.toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-labelledby="t"><h2 id="t">Spaces</h2></div>')).not.toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-labelledby="none">x</div>')).toContain('dialog-named')
+})
+
+test('owned-roles: a menu holding a live region or a field, a listbox holding a button, a row holding a button are found; what they may hold is not', () => {
+  expect(rules('<div role="menu" aria-label="m"><div><span role="status">sorted</span></div><div role="menuitem">a</div></div>')).toContain('owned-roles')
+  expect(rules('<div role="menu" aria-label="m"><input aria-label="name"></div>')).toContain('owned-roles')
+  expect(rules('<div role="listbox" aria-label="l"><button>new</button><div role="option" aria-selected="false">a</div></div>')).toContain('owned-roles')
+  expect(rules('<div role="grid" aria-label="g"><div role="row"><button>a</button></div></div>')).toContain('owned-roles')
+  /* An element with a global aria attribute counts as something held, as axe counts it. */
+  expect(rules('<div role="menu" aria-label="m"><div aria-describedby="x"><div role="menuitem">a</div></div></div>')).toContain('owned-roles')
+  /* Groups, separators, wrappers with no role, words and what is hidden from readers are allowed. */
+  expect(
+    rules(
+      '<div role="menu" aria-label="m"><div role="group" aria-label="order"><div role="menuitemradio" aria-checked="true">A–Z</div></div><div role="separator"></div><div><p>No others.</p><div role="menuitem">a</div></div><span aria-hidden="true"><button>x</button></span></div>',
+    ),
+  ).not.toContain('owned-roles')
+  expect(rules('<div role="grid" aria-label="g"><div><div role="row"><div aria-hidden="true">Today</div><div role="gridcell"><button>a</button></div></div></div></div>')).not.toContain('owned-roles')
+})
+
+test('kehikko-fits, on numbers: a container inside the canvas passes; one pixel over is allowed, two are not; a document that scrolls fails', () => {
+  const canvas = { left: 0, top: 32, right: 1280, bottom: 800 }
+  const still = { scrollWidth: 1280, scrollHeight: 823, width: 1280, height: 823 }
+  const at = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
+  expect(kehikkoFits(canvas, [at(8, 40, 640, 792), at(648, 40, 1272, 792)], still)).toEqual([])
+  /* Edge to edge, and a pixel over (sub-pixel rounding), still fits. */
+  expect(kehikkoFits(canvas, [at(0, 32, 1280, 800), at(-1, 31, 1281, 801)], still)).toEqual([])
+  const over = kehikkoFits(canvas, [at(8, 40, 640, 792), at(8, 40, 640, 802)], still)
+  expect(over.map((one) => one.at)).toEqual([1])
+  expect(over[0]?.detail).toContain('2px past its bottom')
+  expect(kehikkoFits(canvas, [at(-4, 40, 1290, 792)], still)[0]?.detail).toContain('4px past its left, 10px past its right')
+  /* 0.20.0: every container the whole width, one under the other, past the bottom of the canvas. */
+  expect(kehikkoFits(canvas, [at(8, 40, 1272, 792), at(8, 800, 1272, 1552)], still).map((one) => one.at)).toEqual([1])
+  /* The document scrolling, down or across, by more than a pixel. */
+  expect(kehikkoFits(canvas, [], { ...still, scrollHeight: 900 })).toEqual([{ at: -1, detail: 'the document scrolls: 1280×900 in a 1280×823 window' }])
+  expect(kehikkoFits(canvas, [], { ...still, scrollWidth: 1282 }).map((one) => one.at)).toEqual([-1])
+  expect(kehikkoFits(canvas, [], { ...still, scrollHeight: 824 })).toEqual([])
+})
+
+test('kehikko-fits, on a page: the containers of the canvas are read, a job inside one is not, and the document is', () => {
+  const doc = page(
+    '<main data-canvas><div class="react-grid-layout"><div class="react-grid-item"><div data-module="a">A <div data-testid="step-progress" data-module="a"></div></div></div><div class="react-grid-item"><div data-module="b">B</div></div></div></main>',
+  )
+  const box = (el: Element | null, left: number, top: number, right: number, bottom: number) => {
+    const rect = { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top }
+    Object.assign(el as Element, { getBoundingClientRect: () => rect, getClientRects: () => [rect] })
+  }
+  const main = doc.querySelector('main')
+  box(main, 0, 32, 1024, 768)
+  Object.defineProperties(main, { clientWidth: { value: 1024 }, clientHeight: { value: 736 }, clientLeft: { value: 0 }, clientTop: { value: 0 } })
+  box(doc.querySelector('[data-module="a"]'), 8, 40, 500, 760)
+  /* The job's bar lies outside, and is not a container: only its container is judged. */
+  box(doc.querySelector('[data-testid="step-progress"]'), 8, 900, 500, 960)
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 760)
+  const fits = () => checkUi(doc, { layout: true }).filter((one) => one.rule === 'kehikko-fits')
+  expect(fits()).toEqual([])
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 1500)
+  expect(fits().map((one) => one.who)).toEqual(['div "B"'])
+  expect(fits()[0]?.where).toContain('data-module="b"')
+  /* A container in the person's hand is judged where it lands. */
+  doc.querySelector('.react-grid-layout')?.classList.add('in-motion')
+  expect(fits()).toEqual([])
+  doc.querySelector('.react-grid-layout')?.classList.remove('in-motion')
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 760)
+  Object.defineProperty(doc.documentElement, 'scrollHeight', { value: 2000 })
+  expect(fits().map((one) => one.where)).toEqual(['document'])
+  /* A page with no kehikko (a module's own page opened in a window) is a document of its own. */
+  main?.removeAttribute('data-canvas')
+  expect(fits()).toEqual([])
 })

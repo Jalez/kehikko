@@ -75,14 +75,13 @@ import { withMode, type ClickEvent, type ShowRows } from './shared/rows.ts'
 import { watchClicks } from './host/rowClicks.ts'
 import { NO_HEADERS, type Headers } from './shared/header.ts'
 import type { PressNote } from './canvas/HeaderMenus.tsx'
-import { rowHeightFor } from './shared/fit.ts'
+import { rowsFor } from './shared/fit.ts'
 import { useAppearance, useDrawnTheme } from './host/appearanceStore.ts'
 import { useTrackerReading } from './app/useTrackerReading.ts'
 import { useAgentMarks } from './app/useAgentMarks.ts'
 import { useDialogs } from './app/useDialogs.ts'
 import { ModuleDialogs } from './app/ModuleDialogs.tsx'
 import { samePlacements, useDragResize } from './app/useDragResize.ts'
-import { MARGIN } from './app/CanvasGrid.tsx'
 import { CanvasSurface } from './app/CanvasSurface.tsx'
 import { focusContainer, showLanded, useArrivals } from './app/landed.ts'
 import { useLaid } from './app/useLaid.ts'
@@ -124,7 +123,7 @@ import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from '
  * where it was dropped would feel broken on a machine that is not busy at all.
  */
 
-/* The grid's gaps, `MARGIN`, are beside the grid, in `app/CanvasGrid.tsx`. */
+/* The grid's gaps, `MARGIN`, are beside the grid, in `app/CanvasGrid.tsx`; between rows they give way on a short window (`rowsFor`). */
 
 /* How tall a folded container is, in grid rows, is `FOLDED_ROWS` in
    `shared/columns.ts`, beside the floor a neighbour may be squeezed to — the two
@@ -326,7 +325,7 @@ export function App() {
    * that this depends on nothing the layout can change, and is the only
    * conversion that gives a module the height it actually asked for.
    */
-  const rowHeight = useMemo(() => rowHeightFor({ room, gap: MARGIN[1] }), [room])
+  const { rowHeight, rowGap } = useMemo(() => rowsFor(room), [room])
 
   /* The kehikot, from the server and back: the first read, the writes, the open kehikko and project
      remembered and reported, and the stream of news. See `app/useCanvases.ts`. */
@@ -528,7 +527,7 @@ export function App() {
     change,
     twoRowsFor,
     rowHeight,
-    rowGap: MARGIN[1],
+    rowGap,
     remeasure,
     settle,
     writer,
@@ -1063,7 +1062,7 @@ export function App() {
   const containers = placements
 
   /* A fold's glide, and the arrangement as the grid is given it with how tall each container may become: `app/useLaid.ts`. */
-  const laid = useLaid({ openId, containers, glide, pulling })
+  const { laid, onLayout } = useLaid({ openId, containers, glide, pulling, rowHeight, rowGap, width, onLayoutChange })
   const placed = placements.map((p) => p.i)
 
   /* Where a new container landed, ringed and brought into view: `useArrivals` in `app/landed.ts`. */
@@ -1284,7 +1283,7 @@ export function App() {
   })
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-screen flex-col overflow-hidden" data-shell="">
       <Bar
         registry={registry}
         open={open}
@@ -1350,12 +1349,11 @@ export function App() {
         open={open}
         calm={calm}
         width={width}
-        openId={openId}
         moving={moving}
         gliding={gliding}
         laid={laid}
-        rowHeight={rowHeight}
-        onLayoutChange={onLayoutChange}
+        rowHeight={rowHeight} rowGap={rowGap}
+        onLayoutChange={onLayout}
         gestures={gestures}
         containers={containers}
         framings={framings}

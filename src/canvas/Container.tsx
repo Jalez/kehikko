@@ -14,7 +14,8 @@ import { standingOf } from '@/host/coverFit.ts'
 import { frameEntriesOf, helpEntriesOf, type FrameParts } from './HeaderMenus.tsx'
 import { controlsOf, type ControlParts } from './HeaderControls.tsx'
 import { useFeedback } from './Feedback.tsx'
-import { layoutOf, modeFor, pinsFor } from '@/host/headerOffer.ts'
+import { FOLD_IN_MENU_BELOW, layoutOf, modeFor, pinsFor } from '@/host/headerOffer.ts'
+import { foldAct } from './FoldControl.tsx'
 import { noticeOf } from '@/host/standing.ts'
 import { foldDrawn, rowsHide, type ShowRows } from '@/shared/rows.ts'
 import { useState, useSyncExternalStore } from 'react'
@@ -200,6 +201,10 @@ export function Container({
     messages: messagesUse,
     move: moveSessions ? { onMove: () => setMoving(true) } : undefined,
     expand: expand && showing.kind === 'page' && !collapsed && !oneEpic ? expand : undefined,
+    fold:
+      width !== null && width < FOLD_IN_MENU_BELOW
+        ? { ...foldAct({ collapsed, tiled, makes: collapseMakes, foldedBy, rows: foldRows === 2 && footerDrawn ? 2 : 1, onCollapse, onTile }), shut: collapsed || tiled }
+        : undefined,
     standing: collapsed && standing ? standingRows(standing, pressing, () => onCollapse(false)) : undefined,
     controls: controlParts,
     reload: {

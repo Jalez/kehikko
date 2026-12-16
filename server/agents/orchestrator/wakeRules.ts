@@ -32,6 +32,8 @@ export const QUIET_MS = 20_000
 export const HOLD_MOST_MS = 60_000
 /** The same line said within this is said once. */
 export const SAME_NEWS_MS = 10 * 60_000
+/** A heartbeat says only a line no wake said in this long (in memory: a restart may say one again). */
+export const HEARD_MS = 24 * 60 * 60_000
 
 /** Rule 1: a run the parent started itself (depth 1) and has not closed. */
 export const ofItsBudget = (row: Pick<StartRow, 'id' | 'depth'>, closed: ReadonlySet<number>): boolean => row.depth <= 1 && !closed.has(row.id)
@@ -126,11 +128,23 @@ export class WakeFold {
     return at !== undefined && now - at < SAME_NEWS_MS
   }
 
+  /**
+   * What a heartbeat may say: the facts no wake said in the last `HEARD_MS`. A finished turn stays standing while its
+   * session sits idle, so without this every heartbeat said it again, one every 30 minutes.
+   */
+  unheard(parent: number, facts: readonly DigestFact[], now: number): DigestFact[] {
+    const said = this.#said.get(parent)
+    return facts.filter((fact) => {
+      const at = said?.get(lineOf(fact))
+      return at === undefined || now - at >= HEARD_MS
+    })
+  }
+
   /** A wake was sent with these facts: what waited is let go, and its lines are kept as said. */
   sent(parent: number, facts: readonly DigestFact[], now: number): void {
     this.#pending.delete(parent)
     const said = this.#said.get(parent) ?? new Map<string, number>()
-    for (const [line, at] of said) if (now - at >= SAME_NEWS_MS) said.delete(line)
+    for (const [line, at] of said) if (now - at >= HEARD_MS) said.delete(line)
     for (const fact of facts) said.set(lineOf(fact), now)
     this.#said.set(parent, said)
   }

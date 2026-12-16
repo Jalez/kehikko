@@ -49,7 +49,7 @@ export function Section({ which, answer, onChange }: { which: SectionKey; answer
         {status.problems.length ? (
           <section aria-labelledby="settings-problems" className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3">
             <h4 id="settings-problems" className="flex items-center gap-2 text-sm font-medium">
-              <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+              <AlertTriangle className="size-4 text-amber-800 dark:text-amber-400" aria-hidden />
               Left alone
             </h4>
             <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed">

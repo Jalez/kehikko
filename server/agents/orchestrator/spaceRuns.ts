@@ -54,6 +54,8 @@ export interface SpaceRunsDeps {
   orchestration: Pick<Orchestration, 'of' | 'takeBack'>
   /** What the watcher's last look read of a run, by its start's id (`OrchestratorWatcher.runState`); undefined: not looked at yet. */
   runState(project: number, start: number): StepRunState | undefined
+  /** Whether that look read a run stalled for its quiet (`OrchestratorWatcher.stalled`, #965): not at work. */
+  stalled?(project: number, start: number): boolean
   /** The project this host holds at a folder, or null. */
   projectAt(root: string): Project | null
   /** Every project this host holds (and can find on disk): what `everywhere` reads. */
@@ -178,7 +180,7 @@ export class SpaceRuns {
 
   /** The parents' budget under `top` (`budgetOf`): its counted runs and its starts this hour. No parent's own share is read here. */
   #budget(project: number, top: readonly string[]): Budget {
-    return budgetOf(this.deps.starts, { project, parent: 0, top, now: this.deps.store.now() }, (start) => this.deps.runState(project, start))
+    return budgetOf(this.deps.starts, { project, parent: 0, top, now: this.deps.store.now() }, (start) => this.deps.runState(project, start), (start) => this.deps.stalled?.(project, start) ?? false)
   }
 
   /** Who queued a start: the parent space's conversation as last seen acting there. */

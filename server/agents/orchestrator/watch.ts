@@ -33,6 +33,8 @@ import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
 import { budgetOf } from './budget.ts'
+import { RunStalls, quietStalled } from './quietRuns.ts'
+import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
@@ -109,6 +111,7 @@ export interface RunLook {
   change?: 'open' | 'merged' | 'closed' | null
   /** The branch it works on, when the host knows. */
   branch?: string | null
+  heard?: number | null // when anything was last heard of a run said to work (`heardOf`, #965)
 }
 
 /** A link between spaces as the watcher reads it, with its stacked mark. */
@@ -226,25 +229,13 @@ const terminalOutcome = (row: StartRow): boolean => row.outcome === 'failed'
 const settled = (row: StartRow, look: RunLook | undefined): boolean => terminalOutcome(row) || look?.turn === 'done' || look?.change === 'merged' || look?.change === 'closed'
 const RUN_WAITS_OF: Record<NonNullable<RunLook['waits']>, RunWaits> = { permission: 'permission', answer: 'answer', decision: 'decision' }
 
-/** A space's names, root first, as the person wrote them, each with its id. */
-function namedPath(tree: readonly SpaceNode[], ids: readonly string[]): { id: string; name: string }[] {
-  const out: { id: string; name: string }[] = []
-  let level: readonly SpaceNode[] = tree
-  for (const id of ids) {
-    const node = level.find((one) => one.id === id)
-    out.push({ id, name: node?.name ?? id })
-    level = node?.children ?? []
-  }
-  return out
-}
-
 export class OrchestratorWatcher {
   readonly repeats = new RepeatTurns()
   readonly #timers = new Map<string, unknown>()
   readonly #looking = new Map<number, Promise<Looked[]>>()
   readonly #again = new Set<number>()
-  /** Since when a run's state has been unknown: stalled after `STALLED_MS`. In memory; a restart counts afresh. */
-  readonly #unknownSince = new Map<number, number>()
+  /** Which runs stalled, and the person's line for each (`quietRuns.ts`). */
+  readonly #stalls = new RunStalls()
   /** Wakes in a row with no act after them, and when it last acted, by parent. */
   readonly #idle = new Map<number, number>()
   readonly #actedAt = new Map<number, number>()
@@ -339,7 +330,10 @@ export class OrchestratorWatcher {
   }
 
   /** What the latest look read of one run, by its start's id; undefined when no look has read it (`budget.ts`). */
-  runState = (project: number, start: number): StepRunState | undefined => [...(this.#runs.get(project)?.values() ?? [])].map((seen) => seen.looks.get(start)).find((look) => look !== undefined)?.state
+  runState = (project: number, start: number): StepRunState | undefined => this.#lookOf(project, start)?.state
+  /** Whether the latest look read a run stalled for its quiet now (#965, `quietRuns.ts`): it does not count at work. */
+  stalled = (project: number, start: number): boolean => quietStalled(this.#lookOf(project, start), this.#now())
+  #lookOf = (project: number, start: number): RunLook | undefined => [...(this.#runs.get(project)?.values() ?? [])].map((seen) => seen.looks.get(start)).find((look) => look !== undefined)
 
   /* ---- stacked starts ---- */
 
@@ -407,6 +401,7 @@ export class OrchestratorWatcher {
     if (!project || this.deps.rule() === 'never') {
       this.#clear(`poll:${projectId}`)
       this.#next.delete(projectId)
+      this.#stalls.items.delete(projectId)
       this.#report(projectId)
       return []
     }
@@ -424,6 +419,7 @@ export class OrchestratorWatcher {
       await this.#nextUp(project, row, next, reads)
     }
     this.#next.set(projectId, next)
+    this.#stalls.list(project, this.#runs.get(projectId)?.values() ?? [], this.deps.closed?.() ?? new Set(), this.#now(), (ids) => namedPath(tree, ids).map((one) => one.name).join(' › '))
     this.#report(projectId)
     /* The poll: only while some parent's business is open. */
     if (out.some((one) => one.open)) this.#set(`poll:${projectId}`, () => this.poke(projectId, 'poll'), ORCHESTRATION.LOOK_EVERY_MS)
@@ -461,6 +457,7 @@ export class OrchestratorWatcher {
     const closed = this.deps.closed?.() ?? new Set<number>()
     const mine = rows.filter((one) => ofItsBudget(one, closed))
     for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell)
+    this.#stalls.mark(store, row.id, mine, looks, now, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
     const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...child.ids]) ?? [] // by home path; listed ones too (#675)
@@ -642,16 +639,13 @@ export class OrchestratorWatcher {
     }
     if (!look) return
     if (look.state === 'working' || look.state === 'starting') {
-      this.#unknownSince.delete(row.id)
       untell.push(`run-finished:${row.id}`, ...(['permission', 'answer', 'decision'] as const).map((waits) => `run-waits:${row.id}:${waits}`))
     }
+    const stall = this.#stalls.of(row.id, look, now) // unknown too long, or said to work and quiet too long (#965)
+    if (stall === 'stalled') add({ ...base, kind: 'run-stalled', key: `run-stalled:${row.id}` }, fact)
+    else if (stall === 'heard') untell.push(`run-stalled:${row.id}`)
     if (look.state === 'waits') add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
     if (look.state === 'finished') add({ ...base, kind: 'run-finished', key: `run-finished:${row.id}` }, fact)
-    if (look.state === 'unknown') {
-      const since = this.#unknownSince.get(row.id) ?? now
-      this.#unknownSince.set(row.id, since)
-      if (now - since >= ORCHESTRATION.STALLED_MS) add({ ...base, kind: 'run-stalled', key: `run-stalled:${row.id}` }, fact)
-    } else this.#unknownSince.delete(row.id)
     if (look.turn === 'done') add({ ...base, kind: 'step-done', key: `step-done:${row.id}` }, fact)
     if (look.change === 'merged') add({ ...base, kind: 'change-merged', key: `change-merged:${row.id}` }, fact)
     if (look.change === 'closed') add({ ...base, kind: 'change-closed', key: `change-closed:${row.id}` }, fact)
@@ -736,7 +730,7 @@ export class OrchestratorWatcher {
     const settings = store.settings(project.id)
     const top = this.deps.orchestration.of(row.id)?.top ?? row.space
     /* The same count `read_orchestration` says, of what the limit governs (`budget.ts`, #689): from held state only. */
-    const budget = budgetOf(this.deps.starts, { project: project.id, parent: row.id, top, now }, (start) => this.runState(project.id, start))
+    const budget = budgetOf(this.deps.starts, { project: project.id, parent: row.id, top, now }, (start) => this.runState(project.id, start), (start) => this.stalled(project.id, start))
     const body = parentDigest({
       wake: n,
       facts,
@@ -769,7 +763,8 @@ export class OrchestratorWatcher {
       return null
     }
     this.#clear(`heart:${row.id}`)
-    return this.#paced(project, row, self, facts, true, now)
+    const unheard = this.#fold.unheard(row.id, facts, now) // Only what no wake said: never the same idle turn again.
+    return unheard.length ? this.#paced(project, row, self, unheard, true, now) : null
   }
 
   /** Its line in the Inbox past the hour's cap, said once per capped stretch (named by the oldest wake still counted, not by the clock's hour); the project's lines are sent whole. */
@@ -788,7 +783,7 @@ export class OrchestratorWatcher {
 
   /** The project's list said whole — the lines held at the hour's cap, then each parent's next up — when it changed. */
   #report(projectId: number): void {
-    const items = [...(this.#lines.get(projectId)?.values() ?? []), ...(this.#next.get(projectId)?.values() ?? [])]
+    const items = [...(this.#lines.get(projectId)?.values() ?? []), ...(this.#next.get(projectId)?.values() ?? []), ...(this.#stalls.items.get(projectId)?.values() ?? [])]
     const said = JSON.stringify(items)
     /* Nothing said yet is an empty list: a look with no line and no next up says nothing. */
     if ((this.#said.get(projectId) ?? '[]') === said) return

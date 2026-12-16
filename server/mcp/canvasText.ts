@@ -11,7 +11,6 @@ import { locationWords } from '../../src/shared/location.ts'
 import { coveredForScope, scopeOfContainer, type ContainerScope } from '../../src/shared/scope.ts'
 import { readSubject, spaceOfSubject, type Canvas, type Placement, type Subject } from '../projects/canvases.ts'
 import { belongsWords, lookingWords, sameAsLooking, type Here } from '../messages/doorPlaces.ts'
-import { readParts } from '../projects/holdings.ts'
 import { mutedIn } from '../messages/messageMutes.ts'
 import { MISSING_SAID, projectById, type Project } from '../projects/projects.ts'
 import { spacesUnreadSaid } from '../projects/spacesFile.ts'
@@ -120,7 +119,7 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
 }
 
 /** Where the conversation belongs and what the person is looking at; nothing for a reading with no place asked. */
-export function placeLines(placed: Placed | undefined): string[] {
+function placeLines(placed: Placed | undefined): string[] {
   if (placed?.here) return [belongsWords(placed.here), lookingWords(placed.here, placed.looking)]
   if (placed) return [placed.unrecorded ? unreadLine(placed.unrecorded) : UNPLACED_LINE]
   return []
@@ -175,7 +174,8 @@ function partsLines(project: Project | null, about: Pick<Subject, 'epic' | 'part
   if (!about?.epic) return []
   const lines = [`epic (older name of the top-level space, still accepted by tools): ${about.epic}.`]
   if (!project) return lines
-  const parts = readParts(project.path, about.epic) ?? []
+  /* The space's children as the tree has them now (moved in, renamed, or at the top with no epic file), not the epic file's list. */
+  const parts = (spaceTreeView(project.path).find((node) => node.id === about.epic)?.children ?? []).map((node) => ({ id: node.id, heading: node.name }))
   lines.push(...pickedPartsLines(about.epic, parts, about.parts, placedHere))
   return lines
 }

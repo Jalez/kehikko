@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, Pin, PinOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
+import { endsGesture } from '@/host/gestures.ts'
 import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
 import { Hint } from './Hint.tsx'
 import { HIT_AREA } from './Menu.tsx'
@@ -17,7 +18,9 @@ import { IconButton } from './IconButton.tsx'
  * newest first unless the person put them in another order (drag a row onto
  * another, or its arrows, or Alt+↑/↓). Picking one goes there as the person's
  * own pickers go; a pin whose project, kehikko, epic or parts are gone is
- * greyed with the reason and can still be unpinned (its button, or Delete).
+ * greyed with the reason, offers the nearest place that still stands ("Pin …
+ * instead", one press), and can still be unpinned (its button, or the ⌫ / Del
+ * key). Unpinning only takes the pin away: its words never say delete.
  *
  * With nothing pinned the menu is not drawn at all: only the Pin button shows.
  * On the strip it gives way first: "Pinned" and its count at 900 pixels and
@@ -29,11 +32,20 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
   const count = view.places.length
   const said = `${PINNED_SAYS.menu} — ${count}`
 
+  /* A reorder drag ends however the hand lets go: released outside the menu or the window, the window left, Escape. */
+  const held = dragging !== null
+  useEffect(() => (held ? endsGesture(window, () => setDragging(null)) : undefined), [held])
+
   /* Nothing pinned: no menu, no trigger, only the Pin button beside it. */
   if (count === 0) return null
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && view.onOpen()}>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        setDragging(null)
+        if (open) view.onOpen()
+      }}
+    >
       <Hint label={said} align="start">
         <DropdownMenuTrigger asChild>
           <Button
@@ -89,6 +101,7 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
                     event.preventDefault()
                     return
                   }
+
                   view.onGo(pin)
                 }}
                 onKeyDown={(event) => {
@@ -110,6 +123,22 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
                       {pin.stale ?? pin.note}
                     </span>
                   ) : null}
+                  {pin.stale && pin.instead ? (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      data-testid="pinned-instead"
+                      className="text-foreground mt-0.5 self-start text-[11px] underline underline-offset-2 whitespace-normal"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        view.onRepin(pin.id)
+                      }}
+                    >
+                      {PINNED_SAYS.instead(pin.instead.label)}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5">
                   <span className="hidden items-center gap-1.5 group-hover/row:inline-flex group-focus/row:inline-flex">
@@ -123,7 +152,7 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
                   <IconButton
                     look="bare"
                     label={PINNED_SAYS.unpinRow(pin.label)}
-                    shortcut="Delete"
+                    shortcut={PINNED_SAYS.unpinKey}
                     data-testid="pinned-unpin"
                     className={`text-muted-foreground hover:text-foreground relative ${HIT_AREA} shrink-0`}
                     onClick={(event) => {

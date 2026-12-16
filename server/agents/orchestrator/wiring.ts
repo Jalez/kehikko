@@ -3,7 +3,7 @@ import { linkKey, runStateOf, strictlyBelow, type ActivityItem, type AgentMessag
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
-import type { Here } from '../../messages/doorPlaces.ts'
+import { tokenUsedAt, type Here } from '../../messages/doorPlaces.ts'
 import type { Project } from '../../projects/projects.ts'
 import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
 import { eachStateNode, readSpaceStates } from '../../projects/spaceStates.ts'
@@ -15,6 +15,7 @@ import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
 import { blockedOf, withBlocked } from './runBlocked.ts'
+import { heardOf } from './quietRuns.ts'
 import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
 import { fromAConversation, onceEach, parentReader, senderSpace, subSpaceReports } from './subSpaceReports.ts'
@@ -187,7 +188,7 @@ export function stepRunLook(row: StartRow, status: StepsStatusResult | null | un
  * could not tell (#742, `runBlocked.ts`): never "stalled".
  */
 export async function runsOf(
-  w: Pick<WatchWiring, 'status' | 'facts'> & Partial<Pick<WatchWiring, 'entries'>> & Pick<WatchWiring, 'runningSaid'>,
+  w: Pick<WatchWiring, 'status' | 'facts'> & Partial<Pick<WatchWiring, 'entries' | 'db'>> & Pick<WatchWiring, 'runningSaid'>,
   project: Project,
   rows: readonly StartRow[],
   reads?: Map<string, Promise<unknown>>,
@@ -200,8 +201,19 @@ export async function runsOf(
     const look = out.get(row.id)
     const over = look?.state === 'finished' || look?.state === 'failed'
     if (!over && blockedOf(entries, row)) out.set(row.id, { ...look, state: 'waits', waits: 'permission' })
+    /* Said to work: when anything was last heard of it, for its quiet (#965, `quietRuns.ts`). */
+    else if (look?.state === 'working') out.set(row.id, { ...look, heard: heardOf(row, row.token && w.db ? safeUsed(w.db, row.token) : null, entries) })
   }
   return out
+}
+
+/** A token's last use, or null where the frame database holds no tokens (a test's). */
+function safeUsed(db: Database, token: string): number | null {
+  try {
+    return tokenUsedAt(db, token)
+  } catch {
+    return null
+  }
 }
 
 async function looksOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Project, rows: readonly StartRow[], reads?: Map<string, Promise<unknown>>): Promise<Map<number, RunLook>> {

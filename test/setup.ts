@@ -56,6 +56,8 @@ import {
   versionsDir,
 } from '../server/base/machineDirs.ts'
 import { carryLaunch } from './launched.ts'
+/* The shell's own launch is dropped first, by the preload before this one (`appEnv.ts`). */
+export { APP_ENV_PREFIXES } from './appEnv.ts'
 
 /* Read once, before any test can set `HOME` to something else. */
 const REAL_HOME = realpathSync(homedir())
@@ -97,12 +99,15 @@ const LOCATIONS: ReadonlyArray<{ variable: string; scratch: string; resolved: ()
   { variable: 'CLAUDE_CONFIG', scratch: join(SCRATCH, 'claude.json'), resolved: () => claudeSkillsDir() },
 ]
 
+
 function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
   /* And no test asks GitHub for the official module list (`officialSource.ts`). */
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
-/* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
-process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
+  /* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
+  process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
+  /* The desktop shell's restart request is a file it watches (`server.ts`): a test's host writes a scratch one, never the app's. */
+  process.env.KEHIKKO_RESTART_FILE = join(SCRATCH, 'restart-request')
   /* Nor for the update feed (`updateFeed.ts`). */
   process.env.KEHIKOT_UPDATE_FEED = 'off'
   /* Nor for the app tags that say which protocol each Kehikot shipped (`appProtocols.ts`). */

@@ -1,0 +1,2 @@
+- `set_my_place`, `jump` and `read_canvas` read the older `epic` and `parts` against the tree of spaces: a space moved to the top (with no epic of its own) is a top-level space, and a space's sub-spaces are the ones under it now.
+- Inbox items in a moved space stay open and are named as the space is called now; one in a removed space closes as gone.

@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  * In a process of its own, for the reason `parts-pressed.test.tsx` gives.
  */
 const inChild = process.env.PINNED_DOM === '1'
-const TESTS = 9
+const TESTS = 10
 
 if (!inChild) {
   test('the pinned places menu and the Pin button, in a process of their own', () => {
@@ -59,10 +59,12 @@ beforeAll(async () => {
   ;({ usePinnedPlaces } = await import('../src/canvas/usePinnedPlaces.ts'))
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      const edit = JSON.parse(String(init.body)) as { pin?: PinTarget; unpin?: number; order?: number[] }
+      const edit = JSON.parse(String(init.body)) as { pin?: PinTarget; unpin?: number; repin?: number; order?: number[] }
       posted.push(edit)
       if (edit.pin) store = [{ id: nextId++, target: edit.pin, label: 'Pinned here', stale: null, note: null }, ...store]
       if (edit.unpin) store = store.filter((one) => one.id !== edit.unpin)
+      if (edit.repin)
+        store = store.map((one) => (one.id === edit.repin && one.instead ? { id: one.id, target: one.instead.target, label: one.instead.label, stale: null, note: null } : one))
       if (edit.order) store = edit.order.flatMap((id) => store.filter((one) => one.id === id))
     }
     return new Response(JSON.stringify({ pinned: store }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -173,6 +175,29 @@ describe.if(inChild)('the menu', () => {
     expect(posted).toEqual([{ unpin: 3 }])
     expect(went).toEqual([])
     expect(trigger()).toBeNull()
+  })
+
+  test('a pin whose space is gone offers the nearest place, and its unpin never says delete', async () => {
+    const root: PinTarget = { project: 1, kehikko: 'wide', epic: null, scope: 'project', parts: [] }
+    const { went } = await mount(A, [
+      { id: 5, target: A, label: 'CS-DEGREE › thesis › methods · Wide', stale: 'The space methods is gone.', note: null, instead: { target: { ...A, parts: [] }, label: 'CS-DEGREE › thesis · Wide' } },
+      { id: 6, target: B, label: 'Paper › Draft · Main', stale: 'The space Draft is gone.', note: null, instead: { target: root, label: 'Paper › Root · Main' } },
+    ])
+    await openMenu()
+    const unpin = row(5).querySelector('[data-testid="pinned-unpin"]') as HTMLElement
+    await act(async () => unpin.focus())
+    await settle()
+    const tip = [...document.querySelectorAll('[role="tooltip"], [data-slot="tooltip-content"]')].map((el) => el.textContent ?? '').join(' ')
+    expect(tip).toContain('Unpin CS-DEGREE › thesis › methods · Wide (⌫ / Del)')
+    expect(tip).not.toMatch(/delete/i)
+    const instead = row(5).querySelector('[data-testid="pinned-instead"]') as HTMLElement
+    expect(instead.textContent).toBe('Pin CS-DEGREE › thesis · Wide instead')
+    await press(instead)
+    await settle()
+    expect(posted).toEqual([{ repin: 5 }])
+    expect(went).toEqual([])
+    expect(row(5).getAttribute('aria-disabled')).toBeNull()
+    expect(row(5).querySelector('[data-testid="pinned-row-label"]')?.textContent).toBe('CS-DEGREE › thesis · Wide')
   })
 
   test('a pin with some parts gone says so and still goes to the rest', async () => {

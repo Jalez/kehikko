@@ -32,6 +32,7 @@ import {
   row,
   closerLink,
   etags,
+  type HttpGet,
   type Probe,
   UNKNOWN,
   spell,
@@ -238,7 +239,7 @@ export function noteKind(note: Record<string, unknown>): LastActivityKind | null
 }
 
 /** What a note says beyond its kind (protocol 2.66.0): a review's verdict, a push's commits, a diff comment's place. */
-export function noteDetail(note: Record<string, unknown>, kind: LastActivityKind): Pick<TrackerActivity, 'verdict' | 'commits' | 'path' | 'line'> {
+function noteDetail(note: Record<string, unknown>, kind: LastActivityKind): Pick<TrackerActivity, 'verdict' | 'commits' | 'path' | 'line'> {
   const body = str(note.body).trim().toLowerCase()
   if (kind === 'review') return /^approved this merge request/.test(body) ? { verdict: 'approved' } : /^requested changes/.test(body) ? { verdict: 'changes' } : {}
   if (kind === 'commit') {
@@ -651,8 +652,8 @@ interface GitlabClient {
   noPeople: Map<string, number>
 }
 
-function gitlabClient(run: Runner, clock: () => number, pace: Pace): GitlabClient {
-  return { clock, pace, timed: pace.runner(run, clock), probes: etags(), noPeople: new Map() }
+function gitlabClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet): GitlabClient {
+  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http), noPeople: new Map() }
 }
 
 const glab = (gl: GitlabClient, args: string[], source: Source) => gl.timed(['glab', 'api', '--hostname', source.host, ...args], source.host)
@@ -665,7 +666,7 @@ const peopleAsked = (gl: GitlabClient, host: string) => {
 /** One conditional GET of a project's collection, newest updated first; its ETag kept per address. */
 /* Kept per reading (`Adapter.changed`): `reader` is the project whose reading asks. */
 const probe = (gl: GitlabClient, source: Source, path: string, reader = '') =>
-  gl.probes.ask((argv) => gl.timed(argv, source.host), ['glab', 'api', '--hostname', source.host, path], `${reader}|${source.host}|${path}`)
+  gl.probes.ask((argv) => gl.timed(argv, source.host), ['glab', 'api', '--hostname', source.host, path], `${reader}|${source.host}|${path}`, { tool: 'glab', host: source.host, path })
 
 /**
  * One REST collection, newest first, page by page until it runs out or
@@ -1047,8 +1048,8 @@ async function itemExtras(gl: GitlabClient, source: Source, one: TrackerRow): Pr
 }
 
 /** The GitLab adapter: the parts above, over one client. */
-export function gitlabAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace()): Adapter {
-  const gl = gitlabClient(run, clock, pace)
+export function gitlabAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet): Adapter {
+  const gl = gitlabClient(run, clock, pace, http)
   return {
     changed: (source, reader) => changed(gl, source, reader),
     me: (host) => me(gl, host),

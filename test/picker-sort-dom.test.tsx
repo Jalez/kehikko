@@ -140,6 +140,10 @@ describe('the sort switch in each dropdown', () => {
     await press(choice('A–Z'))
     expect(choice('A–Z').getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[role="status"]')?.textContent).toBe('projects ordered alphabetical')
+    /* Said outside the menu: a menu holds only its items and their groups (`owned-roles`, docs/ui-rules.md). */
+    expect(document.querySelector('[role="status"]')!.closest('[role="menu"]')).toBeNull()
+    const { checkUi } = await import('./ui/invariants.js')
+    expect(checkUi(document, { layout: false }).filter((one) => one.rule === 'owned-roles').map((one) => one.where)).toEqual([])
   })
 
   test('a change the host refuses goes back, and does not throw into the page', async () => {

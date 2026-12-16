@@ -1,0 +1,426 @@
+{
+  "about": "The scoreboard’s budgets: a ceiling for every number the other spaces improve. CI holds each, and each only goes down (dev/scoreboard/budgets.mjs; the board in docs/scoreboard.md). A space that makes a number better lowers its max here, with a line of history, in the same pull request. Never raise one, never remove one.",
+  "fileLimitKb": 64,
+  "budgets": [
+    {
+      "id": "memory-total",
+      "name": "Memory, every process at rest (host, module host, modules)",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "idleRssMb",
+      "max": 312.43,
+      "set": {
+        "value": 292.43,
+        "noise": 20,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 312.43,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "memory-process",
+      "name": "Memory, the biggest process",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "processRssMaxMb",
+      "max": 160.5,
+      "set": {
+        "value": 140.5,
+        "noise": 20,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; the module host with 7 Workers"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 160.5,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "memory-worker",
+      "name": "Memory, the biggest Worker’s heap",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "workerHeapMaxMb",
+      "max": 4.7,
+      "set": {
+        "value": 3.7,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; 7 Workers, 20.2 MB together"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 4.7,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "idle-wakes",
+      "name": "Idle wakes a minute, every process (Linux)",
+      "unit": "/min",
+      "source": "bench",
+      "reading": "idleWakesPerMin",
+      "max": 1452.44,
+      "set": {
+        "value": 1262.99,
+        "noise": 189.45,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1452.44,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "first-frame",
+      "name": "Cold start to the first frame (first module page answered)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "firstFrameMs",
+      "max": 613,
+      "set": {
+        "value": 533,
+        "noise": 80,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, the slowest of 5 gate runs of unchanged code (main 2026-12-15..16 and #914: 569–909 ms up, 333–533 ms first frame; runners come in two speeds)"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 613,
+          "why": "the first budget: the slowest runner seen and its noise"
+        }
+      ]
+    },
+    {
+      "id": "open-kehikko-up",
+      "name": "Cold start to the open kehikko up",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "openKehikkoUpMs",
+      "max": 1045,
+      "set": {
+        "value": 909,
+        "noise": 136,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, the slowest of 5 gate runs of unchanged code (main 2026-12-15..16 and #914: 569–909 ms up, 333–533 ms first frame; runners come in two speeds)"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1045,
+          "why": "the first budget: the slowest runner seen and its noise"
+        }
+      ]
+    },
+    {
+      "id": "loop-holds",
+      "name": "Event-loop holds over 100 ms (cold start and idle)",
+      "unit": "holds",
+      "source": "bench",
+      "reading": "loopHolds",
+      "max": 1,
+      "set": {
+        "value": 0,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; noise: one hold on a shared runner"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "loop-hold-worst",
+      "name": "The longest event-loop hold",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "loopHoldWorstMs",
+      "max": 150,
+      "set": {
+        "value": 0,
+        "noise": 150,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; a hold is said from 100 ms, so 150 allows one short one"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 150,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "page-bundle",
+      "name": "The page’s first load, gzip",
+      "unit": "KB",
+      "source": "bench",
+      "reading": "pageGzipKb",
+      "max": 555.25,
+      "set": {
+        "value": 554.25,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #942 on main 420ef005 (after #920, which carried the cut)"
+      },
+      "owner": "PERFORMANCE › Canvas rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 555.67,
+          "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 555.25,
+          "why": "react-grid-layout imported from its own file, without WidthProvider and its ResizeObserver polyfill (-3.27 KB, landed with #920; the bar's fold added 1.59 KB)"
+        }
+      ]
+    },
+    {
+      "id": "message-read",
+      "name": "A project’s messages read by a module (all kept)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "messageReadMs",
+      "max": 0.319,
+      "set": {
+        "value": 0.255,
+        "noise": 0.064,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.189–0.255; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.319,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "message-unread",
+      "name": "A project’s unread messages, asked by a module",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "messageUnreadMs",
+      "max": 0.171,
+      "set": {
+        "value": 0.137,
+        "noise": 0.034,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.095–0.137; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.171,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "status-repeat",
+      "name": "An answer asked again with nothing new (steps.status, 50 steps)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "statusRepeatMs",
+      "max": 0.021,
+      "set": {
+        "value": 0.017,
+        "noise": 0.004,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.011–0.017; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.021,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "large-files",
+      "name": "Files over 64 KB",
+      "unit": "files",
+      "source": "static",
+      "reading": "largeFiles",
+      "max": 7,
+      "set": {
+        "value": 7,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "git ls-files of main, code and docs (no lock files, fixtures or pictures)"
+      },
+      "owner": "CODE HEALTH",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 7,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-lines",
+      "name": "Lines in a copy (8-line runs, server/ src/ dev/)",
+      "unit": "lines",
+      "source": "static",
+      "reading": "duplicateLines",
+      "max": 1521,
+      "set": {
+        "value": 1547,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "dev/scoreboard/static.ts on main"
+      },
+      "owner": "CODE HEALTH",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1547,
+          "why": "the first budget: today’s number"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 1521,
+          "why": "the switch drives share one probe (dev/switch-counts.mjs), and the grid’s props are no longer a copy of the page’s"
+        }
+      ]
+    },
+    {
+      "id": "ui-allowed",
+      "name": "UI invariant violations allowed",
+      "unit": "violations",
+      "source": "static",
+      "reading": "uiAllowed",
+      "max": 37,
+      "set": {
+        "value": 37,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "test/ui/allowlist.json on main"
+      },
+      "owner": "UI IMPROVEMENTS › UI invariants",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 37,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "door-tokens",
+      "name": "Tokens every agent session is given by the host door",
+      "unit": "tokens",
+      "source": "static",
+      "reading": "doorTokens",
+      "max": 39654,
+      "set": {
+        "value": 39654,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "test/fixtures/mcp-tool-list.json, 4 bytes a token"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 39654,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "wake-tokens",
+      "name": "Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed)",
+      "unit": "tokens/h",
+      "source": "static",
+      "reading": "wakeTokensPerHour",
+      "max": 2214294,
+      "set": {
+        "value": 2214294,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "6.64 wakes an hour × 333 k tokens a wake"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 2214294,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "ci-wall",
+      "name": "CI running time (ci, push to main, median of 10; waiting for a runner left out)",
+      "unit": "min",
+      "source": "ci",
+      "reading": "ciWallMin",
+      "max": 11.88,
+      "set": {
+        "value": 9.88,
+        "noise": 2,
+        "on": "2026-12-16",
+        "where": "GitHub runs of ci.yml on main, 2026-12-16: the time some job ran (dev/scoreboard/ciWall.mjs); the runner wait, 9.7 min median and 38 at worst, is said as ciQueueMin and not held"
+      },
+      "owner": "GREEN MAIN",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 17.05,
+          "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 11.88,
+          "why": "measured as the time a job ran, not the time waiting for a runner (24.1 min with it); ci itself runs in 9.9 after the test shards"
+        }
+      ]
+    }
+  ],
+  "files": {
+    "CLAUDE.md": 188416,
+    "server/server.ts": 172032,
+    "test/service-calls.test.ts": 81920,
+    "server/trackers/reading.ts": 81920,
+    "src/App.tsx": 73728,
+    "docs/README.md": 69632,
+    "test/space-checkout.test.ts": 69632
+  }
+}

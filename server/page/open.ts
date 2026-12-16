@@ -180,6 +180,16 @@ export class Openness {
   }
 
   /**
+   * Every kehikko a page has its stream open on right now: a screen somebody is looking at, not one that only said so
+   * once. A page lets go of its stream while it is hidden (`resting`), and a page's word alone stays believed for half
+   * a day (`STALE_MS`), so this is the narrower answer, for what should run only while somebody is actually there
+   * (the trackers' peek, `server/trackers/peek.ts`).
+   */
+  streaming(): number[] {
+    return [...new Set([...this.#streams.values()].map((claim) => claim.kehikko))]
+  }
+
+  /**
    * What each page has open, one answer per page, newest claim winning.
    *
    * Per PAGE and not per claim, because a page mid-switch holds a post for the

@@ -14,16 +14,16 @@ import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, readCare } from './projects/checkoutCare.ts'
+import { MergedWorktrees } from './projects/clearMerged.ts'
 import { pullOf } from './projects/finishWorktrees.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { Steer } from './agents/orchestrator/steer.ts'
-import { followPaths } from './projects/followPaths.ts'
+import { spaceFollowers } from './projects/followSpaces.ts'
 import { LinkMarks } from './projects/linkMarks.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
-import { followSpaceLinks } from './projects/spaceLinks.ts'
 import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
@@ -40,6 +40,7 @@ import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
 import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { Nudges } from './trackers/nudge.ts'
 import { refsOf } from './trackers/spaceRefs.ts'
 import { desks, json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
@@ -79,7 +80,6 @@ import { ensureKnown, known } from './projects/known.ts'
 import {
   databaseFile,
   epicFromKehikot,
-  followSubjects,
   listCanvases,
   open,
   readSubject,
@@ -115,7 +115,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { decidingDesk } from './messages/decisionAnswers.ts'
+import { decidingDesk, unshownTeller } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -128,10 +128,12 @@ import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
 import { CONTENT_MESSAGES, CONTENT_SPACES, CONTENT_SPACES_EVERYWHERE, CONTENT_STEP_RECORD, nodeAt, type ParentMark } from 'kehikot-module-protocol'
+import { spacesMovedBy } from './agents/orchestrator/spacesMoved.ts'
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
-import { BY as HOST_BY, RETIRED_INBOX_MODULE, retiredOffer, retiredStill } from './modules/retired.ts'
+import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
+import { machineHome, sayOnce } from './inbox/machineHome.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
@@ -400,33 +402,8 @@ const stepSpaces = new SpacePlanKeys(db)
 const linkMarks = new LinkMarks(db)
 /* The spaces the person finished, folded away until reopened, follow the space too. `checkoutCare.ts`. */
 const finishedSpaces = new FinishedSpaces(db)
-setSpaceChanges((root, change) => {
-  try {
-    spaceCheckoutRows.follow(root, change)
-  } finally {
-    try {
-      spaceKehikot.follow(root, change)
-    } finally {
-      try {
-        stepSpaces.follow(root, change)
-      } finally {
-        /* The project's links between spaces follow too, and their marks with them. `spaceLinks.ts`. */
-        const said = followSpaceLinks(root, change)
-        const uid = listProjects(db).find((one) => one.path === root)?.uid
-        if (uid && (said.removed.length || said.moved.length)) linkMarks.follow(uid, said)
-        /* The spaces the person finished follow too. `checkoutCare.ts`. */
-        if (uid) finishedSpaces.follow(uid, change)
-        /* And a project standing in a moved space stands in it where it is now. `followSubjects` in `canvases.ts`. */
-        for (const id of followSubjects(db, root, change)) keep(db, id)
-        /* A parent space's row (its switches, log, limits) and the starts made in a space follow it too. `followPaths.ts`. */
-        for (const one of listProjects(db).filter((project) => project.path === root)) {
-          followPaths(db, 'space_parents', one.id, change, true)
-          followPaths(db, 'agent_starts', one.id, change, false)
-        }
-      }
-    }
-  }
-})
+/* What is kept of a space by its path follows its moves and removals, whoever edits the tree. `followSpaces.ts`. */
+setSpaceChanges(spaceFollowers(db, { checkouts: spaceCheckoutRows, kehikot: spaceKehikot, planKeys: stepSpaces, linkMarks, finished: finishedSpaces }))
 const spaceCheckouts = new SpaceCheckouts({
   rows: spaceCheckoutRows,
   projectById: (id) => projectById(db, id),
@@ -500,9 +477,15 @@ const jobSteps = new JobSteps({ changed: () => wakes.stepsChanged() })
 let tellNews: (project: number, place: { epic: string; parts?: string[] }, body: string) => void = () => {}
 /* The notice board's desk, below, for the same reason: what a reading says closed ends the notices about it. */
 let noticesOnRead: (project: number) => void = () => {}
+/* Finish's desk, below: a reading that says a pull request merged removes its worktree when that is safe (`clearMerged.ts`). */
+let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
+  /* Each probe one request in this process, not a `gh` or `glab` process (`peek.ts`); the CLI when that cannot be. */
+  inProcess: true,
   told: (root, signal) => {
+    /* A project read once is heard from then on: its own push or fetch reads it at once (`nudge.ts`). */
+    void nudges.follow(root)
     for (const project of listProjects(db)) {
       if (project.path === root) wakes.trackerChanged(project.id, signal)
     }
@@ -521,11 +504,14 @@ const trackers = new Trackers({
       /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
       for (const one of out.news) tellNews(project.id, one.place, one.body)
       noticesOnRead(project.id)
+      mergedOnRead(project.id)
     }
     /* Who the person is on each forge, kept for "You're mentioned in What's new". */
     forgeLogins.learned(me)
   },
 })
+/* A project's own push or fetch, heard in its repository's remote reflog: its sources read at once (`nudge.ts`). */
+const nudges = new Nudges({ run: account.run, nudge: (root) => because('tracker refresh: the repository moved', () => trackers.nudged(root)) })
 /* The person's login per forge, machine-wide: what tracker reads learned, else
    asked once through the reading's own adapter and kept. `forgeLogins.ts`. */
 const forgeLogins = new ForgeLogins(db, (tracker, host) => trackers.me(tracker, host))
@@ -658,20 +644,25 @@ const contentWatch = new ContentWatch({
   log: (line) => console.warn(line),
 })
 
-/** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
-function watchOpenProjects(): void {
-  const open = new Set(openness.every())
+/** The folders of the projects these kehikot are in. */
+function rootsOf(kehikot: readonly number[]): string[] {
+  const open = new Set(kehikot)
   const roots = new Set<string>()
   for (const canvas of listCanvases(db)) {
-    if (!open.has(canvas.id) || canvas.project === null) continue
-    const root = projectById(db, canvas.project)?.path
+    const root = open.has(canvas.id) && canvas.project !== null ? projectById(db, canvas.project)?.path : undefined
     if (root) roots.add(root)
   }
-  contentWatch.watching([...roots])
+  return [...roots]
+}
+/** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
+function watchOpenProjects(): void {
+  contentWatch.watching(rootsOf(openness.every()))
 }
 /* A page that moved to another project without reopening its stream is caught
    here rather than never. */
 setInterval(() => watchOpenProjects(), 60_000).unref?.()
+/* While a page's stream is open on a project, its trackers are peeked at once a minute, in-process (`Trackers.peek`). */
+setInterval(() => because('tracker peek: somebody is looking', () => rootsOf(openness.streaming()).forEach((root) => void trackers.peek(root).catch(() => {}))), 60_000).unref?.()
 
 /**
  * A project folder renamed or moved while this host runs is followed by
@@ -883,6 +874,16 @@ const github = githubGateway({
  * further down (`tagLister`, `builds`, `restarts`, `lastPresences`) is reached through functions, read
  * when it is used.
  */
+
+/**
+ * Where a line about this COMPUTER is said, once (`sayOnce`): the projects the person is looking at
+ * (`settingsProjects`, from the agent setup's wiring below), and before that is made, the first project there is.
+ */
+let machineWhere = (): readonly number[] => {
+  const first = listProjects(db).find((one) => !one.missing)
+  return first ? [first.id] : []
+}
+
 const {
   updatePlaces,
   spokenName,
@@ -904,6 +905,7 @@ const {
   proposals,
 } = catalogOf({
   db,
+  where: () => machineWhere(),
   hostDir: HOST_DIR,
   registered,
   presenceOf: (id) => lastPresences.get(id),
@@ -1525,12 +1527,9 @@ const anywayWorld: AnywayWorld = {
   answersAs: (url) => answersAs(url),
 }
 
-/** Said in every project's Inbox, by the host: a new version did not start and the one before runs again; a held restart goes. */
+/** Said by the host, ONCE (`sayOnce`: about this computer): a new version did not start and the one before runs again; a held restart goes. */
 function tellInboxes(sentence: string): void {
-  for (const project of listProjects(db)) {
-    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'done', refs: [] }, undefined, 'normal', 'host')
-    wakes.inboxChanged(project.id, out.rev)
-  }
+  sayOnce({ inbox, where: () => machineWhere(), changed: (project, rev) => wakes.inboxChanged(project, rev) }, HOST_BY, sentence)
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
@@ -1595,6 +1594,7 @@ const { skillDesk, seenOf, settingsProjects, setupDeps, agentTold, agentSync, se
   loaders: skillLoaderNames,
   doorUrl: (id, url) => agentDoorUrl(id, url),
 })
+machineWhere = settingsProjects
 
 const visitsDesk = visitsRoute({ db })
 
@@ -1745,10 +1745,11 @@ const retiredOffers = retiredOffer({
   still: async () => (book.lastRegistry ? retiredStill(official.retired(), [...book.lastRegistry], (id) => knownName(id)) : null),
   uninstall: (id) => uninstalling.uninstall(id),
   tell: (line) => {
-    for (const project of settingsProjects()) {
-      const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
-      wakes.inboxChanged(project, out.rev)
-    }
+    /* About this computer: said once, where the offer is (`machineHome`). */
+    const project = machineHome(inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM), settingsProjects())
+    if (project === null) return
+    const out = inbox.notice(project, RETIRED_INBOX_MODULE, HOST_BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
+    wakes.inboxChanged(project, out.rev)
   },
   ...retiredStops((id) => lastPresences.get(id)?.reached ?? null, (id) => registered.get(id), systemProcesses),
 })
@@ -1890,6 +1891,9 @@ const messageRoutes = messageDesk({
     return entry ? entry.state === 'working' : null
   },
 })
+/* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
+const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body), changed: (project, rev) => wakes.inboxChanged(project, rev) })
+setInterval(() => void because('messages: the unshown told to their senders', async () => tellUnshownNow()).catch(() => undefined), 60_000).unref?.()
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
   store: orchestratorStore,
@@ -2411,6 +2415,7 @@ const moduleProxy = new ModuleProxy({
     return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
+  ownHeaders: () => LAUNCH.doorHeaders(), httpDoor: (id) => lastPresences.get(id)?.module?.mcp?.transport !== 'sse', // agents' door streams end here (doorStreams.ts)
 })
 
 /**
@@ -2507,7 +2512,18 @@ const updateRoutes = updateDesk({
 })
 const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
-const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
+const projectRoutes = projectDesk({
+  db,
+  wakes,
+  trackers: {
+    forget: (root) => {
+      trackers.forget(root)
+      nudges.forget(root)
+    },
+  },
+  followMoved,
+  watchOpenProjects,
+})
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 /* Deleted spaces: the list, the preview of what is filed under a space, Restore and Delete permanently. `spaceLifecycle.ts`. */
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
@@ -2568,14 +2584,16 @@ const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) 
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
 /* Protocol 2.168.0: what a reader of every project's runs (`spaces.runs { everywhere: true }`) follows, `CONTENT_SPACES_EVERYWHERE`:
-   moved in EVERY project's content whenever any project's spaces move, so it is heard whichever project the reader stands in.
+   moved in EVERY project's content whenever any project's runs move, so it is heard whichever project the reader stands in.
    At most once a second per project, as every topic; in memory only. */
 const everywhereNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES_EVERYWHERE)
-/** A project's spaces moved: its own news, and every project's machine-wide one. */
-const spacesMoved = (root: string): void => {
-  spacesNews.moved(root, null)
-  for (const one of listProjects(db)) if (!one.missing) everywhereNews.moved(one.path, null)
-}
+/** A project's spaces moved: its own news, and every project's machine-wide one when that project's runs moved (`spacesMoved.ts`). */
+const spacesMoved = spacesMovedBy({
+  spaces: (root) => spacesNews.moved(root, null),
+  everywhere: (root) => everywhereNews.moved(root, null),
+  projects: () => listProjects(db).filter((one) => !one.missing).map((one) => one.path),
+  runs: (root) => spaceRuns.read(root),
+})
 /* What a module reading `messages.mine` follows (`CONTENT_MESSAGES`, protocol 2.146.0): told wherever a message's writer tells the
    page (`wakes.messagesChanged`), at most once a second per project. In memory only, like every topic: nothing is written per event. */
 const messagesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_MESSAGES)
@@ -2594,7 +2612,8 @@ inbox.onTurned = (project) => {
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) spacesMoved(root)
-  if (root && hasStepRuns(db, project)) stepNews.moved(root, null)
+  /* Told only where whose turn a step is moved: `recheck` works it out again, and `status` compares (PERFORMANCE). */
+  if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)
 }
 wakes.listen((news) => {
   const said = news as { map?: number; epics?: number; messages?: number }
@@ -2638,6 +2657,15 @@ const checkoutCare = checkoutCareDesk({
   news: (project) => wakes.epicsChanged(project),
   log: (line) => console.log(line),
 })
+/* A worktree whose pull request merged goes when the reading that says so lands (`clearMerged.ts`). */
+const mergedWorktrees = new MergedWorktrees({
+  projectById: (id) => projectById(db, id),
+  worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
+  clearing: (root) => ({ git: runOwnGit, pull: pullOf(runQuietly, () => trackers.rowsHeld(root)) }),
+  removed: (project) => checkoutCare.sweepProject(project),
+  log: (line) => console.log(line),
+})
+mergedOnRead = (project) => void mergedWorktrees.clear(project).catch(() => {})
 /* The quiet folders, looked at on start and every six hours. */
 setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
 setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()

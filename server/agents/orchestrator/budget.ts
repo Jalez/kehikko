@@ -51,9 +51,11 @@ export function budgetOf(
   starts: Pick<AgentStarts, 'underParents' | 'parentStartsSince'>,
   ask: { project: number; parent: number; top: readonly string[]; now: number },
   stateOf: (start: number) => StepRunState | undefined,
+  /** A run said to work that has been quiet too long (`quietRuns.ts`, #965): stalled, no load, its slot free. */
+  stalled: (start: number) => boolean = () => false,
 ): Budget {
   const rows = starts.underParents(ask.project, ask.top).map((row) => ({ row, state: stateOf(row.id) }))
-  const counted = rows.filter((one) => mayBeAtWork(one.row, one.state)).map((one) => one.row)
+  const counted = rows.filter((one) => mayBeAtWork(one.row, one.state) && !stalled(one.row.id)).map((one) => one.row)
   return {
     counted,
     waiting: rows.filter((one) => one.state === 'waits').map((one) => one.row),

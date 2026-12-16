@@ -582,7 +582,7 @@ function Row({
 function ProjectCrumb({ open, quiet, ...trigger }: { open: Project | null; quiet?: MutableRefObject<boolean> } & ComponentProps<typeof Button>) {
   const name = open?.name ?? 'no project'
   return (
-    <Hint label={open ? <>Projects — {name}<span className="mt-0.5 block opacity-80">{open.path}</span></> : 'Projects'} align="start" quiet={quiet}>
+    <Hint label={open ? <>Projects — {name}<span className="mt-0.5 block">{open.path}</span></> : 'Projects'} align="start" quiet={quiet}>
       <Button type="button" variant="ghost" size="sm" aria-label={`${name}: projects`} data-crumb-beside="" data-crumb-project="" data-tour="project" className="text-muted-foreground hover:text-foreground h-6 min-w-0 shrink gap-1 px-1 text-xs font-normal has-[>svg]:px-1" {...trigger}>
         <span className="min-w-0 truncate max-[300px]:hidden" data-crumb-project-name="">
           {name}
