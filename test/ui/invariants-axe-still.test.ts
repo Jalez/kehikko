@@ -22,7 +22,7 @@ function page(fadesDuringRead: number) {
       return { violations: [{ id: 'color-contrast', impact: 'serious', help: 'contrast', nodes: [{ element: crumb, target: ['#crumb'] }] }] }
     },
   }
-  const watched = watchUi(win as unknown as Window & typeof globalThis, () => {})
+  const watched = watchUi(win as unknown as Parameters<typeof watchUi>[0], () => {})
   return { watched, reads: () => reads }
 }
 
