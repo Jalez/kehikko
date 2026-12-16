@@ -33,8 +33,24 @@ export function clearStraySelection(doc: Document): boolean {
   const start = selection.getRangeAt(0).commonAncestorContainer
   const home = start.nodeType === 1 ? (start as Element) : start.parentElement
   if (home && ((home as HTMLElement).isContentEditable || home.closest('input,textarea'))) return false
-  selection.removeAllRanges()
+  takeAway(doc, selection)
   return true
+}
+
+/**
+ * Take the page's selection away and leave the keyboard where it was. WebKit takes the focus off the focused
+ * element with the selection, so Escape on a bar control (or on a trigger its menu just handed focus back to) left
+ * focus on the body. It goes back to the element that had it, quietly: the focus is handed back, not arrived at,
+ * so its tooltip stays down (`data-quiet-focus`, `Hint.tsx`).
+ */
+function takeAway(doc: Document, selection: Selection): void {
+  const had = doc.activeElement as HTMLElement | null
+  selection.removeAllRanges()
+  if (!had || had === doc.body || doc.activeElement === had || !had.isConnected) return
+  const marked = had.dataset.quietFocus !== undefined
+  if (!marked) had.dataset.quietFocus = ''
+  had.focus({ preventScroll: true })
+  if (!marked) delete had.dataset.quietFocus
 }
 
 /**
@@ -80,7 +96,7 @@ export function confineSelection(doc: Document): 'none' | 'kept' | 'clamped' | '
   if (inField(anchorNode) && inField(focusNode)) return 'kept'
   const block = readingBlockOf(anchorNode)
   if (!block) {
-    selection.removeAllRanges()
+    takeAway(doc, selection)
     return 'cleared'
   }
   if (focusNode && block.contains(focusNode)) return 'kept'
