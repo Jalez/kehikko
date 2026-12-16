@@ -22,7 +22,7 @@ import { MessagesSection, type MessagesView } from './Messages.tsx'
  */
 
 /** The attention colour: the same amber the Inbox module draws "needs you" in. */
-export const ATTENTION = 'text-amber-600 dark:text-amber-400'
+export const ATTENTION = 'text-amber-800 dark:text-amber-400'
 
 export interface InboxCountView {
   look: CountLook
@@ -79,7 +79,7 @@ export function InboxCount({ view }: { view: InboxCountView }) {
       <Hint label={look.label} align="end">
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       </Hint>
-      <PopoverContent align="end" sideOffset={6} className="w-[min(20rem,calc(100vw-1rem))] p-2 text-xs" data-inbox-popover="">
+      <PopoverContent align="end" aria-label="Inbox" sideOffset={6} className="w-[min(20rem,calc(100vw-1rem))] p-2 text-xs" data-inbox-popover="">
         {view.offer ? (
           <Button size="sm" variant="secondary" className="mb-2 w-full justify-start gap-1.5" onClick={view.offer.run} disabled={Boolean(view.offer.busy)} data-inbox-add="">
             {icon}

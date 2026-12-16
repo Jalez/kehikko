@@ -44,7 +44,7 @@ export function PlanningControl({
         aria-disabled
       >
         <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
-        <span className="max-[640px]:hidden">{word}</span>
+        <span className="max-[900px]:hidden">{word}</span>
       </IconButton>
       <IconButton
         label={cancelling ? PLANNING_WORDS.cancelling : cancel}

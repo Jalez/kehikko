@@ -33,6 +33,9 @@ jobs:
   gate:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
     timeout-minutes: 60
     env:
       ENGINES: http
@@ -90,6 +93,7 @@ jobs:
           OUT: ${{ runner.temp }}/head
 
       - name: Gate
+        id: gate
         if: github.event_name == 'pull_request'
         run: node head/dev/scoreboard/gate.mjs "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" head/scoreboard.json
 
@@ -99,8 +103,28 @@ jobs:
 
       # Judged even when the gate above failed: both tables are in the summary.
       - name: Budgets the runner holds
+        id: budgets
         if: success() || failure()
-        run: node head/dev/scoreboard/budgets.mjs bench "$RUNNER_TEMP/head"
+        run: node head/dev/scoreboard/budgets.mjs bench "$RUNNER_TEMP/head" "$RUNNER_TEMP/base"
+
+      # One line, readable without the log: a check run "scoreboard summary" whose title says what is over and what is
+      # worse, e.g. "over: pageGzipKb 555.91>555.67 (base same)". Neutral: the gate job above is what passes or fails.
+      # A fork's read-only token cannot write it; the annotations on the gate job say the same.
+      - name: The one line
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVER: ${{ steps.budgets.outputs.line }}
+          WORSE: ${{ steps.gate.outputs.line }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          title=$(printf '%s\n%s\n' "$OVER" "$WORSE" | sed '/^$/d' | paste -sd ';' - | sed 's/;/ · /g')
+          [ -n "$title" ] || title='nothing over its budget, nothing worse than its base'
+          echo "$title"
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" -X POST -f name='scoreboard summary' -f head_sha="$SHA" \
+            -f status=completed -f conclusion=neutral -f "output[title]=$title" \
+            -f "output[summary]=The scoreboard gate's tables are in its job summary: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
 
       - uses: actions/upload-artifact@v4
         if: always()

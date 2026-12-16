@@ -64,7 +64,7 @@
   --accent-foreground: oklch(0.2 0 0);
 
   /* The one colour with a job: a sentence about something being wrong. */
-  --destructive: oklch(0.58 0.2 27);
+  --destructive: oklch(0.54 0.2 27);
   --destructive-foreground: oklch(0.99 0 0);
   /* Something just went right (a module was updated): a badge, never a sentence's only signal. */
   --success: oklch(0.5 0.13 150);
@@ -90,12 +90,13 @@
   --secondary: oklch(0.24 0 0);
   --secondary-foreground: oklch(0.92 0 0);
   --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.62 0 0);
+  --muted-foreground: oklch(0.7 0 0);
   --accent: oklch(0.26 0 0);
   --accent-foreground: oklch(0.92 0 0);
 
   --destructive: oklch(0.66 0.16 27);
-  --destructive-foreground: oklch(0.99 0 0);
+  /* Dark words on the light red: white on it is 3.3:1 (test/ui/contrast.test.ts). */
+  --destructive-foreground: oklch(0.16 0 0);
   --success: oklch(0.76 0.14 150);
   --info: oklch(0.72 0.13 250);
 

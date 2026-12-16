@@ -131,7 +131,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
           </Button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent align="end" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
+      <PopoverContent align="end" aria-label="Trackers" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium" data-tracker-read>
             {empty ? 'Trackers' : `Trackers · ${wholeAt ? `read ${timeSaid(wholeAt)}` : said.since ? 'never read whole' : 'never read'}`}
@@ -149,7 +149,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
         {lines.length ? (
           <ul className="space-y-1.5">
             {lines.map((one) => (
-              <li key={one.key} className={`leading-snug ${one.off ? 'opacity-70' : ''}`} data-tracker-line={one.name}>
+              <li key={one.key} className={`leading-snug ${one.off ? 'text-muted-foreground' : ''}`} data-tracker-line={one.name}>
                 <span className="font-mono">{one.name}</span>
                 <span className="text-muted-foreground"> {one.kind === 'github' ? 'GitHub' : 'GitLab'}</span>
                 {one.error ? (

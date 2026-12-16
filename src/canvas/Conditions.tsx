@@ -210,7 +210,7 @@ export function ConditionPanel({
         </details>
       ) : null}
 
-      <p data-reading="" className="text-muted-foreground/70 max-w-full font-mono text-[11px] break-all">{at}</p>
+      <p data-reading="" className="text-muted-foreground max-w-full font-mono text-[11px] break-all">{at}</p>
       {children}
     </div>
   )
@@ -276,8 +276,8 @@ export function ModuleCover({
       <p data-reading="" className="text-muted-foreground max-w-[46ch] text-balance text-sm leading-relaxed">{coverSentence(state, name, label, connecting)}</p>
       {/* An update under way says its step, how long, and a bar — never just "Updating". */}
       {job && (state === 'updating' || state === 'restarting' || state === 'installing') ? <StepProgress job={job} className="w-full max-w-[18rem] text-left" /> : null}
-      {detail ? <p data-reading="" className="text-muted-foreground/80 max-w-[46ch] text-balance text-xs">{detail}</p> : null}
-      <p data-reading="" className="text-muted-foreground/70 max-w-full font-mono text-[11px] break-all">{at}</p>
+      {detail ? <p data-reading="" className="text-muted-foreground max-w-[46ch] text-balance text-xs">{detail}</p> : null}
+      <p data-reading="" className="text-muted-foreground max-w-full font-mono text-[11px] break-all">{at}</p>
     </div>
   )
 }

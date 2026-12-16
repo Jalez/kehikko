@@ -107,7 +107,7 @@ function PopoverProbe({ changes }: { changes: boolean[] }) {
           popover
         </button>
       </Pop.PopoverTrigger>
-      <Pop.PopoverContent>words</Pop.PopoverContent>
+      <Pop.PopoverContent aria-label="words">words</Pop.PopoverContent>
     </Pop.Popover>
   )
 }
