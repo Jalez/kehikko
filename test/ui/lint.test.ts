@@ -25,6 +25,13 @@ import { allowed } from './allow.mjs'
  *    and `opacity-NN` fades the words with it: both are refused. What is dimmed because it cannot be pressed
  *    (WCAG does not ask contrast of a disabled control) or has no words (an icon, a skeleton, a dragged row) is
  *    listed in DIMMED, by file, with how many and why.
+ *  - lint:no-clip-on-canvas: `overflow: hidden` or `clip` (`overflow-hidden`, `overflow-y-clip`, …) is never put on
+ *    the elements whose scroll is the symptom of a kehikko that does not fit (`kehikko-fits`): `html`, `body`,
+ *    `#root`, the shell (`data-shell`, the window's height), the canvas (`<main data-canvas>`) and the grid
+ *    (`.react-grid-layout`, `<Grid>`). A kehikko too big for the app then scrolls where a person sees it, instead of
+ *    being cut off where nobody looks (0.20.0 was noticed because it scrolled). In the stylesheets, in the page's
+ *    `index.html`, on those elements in JSX, and set on `document.body`/`documentElement` at run time. What is
+ *    there on purpose is listed in CLIP_KEPT, by file, with how many and why: today only the shell's.
  *
  * A finding fails unless `test/ui/allowlist.json` lists it.
  */
@@ -81,6 +88,45 @@ const FADED = /(?<![\w:-])opacity-(?:[1-9]\d?)(?![\w-])/g
 /* The Radix packages whose content floats over the page. */
 const FLOATING = /import \* as (\w+) from '@radix-ui\/react-(?:dropdown-menu|popover|tooltip|select|hover-card|context-menu|menubar|navigation-menu)'/g
 
+/* overflow (any axis) hidden or clipped, as a declaration, a Tailwind class or a style object. */
+const CLIP_DECLARED = /\boverflow(?:-[xy]|-block|-inline)?\s*:\s*(?:hidden|clip)\b/
+const CLIP_CLASS = /(?<![\w-])(?:[\w-]+:)*overflow(?:-[xy])?-(?:hidden|clip)(?![\w-])/
+const CLIP_STYLE = /\boverflow(?:X|Y|Block|Inline)?\s*:\s*['"`](?:hidden|clip)['"`]/
+/* A selector's subject (its last compound) that is html, body, the root, the shell, the canvas or the grid. */
+const CLIPPED_SUBJECT = /^(?:(?:html|body|main)(?![\w-])|:root(?![\w-])|#root(?![\w-])|.*\[data-(?:canvas|shell)(?:[\]=])|.*\.react-grid-layout(?![\w-]))/
+/* In JSX, the opening tag of one of them: the canvas, the grid, the shell. Attributes may hold expressions two braces deep. */
+const OPEN_TAG = /<([A-Za-z][\w.]*)((?:\s(?:[^<>{}]|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*?)?)\s*\/?>/g
+const CLIPPED_TAG = (tag: string, attrs: string) => ['main', 'Grid', 'Responsive', 'ReactGridLayout', 'html', 'body'].includes(tag) || /\bdata-(?:canvas|shell)\b|(?<![\w-])h-screen(?![\w-])/.test(attrs)
+/* At run time, on the document's own elements. */
+const CLIP_AT_RUN = /(?:body|documentElement)\.(?:style\.overflow\w*\s*=\s*['"`](?:hidden|clip)|style\.setProperty\(\s*['"`]overflow[\w-]*['"`]\s*,\s*['"`](?:hidden|clip)|classList\.(?:add|toggle)\([^)]*overflow(?:-[xy])?-(?:hidden|clip))/
+
+/** Clips on a guarded element that are there on purpose, by file: how many, and why. Only shrinks. */
+const CLIP_KEPT: Record<string, [count: number, why: string]> = {
+  'src/App.tsx': [
+    1,
+    'the shell (`flex h-screen flex-col overflow-hidden`): the document never scrolls, or the bar is carried off the screen (`test/shell.test.ts`). It clips nothing of a kehikko: the canvas inside it (`min-h-0 flex-1 overflow-auto`) scrolls where it shows, and `kehikko-fits` fails a container outside the canvas',
+  ],
+}
+
+/** The guarded elements a JSX source draws, with their attributes: what `lint:no-clip-on-canvas` reads. */
+export function clipGuarded(text: string): { tag: string; attrs: string }[] {
+  return [...text.matchAll(OPEN_TAG)].map(([, tag = '', attrs = '']) => ({ tag, attrs })).filter(({ tag, attrs }) => CLIPPED_TAG(tag, attrs))
+}
+
+/** `lint:no-clip-on-canvas` in a stylesheet (or a page's `<style>`): every rule whose subject is guarded. */
+export function clipInCss(file: string, css: string): Finding[] {
+  const out: Finding[] = []
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, selectors = '', body = ''] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!CLIP_DECLARED.test(body)) continue
+    for (const selector of selectors.split(',')) {
+      const subject = selector.trim().split(/\s*[\s>+~]\s*/).at(-1) ?? ''
+      if (CLIPPED_SUBJECT.test(subject)) out.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: `${said(selector)} { ${said(body.match(CLIP_DECLARED)?.[0] ?? '')} }` })
+    }
+  }
+  return out
+}
+
 export function lint(path: string, text: string): Finding[] {
   const file = relative(HOST, path)
   const out: Finding[] = []
@@ -112,6 +158,16 @@ export function lint(path: string, text: string): Finding[] {
   if (faded !== count) {
     out.push({ rule: 'lint:text-full-strength', where: file, detail: `${faded} opacity-NN here, DIMMED lists ${count}${why ? ` (${why})` : ''}: words are a theme colour at full strength` })
   }
+  const clips: Finding[] = []
+  for (const { tag, attrs } of clipGuarded(text)) {
+    const clip = attrs.match(CLIP_CLASS)?.[0] ?? attrs.match(CLIP_STYLE)?.[0]
+    if (clip) clips.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: `<${tag}> ${clip}: a kehikko that does not fit scrolls, it is never cut off` })
+  }
+  for (const match of text.matchAll(new RegExp(CLIP_AT_RUN, 'g'))) {
+    clips.push({ rule: 'lint:no-clip-on-canvas', where: file, detail: said(match[0]) })
+  }
+  const [kept, keptWhy] = CLIP_KEPT[file] ?? [0, '']
+  if (clips.length !== kept) out.push(...(kept ? [{ rule: 'lint:no-clip-on-canvas', where: file, detail: `${clips.length} clip(s) on html, body, the shell, the canvas or the grid here, CLIP_KEPT lists ${kept} (${keptWhy})` }] : clips))
   for (const match of text.matchAll(EMPTY_TAG)) {
     const attrs = match[2] ?? ''
     if (!STATE_BG.test(attrs)) continue
@@ -121,8 +177,24 @@ export function lint(path: string, text: string): Finding[] {
   return out
 }
 
+/** The stylesheets of the page, and the page itself (`index.html`, whose `<style>` and `<body>` are read too). */
+function sheets(): Finding[] {
+  const css = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      return statSync(path).isDirectory() ? css(path) : name.endsWith('.css') ? [path] : []
+    })
+  const page = readFileSync(join(HOST, 'index.html'), 'utf8')
+  const styles = [...page.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((one) => one[1] ?? '').join('\n')
+  return [
+    ...css(SRC).flatMap((path) => clipInCss(relative(HOST, path), readFileSync(path, 'utf8'))),
+    ...clipInCss('index.html', styles),
+    ...lint(join(HOST, 'index.html'), page.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<!--[\s\S]*?-->/g, '')).filter((one) => one.rule === 'lint:no-clip-on-canvas'),
+  ]
+}
+
 test('the rules that are patterns in the source hold, but for what the allow list holds', () => {
-  const found = files(SRC).flatMap((path) => lint(path, readFileSync(path, 'utf8')))
+  const found = [...files(SRC).flatMap((path) => lint(path, readFileSync(path, 'utf8'))), ...sheets()]
   for (const one of found) console.log(`ui-invariants: ${allowed(one) ? 'allowed' : 'NEW'} ${one.rule} — ${one.where} — ${one.detail}`)
   expect(found.filter((one) => !allowed(one)).map((one) => `${one.rule} — ${one.where} — ${one.detail}`)).toEqual([])
 })
@@ -150,4 +222,38 @@ test('each lint rule finds what it is for', () => {
   const ui = join(SRC, 'components', 'ui', 'example.tsx')
   expect(lint(ui, `${menu}<Menu.Content />`).map((one) => one.rule)).toEqual(['lint:menu-in-portal'])
   expect(lint(ui, `${menu}<Menu.Portal><Menu.Content /></Menu.Portal>`)).toEqual([])
+})
+
+test('lint:no-clip-on-canvas finds a clip on html, body, the shell, the canvas and the grid, and nowhere else', () => {
+  const at = join(SRC, 'canvas', 'Example.tsx')
+  const rules = (text: string) => lint(at, text).map((one) => one.rule)
+  expect(rules('<main className="relative min-h-0 flex-1 overflow-hidden" data-canvas="">x</main>')).toEqual(['lint:no-clip-on-canvas'])
+  expect(rules('<div className="flex h-screen flex-col overflow-y-clip">x</div>')).toEqual(['lint:no-clip-on-canvas'])
+  expect(rules("<Grid className={moving ? 'min-h-full in-motion overflow-hidden' : 'min-h-full'} layouts={{ lg: laid }}>x</Grid>")).toEqual(['lint:no-clip-on-canvas'])
+  expect(rules("<div data-shell=\"\" style={{ overflowY: 'hidden' }}>x</div>")).toEqual(['lint:no-clip-on-canvas'])
+  expect(rules("document.body.style.overflow = 'hidden'")).toEqual(['lint:no-clip-on-canvas'])
+  expect(rules("root.documentElement.classList.add('overflow-hidden')")).toEqual(['lint:no-clip-on-canvas'])
+  /* Scrolling is what they do: allowed. And a clip anywhere else is another element's business. */
+  expect(rules('<main className="relative min-h-0 flex-1 overflow-auto" data-canvas="">x</main>')).toEqual([])
+  expect(rules('<div className="relative flex h-full flex-col overflow-hidden rounded-lg border">x</div>')).toEqual([])
+  const css = (text: string) => clipInCss('src/x.css', text).map((one) => one.detail)
+  expect(css('@layer base { body { overflow: hidden; } }')).toHaveLength(1)
+  expect(css('html.dark, :root { overflow-y: clip }')).toHaveLength(2)
+  expect(css('main[data-canvas] { overflow: hidden }')).toHaveLength(1)
+  expect(css('.react-grid-layout:not(.in-motion) { overflow-x: hidden }')).toHaveLength(1)
+  expect(css('/* body { overflow: hidden } */ .react-grid-layout .react-grid-item { overflow: hidden } html[data-x] .container-frame { overflow: hidden }')).toEqual([])
+  expect(css('body { overflow: auto }')).toEqual([])
+})
+
+test('lint:no-clip-on-canvas keeps only what CLIP_KEPT lists: the shell, one window tall', () => {
+  const app = join(HOST, 'src', 'App.tsx')
+  expect(lint(app, '<div className="flex h-screen flex-col overflow-hidden" data-shell="">x</div>')).toEqual([])
+  expect(lint(app, '<div className="flex h-screen flex-col overflow-hidden" data-shell=""><main className="overflow-hidden" data-canvas="">x</main></div>').map((one) => one.rule)).toEqual(['lint:no-clip-on-canvas'])
+})
+
+test('lint:no-clip-on-canvas sees the shell, the canvas and the grid where they are drawn: it cannot go blind', () => {
+  const read = (file: string) => clipGuarded(readFileSync(join(HOST, file), 'utf8'))
+  expect(read('src/App.tsx').filter((one) => /\bdata-shell\b/.test(one.attrs))).toHaveLength(1)
+  expect(read('src/app/CanvasSurface.tsx').filter((one) => one.tag === 'main' && /\bdata-canvas\b/.test(one.attrs))).toHaveLength(1)
+  expect(read('src/app/CanvasGrid.tsx').filter((one) => one.tag === 'Grid' && /\bmaxRows=/.test(one.attrs))).toHaveLength(1)
 })

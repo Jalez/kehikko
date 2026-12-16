@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { browserTest } from './browser-gate.ts'
 
 /*
- * Paper (2.8.0) asks its server nothing while its page is not shown — folded, on another
- * kehikko, scrolled out of the canvas — and keeps up while it is: an edit on disk and a
+ * Paper (2.8.0) asks its server nothing while its page is not shown — folded, or on another
+ * kehikko (a kehikko always fits, so none is scrolled out of the canvas) — and keeps up while it is: an edit on disk and a
  * `propose_edit` suggestion pushed to the page within about two seconds, the stream kept open
  * through two idle minutes with a safety ask about once a minute. In WebKit, the desktop app's
  * engine, and in Chromium, inside a real host page (`dev/paper-visibility.drive.mjs`, on a scratch

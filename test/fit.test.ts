@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { CANVAS_ROWS, finer, FLOOR_ROW, NOMINAL_ROW, roomBelow, ROWS_BEFORE, rowHeightFor, rowsHolding } from '../src/shared/fit.ts'
+import { CANVAS_ROWS, finer, LEAST_GAP, NOMINAL_ROW, ROW_GAP, roomBelow, ROWS_BEFORE, rowGapFor, rowHeightFor, rowsFor, rowsHolding, SHORTEST_ROW } from '../src/shared/fit.ts'
+import { FOLDED_LEAST_PX, foldedRowsAt } from '../src/shared/folded.ts'
 
 /**
  * A canvas is twelve columns wide and fifty-six rows tall, and both of those
@@ -101,25 +102,66 @@ describe('the row height a canvas draws with', () => {
   })
 
   /*
-   * Shrinking has an end, and below it the canvas scrolls — the only overflow
-   * this design leaves. Past this point a container is too short to hold
-   * anything a person can read, and scrolling a correct-sized canvas beats
-   * seeing all of a useless one. A test that demanded a fit here would be
-   * demanding the floor be abandoned.
+   * Shrinking never ends in a scroll. A kehikko is the app's own size and everything on it is seen at
+   * once, so below 568 pixels (fifty-six 2-pixel rows and fifty-seven 8-pixel gaps) the gap between rows
+   * gives way, down to a pixel, and the rows and gaps are still exactly the room.
    */
-  test('a canvas too short for its rows to be readable stops at the floor', () => {
-    expect(rowHeightFor({ room: 480, gap })).toBe(FLOOR_ROW)
-    expect(rowHeightFor({ room: 120, gap })).toBe(FLOOR_ROW)
-    expect(rowHeightFor({ room: 10, gap })).toBe(FLOOR_ROW)
+  test('the gap is eight pixels wherever fifty-six two-pixel rows fit with it, and gives way below', () => {
+    expect(rowGapFor(null)).toBe(ROW_GAP)
+    for (const room of [568, 569, 700, 904, 2400]) expect(rowGapFor(room)).toBe(ROW_GAP)
+    expect(rowGapFor(567)).toBeLessThan(ROW_GAP)
+    expect(rowGapFor(460)).toBeCloseTo((460 - CANVAS_ROWS * SHORTEST_ROW) / (CANVAS_ROWS + 1), 9)
+    /* Never under a pixel: two containers never touch, and their borders never merge. */
+    for (let room = 1; room <= 2400; room += 1) expect(rowGapFor(room)).toBeGreaterThanOrEqual(LEAST_GAP)
+    expect(rowGapFor(120)).toBe(LEAST_GAP)
   })
 
-  /* Where that boundary is, stated so a change to it is deliberate: fifty-six
-     rows at the floor, plus fifty-seven gaps, is 568 pixels — where twenty-eight
-     rows at the old floor of 12 put it too. */
-  test('and the boundary is where it says it is, where it always was', () => {
-    expect(rowHeightFor({ room: 567, gap })).toBe(FLOOR_ROW)
-    expect(rowHeightFor({ room: 568, gap })).toBe(FLOOR_ROW)
-    expect(rowHeightFor({ room: 569, gap })).toBeGreaterThan(FLOOR_ROW)
+  /* The canvas of a window 568, 520, 360 and 200 pixels tall (the bar and the footer take 60), and the rooms between. */
+  const SHORT = [568 - 60, 520 - 60, 360 - 60, 200 - 60]
+  test('at every height down to a few pixels, the rows and their gaps are exactly the room: nothing scrolls', () => {
+    for (let room = 120; room <= 2400; room += 1) {
+      const { rowHeight, rowGap } = rowsFor(room)
+      expect(rowHeight).toBeGreaterThan(0)
+      expect(Math.abs(CANVAS_ROWS * rowHeight + (CANVAS_ROWS + 1) * rowGap - room)).toBeLessThan(1e-9)
+    }
+    for (const room of SHORT) expect(rowsFor(room).rowHeight).toBeGreaterThan(0)
+  })
+
+  test('every container ends inside the canvas on a short window, as react-grid-layout draws it', () => {
+    for (const room of [...SHORT, 568, 567, 300, 200, 140]) {
+      const { rowHeight: row, rowGap: gap } = rowsFor(room)
+      for (let y = 0; y < CANVAS_ROWS; y += 1) {
+        for (const h of [1, 2, 6, 20, CANVAS_ROWS - y]) {
+          if (y + h > CANVAS_ROWS) continue
+          const top = Math.round((row + gap) * y + gap)
+          const bottom = top + Math.round(row * h + gap * (h - 1))
+          expect(top).toBeGreaterThanOrEqual(0)
+          expect(bottom).toBeLessThanOrEqual(Math.ceil(room))
+        }
+      }
+    }
+  })
+
+  test('and two containers one above the other keep a pixel of air between them', () => {
+    for (const room of [...SHORT, 140]) {
+      const { rowHeight: row, rowGap: gap } = rowsFor(room)
+      for (const [y, h] of [[0, 6], [10, 20], [30, 26]] as const) {
+        const bottom = (row + gap) * y + gap + row * h + gap * (h - 1)
+        const next = (row + gap) * (y + h) + gap
+        expect(next - bottom).toBeGreaterThanOrEqual(LEAST_GAP - 1e-9)
+      }
+    }
+  })
+
+  test('a folded container still holds its whole header on a short window', () => {
+    for (const room of SHORT) {
+      const at = { rowHeight: rowsFor(room).rowHeight, gap: rowsFor(room).rowGap }
+      for (const fold of [1, 2] as const) {
+        const rows = foldedRowsAt(at, fold)
+        expect(rows * at.rowHeight + (rows - 1) * at.gap).toBeGreaterThanOrEqual(FOLDED_LEAST_PX * fold - 1e-6)
+        expect(rows).toBeLessThanOrEqual(CANVAS_ROWS)
+      }
+    }
   })
 })
 

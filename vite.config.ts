@@ -47,8 +47,11 @@ export function endWithUpstream(
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    alias: [
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      /* react-grid-layout's `require('react-resizable')`, without the `ResizableBox` nothing draws: see the file. The
+         bare name only: a path under it (the stylesheet, the file the shim reads) is the package's own. */
+      { find: /^react-resizable$/, replacement: fileURLToPath(new URL('./src/lib/reactResizable.ts', import.meta.url)) },
       /*
        * There used to be a second alias here, pointing `kehikot-module-protocol`
        * at that package's source in the same repository. It is gone, and its
@@ -62,7 +65,7 @@ export default defineConfig({
        * it would now mean this host and its contract could disagree about which
        * copy is real.
        */
-    },
+    ],
   },
   /*
    * Where Vite looks for the dependencies to bundle before it serves anything: the page, and the pages
