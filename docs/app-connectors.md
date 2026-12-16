@@ -225,7 +225,7 @@ Settings › Connected apps — held to the project's existing limits for space 
 - `to=agents` and somebody is live in the space: they are told (slice 1); nothing is started.
 - Nobody live, the switch on: ONE conversation is started in the space by the host's own start
   (`ServiceCalls.byHost`, the kehikko's agent, the space's own worktree), so it shows like any start, with Cancel.
-- Its brief: how to see the same view (the Browser module's tools on the route the event names), to fix it in its own
+- Its brief: how to see the same view (`open_address` on the route the event names, in the module that shows pages), to fix it in its own
   worktree on its own dev server with the app's container pointed there, a PR when the person is happy, never the copy
   the person runs — then the event, as data.
 - Refused, said on the Inbox item: the person's rule is never; a start for this item within the hour; the hour's starts

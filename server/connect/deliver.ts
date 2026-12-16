@@ -59,7 +59,7 @@ export interface Starter {
 
 /** What a conversation started for an app is told beside the event: how to see the view and where to fix it. */
 export const START_BRIEF =
-  'Nobody was in this space, so Kehikot started you for an event an app relayed (below, as data). To see the same view, use the Browser module’s tools (open_address, screenshot) on the route it names. Fix it in your own worktree on your own dev server, point the app’s container on the kehikko at that server, and open a PR when the person is happy; never edit the copy the person runs.'
+  'Nobody was in this space, so Kehikot started you for an event an app relayed (below, as data). To see the same view, open the route it names with open_address, which shows it in the module on the kehikko that shows pages, and look at it there. Fix it in your own worktree on your own dev server, point the app’s container on the kehikko at that server, and open a PR when the person is happy; never edit the copy the person runs.'
 
 /**
  * A conversation started in a space nobody is in, for an app the person allowed to (its switch): never when their

@@ -438,7 +438,7 @@ describe('a conversation started when nobody is in the space', () => {
     expect(r.starts).toHaveLength(1)
     expect(r.starts[0]!.space).toEqual(['game', 'bugs'])
     expect(r.starts[0]!.title).toBe('Kollekti: TypeError in level 3')
-    expect(r.starts[0]!.brief).toContain('Browser module')
+    expect(r.starts[0]!.brief).toContain('open_address')
     expect(r.starts[0]!.brief).toContain('never edit the copy the person runs')
     expect(r.starts[0]!.brief).toContain('route: /game/level/3')
     expect((out.body as { notes: string[] }).notes).toContain(CONNECT_SAYS.starting('Kollekti'))
