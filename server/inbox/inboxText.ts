@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { nodeAt } from 'kehikot-module-protocol'
 
 import type { ActivityRow, Namer } from '../../src/shared/activity.ts'
 import { placeWords } from '../../src/shared/activity.ts'
@@ -30,6 +31,7 @@ import {
 import { heldSpaceOf } from '../../src/shared/spaces.ts'
 import { listCanvases, readSubject, type Canvas } from '../projects/canvases.ts'
 import { listEpics } from '../projects/holdings.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
 import type { Inbox } from './inbox.ts'
 import { projectById } from '../projects/projects.ts'
 import { ownsItem, type Owner } from './owner.ts'
@@ -54,15 +56,17 @@ const saidBy = (one: Pick<Entry, 'module' | 'origin' | 'name'>): string => quote
 export function namerFor(db: Database, project: number): Namer {
   const path = projectById(db, project)?.path
   const epics = path ? listEpics(path) : []
+  const tree = spaceTreeView(path)
   const kehikot = listCanvases(db).filter((one) => one.project === project)
   return {
+    /* A space is named by its epic record, else by the tree: a space moved up from a part has no record of its own. */
     epic: (slug) => {
       const row = epics.find((one) => one.slug === slug)
-      return row ? (row.title ?? row.slug) : null
+      return row ? (row.title ?? row.slug) : (nodeAt(tree, [slug])?.name ?? null)
     },
     part: (epic, id) => {
       const rows = epic === null ? epics.flatMap((one) => one.parts ?? []) : (epics.find((one) => one.slug === epic)?.parts ?? [])
-      return rows.find((part) => part.id === id)?.heading ?? null
+      return rows.find((part) => part.id === id)?.heading ?? (epic === null ? null : (nodeAt(tree, [epic, id])?.name ?? null))
     },
     kehikko: (key) => kehikot.find((one) => one.key === key)?.name ?? null,
   }

@@ -92,7 +92,7 @@ export function MessagesSection({ view }: { view: MessagesView }) {
               </li>
             ) : (
               rows.map((one) => (
-                <li key={one.id} className="border-border/40 border-b px-2 py-1 text-[11px] last:border-b-0" data-message={one.id}>
+                <li data-reading="" key={one.id} className="border-border/40 border-b px-2 py-1 text-[11px] last:border-b-0" data-message={one.id}>
                   <div className="text-muted-foreground flex flex-wrap gap-x-1">
                     <span className="text-foreground font-medium">{one.from.person ? `You, through ${one.from.name || one.from.module}` : one.from.name || one.from.module}</span>
                     {one.from.person ? null : <span>({fromWords(one)})</span>}

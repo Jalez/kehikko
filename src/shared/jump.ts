@@ -1,3 +1,6 @@
+import type { SpaceNode } from 'kehikot-module-protocol'
+
+import { relocate } from './spaceHeld.ts'
 import { placeSpaceKey } from './spaceKehikot.ts'
 import { ROOT_SPACE_NAME } from './spaces.ts'
 
@@ -131,6 +134,21 @@ export function sameView(a: Place, b: Place): boolean {
     && sameParts(a.parts, b.parts)
     && (a.space ?? []).join('/') === (b.space ?? []).join('/')
   )
+}
+
+/**
+ * Whether two places show the same view, by the project's tree: the same space however it is said — by its path, by
+ * its position, or by the epic and part it holds (a space moved up from a part is said as that part on screen, and
+ * as its own id by a pin). Without a tree, `sameView`.
+ */
+export function sameViewIn(tree: readonly SpaceNode[], a: Place, b: Place): boolean {
+  if (sameView(a, b)) return true
+  if (!tree.length || a.project !== b.project || a.kehikko !== b.kehikko || (a.scope === 'project') !== (b.scope === 'project')) return false
+  if (a.scope === 'project' || a.epic === null || b.epic === null) return false
+  const at = (one: Place) => relocate(tree, { epic: one.epic, parts: one.parts, space: one.space ?? null })
+  const x = at(a)
+  const y = at(b)
+  return !!x && !!y && x.ids.join('/') === y.ids.join('/') && sameParts(x.picked, y.picked)
 }
 
 /**

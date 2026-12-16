@@ -120,6 +120,12 @@ KEHIKOT_BROWSER_TESTS=1 KEEP=1 SHOTS="$RUN/artifacts/shots" \
   timeout -k 30 "$LIMIT" bun test "${FILES[@]}" 2>&1 | tee "$RUN/run.log"
 status=${PIPESTATUS[0]}
 set -e
+# A run in which no browser test ran tested nothing: every one skipped (the switch above did not reach the
+# suite) is a failure, never a pass.
+if [ "$status" -eq 0 ] && ! grep -qE '^ *[1-9][0-9]* pass$' "$RUN/run.log"; then
+  echo "bee: no test ran (every browser test was skipped): nothing was tested"
+  status=1
+fi
 echo "bee: exit $status"
 
 # Every scratch host's logs, for a failure; then what is no longer needed.

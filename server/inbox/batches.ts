@@ -1,8 +1,10 @@
 import type { Database } from 'bun:sqlite'
-import { LIMITS, type ActivityItem, type InboxBatchResult } from 'kehikot-module-protocol'
+import { LIMITS, type ActivityItem, type InboxBatchResult, type SpaceNode } from 'kehikot-module-protocol'
 
 import { BATCH_BY, BATCH_MODULE, BATCH_SAYS, BATCH_UNDO_MS, batchId, batchIdIn, batchSaid } from '../../src/shared/batches.ts'
 import type { Inbox } from './inbox.ts'
+import { spaceNamed, spaceOfNamed } from '../../src/shared/spaceAddress.ts'
+import { positional } from '../../src/shared/spaceHeld.ts'
 
 /**
  * Several refs moved to one space, or no longer tracked, in ONE act with ONE Undo (protocol 2.172.0,
@@ -54,6 +56,8 @@ export interface BatchDeps {
   pathOf(project: number): string | null
   /** The project's spaces at their holding keys, with every ref each names (adopted or by its plan). */
   epics(root: string): readonly { epic: string; title: string; refs: readonly string[] }[]
+  /** The project's tree of spaces (`spaceTreeView`): where a space is found, at any depth, with or without an epic record. */
+  tree?(root: string): readonly SpaceNode[]
   /** Whether a space holds `ref` as an adopted ref, and in which parts (`epicRefHeld`). */
   held(root: string, epic: string, ref: string): { parts: string[] } | null
   editRef(root: string, epic: string, ref: string, parts: readonly string[], add: boolean): { outcome: 'changed' | 'unchanged' | 'declined'; why: string }
@@ -135,8 +139,19 @@ export class Batches {
     const root = this.deps.pathOf(project)
     if (!root) return this.#declined(BATCH_SAYS.noProject)
     const spaces = this.deps.epics(root)
-    const target = spaces.find((one) => one.epic === epic)
-    if (!target) return this.#declined(`This project has no space ${epic}.`)
+    /*
+     * The space is found in the tree, by its epic and parts as held or by position: one moved up from a part has no
+     * epic record of its own, and its refs are kept at the part of its old epic it holds.
+     */
+    const asked = epic
+    const tree = this.deps.tree?.(root) ?? []
+    const named = tree.length ? spaceOfNamed(tree, epic, parts) : null
+    if (named) ({ epic, parts } = named)
+    const found = spaces.find((one) => one.epic === epic)
+    if (!found) return this.#declined(`This project has no space ${asked}.`)
+    /* Said by the space's own names where the tree has it: a moved space is not its old epic's part. */
+    const path = named && !positional(tree, named.ids) ? spaceNamed(tree, { ids: named.ids }) : null
+    const target = path?.ok ? { ...found, title: path.path.map((step) => step.name ?? step.id).join(' › ') } : found
     const left: Left = []
     const moved: Moved[] = []
     for (const ref of new Set(refs)) {
