@@ -29,7 +29,7 @@ describe('the reel', () => {
     expect(steppedTo([], null, 1)).toBeNull()
   })
 
-  test('the order is held through a visit, and taken again on a new set, a new sort or the menu opening', () => {
+  test('the order is held through a visit, and taken again on a new set, a new sort or the menu closing', () => {
     const was = { sort: 'recent', ids: [1, 2, 3] }
     /* Stepping to 2 makes it the most recent: the menu would put it first, the reel does not. */
     expect(heldOrder(was, 'recent', [2, 1, 3], false)).toBe(was)
