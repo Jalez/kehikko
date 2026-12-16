@@ -70,10 +70,14 @@ export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, s
     const at = element.current
     if (!glide || !was || !at || !canAnimate(at)) return
     if (was.seen && seen && glide.moves && moved(was.box, box)) {
-      /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now. */
-      const from = (running.current?.playState === 'running' ? drawnBox(at) : null) ?? was.box
+      /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now, and
+         landing when the glide it took over would have — never later. A second full glide outlasted the switch's
+         `arriving`, and a page still crossing its neighbours once the switch was shown took their pointer. */
+      const going = running.current?.playState === 'running' ? running.current : null
+      const from = (going ? drawnBox(at) : null) ?? was.box
+      const left = going ? Math.max(FRAME_MS, glide.ms - Number(going.currentTime ?? 0)) : glide.ms
       running.current?.cancel()
-      running.current = at.animate(boxKeyframes(from, box), { duration: glide.ms, easing: GLIDE_EASING })
+      running.current = at.animate(boxKeyframes(from, box), { duration: left, easing: going ? 'ease-out' : GLIDE_EASING })
     } else if (was.seen !== seen) {
       running.current?.cancel()
       running.current = at.animate(fadeKeyframes(seen), { duration: glide.ms, easing: seen ? 'ease-out' : 'ease-in' })
