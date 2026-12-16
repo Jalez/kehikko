@@ -1,6 +1,8 @@
+import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceIdsById, type SpaceNode } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 import type { Place } from './jump.ts'
+import { placeOfHeld } from './spaceHeld.ts'
 import { ROOT_SPACE_NAME } from './spaces.ts'
 
 /**
@@ -26,6 +28,22 @@ import { ROOT_SPACE_NAME } from './spaces.ts'
  * stored pin resolves to now) and the page (the label, whether the place on
  * screen is pinned, the order after a move). `test/pinned-places.test.ts` is
  * its table.
+ *
+ * ## A pin follows its space
+ *
+ * A pin names a space by its path of ids, and a space keeps its id when it is
+ * renamed or moved (under another space, to the top, at any depth). So a pin
+ * is resolved against the project's tree of spaces as it stands now
+ * (`spaceTreeView`): its own path while the tree has it, else the one space
+ * with its last id wherever that now sits, and the store writes the new place
+ * back. A space is gone only when no space of that tree has its id. Never by
+ * the list of epic records: a space moved up from a part has none, and was
+ * said to be gone while it could be opened.
+ *
+ * A pin that cannot be gone to says why, and offers the nearest place that
+ * still stands (`instead`: the space it was in, the project's Root, or the
+ * space without its kehikko); the person repins there with one press, or
+ * unpins it.
  */
 
 /** The most pins kept. More than anyone scans in a menu; a cap so a loop cannot fill the database. */
@@ -39,6 +57,8 @@ export interface PinTarget {
   epic: string | null
   scope: 'epic' | 'project'
   parts: string[]
+  /** The space's path of ids, only when it is deeper than epic and parts say (more than two levels). */
+  space?: string[]
 }
 
 /** The names a pin was made with, kept so a pin whose things are gone can still say what it was. */
@@ -48,6 +68,8 @@ export interface PinNames {
   epic: string | null
   /** Each part's heading, by id. */
   parts: Record<string, string>
+  /** The name of each space on a deeper path, by id. */
+  spaces?: Record<string, string>
 }
 
 /** One pin as the page and the door read it. */
@@ -61,6 +83,8 @@ export interface PinnedPlace {
   stale: string | null
   /** A sentence when some parts are gone and the rest are kept, or null. */
   note: string | null
+  /** For a stale pin, the nearest place that still stands, to pin instead; null when there is none. */
+  instead?: { target: PinTarget; label: string } | null
 }
 
 /** The words. Text only; no module and no vendor. */
@@ -69,6 +93,9 @@ export const PINNED_SAYS = {
   pin: 'Pin this place',
   unpin: 'Unpin this place',
   unpinRow: (label: string) => `Unpin ${label}`,
+  /** The key that unpins a row, drawn as keys are: never the word for deleting, as unpinning deletes nothing. */
+  unpinKey: '⌫ / Del',
+  instead: (label: string) => `Pin ${label} instead`,
   upRow: (label: string) => `Move ${label} up`,
   downRow: (label: string) => `Move ${label} down`,
   noEpic: 'no space',
@@ -97,13 +124,28 @@ export function isPinChord(event: { altKey: boolean; shiftKey: boolean; ctrlKey:
 
 const SEP = ' › '
 
+/** The space a target names, by its path of ids, and the children picked in it (several parts). `[]` for Root. */
+export function spaceOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'space'>): { ids: string[]; picked: string[] } {
+  if (target.scope === 'project' || target.epic === null) return { ids: [], picked: [] }
+  if (target.space && target.space.length > 2) return { ids: [...target.space], picked: [] }
+  return spaceFromEpicParts(target.epic, target.parts) ?? { ids: [target.epic], picked: [...target.parts] }
+}
+
+/** The target of a space at a path (and children picked in it), spelled as a place spells it. */
+function targetAt(project: number, kehikko: string | null, ids: readonly string[], picked: readonly string[] = []): PinTarget {
+  if (!ids.length) return { project, kehikko, epic: null, scope: 'project', parts: [] }
+  const { epic, parts } = epicPartsOf({ path: ids.map((id) => ({ id })), picked: [...picked] })
+  return normalTarget({ project, kehikko, epic, scope: 'epic', parts, ...(ids.length > 2 ? { space: [...ids] } : {}) })
+}
+
 /** The label of a place, from its names: "CS-DEGREE › thesis › methods, results · Wide". */
-export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko'>, names: PinNames): string {
+export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko' | 'space'>, names: PinNames): string {
   const crumbs = [names.project]
   /* The whole project is its root space, called Root: the project's name (a pin may be in any project), then Root. */
-  if (target.scope !== 'project' && target.epic !== null) {
-    crumbs.push(names.epic ?? target.epic)
-    if (target.parts.length) crumbs.push(target.parts.map((id) => names.parts[id] ?? id).join(', '))
+  const { ids, picked } = spaceOf(target)
+  if (ids.length) {
+    ids.forEach((id, i) => crumbs.push((i === 0 ? names.epic : i === 1 ? names.parts[id] : undefined) ?? names.spaces?.[id] ?? id))
+    if (picked.length) crumbs.push(picked.map((id) => names.parts[id] ?? id).join(', '))
   } else crumbs.push(ROOT_SPACE_NAME)
   const kehikko = target.kehikko === null ? '' : ` · ${names.kehikko ?? target.kehikko}`
   return `${crumbs.join(SEP)}${kehikko}`
@@ -111,15 +153,17 @@ export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'ke
 
 const sorted = (parts: readonly string[]) => [...new Set(parts)].sort()
 
-/** A target in its one spelling: parts unique and sorted, none on "All epics" or with no epic. */
+/** A target in its one spelling: parts unique and sorted, none on "All epics" or with no epic; a path only when deeper than epic and parts say. */
 export function normalTarget(target: PinTarget): PinTarget {
   const all = target.scope === 'project'
+  const deep = !all && target.epic !== null && target.space && target.space.length > 2 && target.space[0] === target.epic ? [...target.space] : null
   return {
     project: target.project,
     kehikko: target.kehikko,
     epic: all ? null : target.epic,
     scope: all ? 'project' : 'epic',
     parts: all || target.epic === null ? [] : sorted(target.parts),
+    ...(deep ? { space: deep } : {}),
   }
 }
 
@@ -127,13 +171,27 @@ export function normalTarget(target: PinTarget): PinTarget {
 export function sameTarget(a: PinTarget, b: PinTarget): boolean {
   const x = normalTarget(a)
   const y = normalTarget(b)
-  return x.project === y.project && x.kehikko === y.kehikko && x.scope === y.scope && x.epic === y.epic && x.parts.join('+') === y.parts.join('+')
+  return (
+    x.project === y.project &&
+    x.kehikko === y.kehikko &&
+    x.scope === y.scope &&
+    x.epic === y.epic &&
+    x.parts.join('+') === y.parts.join('+') &&
+    (x.space ?? []).join('/') === (y.space ?? []).join('/')
+  )
 }
 
 /** The place on screen as a pin's target, or null with no project open. */
 export function targetOf(place: Place | null): PinTarget | null {
   if (!place) return null
-  return normalTarget({ project: place.project, kehikko: place.kehikko, epic: place.epic, scope: place.scope === 'project' ? 'project' : 'epic', parts: place.parts })
+  return normalTarget({
+    project: place.project,
+    kehikko: place.kehikko,
+    epic: place.epic,
+    scope: place.scope === 'project' ? 'project' : 'epic',
+    parts: place.parts,
+    ...(place.space && place.space.length > 2 ? { space: [...place.space] } : {}),
+  })
 }
 
 /** Where a pin takes the person, as `goPlace` takes it: no step. */
@@ -144,6 +202,7 @@ export function placeOf(target: PinTarget): Place {
     epic: target.epic,
     ...(target.scope === 'project' ? { scope: 'project' as const } : {}),
     parts: [...target.parts],
+    ...(target.space ? { space: [...target.space] } : {}),
     step: null,
   }
 }
@@ -180,10 +239,11 @@ export interface PinFacts {
   project: { id: number; name: string; missing: boolean } | null
   /** The project's kehikot, by key. */
   kehikot: ReadonlyMap<string, string>
-  /** The project's epics (slug → title, or the slug), or null when they cannot be read. */
-  epics: ReadonlyMap<string, string> | null
-  /** The pinned epic's parts (id → heading), or null when it has none or it is gone. */
-  parts: ReadonlyMap<string, string> | null
+  /**
+   * The project's tree of spaces as it stands now, deleted ones left out; null when it cannot be read. A tree
+   * that cannot be read says nothing is gone: only a tree that was read and has no such id does.
+   */
+  tree: readonly SpaceNode[] | null
 }
 
 /** A pin as stored. */
@@ -194,44 +254,103 @@ export interface StoredPin {
 }
 
 /**
- * What a stored pin is now. A project, kehikko or epic that is gone makes it
- * stale, said with the reason; a part that is gone is left out, and when every
- * part is, it is stale too. Names come from what is there now, and from what
- * was kept for what is gone.
+ * Where a path of ids stands in the tree now: its own path while the tree has it; else the one space with
+ * its last id (ids are unique in a project), wherever it was moved; else, for a pin that kept no path, the
+ * space holding its epic and part (`placeOfHeld`). Null when no space of the tree is it. Pure.
  */
-export function resolvePin(stored: StoredPin, facts: PinFacts): PinnedPlace {
-  const t = normalTarget(stored.target)
-  const names: PinNames = { ...stored.names, parts: { ...stored.names.parts } }
-  const out = (target: PinTarget, stale: string | null, note: string | null): PinnedPlace => ({
-    id: stored.id,
-    target,
-    label: labelOf(t, names),
-    stale,
-    note,
+function located(tree: readonly SpaceNode[], ids: readonly string[], target: PinTarget): string[] | null {
+  if (!ids.length) return []
+  if (nodeAt(tree, ids)) return [...ids]
+  const byId = spaceIdsById(tree, ids.at(-1)!)
+  if (byId) return byId
+  if (!target.space) {
+    const held = placeOfHeld(tree, target.epic, target.parts)
+    if (held && nodeAt(tree, held.ids) && held.ids.at(-1) === ids.at(-1)) return held.ids
+  }
+  return null
+}
+
+/** The names along a path of the tree, as a pin keeps them. */
+function namesAlong(tree: readonly SpaceNode[], ids: readonly string[], picked: readonly string[], names: PinNames): void {
+  const spaces: Record<string, string> = { ...(names.spaces ?? {}) }
+  ids.forEach((id, i) => {
+    const node = nodeAt(tree, ids.slice(0, i + 1))
+    if (!node) return
+    if (i === 0) names.epic = node.name
+    else if (i === 1) names.parts[id] = node.name
+    if (i >= 2) spaces[id] = node.name
+    if (i === ids.length - 1)
+      for (const child of node.children) if (picked.includes(child.id)) names.parts[child.id] = child.name
   })
+  if (Object.keys(spaces).length) names.spaces = spaces
+}
+
+/** What a stored pin is now, and the pin as it should be stored when its space moved or was renamed (else null). */
+export function followPin(stored: StoredPin, facts: PinFacts): { place: PinnedPlace; follow: StoredPin | null } {
+  const t = normalTarget(stored.target)
+  const names: PinNames = { ...stored.names, parts: { ...stored.names.parts }, ...(stored.names.spaces ? { spaces: { ...stored.names.spaces } } : {}) }
+  /* `keep`: what is stored from now on — the place as it now stands, with every part it named, gone or not. */
+  let keep: PinTarget = t
+  const out = (target: PinTarget, stale: string | null, note: string | null, instead: PinTarget | null = null): { place: PinnedPlace; follow: StoredPin | null } => {
+    const place: PinnedPlace = {
+      id: stored.id,
+      target,
+      /* A pin with some parts gone is still named by every part it was made with (the note says which are gone). */
+      label: labelOf(note ? keep : target, names),
+      stale,
+      note,
+      ...(stale ? { instead: instead ? { target: instead, label: labelOf(instead, names) } : null } : {}),
+    }
+    /* Written back only when the place moved, or a name it says changed. */
+    const changed = !sameTarget(keep, stored.target) || JSON.stringify(names) !== JSON.stringify(stored.names)
+    return { place, follow: facts.project && changed ? { id: stored.id, target: keep, names } : null }
+  }
   if (!facts.project) return out(t, PINNED_SAYS.projectGone(names.project), null)
   names.project = facts.project.name
-  const target = { ...t, project: facts.project.id }
+  const project = facts.project.id
+  const at = { ...t, project }
+  keep = at
   if (t.kehikko !== null) {
     const kehikko = facts.kehikot.get(t.kehikko)
     if (kehikko !== undefined) names.kehikko = kehikko
   }
-  if (t.epic !== null && facts.epics) {
-    const epic = facts.epics.get(t.epic)
-    if (epic !== undefined) names.epic = epic
+  if (facts.project.missing) return out(at, PINNED_SAYS.folderGone(names.project), null)
+
+  const { ids, picked } = spaceOf(t)
+  const tree = facts.tree
+  /* Unread: nothing is said gone, and the pin goes where it said. */
+  const now = tree ? located(tree, ids, t) : ids
+  if (tree && now) namesAlong(tree, now, picked, names)
+  const kehikkoGone = t.kehikko !== null && !facts.kehikot.has(t.kehikko)
+
+  if (!now) {
+    let nearest: string[] = ids.slice(0, -1)
+    while (nearest.length && !nodeAt(tree!, nearest)) nearest = nearest.slice(0, -1)
+    if (nearest.length) namesAlong(tree!, nearest, [], names)
+    const instead = targetAt(project, kehikkoGone ? null : t.kehikko, nearest)
+    const leaf = ids.at(-1)!
+    const leafName = (ids.length === 1 ? names.epic : ids.length === 2 ? names.parts[leaf] : names.spaces?.[leaf]) ?? leaf
+    return out(at, PINNED_SAYS.epicGone(leafName), null, instead)
   }
-  for (const id of t.parts) {
-    const heading = facts.parts?.get(id)
-    if (heading !== undefined) names.parts[id] = heading
-  }
-  if (facts.project.missing) return out(target, PINNED_SAYS.folderGone(names.project), null)
-  if (t.kehikko !== null && !facts.kehikot.has(t.kehikko)) return out(target, PINNED_SAYS.kehikkoGone(names.kehikko ?? t.kehikko), null)
-  if (t.epic !== null && facts.epics && !facts.epics.has(t.epic)) return out(target, PINNED_SAYS.epicGone(names.epic ?? t.epic), null)
-  const gone = t.parts.filter((id) => !facts.parts?.has(id))
+  keep = targetAt(project, t.kehikko, now, picked)
+  const gone = tree && picked.length ? picked.filter((id) => !nodeAt(tree, [...now, id])) : []
+  const target = targetAt(project, t.kehikko, now, picked.filter((id) => !gone.includes(id)))
+  if (kehikkoGone) return out(target, PINNED_SAYS.kehikkoGone(names.kehikko ?? t.kehikko!), null, { ...target, kehikko: null })
   if (!gone.length) return out(target, null, null)
   const goneNames = gone.map((id) => names.parts[id] ?? id)
-  if (gone.length === t.parts.length) return out(target, PINNED_SAYS.allPartsGone(goneNames), null)
-  return out({ ...target, parts: t.parts.filter((id) => !gone.includes(id)) }, null, PINNED_SAYS.somePartsGone(goneNames))
+  if (gone.length === picked.length) return out(target, PINNED_SAYS.allPartsGone(goneNames), null, targetAt(project, t.kehikko, now))
+  return out(target, null, PINNED_SAYS.somePartsGone(goneNames))
+}
+
+/**
+ * What a stored pin is now. A project, kehikko or space that is gone makes it
+ * stale, said with the reason and the nearest place that stands; a space that
+ * moved is followed by its id; a part that is gone is left out, and when every
+ * part is, it is stale too. Names come from what is there now, and from what
+ * was kept for what is gone.
+ */
+export function resolvePin(stored: StoredPin, facts: PinFacts): PinnedPlace {
+  return followPin(stored, facts).place
 }
 
 /* ---- The wire ---- */
@@ -243,13 +362,15 @@ const targetSchema = z
     epic: z.string().min(1).max(200).nullable(),
     scope: z.enum(['epic', 'project']),
     parts: z.array(z.string().min(1).max(200)).max(64),
+    space: z.array(z.string().min(1).max(200)).max(64).optional(),
   })
   .strict()
 
-/** A change the page asks for: pin a place, unpin one, or put them in an order (every id, first first). */
+/** A change the page asks for: pin a place, unpin one, repin a stale one to its nearest place, or put them in an order (every id, first first). */
 export const pinEditSchema = z.union([
   z.object({ pin: targetSchema }).strict(),
   z.object({ unpin: z.number().int().positive() }).strict(),
+  z.object({ repin: z.number().int().positive() }).strict(),
   z.object({ order: z.array(z.number().int().positive()).max(PINNED_MAX) }).strict(),
 ])
 export type PinEdit = z.infer<typeof pinEditSchema>
@@ -260,6 +381,7 @@ export const pinnedPlaceSchema = z.object({
   label: z.string(),
   stale: z.string().nullable(),
   note: z.string().nullable(),
+  instead: z.object({ target: targetSchema, label: z.string() }).nullable().optional(),
 })
 
 /** The pins as lines for an agent: read-only, with what `jump` takes to go to each. */
@@ -272,6 +394,7 @@ export function pinnedWords(pins: readonly PinnedPlace[], projectOf: (id: number
       t.kehikko !== null ? `kehikko: ${JSON.stringify(t.kehikko)}` : null,
       t.epic !== null ? `epic: ${JSON.stringify(t.epic)}` : null,
       t.epic !== null ? `parts: ${JSON.stringify(t.parts)}` : null,
+      t.space ? `space: ${JSON.stringify(t.space)}` : null,
     ].filter(Boolean)
     const state = pin.stale ? ` — cannot be gone to: ${pin.stale}` : pin.note ? ` — ${pin.note}` : ''
     const how = pin.stale || t.scope === 'project' ? '' : ` (jump { ${go.join(', ')} })`

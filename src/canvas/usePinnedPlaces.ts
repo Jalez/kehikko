@@ -13,6 +13,8 @@ export interface PinnedView {
   canPin: boolean
   onGo(pin: PinnedPlace): void
   onUnpin(id: number): void
+  /** Move a pin that cannot be gone to onto the nearest place that stands (its `instead`). */
+  onRepin(id: number): void
   onOrder(ids: number[]): void
   onToggle(): void
   /** The menu opened: read the pins again, so a gone project or epic is said now. */
@@ -91,6 +93,7 @@ export function usePinnedPlaces(deps: PinnedDeps): PinnedView {
       depsRef.current.go(placeOf(pin.target))
     },
     onUnpin: (id) => edit({ unpin: id }),
+    onRepin: (id) => edit({ repin: id }),
     onOrder: (ids) => {
       /* Drawn in the new order at once; the server's answer replaces it. */
       setPlaces((was) => ids.flatMap((id) => was.filter((one) => one.id === id)))
