@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { TrackerState } from '@/shared/projects.ts'
 import { ago, isTimedOutSaid, sourceName, statusSaid } from '@/shared/trackerSources.ts'
 import { ageSaid, type AgeSaid } from '@/shared/trackerAge.ts'
-import { shortLabel, trackerKind, type TrackerKind } from '@/shared/trackerStrip.ts'
+import { shortLabel, shortRoom, trackerKind, type TrackerKind } from '@/shared/trackerStrip.ts'
 import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import { isShareNotice } from '@/shared/githubShare.ts'
@@ -89,7 +89,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   const [open, setOpen] = useState(false)
   const listing = tracker.listing ?? null
 
-  const { failed, wholeAt, said, empty, broken, label, short, since, tooltip } = stripWords(tracker, now)
+  const { failed, wholeAt, said, empty, broken, label, short, room, since, tooltip } = stripWords(tracker, now)
   const kind = trackerKind(listing ? listing.sources : tracker.sources)
   const settings = empty ? SETTINGS_TARGETS.trackerAdd : SETTINGS_TARGETS.trackerSources
   const lines: Line[] = listing
@@ -118,9 +118,17 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
             className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
           >
             {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
-            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. */}
-            <span className="max-[420px]:sr-only" data-tracker-short>
-              {short}
+            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. Room is kept for both
+                its words and "reading…", so a read starting or ending moves nothing on the bar (`shortRoom`). */}
+            <span className="inline-grid">
+              <span className="col-start-1 row-start-1 max-[420px]:sr-only" data-tracker-short>
+                {short}
+              </span>
+              {room.map((words) => (
+                <span key={words} aria-hidden="true" className="invisible col-start-1 row-start-1 max-[420px]:hidden" data-tracker-room>
+                  {words}
+                </span>
+              ))}
             </span>
             {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
             {since ? (
@@ -197,8 +205,8 @@ function stripWords(tracker: TrackerState, now: number) {
   const tooltip = empty
     ? 'no trackers — this project has no GitHub or GitLab remote; press to add one in Settings'
     : `the GitHub and GitLab reading every module on this project shows${since ? `; read since the whole read: ${sinceNames}` : ''} — press for what was read and Refresh all`
-  const short = shortLabel({ refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length })
-  return { failed, wholeAt, said, empty, broken, label, short, since, tooltip }
+  const words = { refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length }
+  return { failed, wholeAt, said, empty, broken, label, short: shortLabel(words), room: shortRoom(words), since, tooltip }
 }
 
 function stateLabel(tracker: TrackerState, is: { failed: number; broken: boolean; empty: boolean; age: string | null; since: boolean }): string {

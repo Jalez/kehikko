@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { shortAge, shortLabel, trackerKind } from '../src/shared/trackerStrip.ts'
+import { shortAge, shortLabel, shortRoom, trackerKind } from '../src/shared/trackerStrip.ts'
 
 /*
  * The bar's tracker control, short (`src/shared/trackerStrip.ts`): the mark of the project's forge and "5 m ago",
@@ -54,3 +54,36 @@ describe('the words', () => {
     expect(shortLabel({ ...is, sources: 0 })).toBe('none')
   })
 })
+
+/* gh#846: a read starts and ends on its own, and the control must not change width when it does, or the Inbox beside
+   it moves (it moved 32 pixels as the space picker opened, "add" becoming "reading…"). */
+describe('a read moves nothing on the bar', () => {
+  const is = { refreshing: false, broken: false, empty: false, failed: 0, age: null as string | null, since: false, sources: 2 }
+  test('the room kept is the same while reading and after, and holds both words', () => {
+    for (const state of [{ ...is, empty: true, sources: 0 }, { ...is, age: '5 min ago' }, { ...is, since: true }, { ...is, broken: true }, { ...is, failed: 1 }, is]) {
+      const reading = shortRoom({ ...state, refreshing: true })
+      expect(reading).toEqual(shortRoom(state))
+      expect(reading).toContain('reading…')
+      expect(reading).toContain(shortLabel(state))
+    }
+  })
+  test('drawn: the words in sight, and both kept, hidden from sight and from a screen reader', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
+    const { TrackerReading } = await import('../src/canvas/TrackerReading.tsx')
+    const draw = (refreshing: boolean) => {
+      const tracker = { at: null, fullAt: null, refreshing, sources: [], listing: { sources: [], broken: null } }
+      return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(TrackerReading, { tracker: tracker as never, onRefresh: () => {} })))
+    }
+    const room = (html: string) => [...html.matchAll(/<span[^>]*data-tracker-room[^>]*>([^<]*)</g)].map((one) => one[1])
+    const idle = draw(false)
+    const reading = draw(true)
+    expect(idle).toMatch(/data-tracker-short[^>]*>add</)
+    expect(reading).toMatch(/data-tracker-short[^>]*>reading…</)
+    expect(room(idle)).toEqual(['add', 'reading…'])
+    expect(room(reading)).toEqual(room(idle))
+    expect(idle).toMatch(/<span aria-hidden="true" class="invisible[^"]*"[^>]*data-tracker-room/)
+  })
+})
+

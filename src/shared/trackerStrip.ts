@@ -23,11 +23,25 @@ export function shortAge(age: string): string {
  * ("5 m ago") — no "trackers read" — and otherwise the state in a word or two.
  */
 export function shortLabel(is: { refreshing: boolean; broken: boolean; empty: boolean; failed: number; age: string | null; since: boolean; sources: number }): string {
-  if (is.refreshing) return 'reading…'
+  if (is.refreshing) return READING
   if (is.broken) return 'will not read'
   if (is.empty) return 'add'
   if (is.failed) return 'not read'
   if (is.age) return shortAge(is.age)
   if (is.since) return 'not read whole'
   return is.sources ? 'not read yet' : 'none'
+}
+
+/** The word for a read in progress, shown in place of the others while one is. */
+export const READING = 'reading…'
+
+/**
+ * The words the control keeps room for, the same while a read is going on and after it: its words when no read is,
+ * and "reading…". A read starts and ends on its own — while the person opens a menu, say — and the control, then
+ * everything beside it on the bar (the Inbox), would move by the difference (gh#846's no-shift rule, seen as the
+ * Inbox moving 32 pixels when the space picker opened).
+ */
+export function shortRoom(is: Parameters<typeof shortLabel>[0]): string[] {
+  const settled = shortLabel({ ...is, refreshing: false })
+  return settled === READING ? [READING] : [settled, READING]
 }
