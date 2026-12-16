@@ -1,0 +1,1 @@
+- A worktree whose pull request is merged, that holds nothing uncommitted and that no live conversation works in is removed with its local branch as soon as the tracker reading says it merged. Keep working inside your worktree while you need it: one a conversation is in is never removed. `my_worktree` makes a fresh one when you next change files.
