@@ -57,16 +57,6 @@ export function placeOpened(place: Place | undefined, at: Where): boolean {
   return true
 }
 
-/** The worst of the marks of every key except `except`. */
-export function worstOther(marks: ReadonlyMap<string, ActivityState>, except: string | null): ActivityState | null {
-  return worstActivity([...marks].filter(([key]) => key !== except).map(([, state]) => state))
-}
-
-/** The menu's order: worst first, then the most recently entered. */
-export function ordered(items: readonly HeldItem[]): HeldItem[] {
-  return [...items].sort((a, b) => RANK[b.state] - RANK[a.state] || b.entered - a.entered)
-}
-
 /** What names the place, in words: epic · parts · kehikko. Names the page does not know fall back to the id. */
 export interface Namer {
   epic(slug: string): string | null

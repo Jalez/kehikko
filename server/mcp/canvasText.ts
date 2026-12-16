@@ -120,7 +120,7 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
 }
 
 /** Where the conversation belongs and what the person is looking at; nothing for a reading with no place asked. */
-export function placeLines(placed: Placed | undefined): string[] {
+function placeLines(placed: Placed | undefined): string[] {
   if (placed?.here) return [belongsWords(placed.here), lookingWords(placed.here, placed.looking)]
   if (placed) return [placed.unrecorded ? unreadLine(placed.unrecorded) : UNPLACED_LINE]
   return []
