@@ -102,8 +102,16 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
   or raised fails the pull request (`budgets.mjs ratchet` against the base).
 - **Held by the scoreboard gate's runner** (`scoreboard-gate.yml`, pull requests and main): memory of every process
   together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
-  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load. Each budget is the
-  number it was set from with its noise on top, so a slow runner does not fail a change and a real step up does.
+  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load and, apart, its lazy
+  chunks; the host's busiest answers to modules. Each budget is the number it was set from with its noise on top, so
+  a slow runner does not fail a change and a real step up does.
+  The first load (`pageGzipKb`) is what the page fetches to open: `index.html`, its entry chunk and every chunk that
+  imports statically, with their CSS and assets, read from Vite's manifest (`dev/perf/firstLoad.mjs`). A chunk only an
+  `import()` reaches, a settings page say, is fetched when first opened: it counts in `lazyGzipKb`, not the first load.
+  The answers' times (`messageReadMs`, `messageUnreadMs`, `statusRepeatMs`) are in the runner's speed: each round is
+  timed beside a fixed SQLite read that runs no host code and the ratio is scaled to the reference runner
+  (`dev/perf/door-answers-bench.ts`). Raw, one commit ranged 0.16–0.39 ms over a day of gate runs, more than any
+  budget's noise; the raw numbers are kept beside (`…RawMs`, `calibrationMs`).
   A start's time is the fastest of the runs: noise on a shared runner only adds time, and now and then the host
   notices one module ~400 ms late, which flipped a median (#940). A change that slows every start still shows.
 - **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's running time, read from GitHub: the
@@ -130,7 +138,8 @@ with the base the same, is merged (Root, 2026-12-16).
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s lazy chunks, gzip (fetched when first opened) | 16 KB | 16 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (all kept) | 0.319 ms | 0.319 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module | 0.171 ms | 0.171 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.021 ms | 0.021 | scoreboard gate (runner) | PERFORMANCE › Door calls |

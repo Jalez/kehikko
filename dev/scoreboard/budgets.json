@@ -180,7 +180,7 @@
     },
     {
       "id": "page-bundle",
-      "name": "The page’s first load, gzip",
+      "name": "The page’s first load, gzip (the entry and its static imports)",
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
@@ -202,6 +202,28 @@
           "on": "2026-12-16",
           "max": 555.25,
           "why": "react-grid-layout imported from its own file, without WidthProvider and its ResizeObserver polyfill (-3.27 KB, landed with #920; the bar's fold added 1.59 KB)"
+        }
+      ]
+    },
+    {
+      "id": "lazy-bundle",
+      "name": "The page’s lazy chunks, gzip (fetched when first opened)",
+      "unit": "KB",
+      "source": "bench",
+      "reading": "lazyGzipKb",
+      "max": 16,
+      "set": {
+        "value": 0,
+        "noise": 16,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280): one entry chunk, no lazy chunk yet. The allowance is room for pages split out of the first load; #974's Connected apps page is 2.19 KB"
+      },
+      "owner": "PERFORMANCE › Canvas rendering",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 16,
+          "why": "the first budget: main has no lazy chunk; room for settings pages that load when opened"
         }
       ]
     },

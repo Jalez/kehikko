@@ -415,7 +415,7 @@
       "name": "The page's first load",
       "unit": "KB gzip",
       "better": "lower",
-      "measure": "The built page (vite build): every file's gzip size (bench bundles.page.gzip).",
+      "measure": "The built page (vite build --manifest): the gzip size of what the first load fetches, index.html, its entry chunk and every chunk that imports statically, with their CSS and assets (bench bundles.page.firstLoad, dev/perf/firstLoad.mjs). Chunks only an import() reaches are lazyGzipKb, a budget of their own and not this number.",
       "today": [
         {
           "value": 552,
