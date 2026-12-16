@@ -1,4 +1,4 @@
-import { Bell, Blocks, Cable, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
+import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
@@ -189,7 +189,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   hook: { title: 'Conversations', icon: MessagesSquare },
   notices: { title: 'Trackers', icon: Bell },
   modules: { title: 'Modules', icon: Blocks },
-  apps: { title: 'Connected apps', icon: Cable },
+  apps: { title: 'Connected apps', icon: PlugZap },
   computer: { title: 'This computer', icon: Laptop },
   development: { title: 'Development', icon: Hammer },
   appearance: { title: 'Appearance', icon: Palette },
@@ -507,7 +507,7 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return <ModulesPage answer={answer} onChange={onChange} />
     case 'apps':
       return shown === 'apps' ? (
-        <Suspense fallback={<Loading className="text-sm" label="Reading the connected apps…" />}>
+        <Suspense fallback={null}>
           <ConnectedAppsPage />
         </Suspense>
       ) : null

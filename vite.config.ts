@@ -93,5 +93,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    /* A page loaded on demand imports only the entry, which is already loaded: nothing to preload, so no preload helper in the entry. */
+    modulePreload: false,
   },
 })
