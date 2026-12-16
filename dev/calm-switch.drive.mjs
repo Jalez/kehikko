@@ -18,6 +18,9 @@
  * fidget — that is what preparing a kehikko out of sight is for.
  *
  * `moves` is the count of those visible moves after the press, per switch.
+ * And each switch's costs (`dev/switch-counts.mjs`): pages reloaded, container chrome mounted, unmounted
+ * and remounted, how long each module showed nothing, and in Chromium the layout and paint of the switch.
+ *
  * `afterShown` is the same count from the moment the incoming kehikko started
  * to be shown (the canvas's `data-switch` leaves `preparing`); the fix holds it
  * at zero. Exits 0 when `afterShown` is 0 for every switch back to a kehikko
@@ -38,6 +41,7 @@ import { join } from 'node:path'
 import { PROJECT_MENU, projectName } from './bar-controls.mjs'
 
 import { sessionForRunning } from './launched.mjs'
+import { ARM, armPages, counted, READ, readPages, said, traceSwitch } from './switch-counts.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? '/private/tmp/pw/node_modules/playwright-core/index.mjs')
 
@@ -158,14 +162,20 @@ async function press(kind, row) {
   await trigger.click()
   const item = page.locator('[role="menuitem"]', { hasText: row }).first()
   await item.waitFor()
+  await armPages(page)
+  await page.evaluate(ARM)
   await page.evaluate(SAMPLER)
   if (INJECT) await page.addStyleTag({ content: INJECT })
+  const stopTrace = await traceSwitch(browser, page)
   await item.click()
   await page.waitForTimeout(WATCH_MS)
-  return page.evaluate(() => {
+  const traced = await stopTrace()
+  const costs = counted({ read: await page.evaluate(READ), pages: await readPages(page), traced })
+  const samples = await page.evaluate(() => {
     window.__sampling = false
     return window.__samples
   })
+  return { samples, costs }
 }
 
 await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
@@ -189,7 +199,7 @@ const visited = new Set([`kehikko ${await page.locator('button[aria-label="switc
 for (const [kind, row] of STEPS) {
   const again = visited.has(`${kind} ${row}`)
   visited.add(`${kind} ${row}`)
-  const samples = await press(kind, row)
+  const { samples, costs } = await press(kind, row)
   const moves = movesIn(samples)
   const shownAt = samples.findIndex((s, i) => i > 0 && s.phase !== 'preparing' && samples.slice(0, i).some((p) => p.phase === 'preparing'))
   /* From the frame after the one the switch was shown on: that frame IS the
@@ -198,10 +208,11 @@ for (const [kind, row] of STEPS) {
   const after = shownAt < 0 ? moves : movesIn(samples, shownAt + 1)
   const shownT = shownAt < 0 ? null : samples[shownAt].t
   const settledT = samples.findLast((s, i) => i > 0 && JSON.stringify(s.rows) !== JSON.stringify(samples[i - 1].rows))?.t ?? 0
-  const one = { switch: `${kind} → ${row}`, again, frames: samples.length, moves: moves.length, afterShown: after.length, shownAt: shownT, lastChange: settledT }
+  const one = { switch: `${kind} → ${row}`, again, frames: samples.length, moves: moves.length, afterShown: after.length, shownAt: shownT, lastChange: settledT, costs }
   report.push(one)
   const verdict = !again ? 'seen' : after.length === 0 ? 'ok  ' : 'FAIL'
   console.log(`${verdict} ${one.switch}${again ? '' : ' (first visit)'}: ${moves.length} visible moves, ${after.length} after shown (shown at ${shownT ?? '—'} ms, last change at ${settledT} ms)`)
+  console.log(`       ${said(costs)}`)
   for (const move of moves.slice(0, 40)) console.log(`       ${move.t}ms ${move.what} ${move.from.join(',')} → ${move.to.join(',')} (seen ${move.seen})`)
   if (again && after.length) failed = true
   writeFileSync(join(OUT, `${report.length}-${kind}-${row}.json`), JSON.stringify(samples, null, 1))
