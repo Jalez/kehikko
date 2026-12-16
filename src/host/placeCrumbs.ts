@@ -51,7 +51,7 @@ export function crumbsOf(here: Space | null, all: boolean, via: Crumb[] | null =
 export type CrumbMode = 'full' | 'folded' | 'current'
 
 /** The widths the bar's parts give way at, the same steps a container's header takes (`modeFor`). */
-export const CRUMB_WIDTHS = { full: 640, folded: 300 } as const
+export const CRUMB_WIDTHS = { full: 640, folded: 360 } as const
 /** More parts than this fold the middle at any width: a deep path is read from its two ends. */
 export const FULL_PARTS = 4
 
@@ -70,9 +70,14 @@ export function laidOut(path: readonly Crumb[], mode: CrumbMode): { before: Crum
   return { before: [...above], folded: [], last }
 }
 
-/** Back, Forward and Reload: three buttons while there is room, one "⋯" menu holding them at the narrowest. */
+/**
+ * Back, Forward and Reload: three buttons while there is room, one "⋯" menu holding them in a narrow bar — under
+ * 480, where the bar's other end folds into its own "⋯" too (`host/barFold.ts`): with both ends as buttons a bar at
+ * 400, 320 or 280 pixels pushed its last controls out of itself (gh#847). Under 360 only where you are is shown
+ * (`CRUMB_WIDTHS`), for the same reason.
+ */
 export type NavMode = 'buttons' | 'menu'
-export const NAV_MENU_UNDER = 220
+export const NAV_MENU_UNDER = 480
 
 export function navModeFor(width: number): NavMode {
   return width < NAV_MENU_UNDER ? 'menu' : 'buttons'

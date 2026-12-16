@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LoopStalls, doingSaid } from '../server/base/loopStalls.ts'
+import { mainThreadCpuMs } from '../server/base/mainThreadCpu.ts'
 import { because, inFlight, lastReason, whenWorkStarts } from '../server/base/trafficContext.ts'
 import { StartupTimeline } from '../server/base/startupTimeline.ts'
 
@@ -119,8 +120,10 @@ describe('a held event loop', () => {
     const lines: string[] = []
     const stalls = new LoopStalls({ everyMs: 20, overMs: 100, log: (line) => lines.push(line) }).start()
     await Bun.sleep(40)
-    const until = performance.now() + 250
-    while (performance.now() < until) {
+    /* Held for 250 ms of this thread's own CPU, the clock `ranMs` reads, not of the wall: on a loaded machine
+       250 ms of wall time can be far less CPU. The wall time it takes is at least as long. */
+    const from = mainThreadCpuMs()
+    while (mainThreadCpuMs() - from < 250) {
       /* Holding the loop on purpose. */
     }
     await Bun.sleep(40)

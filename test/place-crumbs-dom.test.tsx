@@ -329,9 +329,9 @@ describe('the breadcrumbs', () => {
 describe('Back, Forward and Reload', () => {
   if (!inChild) return
 
-  test('disabled at their ends, a press each; folded into "⋯" at the narrowest; reload calls only reload', async () => {
+  test('disabled at their ends, a press each; folded into "⋯" under 480; reload calls only reload', async () => {
     const view = (canBack: boolean, canForward: boolean) => ({ back: () => heard.push('back'), forward: () => heard.push('forward'), canBack, canForward, onReload: () => heard.push('reload'), canReload: true })
-    await mount(<PlaceNav view={view(false, true)} width={380} />)
+    await mount(<PlaceNav view={view(false, true)} width={640} />)
     const back = $('[data-place-back]') as HTMLButtonElement
     const forward = $('[data-place-forward]') as HTMLButtonElement
     expect([back.disabled, forward.disabled]).toEqual([true, false])

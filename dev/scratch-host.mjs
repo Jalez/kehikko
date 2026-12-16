@@ -257,9 +257,11 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
   const origins = [`http://127.0.0.1:${page}`, `http://localhost:${page}`, `http://127.0.0.1:${api}`, `http://localhost:${api}`]
   /* Nothing this shell says about where a host is goes through: a scratch module told the real
      app's origins (`KEHIKOT_ORIGINS`, on 4170) once talked to it, and one whose shell the real app had
-     started (`KEHIKOT_HOST`) asked it about a pass. Every location is set below. */
+     started (`KEHIKOT_HOST`) asked it about a pass. A session the app started carries the port its host
+     listens on behind the app's front (`KEHIKKO_LISTEN_PORT`), which a host takes over `PORT`: a scratch host
+     run from there bound that port and was never found where it was asked. Every location is set below. */
   const inherited = { ...process.env }
-  for (const key of ['PORT', 'HOST_PORT', 'KEHIKOT_ORIGIN', 'KEHIKOT_ORIGINS', 'KEHIKOT_HOST', 'KEHIKKO_RESTART_FILE', 'KEHIKKO_PORT', 'KEHIKKO_API_PORT', 'KEHIKKO_HOST_DIR']) delete inherited[key]
+  for (const key of ['PORT', 'HOST_PORT', 'KEHIKOT_ORIGIN', 'KEHIKOT_ORIGINS', 'KEHIKOT_HOST', 'KEHIKKO_RESTART_FILE', 'KEHIKKO_PORT', 'KEHIKKO_API_PORT', 'KEHIKKO_HOST_DIR', 'KEHIKKO_LISTEN_PORT', 'KEHIKKO_FRONT_RECORDS', 'KEHIKOT_LAUNCH_SECRET']) delete inherited[key]
   const env = {
     ...inherited,
     KEHIKOT_ORIGIN: origins.join(' '),

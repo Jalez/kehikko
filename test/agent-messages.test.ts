@@ -134,6 +134,20 @@ const reader = (module: string, session: string, epic: string | null = 'methods'
 const sender = (module: string, session: string) => ({ module, session, name: module, epic: 'methods', parts: [], kehikko: 'writing' })
 
 describe('the record', () => {
+  test('a message read once is not read again, and another record’s row with the same id is its own', () => {
+    store.send(project.id, sender(A, 'a'), 'the first record', { project: true }, null)
+    const one = store.read(project.id, reader(B, 's'), { unread: false, limit: 5 }).messages
+    expect(store.read(project.id, reader(B, 's'), { unread: false, limit: 5 }).messages[0]).toBe(one[0]!)
+    const other = open(':memory:')
+    const added = addProject(other, folder, 'thesis')
+    if (!added.ok) throw new Error(added.why)
+    const second = new AgentMessages(other, () => now)
+    second.send(added.project.id, sender(A, 'a'), 'another record', { project: true }, null)
+    const theirs = second.read(added.project.id, reader(B, 's'), { unread: false, limit: 5 }).messages
+    expect(theirs[0]!.id).toBe(one[0]!.id)
+    expect(theirs[0]!.body).toBe('another record')
+  })
+
   test('a message is for the project, a place, a module or one session, matched against where the reader is', () => {
     const r = reader(B, 's')
     expect(isFor({ project: true }, r)).toBe(true)

@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 
 import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
-import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule } from '../server/moduleHost/wire.ts'
+import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule, type WorkerSample } from '../server/moduleHost/wire.ts'
 import { connectModuleHost, moduleHostOver, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { Nursery, type Runnable } from '../server/modules/launch.ts'
 import { MODULE_HOST_ID, SharedRuntime, spawnModuleHost } from '../server/supervisor/shared.ts'
@@ -138,35 +138,57 @@ describe('the watchdog', () => {
 
 describe('a beat (H5)', () => {
   test('says the Worker’s own thread CPU, how busy its loop was since the last beat, and its uptime', async () => {
-    const host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 } })
+    /* Every beat, as it lands: the module host stamps each one with its clock, so the clock it is given here
+       is told of each beat and keeps the sample it stamped. Nothing is sampled by polling, so no beat is missed. */
+    let host: ModuleHost | null = null
+    const beats = new Map<string, WorkerSample[]>()
+    const stamp = () => {
+      queueMicrotask(() => {
+        for (const one of host?.workers() ?? []) {
+          const seen = beats.get(one.id) ?? []
+          if (one.sample && seen.at(-1) !== one.sample) seen.push(one.sample)
+          beats.set(one.id, seen)
+        }
+      })
+      return new Date()
+    }
+    host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 }, now: stamp })
     opened.push(host)
     const client = await connectModuleHost(host.socket!, TOKEN)
     clients.push(client)
     const [busy, idle] = await Promise.all([faulty('kehikot.busy'), faulty('kehikot.idle')])
     for (const one of [busy, idle]) await client.start(one)
     for (const one of [busy, idle]) await until(async () => (await get(one.port, '/')) === 200)
-    const sample = (id: string) => host.workers().find((one) => one.id === id)?.sample ?? null
-    const before = await until(() => sample(busy.id))
+    const said = (id: string) => beats.get(id) ?? []
+    const before = await until(() => said(busy.id).at(-1))
     expect(before.cpuMs).not.toBeNull()
 
-    expect(await get(busy.port, '/burn')).toBe(200)
-    /* The beat after the burn: its thread's CPU grew by the burn, and its loop was busy for most of a beat. */
-    const after = await until(() => {
-      const now = sample(busy.id)
-      return now && now.cpuMs !== null && now.cpuMs - before.cpuMs! >= 250 && now.elu !== null && now.elu > 0.3 ? now : null
+    /* The burn spends 300 ms of the thread's CPU however long that takes on this machine; its answer is the event. */
+    expect(await get(busy.port, '/burn', 60_000)).toBe(200)
+    /* The beat that covers the burn: its thread's CPU grew by the burn since the beat before it. */
+    const [prior, after] = await until(() => {
+      const all = said(busy.id)
+      const at = all.findIndex((one, i) => i > 0 && one.cpuMs !== null && all[i - 1]!.cpuMs !== null && one.cpuMs - all[i - 1]!.cpuMs! >= 250)
+      return at > 0 ? [all[at - 1]!, all[at]!] as const : null
     })
     expect(['loop', 'cpu']).toContain(after.eluFrom!)
-    expect(after.uptimeS).toBeGreaterThan(before.uptimeS)
+    expect(after.uptimeS).toBeGreaterThan(prior.uptimeS)
+    /* How busy its loop was since the last beat accounts for that CPU over the beat's own span (its uptime said
+       when): a busy loop for most of an unloaded beat, and as much of a loaded one as the machine let it run. */
+    const spanMs = (after.uptimeS - prior.uptimeS) * 1000
+    const burnt = after.cpuMs! - prior.cpuMs!
+    expect(after.elu!).toBeGreaterThan(0)
+    expect(after.elu! * spanMs).toBeGreaterThanOrEqual(burnt * 0.9)
     /* Its own thread, not the process: the idle one beside it used next to nothing meanwhile. */
-    await until(() => (sample(idle.id)?.at ?? '') >= after.at)
-    const quiet = sample(idle.id)!
+    const quiet = await until(() => said(idle.id).find((one) => one.at >= after.at))
     expect(quiet.cpuMs!).toBeLessThan(after.cpuMs! - 200)
     expect(quiet.elu!).toBeLessThan(0.2)
+    expect(quiet.elu!).toBeLessThan(after.elu!)
 
     const stats = workerStats(await client.status(), 4242)
     expect(stats.map((one) => one.id).sort()).toEqual([busy.id, idle.id])
     expect(stats.find((one) => one.id === busy.id)).toMatchObject({ pid: 4242, cpuMs: expect.any(Number), uptimeS: expect.any(Number) })
-  }, 20000)
+  }, 120_000)
 
   test('what a beat said is read strictly, and a Worker not yet sampled or ended is no stat', () => {
     expect(sampledFrom({ heapBytes: 10, cpuMs: 5, elu: 1.4, eluFrom: 'cpu', uptimeS: 3 })).toEqual({ heapBytes: 10, cpuMs: 5, elu: 1, eluFrom: 'cpu', uptimeS: 3 })

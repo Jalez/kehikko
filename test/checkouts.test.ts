@@ -23,6 +23,7 @@ import {
   checkoutsUnder,
   checkoutWords,
   joinCheckouts,
+  mergedWorktrees,
   plain,
   rowLine,
   spaceDetails,
@@ -51,6 +52,38 @@ const facts = (more: Partial<CheckoutFacts> = {}, worktrees: CheckoutGit[] = [])
 })
 const own = (space: string, folder: string, branch: string, repository = '.'): CheckoutFacts['owned'][number] => ({ space, repository, folder, branch })
 const asIs = (key: string): string => key
+
+describe('merged worktrees, removed when the reading lands', () => {
+  const session = (folder: string, space: string | null = 'auth') => ({ key: `s-${folder}`, folders: [folder], space })
+  test('one whose every change is merged or closed, one merged, with no conversation in it, whatever space it is filed in', () => {
+    const merged = facts(
+      {
+        owned: [own('auth', '/p-worktrees.noindex/auth', 'space/auth')],
+        changes: [change('gh#1', 'space/auth', ['auth'], { state: 'merged' }), change('gh#2', 'space/auth', [], { state: 'closed' }), change('gh#3', 'fix/x', [], { state: 'merged' })],
+      },
+      [tree('/p-worktrees.noindex/auth', 'space/auth'), tree('/elsewhere/x', 'fix/x')],
+    )
+    expect(mergedWorktrees(merged).map((one) => [one.folder, one.branch, one.othersInside, one.branchShared])).toEqual([
+      ['/p-worktrees.noindex/auth', 'space/auth', false, false],
+      ['/elsewhere/x', 'fix/x', false, false],
+    ])
+  })
+
+  test('never one with a conversation in it, an open change, no change, only closed ones, the main checkout, or while who works where is not known', () => {
+    const one = (more: Partial<CheckoutFacts>, branch = 'b') => mergedWorktrees(facts(more, [tree('/w', branch)]))
+    expect(one({ changes: [change('gh#1', 'b', [], { state: 'merged' })], sessions: [session('/w')] })).toEqual([])
+    expect(one({ changes: [change('gh#1', 'b', [], { state: 'merged' }), change('gh#2', 'b', [])] })).toEqual([])
+    expect(one({ changes: [] })).toEqual([])
+    expect(one({ changes: [change('gh#1', 'b', [], { state: 'closed' })] })).toEqual([])
+    expect(one({ changes: [change('gh#1', 'b', [], { state: 'merged' })], sessionsUnread: true })).toEqual([])
+    expect(mergedWorktrees(facts({ changes: [change('gh#1', 'main', [], { state: 'merged' })] }))).toEqual([])
+  })
+
+  test('its branch is kept when another checkout is on it', () => {
+    const shared = facts({ changes: [change('gh#1', 'b', [], { state: 'merged' })] }, [tree('/w', 'b'), tree('/v', 'b')])
+    expect(mergedWorktrees(shared).map((one) => one.branchShared)).toEqual([true, true])
+  })
+})
 
 describe('joined', () => {
   test('a space has the one this host made for it; every other one is among the rest, about the spaces its change is in', () => {
