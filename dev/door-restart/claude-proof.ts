@@ -77,7 +77,7 @@ const sessions = Array.from({ length: SESSIONS }, (_, i) => {
   mkdirSync(cwd, { recursive: true })
   const servers: Record<string, unknown> = {}
   for (let d = 0; d < DOORS; d++) servers[`door${d}`] = { type: 'http', url: doorUrl(d) }
-  return { i, cwd, cfg: join(cwd, 'mcp.json'), out: join(cwd, 'out.jsonl'), logs: join(cache, cwd.replace(/[^A-Za-z0-9]/g, '-')), servers, proc: null as Subprocess<'pipe', any, any> | null }
+  return { i, cwd, cfg: join(cwd, 'mcp.json'), out: join(cwd, 'out.jsonl'), logs: join(cache, cwd.replace(/[^A-Za-z0-9]/g, '-')), servers, proc: null as Subprocess<'pipe', 'ignore', 'ignore'> | null }
 })
 const linesOf = async (dir: string): Promise<string[]> => {
   let text = ''
