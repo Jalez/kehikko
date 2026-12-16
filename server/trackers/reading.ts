@@ -1347,8 +1347,7 @@ export class Trackers {
    */
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
-    /* News from the repository is nobody looking: it must not keep a project nobody looks at on the schedule. */
-    if (by !== 'news') held.lookedAt = Date.now()
+    if (by !== 'schedule' && by !== 'news') held.lookedAt = Date.now() /* Neither the schedule nor news is somebody looking. */
     const named = this.#agentNamed(root, scope, by)
     if (named !== null && !named.ok) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: named.why })
     if (named?.ok) by = 'looking'

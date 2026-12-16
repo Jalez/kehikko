@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import type { AgentAwareness } from '@/host/registry.ts'
+import { toolsSaid } from './toolsSaid.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
@@ -110,35 +111,13 @@ export function ToolsMark({
   about?: 'module' | 'host'
   onOpen(): void
 }) {
-  if (!agent || agent.kind === 'none') return null
-
-  const wrong = agent.kind !== 'told'
-  const thing = about === 'host' ? 'Kehikot' : 'this module'
-
-  const label =
-    agent.kind === 'untold'
-      ? `${name} offers tools to an agent, and no agent has been told about them. Open this to see the tools and to connect them.`
-      : agent.kind === 'elsewhere'
-        ? `An MCP server called "${agent.as}" is configured, and it points at ${agent.pointsAt} rather than at ${thing}. An agent will reach that address and get nothing. Open this to repoint it.`
-        : agent.kind === 'renamed'
-          ? `${name}'s tools are connected as "${agent.as}", and the module now asks to be connected as "${agent.to}". Open this to reconnect it under that name.`
-          : agent.kind === 'refused'
-            ? agent.why
-            : `${name}'s tools are connected, as "${agent.as}". Open this to see what it offers, or to disconnect it.`
+  const said = toolsSaid(agent, name, about)
+  if (!said) return null
+  const { wrong, label, title } = said
 
   return (
     <IconButton
-      label={
-          agent.kind === 'untold'
-            ? 'tools not known to any agent'
-            : agent.kind === 'elsewhere'
-              ? 'tools configured elsewhere'
-              : agent.kind === 'renamed'
-                ? 'tools connected under an old name'
-                : agent.kind === 'refused'
-                  ? 'tools not connected: the name is taken'
-                  : 'tools, connected'
-        }
+      label={title}
       about={label}
       side="bottom"
       /* `pointer-events-auto` explicitly. The container is `pointer-events-none` so

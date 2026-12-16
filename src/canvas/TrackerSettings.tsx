@@ -296,7 +296,7 @@ function SourceRow({
   const key = { tracker: s.tracker, host: s.host, repo: s.repo }
   const wide = isOwnerWide(s.repo)
   return (
-    <li className={cn('min-w-0 space-y-1 py-3 text-xs leading-snug', s.off && 'opacity-70')} data-tracker-source={sourceName(s)}>
+    <li className={cn('min-w-0 space-y-1 py-3 text-xs leading-snug', s.off && 'text-muted-foreground')} data-tracker-source={sourceName(s)}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="font-mono text-sm break-all">{sourceName(s)}</span>
         <Badge variant="outline" className="text-[10px]">

@@ -142,7 +142,7 @@ async function drive(kind) {
     /* The list opens at the space the person is in; these rows are Root's, one step up. */
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
     if (await up.count()) await up.click()
-    await page.locator('[role="option"][data-space-row]').first().waitFor({ timeout: CEILING })
+    await page.locator('[role="gridcell"][data-space-row]').first().waitFor({ timeout: CEILING })
     await sleep(400)
   }
   const closeList = async () => {
@@ -152,7 +152,7 @@ async function drive(kind) {
   /** Where the list and its rows stand, to a tenth of a pixel. */
   const rects = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-space-filter], [data-sort-switch], [data-space-crumbs], [role="listbox"], [role="option"][data-space-row], [data-tour="new-space"]')].map((one) => {
+      [...document.querySelectorAll('[data-space-filter], [data-sort-switch], [data-space-crumbs], [role="grid"], [role="gridcell"][data-space-row], [data-tour="new-space"]')].map((one) => {
         const at = one.getBoundingClientRect()
         return [one.getAttribute('data-space-row') ?? one.getAttribute('role') ?? one.tagName, Math.round(at.x * 10), Math.round(at.y * 10), Math.round(at.width * 10), Math.round(at.height * 10)].join(' ')
       }),
@@ -165,7 +165,7 @@ async function drive(kind) {
       const edge = list.getBoundingClientRect()
       if (edge.bottom > window.innerHeight + 1) out.push(`the list ends at ${edge.bottom} of ${window.innerHeight}`)
       if (edge.left < -1 || edge.right > window.innerWidth + 1) out.push(`the list is at ${edge.left}–${edge.right} of ${window.innerWidth}`)
-      for (const one of list.querySelectorAll('[data-space-checkouts], [data-loose-checkouts] li, [role="listbox"], [data-space-crumbs]')) if (one.getBoundingClientRect().right > edge.right + 1) out.push(one.textContent.slice(0, 40))
+      for (const one of list.querySelectorAll('[data-space-checkouts], [data-loose-checkouts] li, [role="grid"], [data-space-crumbs]')) if (one.getBoundingClientRect().right > edge.right + 1) out.push(one.textContent.slice(0, 40))
       return out
     })
 
@@ -213,7 +213,7 @@ async function drive(kind) {
   await shot('rows')
 
   /* The rest, with the keyboard alone: Tab from the list to the line, Enter, Tab into it. */
-  await page.locator('[role="listbox"]').focus()
+  await page.locator('[role="grid"]').focus()
   let on = false
   for (let tries = 0; tries < 8 && !on; tries += 1) {
     await page.keyboard.press('Tab')

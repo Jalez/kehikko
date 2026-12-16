@@ -27,13 +27,19 @@ function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimiti
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
+/**
+ * A popover is a dialog (`role="dialog"`), and a dialog says what it is: every one takes `aria-label` or
+ * `aria-labelledby` (the type asks for one; `dialog-named` in `test/ui/invariants.js` and axe hold it on the page).
+ */
+type Named = { 'aria-label': string; 'aria-labelledby'?: string } | { 'aria-label'?: string; 'aria-labelledby': string }
+
 function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & Named) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

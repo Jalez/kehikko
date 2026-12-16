@@ -13,7 +13,9 @@ import { columnsFor, columnsOf, stepIn, type Section } from '@/host/headerOffer.
  * The menu stays one `menu`; each section is a `group` named by its heading, vertical. A column is
  * no element a screen reader is told about. The keys: Up and Down within a column, Left and Right
  * between columns, Home and End within a column, and typing finds a row by its first letters, as
- * Radix does for the whole menu.
+ * Radix does for the whole menu. In a short window the menu scrolls, columns and all: the menu is what the
+ * keyboard is in, so what it scrolls can be reached (a column scrolling on its own held rows no key could reach,
+ * axe's `scrollable-region-focusable`).
  */
 
 /** One section of the overflow, drawn by whoever owns its rows. `first` is "nothing above it in its column". */
@@ -39,7 +41,7 @@ export function useColumns(open: boolean, sections: number): number {
 
 /** The class the menu's content takes: the one list's widths, or as wide as its columns. */
 export function contentClass(columns: number, list: string): string {
-  return columns > 1 ? 'flex w-auto max-w-none flex-col overflow-hidden' : list
+  return columns > 1 ? 'flex w-auto max-w-none flex-col overflow-x-hidden overflow-y-auto' : list
 }
 
 /** A section of the overflow: its heading, and its rows, as one group named by the heading (a group takes no `aria-orientation`: axe, docs/ui-rules.md). */
@@ -61,9 +63,9 @@ export function OverflowSections({ parts, columns }: { parts: readonly OverflowP
   if (columns <= 1) return <>{parts.map((part, index) => <Fragment key={part.key}>{part.draw(index === 0)}</Fragment>)}</>
   const laid = columnsOf(parts, columns)
   return (
-    <div className="flex min-h-0 items-stretch gap-1" data-columns={laid.length} role="none">
+    <div className="flex shrink-0 items-stretch gap-1" data-columns={laid.length} role="none">
       {laid.map((column, at) => (
-        <div key={at} data-column={at} role="none" className={`flex min-h-0 w-52 shrink-0 flex-col overflow-y-auto ${at > 0 ? 'border-l pl-1' : ''}`}>
+        <div key={at} data-column={at} role="none" className={`flex w-52 shrink-0 flex-col ${at > 0 ? 'border-l pl-1' : ''}`}>
           {column.map((index, nth) => (
             <Fragment key={parts[index]!.key}>{parts[index]!.draw(nth === 0)}</Fragment>
           ))}

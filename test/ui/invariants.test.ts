@@ -151,3 +151,33 @@ test('no-canvas-tint: a selection held inside one container’s reading text is 
   )
   expect(tinted(doc)).toEqual([])
 })
+
+test('no-control-in-control: an option or a switch that holds a button is found; a grid cell that holds one is not', () => {
+  expect(rules('<div role="listbox" aria-label="l"><div role="option" aria-selected="false">Auth <button aria-label="rename">r</button></div></div>')).toContain('no-control-in-control')
+  expect(rules('<button role="switch" aria-checked="true" aria-label="s"><span role="button" tabindex="-1" aria-label="x"></span></button>')).toContain('no-control-in-control')
+  expect(rules('<div role="option" aria-selected="false">Auth</div>')).not.toContain('no-control-in-control')
+  expect(rules('<div role="grid" aria-label="g"><div role="row"><div role="gridcell">Auth <button aria-label="rename">r</button></div></div></div>')).not.toContain('no-control-in-control')
+})
+
+test('dialog-named: a dialog with no name is found; a label, labelledby or a title names it', () => {
+  expect(rules('<div role="dialog">Spaces</div>')).toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-label="Spaces">x</div>')).not.toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-labelledby="t"><h2 id="t">Spaces</h2></div>')).not.toContain('dialog-named')
+  expect(rules('<div role="dialog" aria-labelledby="none">x</div>')).toContain('dialog-named')
+})
+
+test('owned-roles: a menu holding a live region or a field, a listbox holding a button, a row holding a button are found; what they may hold is not', () => {
+  expect(rules('<div role="menu" aria-label="m"><div><span role="status">sorted</span></div><div role="menuitem">a</div></div>')).toContain('owned-roles')
+  expect(rules('<div role="menu" aria-label="m"><input aria-label="name"></div>')).toContain('owned-roles')
+  expect(rules('<div role="listbox" aria-label="l"><button>new</button><div role="option" aria-selected="false">a</div></div>')).toContain('owned-roles')
+  expect(rules('<div role="grid" aria-label="g"><div role="row"><button>a</button></div></div>')).toContain('owned-roles')
+  /* An element with a global aria attribute counts as something held, as axe counts it. */
+  expect(rules('<div role="menu" aria-label="m"><div aria-describedby="x"><div role="menuitem">a</div></div></div>')).toContain('owned-roles')
+  /* Groups, separators, wrappers with no role, words and what is hidden from readers are allowed. */
+  expect(
+    rules(
+      '<div role="menu" aria-label="m"><div role="group" aria-label="order"><div role="menuitemradio" aria-checked="true">A–Z</div></div><div role="separator"></div><div><p>No others.</p><div role="menuitem">a</div></div><span aria-hidden="true"><button>x</button></span></div>',
+    ),
+  ).not.toContain('owned-roles')
+  expect(rules('<div role="grid" aria-label="g"><div><div role="row"><div aria-hidden="true">Today</div><div role="gridcell"><button>a</button></div></div></div></div>')).not.toContain('owned-roles')
+})

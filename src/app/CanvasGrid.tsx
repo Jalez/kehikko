@@ -1,6 +1,7 @@
 import { memo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { ComponentProps } from 'react'
-import { Responsive, type Layout } from 'react-grid-layout'
+import type { Layout } from 'react-grid-layout'
+import Responsive from 'react-grid-layout/build/ResponsiveReactGridLayout'
 import { Absent } from '@/canvas/Arriving.tsx'
 import { Container } from '@/canvas/Container.tsx'
 import { cornerHandle } from '@/canvas/CornerHandle.tsx'
@@ -52,6 +53,10 @@ import type { useDragResize } from './useDragResize.ts'
  * width comes from there, and the grid is not drawn until there is one. A new
  * grid is born at its real width. See `host/switching.ts` for what that and the
  * rest of the switch cost before.
+ *
+ * It is imported from its own file: the package's index also loads
+ * `WidthProvider` and, with it, a `ResizeObserver` polyfill, which the page
+ * would ship and never use.
  */
 const Grid = Responsive
 

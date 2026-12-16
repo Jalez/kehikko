@@ -2,7 +2,7 @@ import { settingIn } from './connections.ts'
 import { z } from 'zod'
 import { LIMITS, MODULE_ID, MODULE_SCOPES, type ModuleScope } from 'kehikot-module-protocol'
 
-import { arranged, dragged, granted, tops } from './columns.ts'
+import { arranged, dragged, granted, tops, type RowsAt } from './columns.ts'
 import { CANVAS_ROWS, COLUMNS } from './fit.ts'
 import { scopeKeeps } from './scope.ts'
 
@@ -258,6 +258,8 @@ export function fromGrid(
   given: ReadonlyMap<string, number>,
   /** Whether the host draws this container's footer, so a corner pulled to two rows is a two-row fold (`dragged`). */
   twoRows: (id: string) => boolean = () => false,
+  /** The row height drawn, so a corner pulled to a fold's drawn height is a fold (`foldedRowsAt`). */
+  at?: RowsAt,
 ): Placement[] {
   return next.map((item) => {
     const before = was.find((p) => p.i === item.i)
@@ -270,7 +272,7 @@ export function fromGrid(
      */
     const said =
       before && held === item.i && before.tiled !== true
-        ? dragged(before, item.h, twoRows(item.i))
+        ? dragged(before, item.h, twoRows(item.i), at)
         : { wish: before?.wish ?? item.h, collapsed: before?.collapsed ?? false }
     const foldRows = before?.foldRows
     /* A tile is drawn narrower than it is: the grid reports the tile's width, and the width its

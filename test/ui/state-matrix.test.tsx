@@ -72,6 +72,8 @@ if (inChild) {
     expect(document.querySelector(`[data-module-row="${Matrix.ROWS.installing}"] [data-testid="step-progress"]`)).not.toBeNull()
     expect(document.querySelector(`[data-module-row="${Matrix.ROWS.failed}"] [data-testid="step-failed"]`)).not.toBeNull()
     for (const mode of Matrix.MODES) expect(document.querySelector(`[data-matrix-header="${mode}"] [data-menu]`), mode).not.toBeNull()
+    /* The bar folded, as under 480 pixels: one named "⋯" (gh#847). */
+    expect(document.querySelector('[data-matrix-bar="folded"] [data-bar-more]')?.getAttribute('aria-label')).toBeTruthy()
     done()
   })
 

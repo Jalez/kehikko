@@ -99,7 +99,7 @@ function RowShell({
               <span className="mt-1.5 flex shrink-0">{dot}</span>
               <span className={`mt-0.5 flex shrink-0 ${muted ? 'opacity-70' : ''}`}>{icon}</span>
               {/* The name gets the room: it wraps, and is never truncated for the status or the badges beside it. */}
-              <span data-module-name="" className={`min-w-0 flex-1 text-sm leading-snug font-medium [overflow-wrap:anywhere] ${muted ? 'opacity-70' : ''}`}>
+              <span data-module-name="" className={`min-w-0 flex-1 text-sm leading-snug font-medium [overflow-wrap:anywhere] ${muted ? 'text-muted-foreground' : ''}`}>
                 {name}
               </span>
             </button>
@@ -148,7 +148,7 @@ function Status({ children, tone = 'muted', label }: { children: ReactNode; tone
     <span
       data-row-status=""
       title={label}
-      className={`max-w-[7rem] truncate text-[11px] ${tone === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}
+      className={`max-w-[7rem] truncate text-[11px] ${tone === 'warn' ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground'}`}
     >
       {children}
     </span>
@@ -252,7 +252,7 @@ export function AvailableRow({
           {newer.app ? `Needs Kehikot ${newer.app} or later.` : 'Needs a newer version of Kehikot than this one.'}
         </p>
       ) : failed ? (
-        <p role="alert" className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-xs leading-relaxed text-amber-800 dark:text-amber-400">
           <GitSaid said={failed} />
         </p>
       ) : install?.state === 'installing' ? (
@@ -348,7 +348,7 @@ export function ModuleRow({
     updated ? <UpdatedBadge key="updated" name={row.name} updated={updated} /> : null,
     deprecated ? (
       <Hint key="deprecated" label={deprecated} side="top">
-        <Badge variant="outline" className="cursor-default border-amber-600/50 px-1.5 py-0 text-[10px] font-normal text-amber-700 dark:text-amber-400">
+        <Badge variant="outline" className="cursor-default border-amber-600/50 px-1.5 py-0 text-[10px] font-normal text-amber-800 dark:text-amber-400">
           Deprecated
         </Badge>
       </Hint>
@@ -374,12 +374,12 @@ export function ModuleRow({
       <Sentence text={row.summary} />
       {runs}
       {refused ? (
-        <p role="alert" className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-xs leading-relaxed text-amber-800 dark:text-amber-400">
           {refused}
         </p>
       ) : null}
       {trouble ? (
-        <p role="alert" className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-xs leading-relaxed text-amber-800 dark:text-amber-400">
           {trouble}
         </p>
       ) : null}
@@ -473,7 +473,7 @@ function RunControls({ id, presence, primary }: { id: string; presence: Register
         {stop ? STOP_LABEL : START_LABEL}
       </Button>
       {said ? (
-        <p role="alert" className="w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="w-full text-xs leading-relaxed text-amber-800 dark:text-amber-400">
           {said}
         </p>
       ) : null}
