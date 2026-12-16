@@ -26,7 +26,7 @@ const median = (values) => {
 }
 
 /** The readings the gate knows, from one commit's measurements. Each is a median over the runs that measured it. */
-export function readings(results, door = null) {
+export function readings(results, door = null, answers = null) {
   const runs = (results?.runs ?? []).filter((one) => one.engine === 'http' && !one.failed)
   const each = (pick) => median(runs.map(pick))
   const moduleStart = (run) =>
@@ -47,6 +47,10 @@ export function readings(results, door = null) {
     hostHealthyMs: median((results?.hostOnly ?? []).map((one) => one.healthy)),
     pageGzipKb: typeof results?.bundles?.page?.gzip === 'number' ? results.bundles.page.gzip / 1024 : null,
     doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
+    /* The host's busiest answers to modules, in process (dev/perf/door-answers-bench.ts). */
+    messageReadMs: typeof answers?.messageReadMs === 'number' ? answers.messageReadMs : null,
+    messageUnreadMs: typeof answers?.messageUnreadMs === 'number' ? answers.messageUnreadMs : null,
+    statusRepeatMs: typeof answers?.statusRepeatMs === 'number' ? answers.statusRepeatMs : null,
   }
 }
 
