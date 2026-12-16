@@ -148,10 +148,17 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  /* What a person types, and the quoted text they may want to copy (a command, an error, a skill). */
-  input, textarea, [contenteditable]:not([contenteditable='false']), pre, code {
+  /* What a person types and what they read — a reading block (`data-reading`, `pre`, `code`): a message, an
+     error, a notice, release notes, a path. `guardSelection` (`host/gestures.ts`) keeps a selection inside the
+     block it started in. */
+  input, textarea, [contenteditable]:not([contenteditable='false']), [data-reading], pre, code {
     -webkit-user-select: text;
     user-select: text;
+  }
+  /* A control inside reading text is still chrome. */
+  [data-reading] :is(button, [role='button'], a[href]) {
+    -webkit-user-select: none;
+    user-select: none;
   }
 }
 

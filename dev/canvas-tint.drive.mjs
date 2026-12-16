@@ -5,7 +5,9 @@
  *  - the person's repro: open the Pinned menu, press on its label and drag out over the kehikko, measured
  *    during the drag, after the release and after Escape;
  *  - a drag that starts on the kehikko itself, between the containers;
- *  - select all (Cmd+A, Ctrl+A on bee) with focus on the page.
+ *  - select all (Cmd+A, Ctrl+A on bee) with focus on the page;
+ *  - reading text stays the person's: an Inbox item's words in the bar's Inbox list, dragged out across the
+ *    kehikko, select only within that item and are copied; text in a module's own page keeps its selection.
  *
  * Each is measured by `no-canvas-tint` (`test/ui/invariants.js`): a text selection painted over a container or a
  * module's page, or a translucent layer over the window with no named dialog. A screenshot of each step goes to
@@ -19,7 +21,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { HOST, bootHost, stop } from './scratch-host.mjs'
+import { HOST, bootHost, scratch, stop } from './scratch-host.mjs'
 
 const pw = await import('playwright-core')
 const checker = readFileSync(join(HOST, 'test/ui/invariants.js'), 'utf8').replace(/^export /gm, '')
@@ -31,8 +33,8 @@ const failures = []
 const results = []
 
 /** What tints the canvas now, as `no-canvas-tint` reads it, and how many words of the canvas are selected. */
-async function tint(page) {
-  return page.evaluate((source) => {
+async function tint(page, within = null) {
+  return page.evaluate(([source, within]) => {
     if (!window.__tint) window.__tint = new Function(`${source}; return { checkUi, selectable }`)()
     const found = window.__tint.checkUi(document, { layout: true }).filter((one) => one.rule === 'no-canvas-tint')
     const selection = document.getSelection()
@@ -43,20 +45,53 @@ async function tint(page) {
       for (let node = walk.nextNode(); node; node = walk.nextNode()) {
         const el = node.parentElement
         if (!el || !node.textContent?.trim() || el.closest('[role="menu"]')) continue
+        /* The reading block the drag started in is the person's selection; anything else selected is a tint. */
+        if (within && el.closest(within) && el.closest(within).contains(range.startContainer)) continue
         if (range.intersectsNode(node) && window.__tint.selectable(el)) words += 1
       }
     }
     return { found: found.map((one) => `${one.where}: ${one.detail}`), words }
-  }, checker)
+  }, [checker, within])
 }
 
-async function step(engine, page, name) {
-  const seen = await tint(page)
+async function step(engine, page, name, { within = null } = {}) {
+  const seen = await tint(page, within)
   const shot = join(SHOTS, `${engine}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`)
   await page.screenshot({ path: shot }).catch(() => {})
   const ok = seen.found.length === 0 && seen.words === 0
   results.push(`${ok ? 'ok  ' : 'TINT'} ${engine}: ${name}${ok ? '' : ` — ${seen.words} selected text(s) on the canvas; ${seen.found.join('; ') || 'no rule found'}`}`)
   if (!ok) failures.push(`${engine}: ${name}`)
+}
+
+/** What a copy (the keyboard's, else the command's) puts on the clipboard: the selection at the copy event. */
+async function copy(page) {
+  await page.evaluate(() => {
+    window.__copied = null
+    document.addEventListener('copy', () => (window.__copied = document.getSelection()?.toString() ?? ''), { once: true })
+  })
+  await page.keyboard.press('ControlOrMeta+C')
+  await sleep(200)
+  const got = await page.evaluate(() => window.__copied)
+  if (got !== null) return got
+  return page.evaluate(() => {
+    document.addEventListener('copy', () => (window.__copied = document.getSelection()?.toString() ?? ''), { once: true })
+    document.execCommand('copy')
+    return window.__copied ?? ''
+  })
+}
+
+/** An item in the open project's Inbox, as a module reports one, so the bar's Inbox list has words to read. */
+async function anItem(url) {
+  const api = `http://127.0.0.1:${scratch.api}`
+  const asPage = { origin: new URL(url).origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }
+  const { canvases } = await (await fetch(`${api}/host/canvases`, { headers: asPage })).json()
+  const project = canvases.find((one) => one.project !== null)?.project
+  const said = await fetch(`${api}/host/inbox/report`, {
+    method: 'POST',
+    headers: asPage,
+    body: JSON.stringify({ project, module: 'kehikot.alpha', name: 'Alpha', items: [{ id: 'retired', state: 'attention', label: 'Diff Viewer is retired and still installed. Uninstall it?' }] }),
+  })
+  if (!said.ok) throw new Error(`reporting an Inbox item: ${said.status} ${await said.text()}`)
 }
 
 async function drag(page, from, to) {
@@ -67,6 +102,7 @@ async function drag(page, from, to) {
 
 try {
   const url = await bootHost('canvas-tint')
+  await anItem(url)
   for (const [engine, kind] of [['webkit', pw.webkit], ['chromium', pw.chromium]]) {
     const browser = await kind.launch(engine === 'chromium' && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
     try {
@@ -110,6 +146,36 @@ try {
       await page.keyboard.press('Escape')
       await sleep(300)
       await step(engine, page, 'Escape after select all')
+
+      /* Reading text is still the person's to select and copy, and the selection stays in it. An Inbox item's
+         words in the bar's Inbox list, dragged out across the kehikko, then copied. */
+      await page.click('[data-inbox-count]')
+      const item = page.locator('[data-inbox-top] li').first()
+      await item.waitFor({ timeout: 10_000 })
+      const said = (await item.textContent())?.trim() ?? ''
+      const at = await item.boundingBox()
+      await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 200, y: 860 })
+      await step(engine, page, 'dragging from an Inbox item over the kehikko', { within: '[data-inbox-top] li' })
+      await page.mouse.up()
+      await step(engine, page, 'released after dragging from an Inbox item', { within: '[data-inbox-top] li' })
+      const copied = await copy(page)
+      const whole = copied.trim().length > 3 && said.includes(copied.trim())
+      results.push(`${whole ? 'ok  ' : 'FAIL'} ${engine}: the Inbox item's words are copied ("${copied.trim()}" of "${said}")`)
+      if (!whole) failures.push(`${engine}: copying an Inbox item's words`)
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+
+      /* Text in a module's own page (the Inbox module's list is one): its selection is the module's, in its frame. */
+      const frame = page.frameLocator('iframe').first()
+      const row = frame.getByText('row 0').first()
+      const rowAt = await row.boundingBox()
+      await drag(page, { x: rowAt.x + 2, y: rowAt.y + rowAt.height / 2 }, { x: 1380, y: 860 })
+      await page.mouse.up()
+      await step(engine, page, "a drag from a module page's text across the kehikko")
+      const inFrame = await row.evaluate(() => document.getSelection()?.toString() ?? '')
+      const kept = inFrame.trim().length > 0
+      results.push(`${kept ? 'ok  ' : 'FAIL'} ${engine}: the module page keeps its own selection, to copy ("${inFrame.trim().slice(0, 30)}")`)
+      if (!kept) failures.push(`${engine}: a module page's own selection`)
     } finally {
       await browser.close()
     }

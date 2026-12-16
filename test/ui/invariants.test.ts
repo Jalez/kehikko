@@ -142,3 +142,12 @@ test('no-canvas-tint: the same selection over chrome that is user-select: none p
   /* A selection inside one island of text (a field, the menu alone) never reaches the canvas. */
   expect(tinted(selected(CANVAS_PAGE(''), '#label', '#label'))).toEqual([])
 })
+
+test('no-canvas-tint: a selection held inside one container’s reading text is not a tint over it', () => {
+  const doc = selected(
+    '<div class="react-grid-item" id="box"><p data-reading id="said">A message to copy</p><iframe title="x"></iframe></div><div class="react-grid-item" id="other"></div>',
+    '#said',
+    '#said',
+  )
+  expect(tinted(doc)).toEqual([])
+})

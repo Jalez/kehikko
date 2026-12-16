@@ -191,7 +191,7 @@ export function ReleaseNotesDialog({
           {reading.kind === 'reading' ? (
             <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
           ) : reading.kind === 'failed' ? (
-            <div className="py-2 text-xs" data-testid="release-notes-trouble">
+            <div data-reading="" className="py-2 text-xs" data-testid="release-notes-trouble">
               <p className="text-foreground">
                 {reading.missing ? `No release notes were published for ${tag}.` : "Couldn't load the release notes — open on GitHub."}
               </p>
@@ -391,7 +391,7 @@ export function ReleaseSections({
   return (
     <>
       {allFailed ? (
-        <p className="bg-muted/60 text-muted-foreground mt-2 rounded-md px-3 py-2 text-xs leading-relaxed" data-testid="release-notes-offline" role="status">
+        <p data-reading="" className="bg-muted/60 text-muted-foreground mt-2 rounded-md px-3 py-2 text-xs leading-relaxed" data-testid="release-notes-offline" role="status">
           The release notes could not be read just now — {failures[0]!.why.replace(/^GitHub could not be reached — /, '').replace(/\.$/, '')}. They come back here once GitHub can be reached.
         </p>
       ) : null}
@@ -417,7 +417,7 @@ export function ReleaseSections({
               </h3>
             ) : null}
             {Object.hasOwn(works, tag) ? (
-              <p className="text-muted-foreground pt-1 pb-1.5 text-xs" data-testid="release-notes-works">
+              <p data-reading="" className="text-muted-foreground pt-1 pb-1.5 text-xs" data-testid="release-notes-works">
                 {works[tag]}
               </p>
             ) : null}
@@ -425,7 +425,7 @@ export function ReleaseSections({
               <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
             ) : reading.kind === 'failed' ? (
               allFailed ? null : (
-                <p className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
+                <p data-reading="" className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
                   {reading.missing ? `No release notes were published for ${tag}.` : `Couldn't load the notes for ${tag}: ${reading.why}`}
                 </p>
               )
@@ -457,7 +457,7 @@ export function Markdown({
     (block) =>
       !(withoutWorksWith && ((block.kind === 'paragraph' && isWorksWithSentence(plainText(block.children))) || (block.kind === 'small' && isBuiltFrom(plainText(block.children))))),
   )
-  return <div className="release-notes space-y-2 pb-3 leading-relaxed">{blocks.map((block, i) => drawBlock(block, i, mark))}</div>
+  return <div data-reading="" className="release-notes space-y-2 pb-3 leading-relaxed">{blocks.map((block, i) => drawBlock(block, i, mark))}</div>
 }
 
 function drawBlock(block: Block, key: number, mark: string | null = null): ReactNode {
@@ -611,7 +611,7 @@ export function MovedNotesDialog({
         />
         <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
           {!repo ? (
-            <p className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
+            <p data-reading="" className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
               The release notes for this update could not be read: this module does not say where its releases are published.
             </p>
           ) : tags === null ? (

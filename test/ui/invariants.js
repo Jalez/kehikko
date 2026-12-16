@@ -308,7 +308,8 @@ function tints(doc, scope, layout) {
     if (!(home && (home.isContentEditable || home.closest?.('input,textarea')))) {
       const over = [...scope.querySelectorAll(CANVAS)].filter((el) => {
         try {
-          return range.intersectsNode(el) && selectable(el)
+          /* A selection held inside one container (reading text in its footer) is that container's, not a tint over it. */
+          return range.intersectsNode(el) && !el.contains(start) && selectable(el)
         } catch {
           return false
         }

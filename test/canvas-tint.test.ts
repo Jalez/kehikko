@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { clearStraySelection, endsGesture } from '../src/host/gestures.ts'
+import { clearStraySelection, confineSelection, endsGesture, guardSelection, mayStartSelection } from '../src/host/gestures.ts'
 
 /*
  * "What is this select thing that clouds the whole kehikot?" — every container's body washed in blue, the bar
@@ -23,9 +23,10 @@ test('the host chrome is user-select: none, so a drag or Cmd+A cannot select (an
   expect(body).toContain('-webkit-user-select: none')
 })
 
-test('fields and quoted text stay selectable inside that chrome', () => {
+test('fields and reading text stay selectable inside that chrome', () => {
   const rule = css.match(/\n {2}([^{}]*textarea[^{}]*)\{([^}]*)\}/)
   expect(rule?.[1]).toContain('input')
+  expect(rule?.[1]).toContain('[data-reading]')
   expect(rule?.[1]).toContain('pre')
   expect(rule?.[2]).toContain('user-select: text')
 })
@@ -89,4 +90,80 @@ test('the Pinned menu ends its reorder drag through endsGesture, and clears it w
   const source = readFileSync(join(import.meta.dir, '../src/canvas/PinnedPlaces.tsx'), 'utf8')
   expect(source).toContain('endsGesture(')
   expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*setDragging\(null\)/)
+})
+
+/* Reading text the person can select and copy: chrome around it, a block of it, a field. */
+const READING_PAGE =
+  '<header id="bar"><button id="press">Pinned</button></header>' +
+  '<ul><li data-reading id="item">Diff Viewer is retired and still installed. Uninstall it?</li><li data-reading id="next">2 worktrees are on the disk</li></ul>' +
+  '<div class="react-grid-item" id="canvas"><p id="body">row 0</p></div><input id="q" value="query">'
+
+function selectFrom(d: Document, anchor: Node, anchorOffset: number, focus: Node, focusOffset: number) {
+  const selection = d.getSelection()!
+  selection.removeAllRanges()
+  selection.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset)
+  return selection
+}
+
+test('a selection starts only in reading text or a field, never on chrome or the canvas', () => {
+  const d = doc(READING_PAGE).document as unknown as Document
+  expect(mayStartSelection(d.querySelector('#item')!.firstChild)).toBe(true)
+  expect(mayStartSelection(d.querySelector('#q'))).toBe(true)
+  expect(mayStartSelection(d.querySelector('#press'))).toBe(false)
+  expect(mayStartSelection(d.querySelector('#body')!.firstChild)).toBe(false)
+})
+
+test('a drag from an Inbox item’s words out across the kehikko is cut back to that item', () => {
+  const d = doc(READING_PAGE).document as unknown as Document
+  const words = d.querySelector('#item')!.firstChild!
+  const selection = selectFrom(d, words, 15, d.querySelector('#body')!.firstChild!, 3)
+  expect(confineSelection(d)).toBe('clamped')
+  expect(selection.toString()).toBe('retired and still installed. Uninstall it?')
+  expect(d.querySelector('#item')!.contains(selection.focusNode)).toBe(true)
+
+  /* Dragged upward, out over the bar: cut back to the item's start. */
+  selectFrom(d, words, 15, d.querySelector('#press')!.firstChild!, 0)
+  expect(confineSelection(d)).toBe('clamped')
+  expect(d.getSelection()!.toString()).toBe('Diff Viewer is ')
+
+  /* Inside the item it is the person's own, and kept. */
+  selectFrom(d, words, 0, words, 11)
+  expect(confineSelection(d)).toBe('kept')
+  expect(d.getSelection()!.toString()).toBe('Diff Viewer')
+})
+
+test('a selection that started outside every reading block (select all) is taken away', () => {
+  const d = doc(READING_PAGE).document as unknown as Document
+  selectFrom(d, d.querySelector('#press')!.firstChild!, 0, d.querySelector('#body')!.firstChild!, 3)
+  expect(confineSelection(d)).toBe('cleared')
+  expect(d.getSelection()!.isCollapsed).toBe(true)
+})
+
+test('guardSelection: selectstart on chrome is cancelled, in reading text it is not; a press on chrome clears the selection', () => {
+  const win = doc(READING_PAGE)
+  const d = win.document as unknown as Document
+  const stop = guardSelection(win as unknown as globalThis.Window)
+  const starting = (selector: string) => {
+    const event = new win.Event('selectstart', { bubbles: true, cancelable: true })
+    win.document.querySelector(selector)!.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(starting('#press')).toBe(true)
+  expect(starting('#body')).toBe(true)
+  expect(starting('#item')).toBe(false)
+
+  const words = d.querySelector('#item')!.firstChild!
+  selectFrom(d, words, 0, words, 11)
+  win.document.querySelector('#item')!.dispatchEvent(new win.Event('pointerdown', { bubbles: true }))
+  expect(d.getSelection()!.toString()).toBe('Diff Viewer')
+  win.document.querySelector('#press')!.dispatchEvent(new win.Event('pointerdown', { bubbles: true }))
+  expect(d.getSelection()!.isCollapsed).toBe(true)
+  stop()
+})
+
+test('the host’s reading text is marked: Inbox items, messages, trouble, notices, release notes, a module’s cover and details', () => {
+  for (const file of ['InboxCount', 'Messages', 'Trouble', 'Notice', 'ReleaseNotes', 'Conditions', 'Start', 'ModuleDetails', 'UpdateRow']) {
+    const source = readFileSync(join(import.meta.dir, `../src/canvas/${file}.tsx`), 'utf8')
+    expect([file, source.includes('data-reading')]).toEqual([file, true])
+  }
 })

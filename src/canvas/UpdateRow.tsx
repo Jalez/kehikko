@@ -147,7 +147,7 @@ export function AppRow({
       {row.state === 'checking' ? (
         <Loading className="pt-1 text-xs" label={stateText(row)} />
       ) : (
-        <p className={row.state === 'failed' ? 'text-destructive pt-1' : row.state === 'uptodate' || row.state === 'unknown' ? 'text-muted-foreground pt-1' : 'text-foreground pt-1'}>
+        <p data-reading="" className={row.state === 'failed' ? 'text-destructive pt-1' : row.state === 'uptodate' || row.state === 'unknown' ? 'text-muted-foreground pt-1' : 'text-foreground pt-1'}>
           {stateText(row)}
         </p>
       )}

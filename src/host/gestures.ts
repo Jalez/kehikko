@@ -7,8 +7,7 @@
  * outside the window never reaches the element that started the drag, and a menu that closes mid-drag takes
  * that element with it, so its own `onDragEnd` is not enough.
  *
- * `clearStraySelection` is Escape's one-press way out of a text selection left on the page: the host's chrome is
- * `user-select: none` (`index.css`), so one can only come from a field or quoted text, and a field's own
+ * `clearStraySelection` is Escape's one-press way out of a text selection left on the page; a field's own
  * selection is left alone.
  */
 export function endsGesture(win: Window, end: () => void): () => void {
@@ -38,11 +37,82 @@ export function clearStraySelection(doc: Document): boolean {
   return true
 }
 
-/** Escape clears a stray selection, page-wide. Installed once, by `main.tsx`. */
-export function clearSelectionOnEscape(win: Window): () => void {
-  const key = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') clearStraySelection(win.document)
+/**
+ * Text a person reads in the host — a message, an error or trouble line, a notice, release notes, a path — is a
+ * reading block: `data-reading`, or a `pre` or `code`. It can be selected and copied; the chrome around it (the
+ * bar, menus, headers, container frames, buttons) cannot (`index.css`). A selection starts only inside a reading
+ * block or a field and never leaves the block it started in, so it can never span the canvas or paint over a
+ * module's page.
+ */
+export const READING = '[data-reading],pre,code'
+const FIELD = 'input,textarea,[contenteditable]:not([contenteditable="false"])'
+
+function elementOf(node: Node | null): Element | null {
+  if (!node) return null
+  return node.nodeType === 1 ? (node as Element) : node.parentElement
+}
+
+/** The outermost reading block `node` is in, or null. */
+export function readingBlockOf(node: Node | null): Element | null {
+  let found: Element | null = null
+  for (let up = elementOf(node)?.closest(READING) ?? null; up; up = up.parentElement?.closest(READING) ?? null) found = up
+  return found
+}
+
+function inField(node: Node | null): boolean {
+  const el = elementOf(node)
+  return Boolean(el && ((el as HTMLElement).isContentEditable || el.closest(FIELD)))
+}
+
+/** Whether a selection may start at `node`: inside a reading block or a field. */
+export function mayStartSelection(node: Node | null): boolean {
+  return inField(node) || readingBlockOf(node) !== null
+}
+
+/**
+ * Keep the page's selection inside the one reading block it started in: a selection that reaches out of it is
+ * cut back to the block's edge; one that started outside every block (select all, say) is taken away.
+ */
+export function confineSelection(doc: Document): 'none' | 'kept' | 'clamped' | 'cleared' {
+  const selection = doc.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return 'none'
+  const { anchorNode, anchorOffset, focusNode } = selection
+  if (inField(anchorNode) && inField(focusNode)) return 'kept'
+  const block = readingBlockOf(anchorNode)
+  if (!block) {
+    selection.removeAllRanges()
+    return 'cleared'
   }
+  if (focusNode && block.contains(focusNode)) return 'kept'
+  const after = focusNode ? Boolean(block.compareDocumentPosition(focusNode) & 4) : true
+  selection.setBaseAndExtent(anchorNode!, anchorOffset, block, after ? block.childNodes.length : 0)
+  return 'clamped'
+}
+
+/**
+ * Installed once, by `main.tsx`: a selection starts only in reading text or a field, stays in its block, is
+ * cleared by a press anywhere outside one, and Escape takes it away.
+ */
+export function guardSelection(win: Window): () => void {
+  const doc = win.document
+  const start = (event: Event) => {
+    if (!mayStartSelection(event.target as Node | null)) event.preventDefault()
+  }
+  const press = (event: Event) => {
+    if (!mayStartSelection(event.target as Node | null)) clearStraySelection(doc)
+  }
+  const changed = () => confineSelection(doc)
+  const key = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') clearStraySelection(doc)
+  }
+  doc.addEventListener('selectstart', start, true)
+  win.addEventListener('pointerdown', press, true)
+  doc.addEventListener('selectionchange', changed)
   win.addEventListener('keydown', key)
-  return () => win.removeEventListener('keydown', key)
+  return () => {
+    doc.removeEventListener('selectstart', start, true)
+    win.removeEventListener('pointerdown', press, true)
+    doc.removeEventListener('selectionchange', changed)
+    win.removeEventListener('keydown', key)
+  }
 }

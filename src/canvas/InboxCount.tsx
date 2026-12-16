@@ -89,7 +89,7 @@ export function InboxCount({ view }: { view: InboxCountView }) {
         {view.items.length ? (
           <ul className="mb-2 space-y-1" aria-label="what is in the Inbox" data-inbox-top="">
             {view.items.map((one) => (
-              <li key={one.key} className="truncate" title={one.text}>
+              <li data-reading="" key={one.key} className="truncate" title={one.text}>
                 {one.text}
               </li>
             ))}
