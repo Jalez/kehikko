@@ -1,10 +1,17 @@
+/** One JSON-RPC answer as the door sends it: what a call reads of it, and anything else it carries. */
+export interface McpAnswer {
+  id?: unknown
+  result?: { content?: { text: string }[]; isError?: boolean; [key: string]: unknown }
+  error?: unknown
+  [key: string]: unknown
+}
+
 /**
  * The answer to one MCP request, from the body the door sent. The door answers as plain JSON, or — when it sends
  * `notifications/tools/list_changed` along with the answer — as `text/event-stream`: `event: message` blocks whose
  * `data:` lines are JSON-RPC messages, notifications first. Both are allowed by the request's `accept`.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function mcpAnswer(text: string, id: number, contentType = ''): any {
+export function mcpAnswer(text: string, id: number, contentType = ''): McpAnswer | string {
   const stream = contentType.includes('text/event-stream') || /^\s*event:/.test(text)
   if (!stream) {
     try {
@@ -13,7 +20,7 @@ export function mcpAnswer(text: string, id: number, contentType = ''): any {
       return text
     }
   }
-  const messages: { id?: unknown }[] = []
+  const messages: McpAnswer[] = []
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith('data:')) continue
     try {

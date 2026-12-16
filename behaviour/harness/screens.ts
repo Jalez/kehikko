@@ -30,12 +30,13 @@ export interface TreeNode {
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
-async function body(response: Response): Promise<any> {
+/** A host answer's JSON, whose fields each read names; a body that is not JSON comes as `{ text }`. */
+async function body(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text()
   try {
     return JSON.parse(text)
   } catch {
-    return text
+    return { text }
   }
 }
 
@@ -75,7 +76,7 @@ export class Person {
   /** The spaces under Deleted, newest first. */
   async deleted(): Promise<{ path: string[]; name: string }[]> {
     const project = await this.project()
-    return (await body(await this.host.fetch(`/host/spaces/deleted?project=${project.id}`))).deleted
+    return (await body(await this.host.fetch(`/host/spaces/deleted?project=${project.id}`))).deleted as { path: string[]; name: string }[]
   }
 
   /** "Restore" on a deleted space. */
@@ -89,7 +90,7 @@ export class Person {
   async kehikkoOf(path: Path): Promise<string | null> {
     const project = await this.project()
     /* The rule the page and the server keep: its own, else the nearest space above it with one. */
-    const remembered = (await body(await this.host.fetch('/host/space-kehikot'))).remembered ?? {}
+    const remembered = ((await body(await this.host.fetch('/host/space-kehikot'))).remembered ?? {}) as Readonly<Record<string, Readonly<Record<string, string>>>>
     return kehikkoOfSpace(remembered, project.id, path.join('/'), await this.kehikot())?.name ?? null
   }
 
@@ -188,7 +189,7 @@ export class SubSpaces {
   async pressStart(): Promise<string> {
     const { project } = await this.line()
     const done = await body(await this.person.post('/host/orchestrator/start', { project, space: [...this.path] }))
-    expect(done.ok, done.why).toBe(true)
+    expect(done.ok, done.why as string | undefined).toBe(true)
     return done.said as string
   }
 
@@ -196,14 +197,14 @@ export class SubSpaces {
     const { project, line } = await this.line()
     expect(line.id).not.toBeNull()
     const done = await body(await this.person.post('/host/orchestrator/stop', { project, parent: line.id }))
-    expect(done.ok, done.why).toBe(true)
+    expect(done.ok, done.why as string | undefined).toBe(true)
   }
 
   /** The person's switch of its running (the Map, the space menu). */
   async switchOff(): Promise<void> {
     const project = await this.person.project()
     const done = await body(await this.person.post('/host/orchestrator/switch', { project: project.id, space: [...this.path], off: true }))
-    expect(done.ok, done.why).toBe(true)
+    expect(done.ok, done.why as string | undefined).toBe(true)
   }
 }
 
@@ -305,8 +306,8 @@ export class Agent {
     if (!this.session && !this.connected) await this.connect()
     const response = await this.post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
     const answered = mcpAnswer(await response.text(), 1, response.headers.get('content-type') ?? '')
-    if (!answered?.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
-    return { text: (answered.result.content as { text: string }[]).map((one) => one.text).join('\n'), failed: answered.result.isError === true }
+    if (typeof answered === 'string' || !answered.result) throw new Error(`${name} was not answered: ${JSON.stringify(answered).slice(0, 300)}`)
+    return { text: (answered.result.content ?? []).map((one) => one.text).join('\n'), failed: answered.result.isError === true }
   }
 
   /** The same call, which must be done. */
