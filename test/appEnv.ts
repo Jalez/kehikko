@@ -1,0 +1,29 @@
+/**
+ * The first preload (`bunfig.toml`), before `setup.ts` and before anything it imports reads the environment.
+ *
+ * What a host hands the programs it runs, and the desktop shell hands its host, is never the suite's. An agent session
+ * runs the suite from inside Kehikot, so its shell holds them: the launch secret of the host it runs under (the v0.17
+ * app sets it), that host's address and origins, the port the shell's front passes connections to
+ * (`KEHIKKO_LISTEN_PORT`: a host a test spawned listened THERE, not on its test's PORT, and its test was refused) and
+ * the front's record socket. Inherited, every host, module and fixture a test spawns took them for its own: 37
+ * host-start and launch tests failed locally while CI, whose shell has none of them, passed.
+ *
+ * So the suite starts from CI's shell, whoever runs it: EVERY variable with one of these prefixes is dropped, not a
+ * list of today's (a variable added next year leaks the same way), as the protocol's own test preload does for modules
+ * (`clearAppEnvironment`). What the suite needs, `setup.ts` sets; a test that wants one sets it, and puts back what it
+ * found.
+ */
+export const APP_ENV_PREFIXES = ['KEHIKOT_', 'KEHIKKO_'] as const
+
+/**
+ * Set once the suite's own process has dropped the shell's: a test that runs `bun test` again in a child (a DOM test in
+ * a process of its own, a probe) hands it what it means it to have — `KEHIKKO_SETTINGS_DOM=1`, the scratch locations —
+ * and the child keeps all of it. Dropped there too, a test that re-runs itself as a child by such a flag ran itself
+ * again, without end. Never a variable a shell holds: `setup-launch-env.test.ts` takes it out to be one.
+ */
+export const SUITE_ENV = 'KEHIKKO_TEST_SUITE'
+
+if (!process.env[SUITE_ENV]) {
+  for (const name of Object.keys(process.env)) if (APP_ENV_PREFIXES.some((prefix) => name.startsWith(prefix))) delete process.env[name]
+  process.env[SUITE_ENV] = String(process.pid)
+}

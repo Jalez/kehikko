@@ -34,6 +34,7 @@ guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 | The header fits | `header-not-clipped`, `header-no-overlap` | No control of a header lies outside it, and no two lie on each other. |
 | Focus goes somewhere (`focusAfter`) | `focus-not-lost` | After a key press on a control, or a press on a control that then goes away (a menu item), focus comes to rest somewhere other than the body (waited for up to 2 s: a module frame takes focus late). |
 | Never colour alone | `not-colour-alone`, `lint:not-colour-alone` | An empty mark in a state's colour (a dot) is named (`aria-label`, `title`, `role="img"`), or is `aria-hidden` beside words. In the source, a self-closing coloured `span`/`div`/`i` has one of those. |
+| Nothing washes the canvas at rest | `no-canvas-tint`, `test/canvas-tint.test.ts`, `dev/canvas-tint.drive.mjs` | No text selection is painted over a container or a module's page (the host's chrome is `user-select: none`; fields, `pre` and `code` stay selectable; Escape clears what is left), and no translucent layer covers most of the window unless a named dialog says what it is and how to leave. A drag ends on pointerup, pointercancel, dragend, drop, blur, Escape and visibilitychange (`endsGesture`). |
 | An update says its step, time and bar | `step-says-step-time-bar` | Every `StepProgress` that runs has a step line with a clock (`0:12`) and a progress bar; a failed one says why. |
 
 ## The standard ones
