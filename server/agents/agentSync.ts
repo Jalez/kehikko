@@ -15,6 +15,7 @@ import {
   type ToolState,
 } from '../../src/shared/agentSettings.ts'
 import type { Inbox } from '../inbox/inbox.ts'
+import { machineHome } from '../inbox/machineHome.ts'
 import {
   boundLeft,
   forgetBoundLeft,
@@ -605,8 +606,10 @@ export class AgentSync {
  * replaced on every run and cleared when nothing is wrong — also in a project
  * it was put in that is no longer the one being looked at.
  *
- * `where` is the projects to speak in (the open ones). Nothing is said when
- * there is no project at all.
+ * `where` is the projects the person is looking at. Both are about this
+ * computer, so each is said in ONE project (`machineHome`), not in every open
+ * one: the panel shows every project's items. Nothing is said when there is no
+ * project at all.
  */
 export function settingsInbox(
   inbox: Pick<Inbox, 'notice' | 'report' | 'openIn'>,
@@ -616,17 +619,18 @@ export function settingsInbox(
   let said = ''
   return {
     tell(line) {
-      for (const project of where()) {
-        const out = inbox.notice(project, SETTINGS_INBOX_MODULE, 'Kehikot', { epic: '', message: line, level: 'done' }, undefined, 'normal', 'host')
-        changed(project, out.rev)
-      }
+      const project = machineHome([], where())
+      if (project === null) return
+      const out = inbox.notice(project, SETTINGS_INBOX_MODULE, 'Kehikot', { epic: '', message: line, level: 'done' }, undefined, 'normal', 'host')
+      changed(project, out.rev)
     },
     trouble(problems) {
       /* Where it stands is read from the Inbox, never remembered: one an earlier run put up is cleared too. */
       const held = inbox.openIn(SETTINGS_INBOX_MODULE, SYNC_TROUBLE_ID)
-      const now = problems.length ? where() : []
+      const home = problems.length ? machineHome(held, where()) : null
+      const now = home === null ? [] : [home]
       const text = problems.join('\n')
-      if (text === said && now.every((project) => held.includes(project)) && (problems.length > 0 || held.length === 0)) return
+      if (text === said && held.length === now.length && now.every((project) => held.includes(project))) return
       said = text
       const items = problems.length
         ? [
@@ -640,7 +644,7 @@ export function settingsInbox(
           ]
         : []
       for (const project of new Set([...held, ...now])) {
-        const out = inbox.report(project, SETTINGS_INBOX_MODULE, 'Kehikot', items, { origin: 'host' })
+        const out = inbox.report(project, SETTINGS_INBOX_MODULE, 'Kehikot', now.includes(project) ? items : [], { origin: 'host' })
         changed(project, out.rev)
       }
     },

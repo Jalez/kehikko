@@ -411,12 +411,14 @@ describe('the offer of the retired modules, over projects and restarts', () => {
     run.stop()
   }
 
-  test('put in one project by an earlier run, answered in another: closed in both', async () => {
+  test('put in one project by an earlier run, the person now in another: still asked once, where it is, and answered there', async () => {
     const { at, a, b } = await twoProjects()
     const second = await at.start(() => [b])
     await second.offer.offer()
-    expect(second.asked(b)).toHaveLength(1)
-    expect(await second.press(b, 0)).toBe(200)
+    /* About this computer: one item, kept in its project; the panel shows it wherever the person stands. */
+    expect(second.asked(a)).toHaveLength(1)
+    expect(second.asked(b)).toEqual([])
+    expect(await second.press(a, 0)).toBe(200)
     expect(second.asked(a)).toEqual([])
     expect(second.asked(b)).toEqual([])
     expect(await at.ids()).toEqual([])
@@ -460,13 +462,14 @@ describe('the offer of the retired modules, over projects and restarts', () => {
     next.stop()
   })
 
-  test('its words follow in every project that holds it, and “Not now” closes it in all of them', async () => {
+  test('its words follow where it is held, once, and “Not now” closes it', async () => {
     const { at, a, b } = await twoProjects()
     const second = await at.start(() => [b])
     await second.offer.offer()
     at.unregister('kehikot.old')
     await second.offer.offer()
-    for (const project of [a, b]) expect(second.asked(project).map((one) => one.label)).toEqual(['Gone is retired and still installed. Uninstall it?'])
+    expect(second.asked(a).map((one) => one.label)).toEqual(['Gone is retired and still installed. Uninstall it?'])
+    expect(second.asked(b)).toEqual([])
     expect(await second.press(a, 1)).toBe(200)
     expect(second.asked(a)).toEqual([])
     expect(second.asked(b)).toEqual([])
@@ -483,7 +486,8 @@ describe('the offer of the retired modules, over projects and restarts', () => {
     const revs = [second.inbox.rev(a), second.inbox.rev(b)]
     await second.offer.offer()
     expect([second.inbox.rev(a), second.inbox.rev(b)]).toEqual(revs)
-    expect(second.told).toEqual([b])
+    /* Already asked where it is: nothing is put anywhere else. */
+    expect(second.told).toEqual([])
     second.stop()
   })
 

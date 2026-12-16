@@ -495,6 +495,19 @@ describe('the Inbox', () => {
     return { inbox, say, where, one: one.project.id, two: two.project.id, changed }
   }
 
+  test('machine-level: with two projects open, a line and the trouble item are each said in ONE project', () => {
+    const at = inboxed()
+    at.where.now = [at.one, at.two]
+    at.say.tell('Connected Browser’s tools for your agent')
+    expect(at.inbox.all(at.one).length + at.inbox.all(at.two).length).toBe(1)
+    at.say.trouble(['one'])
+    expect(at.inbox.openIn(SETTINGS_INBOX_MODULE, SYNC_TROUBLE_ID)).toHaveLength(1)
+    /* The person switches: it stays where it is, once. */
+    at.where.now = [at.two]
+    at.say.trouble(['one', 'two'])
+    expect(at.inbox.openIn(SETTINGS_INBOX_MODULE, SYNC_TROUBLE_ID)).toHaveLength(1)
+  })
+
   test('each change is one notice line, born done, by Kehikot', () => {
     const at = inboxed()
     at.say.tell('Connected Browser’s tools for your agent')
@@ -524,13 +537,15 @@ describe('the Inbox', () => {
     at.say.trouble(['one'])
     at.where.now = [at.two]
     at.say.trouble(['one', 'two'])
-    expect(at.inbox.open(at.one).map((one) => one.label)).toEqual(at.inbox.open(at.two).map((one) => one.label))
+    /* It stays where it was put, once, with the new words. */
+    expect(at.inbox.open(at.one).map((one) => one.label)).toEqual(['2 things in your agent’s setup were left alone'])
+    expect(at.inbox.open(at.two)).toEqual([])
     const next = settingsInbox(at.inbox, () => [at.two], (project) => at.changed.push(project))
     at.changed.length = 0
     next.trouble([])
     expect(at.inbox.open(at.one)).toEqual([])
     expect(at.inbox.open(at.two)).toEqual([])
-    expect(at.changed).toEqual([at.one, at.two])
+    expect(at.changed).toEqual([at.one])
     next.trouble([])
     expect(at.changed).toEqual([at.one, at.two])
   })

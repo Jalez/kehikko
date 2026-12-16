@@ -142,7 +142,8 @@ export function setupWiring(deps: SetupWiringDeps) {
   /**
    * Where the sync's Inbox lines go: the projects a page has open, else the
    * first project whose folder is there. The record is per project; these are
-   * about the machine, so they go where the person is looking.
+   * about the machine, so each caller says them in ONE of these
+   * (`machineHome`), never in each: the panel shows every project's items.
    */
   function settingsProjects(): number[] {
     const open = new Set(openness.every())
