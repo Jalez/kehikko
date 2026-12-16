@@ -113,6 +113,15 @@ The trend column is every budget a number has had, oldest first: the board's his
 
 | number | budget | trend (each budget it has had) | held by | lowered by |
 |---|---:|---|---|---|
+| Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
+| Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
+| Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 1452 /min | 1452 | scoreboard gate (runner) | PERFORMANCE |
+| Cold start to the first frame (first module page answered) | 464 ms | 464 | scoreboard gate (runner) | PERFORMANCE |
+| Cold start to the open kehikko up | 726 ms | 726 | scoreboard gate (runner) | PERFORMANCE |
+| Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
+| The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
+| The page’s first load, gzip | 556 KB | 556 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1547 lines | 1547 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |

@@ -3,6 +3,204 @@
   "fileLimitKb": 64,
   "budgets": [
     {
+      "id": "memory-total",
+      "name": "Memory, every process at rest (host, module host, modules)",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "idleRssMb",
+      "max": 312.43,
+      "set": {
+        "value": 292.43,
+        "noise": 20,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 312.43,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "memory-process",
+      "name": "Memory, the biggest process",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "processRssMaxMb",
+      "max": 160.5,
+      "set": {
+        "value": 140.5,
+        "noise": 20,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; the module host with 7 Workers"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 160.5,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "memory-worker",
+      "name": "Memory, the biggest Worker’s heap",
+      "unit": "MB",
+      "source": "bench",
+      "reading": "workerHeapMaxMb",
+      "max": 4.7,
+      "set": {
+        "value": 3.7,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; 7 Workers, 20.2 MB together"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 4.7,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "idle-wakes",
+      "name": "Idle wakes a minute, every process (Linux)",
+      "unit": "/min",
+      "source": "bench",
+      "reading": "idleWakesPerMin",
+      "max": 1452.44,
+      "set": {
+        "value": 1262.99,
+        "noise": 189.45,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1452.44,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "first-frame",
+      "name": "Cold start to the first frame (first module page answered)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "firstFrameMs",
+      "max": 464,
+      "set": {
+        "value": 384,
+        "noise": 80,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 464,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "open-kehikko-up",
+      "name": "Cold start to the open kehikko up",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "openKehikkoUpMs",
+      "max": 725.65,
+      "set": {
+        "value": 631,
+        "noise": 94.65,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 725.65,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "loop-holds",
+      "name": "Event-loop holds over 100 ms (cold start and idle)",
+      "unit": "holds",
+      "source": "bench",
+      "reading": "loopHolds",
+      "max": 1,
+      "set": {
+        "value": 0,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; noise: one hold on a shared runner"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "loop-hold-worst",
+      "name": "The longest event-loop hold",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "loopHoldWorstMs",
+      "max": 150,
+      "set": {
+        "value": 0,
+        "noise": 150,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs; a hold is said from 100 ms, so 150 allows one short one"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 150,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "page-bundle",
+      "name": "The page’s first load, gzip",
+      "unit": "KB",
+      "source": "bench",
+      "reading": "pageGzipKb",
+      "max": 555.67,
+      "set": {
+        "value": 554.67,
+        "noise": 1,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+      },
+      "owner": "PERFORMANCE › Canvas rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 555.67,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
       "id": "large-files",
       "name": "Files over 64 KB",
       "unit": "files",

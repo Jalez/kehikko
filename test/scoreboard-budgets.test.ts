@@ -35,7 +35,7 @@ describe('this checkout', () => {
     const budgets = loadBudgets()
     expect(ratchet(budgets, budgets)).toEqual([])
     const readings = new Set(budgets.budgets.map((one: { reading: string }) => one.reading))
-    for (const reading of ['largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
+    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
   })
 })
 
