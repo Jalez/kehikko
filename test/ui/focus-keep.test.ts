@@ -38,9 +38,16 @@ test("an item of a module's ⋯ menu that closes it: focus goes back to the menu
     <header><button id="more" aria-controls="m1">⋯</button></header>${CANVAS}
     <div data-radix-popper-content-wrapper><div role="menu" id="m1"><div role="menuitem" id="item" tabindex="-1">Present</div>
       <div data-testid="scope-control"><input id="scope" /></div></div></div>`)
+  const seen = { quiet: false }
+  el('#more').addEventListener('focus', () => {
+    seen.quiet = el('#more').hasAttribute('data-quiet-focus')
+  })
   press('#item', () => el('[data-radix-popper-content-wrapper]').remove())
   await rest()
   expect(doc.activeElement?.id).toBe('more')
+  /* Focus put back raises no tooltip (`Hint.tsx`), and the mark does not stay. */
+  expect(seen.quiet).toBe(true)
+  expect(el('#more').hasAttribute('data-quiet-focus')).toBe(false)
   stop()
 })
 

@@ -24,30 +24,11 @@
  * that left the window altogether (the document has no focus) is not pulled back.
  */
 
-const CONTROLS = [
-  'button',
-  'a[href]',
-  'input:not([type="hidden"])',
-  'select',
-  'textarea',
-  'summary',
-  '[role="button"]',
-  '[role="link"]',
-  '[role="menuitem"]',
-  '[role="menuitemcheckbox"]',
-  '[role="menuitemradio"]',
-  '[role="tab"]',
-  '[role="checkbox"]',
-  '[role="switch"]',
-  '[role="radio"]',
-  '[role="option"]',
-  '[role="combobox"]',
-  '[role="slider"]',
-  '[role="textbox"]',
-  '[role="searchbox"]',
-  '[role="spinbutton"]',
-  '[role="treeitem"]',
-].join(',')
+const CONTROLS =
+  'button,a[href],input:not([type="hidden"]),select,textarea,summary,' +
+  ['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'checkbox', 'switch', 'radio', 'option', 'combobox', 'slider', 'textbox', 'searchbox', 'spinbutton', 'treeitem']
+    .map((role) => `[role="${role}"]`)
+    .join(',')
 
 /** What may be given focus in a container that is still there: what Tab would reach. */
 const REACHABLE = [
@@ -116,7 +97,11 @@ export function needsKeeping(press: Press): boolean {
 function tryFocus(el: Element | null | undefined, doc: Document): boolean {
   if (!el || !el.isConnected || typeof (el as HTMLElement).focus !== 'function') return false
   if ((el as HTMLButtonElement).disabled === true || el.hasAttribute('disabled') || el.closest('[inert],[hidden],[aria-hidden="true"]')) return false
+  /* Quiet (`data-quiet-focus`, `Hint.tsx`): focus put back raises no tooltip — nobody asked what this control is. */
+  const quiet = !el.hasAttribute('data-quiet-focus')
+  if (quiet) el.setAttribute('data-quiet-focus', '')
   ;(el as HTMLElement).focus({ preventScroll: true })
+  if (quiet) el.removeAttribute('data-quiet-focus')
   return doc.activeElement === el
 }
 
