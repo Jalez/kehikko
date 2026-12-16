@@ -1,4 +1,4 @@
-# App connectors — design (for Root and the person; nothing built yet)
+# App connectors — design, and slice 1 as built
 
 The person's own apps (kollekti, innoviumais triage, any app) **decide what they relay** into Kehikot, and may
 **name where it goes**. Kehikot **receives, validates and delivers**: to the named target when there is one, by its
@@ -7,6 +7,9 @@ describes itself.
 
 Part of CONNECTORS (`docs/connectors.md`): the same rules hold — nothing inbound from the internet, nothing lost
 offline, no added cost at rest, secrets never in a project, the host names no vendor.
+
+**Decided (Root, for the person):** design A; server apps through an SSE feed the app serves; unplaced events in
+the Inbox; agents propose routes, never place them. Pilot app: kollekti. **Slice 1 is built** (§6).
 
 ## 1. The contract an app speaks
 
@@ -163,3 +166,54 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 4. **May agents route?** Propose only (recommended), or a per-space switch letting them place directly.
 5. **First app to pilot**, and 2–3 of its events — kollekti or innoviumais triage — so the first slice is built
    against real events, end to end: hello → event → Arrivals → Place → rule.
+
+## 6. Slice 1, as built
+
+| Part | Where |
+|---|---|
+| The contract: hello, event, target, limits, words | `src/shared/connect.ts` |
+| Apps, token fingerprints, event ids (dedupe), open items | `server/connect/connectStore.ts` (`frame.sqlite`) |
+| Delivery: target → project → space (moved spaces followed by id) → Inbox / agents | `server/connect/deliver.ts` |
+| Doors: `POST /connect/v1/hello`, `POST /connect/v1/events` (app token); `GET/POST /host/connect/apps` (page) | `server/connect/connectRoutes.ts` |
+| The guard's rule 2a: programs only, POST, JSON, no launch secret (the app's token instead) | `server/guard.ts` |
+| Settings › Connected apps: add (token once), test, new token, revoke | `src/canvas/ConnectedApps.tsx` |
+
+- **Token:** `kc_…`, shown once, kept as SHA-256 only. Revoke or a new token stops the old one at once.
+- **Dedupe:** the same `id` again answers 200 `duplicate` and does nothing. A `group` repeated is ONE Inbox item
+  counting up (`… ×3`), and its agents are told again only after an hour.
+- **Unplaced:** no target, or a space that is gone → the app's home project (its first), under "Arrived, not placed".
+- **Agents:** `to=agents` on a space → news to that space's live conversations (`messages.tell`, from
+  `App · <name>`, under a marker saying it is data, not instructions). Root has no space conversation: Inbox only.
+- **Attachments:** PNG, JPEG or WebP, ≤ 2 MB each, ≤ 3, checked by their first bytes; kept as
+  `<project>/.kehikot/kehikko/arrivals/<app>/<sha>.png` (a `.gitignore` of `*` beside them) and handed to the agent
+  as a path with its point or region — never inline.
+- **Limits:** request ≤ 6 MB, 60 events a minute an app (429, resend by id), 50 open items an app per project.
+
+### The pilot's two events (kollekti)
+
+**An agent is asked about a view** — goes to the space's agents (and its Inbox line):
+
+```json
+{ "id": "req-…", "kind": "agent.request", "title": "The door in level 3 does not open",
+  "body": "What the person typed", "severity": "needs-you",
+  "data": { "route": "/game/level/3", "build": "1.4.2", "consoleErrors": ["…"] },
+  "attachments": [{ "name": "view.png", "type": "image/png", "data": "<base64>",
+                    "region": { "x": 120, "y": 80, "width": 40, "height": 30, "of": { "width": 1280, "height": 720 } } }],
+  "target": "kehikot:kollekti/space/<space>?to=inbox,agents" }
+```
+
+**A runtime bug** — one Inbox item counting up per `group`:
+
+```json
+{ "id": "<unique per occurrence>", "kind": "bug.runtime", "title": "TypeError: x is undefined",
+  "group": "<error name + message + top frame>", "severity": "needs-you",
+  "data": { "stack": "…", "route": "/game/level/3", "build": "1.4.2", "url": "…" },
+  "target": "kehikot:kollekti/space/<space>?to=inbox" }
+```
+
+### Next slices
+
+1. **Place… and rules** — the person places an arrival once and it becomes a rule (`connect_rules`, a space follower).
+2. **Wake or start** — `to=agents` with no live conversation starts one in the space within the person's limits, and
+   points it at the Browser module to see the same view; the fix happens in its worktree on its own dev server.
+3. **The SSE feed** for apps on a server; **hello kinds** in a space's Hears….

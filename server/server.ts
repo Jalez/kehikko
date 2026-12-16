@@ -187,6 +187,7 @@ import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { spaceStore } from './base/spaceStore.ts'
 import { epicFile } from './base/hostData.ts'
+import { connectWiring } from './connect/connectWiring.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
@@ -1908,6 +1909,8 @@ inbox.onTurnEnded = (project, module, session) => {
   planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
+/* Connected apps: their doors, their Inbox list and their news to agents (`connect/`, `docs/app-connectors.md`). */
+const connect = connectWiring({ db, inbox, inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}` })
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
    no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
    does not change after it is sent. Shared: never change what this returns. */
@@ -3221,6 +3224,8 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The page saying a drag or a resize started or ended, so no agent arranges under it. `arranging.ts`. */
     const arrangingAnswer = await arrangingRoute(request, url, arranging)
     if (arrangingAnswer) return arrangingAnswer
+    const connectAnswer = await connect.route(request, url)
+    if (connectAnswer) return connectAnswer
 
     /* A module's Claude Code skills: read, and installed, updated or removed on a press. `skills.ts`. */
     const skillsAnswer = await skillDesk(request, url)

@@ -1,4 +1,4 @@
-import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
+import { Bell, Blocks, Cable, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
@@ -7,6 +7,7 @@ import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, on
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
+import { ConnectedAppsPage } from './ConnectedApps.tsx'
 import { LidClosedSettings } from './LidClosedSettings.tsx'
 import { fetchSettings, postSettings, useAgentSettings, type Change } from '@/host/settingsClient.ts'
 import type { TrackersDoor } from './TrackerSettings.tsx'
@@ -186,6 +187,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   hook: { title: 'Conversations', icon: MessagesSquare },
   notices: { title: 'Trackers', icon: Bell },
   modules: { title: 'Modules', icon: Blocks },
+  apps: { title: 'Connected apps', icon: Cable },
   computer: { title: 'This computer', icon: Laptop },
   development: { title: 'Development', icon: Hammer },
   appearance: { title: 'Appearance', icon: Palette },
@@ -219,7 +221,7 @@ export function pagesOf(
 ): SettingsSection[] {
   switch (scope) {
     case 'app':
-      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'computer', 'development', 'appearance', 'about']
+      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'apps', 'computer', 'development', 'appearance', 'about']
     case 'project':
       return [...(project ? (['project'] as const) : []), ...(project && !project.home && !project.missing ? (['runs'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
     case 'kehikko':
@@ -501,6 +503,8 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? <ProjectParents project={project} /> : null
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
+    case 'apps':
+      return shown === 'apps' ? <ConnectedAppsPage /> : null
     case 'computer':
       /* Only while it is shown: it reads the app's shell while it is on screen. */
       return shown === 'computer' ? <ComputerPage /> : null

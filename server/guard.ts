@@ -4,6 +4,7 @@ import { ADOPT_ROUTES } from './agents/adoptRoutes.ts'
 import { ROUTE_TABLES } from './routeTables.ts'
 import { NONCE_HEADER, NONCE_REFUSAL, NONCE_REFUSED, SESSION_PATH } from './base/launchSecret.ts'
 import { pageOnlyPaths } from './base/routes.ts'
+import { CONNECT_PREFIX } from '../src/shared/connect.ts'
 
 /**
  * What a request must be before this host looks at it.
@@ -28,6 +29,10 @@ import { pageOnlyPaths } from './base/routes.ts'
  *     name and one of this host's own ports.
  *  2. `/mcp` is for programs: a request there carries no `Origin`, no
  *     `Sec-Fetch-Site` other than `none`, and — being a POST — JSON.
+ *  2a. `/connect/v1/…` is for connected apps (`connect/connectRoutes.ts`), which
+ *     are programs too: the same as `/mcp`, and a POST. They are not held to the
+ *     launch (rule 6): an app carries its OWN token as its bearer, which the
+ *     route checks, and nothing else is answered there.
  *  3. Under `/host/`, and for every request that is not a GET, HEAD or
  *     OPTIONS wherever it is addressed:
  *       - an `Origin`, when there is one, is one of the page's own;
@@ -204,6 +209,8 @@ export interface Launch {
  *  - `/host/module-addresses/check` — what the page's own self-check of the
  *    modules' frame addresses found (`moduleAddresses.ts`). Only the page
  *    checks how it reaches this host.
+ *  - `/host/connect/apps` — the person's connected apps (`connect/connectRoutes.ts`): adding one mints a
+ *    token that opens `/connect/v1/…`, so a program that could add one would make itself a door.
  *  - `/host/frame-code` — a fresh frame code for a frame the page opens or
  *    reloads (`moduleRoutes.ts`): it opens the module's page with its ticket,
  *    so only the page, with its session, is handed one.
@@ -335,6 +342,8 @@ function unlaunched(asked: Asked, launch: Launch): Refusal | null {
   const { headers, pathname } = asked
   const writes = changes(asked.method)
   if (pathname === '/mcp') return carriesSecret(headers, launch.secret) ? null : NO_SECRET
+  /* 2a. A connected app's door: its own token, checked by the route. */
+  if (pathname.startsWith(CONNECT_PREFIX)) return null
   if (!writes) {
     if (!pathname.startsWith('/host/') || UNHELD_READS.has(pathname)) return null
     if (launched(headers, launch.secret, true)) return null
@@ -364,8 +373,10 @@ function whereFrom(asked: Asked, self: Own): Refusal | null {
   const origin = headers.get('origin')
   const site = headers.get('sec-fetch-site')?.trim().toLowerCase() ?? null
 
-  /* 2. The door. */
-  if (asked.pathname === '/mcp') {
+  /* 2. The door, and 2a. a connected app's (a POST, and nothing else). */
+  const app = asked.pathname.startsWith(CONNECT_PREFIX)
+  if (app && asked.method.toUpperCase() !== 'POST') return NOT_A_PROGRAM
+  if (asked.pathname === '/mcp' || app) {
     if (origin !== null) return NOT_A_PROGRAM
     if (site !== null && site !== 'none') return NOT_A_PROGRAM
     if (writes && !saysJson(headers)) return NOT_JSON
