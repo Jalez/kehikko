@@ -743,6 +743,8 @@ export function watchUi(win, send) {
       await wait(100)
     }
   }
+  /** Whether an element is in a module's container while that container's cover is up (`module-cover`). */
+  const covered = (/** @type {Element | null} */ el) => Boolean(el?.closest?.('[data-module]')?.querySelector('[data-testid="module-cover"]'))
   const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
     if (!axe || axeRuns >= 12) return
@@ -767,7 +769,7 @@ export function watchUi(win, send) {
       }
       const fading = result.violations
         .filter((one) => one.id === 'color-contrast' && (one.impact === 'serious' || one.impact === 'critical'))
-        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && translucent(el)))
+        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && !covered(el) && translucent(el)))
       if (fading.length && again < 2) {
         await opaque(fading, 2000)
         return runAxe(again + 1)
@@ -777,6 +779,9 @@ export function watchUi(win, send) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
           const el = node.element ?? null
+          /* A container whose module cover is up ("Connecting…") is in passing: the cover fades over its header, and a
+             contrast read then blends the two, which no settled page shows. Its contrast is read once the cover is gone. */
+          if (one.id === 'color-contrast' && covered(el)) continue
           /* A contrast finding says its colours and ratio (axe's own words), so a run says what to change. */
           const measured = one.id === 'color-contrast' ? (node.any?.[0]?.message ?? '') : ''
           found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}`))
