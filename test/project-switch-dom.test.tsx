@@ -22,7 +22,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.PROJECT_SWITCH_DOM === '1'
-const TESTS = 5
+const TESTS = 6
 
 if (!inChild) {
   test('going places, in a process of its own', () => {
@@ -82,6 +82,8 @@ const CANVASES = [
   { id: 3, key: 'other', name: 'Other', project: 2, placements: [] },
 ] as unknown as Canvas[]
 const EPICS = { holds: true, epics: [{ slug: 'alpha', parts: [] }, { slug: 'beta', parts: [] }] } as unknown as HeldEpics
+/* The project's tree of spaces, as the page holds it; set by a test before it mounts. */
+let TREE: import('../src/shared/spaceHeld.ts').HeldNode[] = []
 
 /** Every press answered to the host, in order. */
 function host() {
@@ -99,6 +101,7 @@ async function mount() {
     projectId: 1 as number | null,
     openId: 1 as number | null,
     epic: null as string | null,
+    space: null as string[] | null,
     held: EPICS as HeldEpics | null,
     hook: null as unknown as ReturnType<typeof Hook.useProjectSwitch>,
     jumpedRef: null as unknown as { current: ((order: import('../src/host/canvasesClient.ts').JumpOrder) => void) | null },
@@ -133,7 +136,7 @@ async function mount() {
     projectRef.current = projectId
     const changeSubject = (edit: import('../src/shared/subject.ts').SubjectEdit) => {
       const id = projectRef.current
-      if (id !== null) setSubjects((was) => Subject.withEdit(was, id, edit))
+      if (id !== null) setSubjects((was) => Subject.withEdit(was, id, edit, TREE))
     }
     const changeSubjectRef = React.useRef(changeSubject)
     changeSubjectRef.current = changeSubject
@@ -155,7 +158,7 @@ async function mount() {
       about,
       held,
       heldFor: heldOf.project,
-      spaceTree: [],
+      spaceTree: TREE,
       projects: PROJECTS,
       subjects,
       presses,
@@ -174,7 +177,7 @@ async function mount() {
       later: { here: () => here, inbox: () => ({ act: () => Promise.resolve() }) as never },
     })
     Hook.useAgentArrival(hook.agentArrival, projectId, held)
-    Object.assign(page, { projectId, openId, epic: about.epic, held, hook, jumpedRef, setHeld })
+    Object.assign(page, { projectId, openId, epic: about.epic, space: about.space?.ids ?? null, held, hook, jumpedRef, setHeld })
     return null
   }
   const node = document.createElement('div')
@@ -276,6 +279,37 @@ describe.if(inChild)('useProjectSwitch', () => {
     expect(page.hook.history.previous?.place).toMatchObject({ project: 1 })
     expect(page.hook.agentArrival.current).toBeNull()
     await unmount()
+  })
+
+  test('a pinned space moved up from a part, with no epic record of its own, is gone to by the tree', async () => {
+    host()
+    /* hippos-3d was a part of alpha, moved up to the top: it keeps alpha's part as its holding key, and no epic file names it. */
+    TREE = [
+      { id: 'alpha', name: 'Alpha', children: [] },
+      { id: 'beta', name: 'Beta', children: [] },
+      { id: 'hippos-3d', name: 'Hippos 3D', held: { epic: 'alpha', part: 'hippos-3d' }, children: [{ id: 'furniture', name: 'Furniture', children: [] }] },
+    ]
+    try {
+      const { page, unmount } = await mount()
+      /* The pin, as `placeOf` makes it: the space by its own id, no path. */
+      const go = async (place: Parameters<typeof page.hook.goPlace>[0]) => {
+        let came: Promise<Awaited<ReturnType<typeof page.hook.goPlace>>> | null = null
+        await act(async () => void (came = page.hook.goPlace(place)))
+        await arrive()
+        return came!
+      }
+      expect(await go({ project: 1, kehikko: 'main', epic: 'hippos-3d', parts: [], step: null })).toMatchObject({ ok: true })
+      expect(page.space).toEqual(['hippos-3d'])
+      /* A child of it, picked by the pin: the tree's children are its parts. */
+      expect(await go({ project: 1, kehikko: 'main', epic: 'hippos-3d', parts: ['furniture'], step: null })).toMatchObject({ ok: true })
+      expect(page.space).toEqual(['hippos-3d', 'furniture'])
+      /* One the tree does not have is still no space. */
+      expect(page.hook.gotoHere({ epic: 'nowhere', parts: [] })).toMatchObject({ outcome: 'no-such-target', why: 'This project has no space nowhere.' })
+      expect(page.hook.gotoHere({ epic: 'hippos-3d', parts: ['nothing'] })).toMatchObject({ outcome: 'no-such-target', why: 'hippos-3d holds no space nothing.' })
+      await unmount()
+    } finally {
+      TREE = []
+    }
   })
 
   test('a second jump while one into another project waits declines the first', async () => {

@@ -56,6 +56,8 @@ import {
   versionsDir,
 } from '../server/base/machineDirs.ts'
 import { carryLaunch } from './launched.ts'
+/* The shell's own launch is dropped first, by the preload before this one (`appEnv.ts`). */
+export { APP_ENV_PREFIXES } from './appEnv.ts'
 
 /* Read once, before any test can set `HOME` to something else. */
 const REAL_HOME = realpathSync(homedir())
@@ -97,33 +99,6 @@ const LOCATIONS: ReadonlyArray<{ variable: string; scratch: string; resolved: ()
   { variable: 'CLAUDE_CONFIG', scratch: join(SCRATCH, 'claude.json'), resolved: () => claudeSkillsDir() },
 ]
 
-/**
- * What a host hands the programs it runs, and the desktop shell hands its host: never the suite's. An agent session
- * runs the suite from inside Kehikot, so its shell holds them — the launch secret of the host it runs under (the
- * v0.17 app sets it), that host's address and origins, the shell's ports. Inherited, every host, module and fixture a
- * test spawns would take that secret for its own and fence its doors against the test: 29 host-start and launch tests
- * timed out locally while CI, whose shell has none of them, passed. So the suite starts from CI's shell, whoever runs
- * it. A test that wants one sets it, and puts back what it found. A new variable a host or the shell hands down
- * belongs here.
- */
-export const INHERITED = [
-  /* The launch (`server/base/launchSecret.ts`, `hostLaunch.ts`). */
-  'KEHIKOT_LAUNCH_SECRET',
-  'KEHIKKO_SHELL_LAUNCH',
-  /* What a host tells the modules it starts (`server/modules/launch.ts`). */
-  'KEHIKOT_HOST',
-  'KEHIKOT_ORIGIN',
-  'KEHIKOT_ORIGINS',
-  'KEHIKOT_RESTART_REASON',
-  'KEHIKOT_RESTART_VERSION',
-  'KEHIKOT_START_TOKEN',
-  /* Plumbing between the desktop shell and its host. */
-  'KEHIKKO_RESTART_FILE',
-  'KEHIKKO_APP_VERSION',
-  'KEHIKKO_HOST_DIR',
-  'KEHIKKO_PORT',
-  'KEHIKKO_API_PORT',
-] as const
 
 function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
@@ -131,10 +106,6 @@ function pointAtScratch(): void {
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
   /* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
   process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
-  /* And the launch is the suite's, never the shell's. An agent session that Kehikot started holds that Kehikot's
-     secret and address: inherited, every host and module a test spawns would take the secret for its own and fence
-     its doors against the test's calls, and code that asks "the host" would ask the person's. */
-  for (const variable of INHERITED) delete process.env[variable]
   /* The desktop shell's restart request is a file it watches (`server.ts`): a test's host writes a scratch one, never the app's. */
   process.env.KEHIKKO_RESTART_FILE = join(SCRATCH, 'restart-request')
   /* Nor for the update feed (`updateFeed.ts`). */

@@ -42,7 +42,7 @@ describe('the store', () => {
   const read = (slug: string) => JSON.parse(readFileSync(fileOf(slug), 'utf8')) as { refs?: string[]; partRefs?: Record<string, string[]> }
   const NOTICES: Record<string, string> = { '!1': 'n1', '!2': 'n2', '!3': 'n3' }
 
-  const make = () =>
+  const make = (more: Partial<ConstructorParameters<typeof Batches>[0]> = {}) =>
     new Batches({
       db,
       inbox: new Inbox(db, () => clock),
@@ -65,6 +65,7 @@ describe('the store', () => {
       changed: () => {},
       inboxChanged: () => {},
       now: () => clock,
+      ...more,
     })
 
   beforeEach(() => {
@@ -104,6 +105,20 @@ describe('the store', () => {
     const got = make().adoptMany(project, ['!1'], 'auth', [])
     expect(got).toMatchObject({ outcome: 'done', changed: 0, act: null })
     expect(got.left[0]!.why).toContain('in Auth already')
+  })
+
+  test('a space moved up from a part, with no epic record of its own, is found by the tree and keeps the part it holds', () => {
+    /* `login` was a part of auth, moved up to the top: no epic file names it, and it holds auth's part login. */
+    const tree = () => [
+      { id: 'auth', name: 'Auth', children: [] },
+      { id: 'billing', name: 'Billing', children: [{ id: 'cards', name: 'Cards', children: [] }] },
+      { id: 'login', name: 'Login', held: { epic: 'auth', part: 'login' }, children: [] },
+    ]
+    const got = make({ tree }).adoptMany(project, ['!1'], 'login', [])
+    expect(got).toMatchObject({ outcome: 'done', changed: 1, said: 'Moved 1 reference to Login' })
+    expect(read('auth')).toMatchObject({ refs: ['!1'], partRefs: { login: ['!1'] } })
+    /* Still no space the tree does not have. */
+    expect(make({ tree }).adoptMany(project, ['!3'], 'nowhere', [])).toMatchObject({ outcome: 'declined', why: 'This project has no space nowhere.' })
   })
 
   test('a space that is not there declines it whole', () => {

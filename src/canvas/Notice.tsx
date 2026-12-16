@@ -90,7 +90,7 @@ export function ContainerNotice({
             </Button>
           </div>
           {!onRestart && restartWhy ? (
-            <p className="text-muted-foreground max-w-[46ch] text-[11px]" data-reason>
+            <p data-reading="" className="text-muted-foreground max-w-[46ch] text-[11px]" data-reason>
               {restartWhy}
             </p>
           ) : null}
