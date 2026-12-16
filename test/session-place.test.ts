@@ -529,13 +529,12 @@ describe('to a module that installs skills for its own agent, the skills kept fo
 })
 
 describe('what an update changed for agents (#578)', () => {
-  test('my_place says the last day’s, as the host said it to the project', async () => {
+  test('my_place never repeats an update: it was said once, as the host’s message', async () => {
     await issue(TOKEN_A, canvas.key)
     const store = new AgentMessages(db)
     store.send(project.id, { ...UPDATED_FROM, session: '', epic: null, parts: [], kehikko: null }, 'Kehikot: what changed — "twelve"', { project: true }, null, { kind: 'report' })
     const said = (await text('my_place', { ...(await doorFor(TOKEN_A)), messages: store })).content[0]!.text
-    expect(said).toContain(`Updated in the last day (each said once as a message under ⟦${UPDATED_FROM.name}⟧):`)
-    expect(said).toContain('"twelve"')
-    expect((await text('my_place', { ...(await doorFor(TOKEN_A)), messages: new AgentMessages(new Database(':memory:')) })).content[0]!.text).not.toContain('Updated in the last day')
+    expect(said).not.toContain('Updated in the last day')
+    expect(said).not.toContain('"twelve"')
   })
 })

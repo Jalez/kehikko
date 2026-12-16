@@ -145,11 +145,11 @@ export class StepStatus {
     return this.deps.now?.() ?? Date.now()
   }
 
-  /** One conversation's facts: reused while fresh, asked once however many wait for it. */
-  #facts(start: StepStart & { token: string }, root: string): Promise<FactsSaid> {
+  /** One conversation's facts: reused while fresh (unless `fresh`), asked once however many wait for it. */
+  #facts(start: StepStart & { token: string }, root: string, fresh = false): Promise<FactsSaid> {
     const key = `${start.agent.module}\n${start.token}`
     const kept = this.#kept.get(key)
-    if (kept && this.#now() - kept.at < FACTS_KEEP_MS) return Promise.resolve(kept.said)
+    if (!fresh && kept && this.#now() - kept.at < FACTS_KEEP_MS) return Promise.resolve(kept.said)
     const asking = this.#asking.get(key)
     if (asking) return asking
     this.asked += 1
@@ -193,7 +193,7 @@ export class StepStatus {
   }
 
   /** The facts of the newest `STATUS_RUNS` starts that may be doing something, `FACTS_AT_ONCE` at a time. */
-  async #gather(starts: readonly StepStart[], root: string): Promise<Map<number, FactsSaid>> {
+  async #gather(starts: readonly StepStart[], root: string, fresh = false): Promise<Map<number, FactsSaid>> {
     const asked = starts.filter(asksAbout).slice(0, STATUS_RUNS)
     const out = new Map<number, FactsSaid>()
     let next = 0
@@ -201,7 +201,7 @@ export class StepStatus {
       while (next < asked.length) {
         const start = asked[next++]!
         const token = await this.#tokenOf(start)
-        out.set(start.id, token === null ? null : await this.#facts({ ...start, token }, root))
+        out.set(start.id, token === null ? null : await this.#facts({ ...start, token }, root, fresh))
       }
     }
     await Promise.all(Array.from({ length: Math.min(FACTS_AT_ONCE, asked.length) }, worker))
@@ -217,13 +217,13 @@ export class StepStatus {
    * so only a top-level space's steps have runs; whose turn a started step has is its space's (`spaces.states`).
    * Nothing is written.
    */
-  async status(root: string, space: readonly string[]): Promise<StepsStatusResult | null> {
+  async status(root: string, space: readonly string[], fresh = false): Promise<StepsStatusResult | null> {
     const steps = this.deps.stepsOf(root, space)
     if (steps === null) return null
     const project = this.deps.projectOf(root)
     const epic = space.length === 1 ? space[0]! : null
     const starts = project === null || epic === null ? [] : stepStartsOf(this.deps.db, project, epic)
-    const facts = await this.#gather(starts, root)
+    const facts = await this.#gather(starts, root, fresh)
     const runs = new Map<string, StepRun[]>()
     for (const start of starts) {
       const key = JSON.stringify([start.step.module, start.step.id])
@@ -254,6 +254,38 @@ export class StepStatus {
     this.#last.set(at, print)
     if (before !== undefined && before !== print) this.deps.moved?.(root, space[0] ?? null)
     return result
+  }
+
+  readonly #rechecking = new Map<string, { again: boolean; done: Promise<void> }>()
+
+  /**
+   * An agent's activity in the project at `root` moved (an Inbox turn): work out again whose turn the steps are, for
+   * every top-level space a reader asked about, and let `status`'s own comparison tell `moved` only where that moved.
+   * An Inbox turn that moved no step's turn is no news (PERFORMANCE: every turn told every page to re-read every epic).
+   * A space nobody asked about is not worked out: its first reader reads it as it is. The facts are asked again past
+   * this reader's own few seconds (`fresh`); `facts` is the host's cache, which the module's report already moved.
+   * One at a time per project: turns while one runs are worked out once after it.
+   */
+  recheck(root: string): Promise<void> {
+    const running = this.#rechecking.get(root)
+    if (running) {
+      running.again = true
+      return running.done
+    }
+    const state = { again: false, done: Promise.resolve() }
+    state.done = (async () => {
+      do {
+        state.again = false
+        const spaces = [...this.#last.keys()]
+          .map((key) => JSON.parse(key) as string[])
+          .filter((key) => key[0] === root && key.length === 2)
+          .map((key) => key.slice(1))
+        for (const space of spaces) await this.status(root, space, true).catch(() => null)
+      } while (state.again)
+      this.#rechecking.delete(root)
+    })()
+    this.#rechecking.set(root, state)
+    return state.done
   }
 }
 

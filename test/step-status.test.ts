@@ -540,7 +540,40 @@ describe('an agent’s activity is news for whose turn a step is only where a co
 
   test('the Inbox’s change tells step-status only then, as the server wires it', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    expect(source).toContain('if (root && hasStepRuns(db, project)) stepNews.moved(root, null)')
+    expect(source).toContain('if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)')
+    expect(source).not.toContain('if (root && hasStepRuns(db, project)) stepNews.moved(root, null)')
+  })
+})
+
+describe('an Inbox turn is step-status news only where a step’s turn moved (PERFORMANCE: 32 steps.status a minute)', () => {
+  test('a turn that moves no step’s turn tells nothing; a real change tells once, naming its space', async () => {
+    plan([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }])
+    const token = tokenOf(started('a'))
+    facts.set(token, { running: true, working: true })
+    const r = reader()
+    await r.status(folder, ['seam'])
+    /* Ten Inbox turns of an agent at work, its facts as they were: before, ten step-status news. */
+    for (let n = 0; n < 10; n += 1) await r.recheck(folder)
+    expect(moved).toEqual([])
+    /* The agent now waits for the person: told, at once, past this reader's own few seconds of facts. */
+    facts.set(token, { running: true, working: false, waits: 'answer' })
+    await r.recheck(folder)
+    expect(moved).toEqual(['here seam'])
+    await r.recheck(folder)
+    expect(moved).toEqual(['here seam'])
+  })
+
+  test('a space nobody has asked about is not worked out, and turns at once are worked out once more, not each', async () => {
+    plan([{ id: 'a', title: 'A' }])
+    facts.set(tokenOf(started('a')), { running: true, working: true })
+    const r = reader()
+    await r.recheck(folder)
+    expect(factsAsked).toHaveLength(0)
+    await r.status(folder, ['seam'])
+    const before = factsAsked.length
+    await Promise.all(Array.from({ length: 5 }, () => r.recheck(folder)))
+    expect(factsAsked.length - before).toBeLessThanOrEqual(2)
+    expect(moved).toEqual([])
   })
 })
 

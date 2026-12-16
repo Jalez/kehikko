@@ -9,13 +9,17 @@ import {
   granted,
   type Wished,
 } from '../src/shared/columns.ts'
-import { STACK_UNDER_PX, columnsPx, leastColumns, stackedColumn, stacksAt } from '../src/shared/narrowCanvas.ts'
+import { readFileSync } from 'node:fs'
+
+import { STACK_UNDER_PX, columnsPx, leastColumns } from '../src/shared/narrowCanvas.ts'
 import { COLUMNS, FLOOR_ROW, NOMINAL_ROW, rowHeightFor } from '../src/shared/fit.ts'
 
 /*
  * gh#847: a folded container drawn 13 pixels tall on a 700-pixel window in WebKit pushed every control out of its
  * header, and a container 86 pixels wide pushed its fold button out of its own. The person's rules: a fold is at
- * least max(2 rows, 24 px), and containers stack into one column below about 120 pixels.
+ * least max(2 rows, 24 px), and no container is resized narrower than about 120 pixels. A canvas is never redrawn
+ * as one column: that drew every container the whole width, one under the other, past the bottom of the window, and
+ * the kehikko scrolled (0.20.0). Everything on a kehikko fits inside the app.
  */
 const GAP = 8
 const drawn = (rows: number, row: number) => rows * row + (rows - 1) * GAP
@@ -60,35 +64,11 @@ describe('a fold is at least max(2 rows, 24 px)', () => {
   })
 })
 
-describe('a narrow canvas is one column', () => {
-  const box = (i: string, x: number, y: number, w: number, h = 10, tiled = false) => ({ i, x, y, w, h, ...(tiled ? { tiled } : {}) })
-
-  test('a container that would be drawn under 120 pixels stacks the canvas; one at 120 or wider does not', () => {
-    const width = 900
-    const narrow = leastColumns(width, GAP)
-    expect(columnsPx(narrow, width, GAP)).toBeGreaterThanOrEqual(STACK_UNDER_PX)
-    expect(columnsPx(narrow - 1, width, GAP)).toBeLessThan(STACK_UNDER_PX)
-    expect(stacksAt([box('a', 0, 0, narrow)], width, GAP)).toBe(false)
-    expect(stacksAt([box('a', 0, 0, narrow - 1)], width, GAP)).toBe(true)
-  })
-
-  test('a container under 120 pixels, as space-checkouts drew one at 86, stacks', () => {
-    /* A quarter of a 400-pixel canvas: 6 of 24 columns, about 90 pixels. */
-    expect(columnsPx(6, 400, GAP)).toBeLessThan(STACK_UNDER_PX)
-    expect(stacksAt([box('a', 0, 0, 6), box('b', 6, 0, 18)], 400, GAP)).toBe(true)
-  })
-
-  test('a tile is small on purpose and stacks nothing', () => {
-    expect(stacksAt([box('t', 0, 0, 3, 12, true), box('a', 3, 0, 21)], 1400, GAP)).toBe(false)
-  })
-
-  test('stacked, every container is the whole width, one under the other, in the order the grid reads them', () => {
-    const laid = stackedColumn([box('b', 12, 0, 12, 8), box('a', 0, 0, 12, 10), box('c', 0, 10, 24, 6)])
-    expect(laid.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))).toEqual([
-      { i: 'b', x: 0, y: 10, w: COLUMNS, h: 8 },
-      { i: 'a', x: 0, y: 0, w: COLUMNS, h: 10 },
-      { i: 'c', x: 0, y: 18, w: COLUMNS, h: 6 },
-    ])
+describe('a kehikko fits the app at every width', () => {
+  test('the canvas is drawn as its kehikko arranges it: never redrawn as one column, whatever its width', () => {
+    const laid = readFileSync(new URL('../src/app/useLaid.ts', import.meta.url), 'utf8')
+    expect(laid).not.toMatch(/stackedColumn|stacksAt|static: true/)
+    expect(laid).toMatch(/return \{ laid, onLayout: onLayoutChange \}/)
   })
 
   test('a drag cannot make a container narrower than 120 pixels', () => {

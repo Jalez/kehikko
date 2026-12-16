@@ -8,7 +8,9 @@ import { CHANGED_SINCE_HEAD, LIMITS, typedFrame, type AgentChange, type HostChan
 
 import { changesOfCopy } from '../server/agents/agentChanges.ts'
 import { lookForNews, type NewsModule } from '../server/agents/agentNews.ts'
-import { newsWords, UPDATED_FROM } from '../server/messages/updateNews.ts'
+import { UPDATED_FROM } from '../server/messages/updateNews.ts'
+import { heard } from '../server/messages/addresses.ts'
+import { ensureDoorPlaces, issue } from '../server/messages/doorPlaces.ts'
 import { AgentMessages, type Reader } from '../server/messages/agentMessages.ts'
 import { createCanvas, editCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject } from '../server/projects/projects.ts'
@@ -155,23 +157,46 @@ describe('an update', () => {
 })
 
 describe('a session that starts later', () => {
-  test('is handed it within the day, and my_place says it for that day', () => {
+  /* A session comes to the project when its module issues its place token (`issue`), and is heard under it (`heard`). */
+  const comes = (id: string, at: number): Reader => {
+    ensureDoorPlaces(db)
+    const uid = db.query<{ uid: string }, [number]>('select uid from projects where id = ?').get(thesis)!.uid
+    const token = `tok-${id}`.padEnd(24, 'x')
+    expect(issue(db, token, 'kehikot.agent', uid, at)).toBe(true)
+    heard(db, token, id, { epic: null, parts: [], key: null, space: null }, at)
+    return session(id)
+  }
+
+  test('one that began before the update is handed it once; one that began after it is not', () => {
+    look()
+    const before = comes('before', now)
+    now += 60_000
+    host = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['twelve'] }] }
+    look()
+    now += 60 * 60_000
+    const after = comes('after', now)
+    expect(bodies(thesis, before)).toHaveLength(1)
+    expect(bodies(thesis, before)).toEqual([])
+    expect(bodies(thesis, after)).toEqual([])
+  })
+
+  test('only the update is held back: what another session said before it began still reaches it', () => {
+    messages.send(thesis, { module: 'kehikot.agent', name: 'Claude', session: 'root', epic: null, parts: [], kehikko: null }, 'a rule for everyone', { project: true }, null, { kind: 'note' })
+    host = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['twelve'] }] }
+    look()
+    look()
+    now += 60_000
+    expect(bodies(thesis, comes('later', now))).toEqual(['a rule for everyone'])
+  })
+
+  test('a session the host holds no token for is handed it as before, within the day', () => {
     look()
     host = { version: '12.0.0', changes: [{ version: '12.0.0', lines: ['twelve'] }] }
     look()
     now += 60 * 60_000
-    expect(bodies(thesis, session('later'))).toHaveLength(1)
-    const words = newsWords(messages.all(thesis), now)
-    expect(words).toContain(UPDATED_FROM.name)
-    expect(words).toContain('"twelve"')
+    expect(bodies(thesis, session('no-token'))).toHaveLength(1)
     now += LIMITS.MESSAGES_UNREAD_MS
     expect(bodies(thesis, session('next-day'))).toEqual([])
-    expect(newsWords(messages.all(thesis), now)).toBe('')
-  })
-
-  test('my_place says nothing of a module’s or a session’s own messages', () => {
-    messages.send(thesis, { module: 'kehikot.queue', name: 'Test runs', session: '', epic: null, parts: [], kehikko: null }, 'not an update', { project: true }, null, { kind: 'report' })
-    expect(newsWords(messages.all(thesis), now)).toBe('')
   })
 })
 

@@ -18,6 +18,7 @@ import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
 import { readOnce } from './messageReads.ts'
+import { newsBefore } from './updateNews.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
@@ -611,7 +612,9 @@ export class AgentMessages {
     /* Only the last `MESSAGES_UNREAD_MS` is unread: older rows are left in the query, not read into a message (zod, per
        row) and dropped after. A session new to a project has no cursor, and its first `POST /host/place` read every
        message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
-    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+    /* An update said before the session began is no news to it: it started on that version (`newsBefore`). */
+    const before = newsBefore(this.db, project, reader)
+    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && !before(one) && isFor(one.to, reader) && this.mayHand(project, one, reader))
   }
 
   /**
