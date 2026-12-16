@@ -19,11 +19,15 @@ import {
   type HeaderItem,
   type Landing,
   type ModuleContext,
+  type ModuleMessage,
   type PressValue,
 } from 'kehikot-module-protocol'
 import { SpentPresses, pressFreshFor } from './gesture.ts'
 import { CARRIES } from './carry.ts'
 import { fitContext } from './fitContext.ts'
+
+/** One kind of message a module sends, by its type. */
+type Heard<T extends ModuleMessage['type']> = Extract<ModuleMessage, { type: T }>
 
 /**
  * Every message type this host's build of the protocol names, in either
@@ -987,117 +991,31 @@ export class Conversation {
       return true
     }
 
-    const message = parsed.data
+    return this.take(parsed.data)
+  }
 
+  /** A message read off this frame, by its type: each kind the host acts on is taken by its own method. */
+  private take(message: ModuleMessage): boolean {
     switch (message.type) {
-    case MESSAGE.READY: {
-      this.answered = true
-      this.retried = false
-      this.quietSince = null
-      if (this.readyTimer) clearTimeout(this.readyTimer)
-      const later = this.openedLater
-      this.openedLater = null
-      if (later && Date.now() - later.at <= OPENED_HOLD_MS) this.postOpened(later.item, later.go)
-      /* A greeted page starts from nothing covered; tell it if the rows are out now. */
-      this.coveredTold = '0,0'
-      this.tellCovered()
-      /* And whether it is on screen, once after every greeting. */
-      this.visibleTold = null
-      this.tellVisible()
-      /* The id in `ready` is the module's own claim about its name. It is not
-         how the host identifies it — that is the frame — so a mismatch is a
-         fault to report and not an impersonation to defend against. Treating
-         it as security would teach somebody to lean on a check that is not
-         one. */
-      if (message.id !== this.moduleId) {
-        this.watcher.fault(
-          `The page framed as ${this.moduleId} answered as ${message.id}. The host is talking to the frame it mounted; the name is wrong somewhere.`,
-        )
-      }
-      /* Protocol 2.70.0: a page still reading what it shows asks the cover to
-         stay until it is drawn. Held for `holdCoverMs` at most, so a page that
-         never says it is drawn is not covered for good. A `ready` without
-         `hold` is a page drawn now: the cover comes off at once, as before. */
-      const hold = message.hold === true
-      this.letHold()
-      if (hold) {
-        this.holdTimer = setTimeout(() => {
-          this.holdTimer = null
-          if (!this.closed) this.watcher.drawn?.()
-        }, this.holdCoverMs)
-      }
-      this.watcher.ready(message.protocol, message.build ?? null, hold)
-      /* Protocol 2.84.0: the held cover in the page's own words. */
-      if (hold && message.label) this.watcher.loading?.(message.label)
+    case MESSAGE.READY: return this.heardReady(message)
+    case MESSAGE.LOADING: return this.heardLoading(message)
+    case MESSAGE.DRAWN: return this.heardDrawn()
+    case MESSAGE.REQUEST: return this.heardRequest(message)
+    case MESSAGE.REFUSED: return this.heardRefused(message)
+    case MESSAGE.PAGE_ERROR: return this.heardPageError(message)
+    case MESSAGE.PRESSED: return this.heardPressed(message)
+    case MESSAGE.WENT: return this.heardWent(message)
+    case MESSAGE.LANDED:
+      this.heardLanded(message)
       return true
+    default:
+      return this.handOn(message)
     }
+  }
 
-    case MESSAGE.LOADING: {
-      const label = message.label ?? null
-      /* Inside a held greeting the cover is up already: only its words change. */
-      if (this.holdTimer) {
-        this.watcher.loading?.(label)
-        return true
-      }
-      /* Not answered yet: there is no page to cover, and the greeting's own cover stands. */
-      if (!this.answered) return true
-      this.loadLabel = label
-      if (this.loadShown) {
-        this.watcher.loading?.(label)
-        return true
-      }
-      if (this.loadEnd) return true
-      /* A redraw quicker than `loadingAfterMs` is never covered, so it does not flash. */
-      this.loadShow = setTimeout(() => {
-        this.loadShow = null
-        if (this.closed) return
-        this.loadShown = true
-        this.watcher.loading?.(this.loadLabel)
-      }, this.loadingAfterMs)
-      this.loadEnd = setTimeout(() => {
-        this.loadEnd = null
-        if (!this.closed) this.endLoading()
-      }, this.holdCoverMs)
-      return true
-    }
-
-    case MESSAGE.DRAWN: {
-      /* A held greeting's cover, or a context's (2.84.0). One sent with neither, or twice, is dropped. */
-      if (this.holdTimer) {
-        this.letHold()
-        this.watcher.drawn?.()
-        return true
-      }
-      if (this.loadEnd || this.loadShow || this.loadShown) this.endLoading()
-      return true
-    }
-
-    case MESSAGE.REQUEST: {
-      /* Answered asynchronously, and the id is carried through so that exactly
-         one response goes back for exactly one question. Nothing is queued and
-         nothing is deduplicated: a module that asks twice gets two answers,
-         which is what it asked for. */
-      /* Read NOW, synchronously, while the event that carried the request is
-         being handled: the person's activation is transient. */
-      const pressed = this.pressed(message.method)
-      void this.ask(message.method, message.params, { pressed }).then((answer) => {
-        if (this.closed) return
-        this.post(
-          answer.ok
-            ? { type: MESSAGE.RESPONSE, id: message.id, ok: true, data: answer.data }
-            : {
-              type: MESSAGE.RESPONSE,
-              id: message.id,
-              ok: false,
-              reason: answer.reason,
-              error: answer.error,
-              ...(answer.declined === 'host-too-old' ? { declined: 'host-too-old' as const } : {}),
-            },
-        )
-      })
-      return true
-    }
-
+  /** What the page says of itself — its height, the pointer, a find, a drag — handed on to the canvas as parsed. */
+  private handOn(message: ModuleMessage): boolean {
+    switch (message.type) {
     case MESSAGE.RESIZE: {
       /* The host runs its own copy of the arithmetic over the raw value, which
          is what the protocol package says to do and why `clampHeight` is
@@ -1107,7 +1025,34 @@ export class Conversation {
       this.watcher.height(clampHeight(message.height))
       return true
     }
+    case MESSAGE.POINTER: {
+      this.watcher.pointer?.(message.phase, message.at)
+      return true
+    }
+    case MESSAGE.FIND_RESULT: {
+      /* Handed on as parsed: the schema has held `current` inside `total`. Which search it answers is
+         the bar's to judge, by the id (`host/find.ts`). */
+      this.watcher.findResult?.({ id: message.id, total: message.total, current: message.current, unsupported: message.unsupported })
+      return true
+    }
+    case MESSAGE.DRAG: {
+      /* Handed on as parsed: the schema has kept the path inside the project and the point bounded.
+         Where it lands is `host/drops.ts`'s to judge, from where the frames are. */
+      this.watcher.drag?.({ phase: message.phase, file: message.file, ...(message.at ? { at: message.at } : {}), dropped: message.dropped })
+      return true
+    }
+    case MESSAGE.FIND_OPEN: {
+      this.watcher.findOpen?.({ ...(message.query ? { query: message.query } : {}), ...(message.step ? { step: message.step } : {}) })
+      return true
+    }
+    default:
+      return this.handOnOffer(message)
+    }
+  }
 
+  /** What the page offers the container's chrome — filters, clearing, refreshing, its header and footer — handed on as parsed. */
+  private handOnOffer(message: ModuleMessage): boolean {
+    switch (message.type) {
     case MESSAGE.FILTERS: {
       /* Handed on exactly as parsed, and nothing here looks inside it. The
          schema has already bounded every string, refused the three ids that are
@@ -1118,7 +1063,6 @@ export class Conversation {
       this.watcher.filters(message.groups)
       return true
     }
-
     case MESSAGE.CLEARABLE: {
       /* Handed on exactly as parsed, like the filter offer, and for the same
          reason: the schema has bounded the one string in it and there is
@@ -1127,7 +1071,6 @@ export class Conversation {
       this.watcher.clearable(message.label)
       return true
     }
-
     case MESSAGE.REFRESHABLE: {
       /* Handed on exactly as parsed, like the two offers above it. The schema
          has already checked that `at` is a real instant with an offset, which
@@ -1138,7 +1081,6 @@ export class Conversation {
       this.watcher.refreshable({ can: message.can, at: message.at, busy: message.busy })
       return true
     }
-
     case MESSAGE.HEADER: {
       /* Handed on exactly as parsed, like the offers above. The schema has
          bounded every string, refused duplicate ids and a switch whose value
@@ -1146,109 +1088,188 @@ export class Conversation {
       this.watcher.header(message.items)
       return true
     }
-
     case MESSAGE.FOOTER: {
       /* As the header: handed on as parsed. Text and meters only say
          something; what a pressable item does is the module's. */
       this.watcher.footer?.(message.items)
       return true
     }
-
-    case MESSAGE.POINTER: {
-      this.watcher.pointer?.(message.phase, message.at)
-      return true
-    }
-
-    case MESSAGE.FIND_RESULT: {
-      /* Handed on as parsed: the schema has held `current` inside `total`. Which search it answers is
-         the bar's to judge, by the id (`host/find.ts`). */
-      this.watcher.findResult?.({ id: message.id, total: message.total, current: message.current, unsupported: message.unsupported })
-      return true
-    }
-
-    case MESSAGE.DRAG: {
-      /* Handed on as parsed: the schema has kept the path inside the project and the point bounded.
-         Where it lands is `host/drops.ts`'s to judge, from where the frames are. */
-      this.watcher.drag?.({ phase: message.phase, file: message.file, ...(message.at ? { at: message.at } : {}), dropped: message.dropped })
-      return true
-    }
-
-    case MESSAGE.FIND_OPEN: {
-      this.watcher.findOpen?.({ ...(message.query ? { query: message.query } : {}), ...(message.step ? { step: message.step } : {}) })
-      return true
-    }
-
-    case MESSAGE.REFUSED: {
-      /*
-       * The page will not answer this window (protocol 2.93.0): it was told it may be framed by
-       * other origins than this page's. The commonest way there is a module started for one window
-       * and framed by another — the app came back on another address, or the module was started by
-       * hand — and a restart by this host hands it this window's origin. Said at once, as what it
-       * is; before 2.93.0 this was a page that loaded and never spoke, and it read as a broken module.
-       * An answer already given stands: a refusal after `ready` is somebody else's window.
-       */
-      if (this.answered) return true
-      this.silenced = true
-      this.watcher.silent(refusedLine(this.name, message.origin, message.allowed))
-      return true
-    }
-    case MESSAGE.PAGE_ERROR: {
-      /*
-       * The page failed, and says how (protocol 2.59.0). Before it answered
-       * the greeting this is why it has not: kept, and said at the deadline in
-       * place of "not answering" — or at once, when the deadline has passed.
-       * A page that goes on to answer was not stopped by it, and the next
-       * greeting forgets it.
-       *
-       * After it answered, only a greeting handler that threw is worth a line:
-       * the page sent `ready` and then failed to take what it was given. Any
-       * other rejection on a working page is the module's own to show, and a
-       * line for each would be a container blaming a page that works.
-       */
-      const failure = { message: message.message, where: message.where, stack: message.stack }
-      if (this.answered) {
-        if (failure.where === 'greeting') this.watcher.fault(`${possessive(this.name)} page failed after it was greeted: ${failure.message}`)
-        return true
-      }
-      if (this.failure) return true
-      this.failure = failure
-      /* Reported, never inferred: past the first deadline it is said the moment it arrives. */
-      if (this.silenced || this.looked) {
-        this.silenced = true
-        this.sayFailure()
-      }
-      return true
-    }
-
-    case MESSAGE.PRESSED: {
-      /* The answer to a `kehikot.press`, paired by the id the press carried.
-         One that pairs with nothing — a second answer, an answer after the
-         deadline, an id this conversation never issued — is read and let go:
-         a module cannot settle a press that was not made. */
-      const waiting = this.presses.get(message.id)
-      if (!waiting) return true
-      clearTimeout(waiting.timer)
-      this.presses.delete(message.id)
-      waiting.resolve({ ok: message.ok, why: message.why })
-      return true
-    }
-
-    case MESSAGE.LANDED:
-      this.heardLanded(message)
-      return true
-
-    case MESSAGE.WENT: {
-      const waiting = this.pending.get(message.id)
-      if (!waiting) return true
-      clearTimeout(waiting.timer)
-      this.pending.delete(message.id)
-      waiting.resolve({ found: message.found, why: message.why })
-      return true
-    }
-
     default:
       return true
     }
+  }
+
+  private heardReady(message: Heard<typeof MESSAGE.READY>): boolean {
+    this.answered = true
+    this.retried = false
+    this.quietSince = null
+    if (this.readyTimer) clearTimeout(this.readyTimer)
+    const later = this.openedLater
+    this.openedLater = null
+    if (later && Date.now() - later.at <= OPENED_HOLD_MS) this.postOpened(later.item, later.go)
+    /* A greeted page starts from nothing covered; tell it if the rows are out now. */
+    this.coveredTold = '0,0'
+    this.tellCovered()
+    /* And whether it is on screen, once after every greeting. */
+    this.visibleTold = null
+    this.tellVisible()
+    /* The id in `ready` is the module's own claim about its name. It is not
+       how the host identifies it — that is the frame — so a mismatch is a
+       fault to report and not an impersonation to defend against. Treating
+       it as security would teach somebody to lean on a check that is not
+       one. */
+    if (message.id !== this.moduleId) {
+      this.watcher.fault(
+        `The page framed as ${this.moduleId} answered as ${message.id}. The host is talking to the frame it mounted; the name is wrong somewhere.`,
+      )
+    }
+    /* Protocol 2.70.0: a page still reading what it shows asks the cover to
+       stay until it is drawn. Held for `holdCoverMs` at most, so a page that
+       never says it is drawn is not covered for good. A `ready` without
+       `hold` is a page drawn now: the cover comes off at once, as before. */
+    const hold = message.hold === true
+    this.letHold()
+    if (hold) {
+      this.holdTimer = setTimeout(() => {
+        this.holdTimer = null
+        if (!this.closed) this.watcher.drawn?.()
+      }, this.holdCoverMs)
+    }
+    this.watcher.ready(message.protocol, message.build ?? null, hold)
+    /* Protocol 2.84.0: the held cover in the page's own words. */
+    if (hold && message.label) this.watcher.loading?.(message.label)
+    return true
+  }
+
+  private heardLoading(message: Heard<typeof MESSAGE.LOADING>): boolean {
+    const label = message.label ?? null
+    /* Inside a held greeting the cover is up already: only its words change. */
+    if (this.holdTimer) {
+      this.watcher.loading?.(label)
+      return true
+    }
+    /* Not answered yet: there is no page to cover, and the greeting's own cover stands. */
+    if (!this.answered) return true
+    this.loadLabel = label
+    if (this.loadShown) {
+      this.watcher.loading?.(label)
+      return true
+    }
+    if (this.loadEnd) return true
+    /* A redraw quicker than `loadingAfterMs` is never covered, so it does not flash. */
+    this.loadShow = setTimeout(() => {
+      this.loadShow = null
+      if (this.closed) return
+      this.loadShown = true
+      this.watcher.loading?.(this.loadLabel)
+    }, this.loadingAfterMs)
+    this.loadEnd = setTimeout(() => {
+      this.loadEnd = null
+      if (!this.closed) this.endLoading()
+    }, this.holdCoverMs)
+    return true
+  }
+
+  private heardDrawn(): boolean {
+    /* A held greeting's cover, or a context's (2.84.0). One sent with neither, or twice, is dropped. */
+    if (this.holdTimer) {
+      this.letHold()
+      this.watcher.drawn?.()
+      return true
+    }
+    if (this.loadEnd || this.loadShow || this.loadShown) this.endLoading()
+    return true
+  }
+
+  private heardRequest(message: Heard<typeof MESSAGE.REQUEST>): boolean {
+    /* Answered asynchronously, and the id is carried through so that exactly
+       one response goes back for exactly one question. Nothing is queued and
+       nothing is deduplicated: a module that asks twice gets two answers,
+       which is what it asked for. */
+    /* Read NOW, synchronously, while the event that carried the request is
+       being handled: the person's activation is transient. */
+    const pressed = this.pressed(message.method)
+    void this.ask(message.method, message.params, { pressed }).then((answer) => {
+      if (this.closed) return
+      this.post(
+        answer.ok
+          ? { type: MESSAGE.RESPONSE, id: message.id, ok: true, data: answer.data }
+          : {
+            type: MESSAGE.RESPONSE,
+            id: message.id,
+            ok: false,
+            reason: answer.reason,
+            error: answer.error,
+            ...(answer.declined === 'host-too-old' ? { declined: 'host-too-old' as const } : {}),
+          },
+      )
+    })
+    return true
+  }
+
+  private heardRefused(message: Heard<typeof MESSAGE.REFUSED>): boolean {
+    /*
+     * The page will not answer this window (protocol 2.93.0): it was told it may be framed by
+     * other origins than this page's. The commonest way there is a module started for one window
+     * and framed by another — the app came back on another address, or the module was started by
+     * hand — and a restart by this host hands it this window's origin. Said at once, as what it
+     * is; before 2.93.0 this was a page that loaded and never spoke, and it read as a broken module.
+     * An answer already given stands: a refusal after `ready` is somebody else's window.
+     */
+    if (this.answered) return true
+    this.silenced = true
+    this.watcher.silent(refusedLine(this.name, message.origin, message.allowed))
+    return true
+  }
+
+  private heardPageError(message: Heard<typeof MESSAGE.PAGE_ERROR>): boolean {
+    /*
+     * The page failed, and says how (protocol 2.59.0). Before it answered
+     * the greeting this is why it has not: kept, and said at the deadline in
+     * place of "not answering" — or at once, when the deadline has passed.
+     * A page that goes on to answer was not stopped by it, and the next
+     * greeting forgets it.
+     *
+     * After it answered, only a greeting handler that threw is worth a line:
+     * the page sent `ready` and then failed to take what it was given. Any
+     * other rejection on a working page is the module's own to show, and a
+     * line for each would be a container blaming a page that works.
+     */
+    const failure = { message: message.message, where: message.where, stack: message.stack }
+    if (this.answered) {
+      if (failure.where === 'greeting') this.watcher.fault(`${possessive(this.name)} page failed after it was greeted: ${failure.message}`)
+      return true
+    }
+    if (this.failure) return true
+    this.failure = failure
+    /* Reported, never inferred: past the first deadline it is said the moment it arrives. */
+    if (this.silenced || this.looked) {
+      this.silenced = true
+      this.sayFailure()
+    }
+    return true
+  }
+
+  private heardPressed(message: Heard<typeof MESSAGE.PRESSED>): boolean {
+    /* The answer to a `kehikot.press`, paired by the id the press carried.
+       One that pairs with nothing — a second answer, an answer after the
+       deadline, an id this conversation never issued — is read and let go:
+       a module cannot settle a press that was not made. */
+    const waiting = this.presses.get(message.id)
+    if (!waiting) return true
+    clearTimeout(waiting.timer)
+    this.presses.delete(message.id)
+    waiting.resolve({ ok: message.ok, why: message.why })
+    return true
+  }
+
+  private heardWent(message: Heard<typeof MESSAGE.WENT>): boolean {
+    const waiting = this.pending.get(message.id)
+    if (!waiting) return true
+    clearTimeout(waiting.timer)
+    this.pending.delete(message.id)
+    waiting.resolve({ found: message.found, why: message.why })
+    return true
   }
 
   /** Forget a held cover without lifting it: a new greeting holds again, or the conversation ended. */
