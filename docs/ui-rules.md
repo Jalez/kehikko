@@ -34,6 +34,7 @@ guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 | The header fits | `header-not-clipped`, `header-no-overlap` | No control of a header lies outside it, and no two lie on each other. |
 | Focus goes somewhere (`focusAfter`) | `focus-not-lost` | After a key press on a control, or a press on a control that then goes away (a menu item), focus comes to rest somewhere other than the body (waited for up to 2 s: a module frame takes focus late). |
 | Never colour alone | `not-colour-alone`, `lint:not-colour-alone` | An empty mark in a state's colour (a dot) is named (`aria-label`, `title`, `role="img"`), or is `aria-hidden` beside words. In the source, a self-closing coloured `span`/`div`/`i` has one of those. |
+| Nothing washes the canvas at rest | `no-canvas-tint`, `test/canvas-tint.test.ts`, `dev/canvas-tint.drive.mjs` | No text selection is painted over a container or a module's page (the host's chrome is `user-select: none`; fields, `pre` and `code` stay selectable; Escape clears what is left), and no translucent layer covers most of the window unless a named dialog says what it is and how to leave. A drag ends on pointerup, pointercancel, dragend, drop, blur, Escape and visibilitychange (`endsGesture`). |
 | An update says its step, time and bar | `step-says-step-time-bar` | Every `StepProgress` that runs has a step line with a clock (`0:12`) and a progress bar; a failed one says why. |
 
 ## The standard ones
@@ -46,7 +47,7 @@ guard off. Each run writes what it found to `$SHOTS/ui-invariants/*.jsonl`.
 | axe has no serious or critical violations | `axe` (reported as `axe:<rule id>`) | axe-core's own rules, at serious and critical impact. |
 | No horizontal overflow at 200/280/380 px | `no-horizontal-overflow` | The document is never wider than the window. |
 | Nothing clipped or overlapped in the header | `header-not-clipped`, `header-no-overlap` | As above. |
-| No layout shift when a menu opens | `menu-no-layout-shift` | When a press opens a menu or listbox, no button, link or header outside it moves or resizes by more than 1 px. |
+| No layout shift when a menu opens | `menu-no-layout-shift`, `lint:menu-in-portal` | When a press opens a menu, listbox or popover, nothing outside it — no control, header, footer, landmark, container or breadcrumb — moves or resizes by more than 1 px. What is judged is from the last frame before the menu appeared to the moment the page settles or the next press begins, whichever is first: what the next press does is that press's. A tooltip showing is not a menu opening. Nothing may change what is behind a menu because it opened (the kehikko reel takes the menu's order again when the menu closes, not as it opens). In the source, a menu, popover or tooltip is the shared one in `src/components/ui/`, whose content is drawn in a portal, never in the flow beside its trigger. |
 | Focus never lost to body after an action | `focus-not-lost` | As above. |
 | No text in two places at once for one fact | `text-once` | Within one module row (the update drawn inside it included) or update row, one sentence (12 characters or more, digits ignored) is said once. A dialog or menu is a list of rows: the same words in two rows are two facts. |
 

@@ -72,9 +72,9 @@ describe('what it is called', () => {
 describe('where it goes', () => {
   test('beside the repository', () => {
     const dir = repository(join(fresh(), 'site'))
-    expect(containerOf(dir)).toEqual({ container: `${dir}-worktrees`, above: join(dir, '..') })
+    expect(containerOf(dir)).toEqual({ container: `${dir}-worktrees.noindex`, above: join(dir, '..'), legacy: `${dir}-worktrees` })
     expect(placeProblem(dir)).toBeNull()
-    expect(existsSync(`${dir}-worktrees`)).toBe(false)
+    expect(existsSync(`${dir}-worktrees.noindex`)).toBe(false)
   })
 
   test('outside every working tree it is in: a repository in a repository in a repository, and one held by a .git file', () => {
@@ -82,19 +82,19 @@ describe('where it goes', () => {
     const outer = repository(join(at, 'outer'))
     const middle = repository(join(outer, 'packages/middle'))
     const inner = repository(join(middle, 'vendor/deep/inner'))
-    expect(containerOf(inner).container).toBe(join(at, 'inner-worktrees'))
-    expect(containerOf(middle).container).toBe(join(at, 'middle-worktrees'))
+    expect(containerOf(inner).container).toBe(join(at, 'inner-worktrees.noindex'))
+    expect(containerOf(middle).container).toBe(join(at, 'middle-worktrees.noindex'))
     const linked = join(fresh(), 'linked')
     git(outer, 'worktree', 'add', '-q', '-b', 'linked', linked)
     const within = repository(join(linked, 'sub'))
-    expect(containerOf(within).container).toBe(join(linked, '..', 'sub-worktrees'))
+    expect(containerOf(within).container).toBe(join(linked, '..', 'sub-worktrees.noindex'))
   })
 
   test('refused in words, with nothing made: a link on the way, a file, a folder that is a checkout itself, one that may not be written', () => {
     const said = (prepare: (container: string, at: string) => void): string | null => {
       const at = fresh()
       const dir = repository(join(at, 'site'))
-      prepare(`${dir}-worktrees`, at)
+      prepare(`${dir}-worktrees.noindex`, at)
       return placeProblem(dir)
     }
     expect(said((container, at) => (mkdirSync(join(at, 'away')), symlinkSync(join(at, 'away'), container)))).toContain('goes through a link')

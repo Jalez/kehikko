@@ -8,11 +8,20 @@ import { basename, dirname, isAbsolute, join, parse, resolve, sep } from 'node:p
  *
  * ## Beside the repository, outside every working tree
  *
- * `<folder above>/<repository>-worktrees/<space>`, the folder above being the first one outward that no
+ * `<folder above>/<repository>-worktrees.noindex/<space>`, the folder above being the first one outward that no
  * working tree holds: a worktree inside another working tree is found by its tools (tests, formatters,
  * watchers, package lookup), and git in it acts on the outer one when its `.git` is gone. One folder to a
  * space, however deep the space: a sub-space's worktree inside its parent's would be nested again.
+ *
+ * `.noindex`: Spotlight indexes nothing under a folder whose name ends in it. A new worktree and its
+ * install write tens of thousands of files, and indexing them cost ~250% CPU while seven spaces started.
+ * Worktrees made before that are in `<repository>-worktrees` (`LEGACY_SUFFIX`) and stay where they are.
  */
+
+/** What the folder of a repository's worktrees is called after the repository's name. */
+export const CONTAINER_SUFFIX = '-worktrees.noindex'
+/** What it was called before `.noindex`: worktrees made then are still there, and still found. */
+export const LEGACY_SUFFIX = '-worktrees'
 
 /** A folder's and a branch's name, from the space's path: what every file system and git take, and no longer than this. */
 export const NAME_MAX = 72
@@ -55,14 +64,14 @@ const there = (path: string) => {
 }
 
 /** The folder a repository's worktrees go into. `main`: the real path of its main checkout. */
-export function containerOf(main: string): { container: string; above: string } {
+export function containerOf(main: string): { container: string; above: string; legacy: string } {
   let outermost = main
   for (let at = main; ; at = dirname(at)) {
     if (there(join(at, '.git'))) outermost = at
     if (dirname(at) === at) break
   }
   const above = dirname(outermost)
-  return { above, container: join(above, `${basename(main)}-worktrees`) }
+  return { above, container: join(above, `${basename(main)}${CONTAINER_SUFFIX}`), legacy: join(above, `${basename(main)}${LEGACY_SUFFIX}`) }
 }
 
 export type Way = { ok: true } | { ok: false; reason: 'link' | 'missing' | 'not-a-folder'; at: string }
