@@ -52,6 +52,9 @@ export const SKIPPED = {
 /** Keys that say when, or which process, and nothing else. */
 const VOLATILE = /^(at|rev|revision|since|ms|pid|port|uptime|started|startedAt|seenAt|time|ts|age|until|last|lastAt|now|updatedAt|checkedAt|readAt|generation|launch|nonce|token|cookie)$/i
 
+/** How long a route that differs right after a restart is read again before the difference is the finding. */
+const SETTLE_MS = 30_000
+
 /** A difference after a restart that is known, and why it is right. Empty is the goal. */
 export const KNOWN = {
   '/host/module-addresses': 'its `check.host` is minted per start, and the page checks its frame address against this process again (`src/host/addressCheck.ts`)',
@@ -128,21 +131,22 @@ async function main() {
 
   const routes = getRoutes().filter((route) => !(route in SKIPPED))
   const query = `project=${project.id}&kehikko=${encodeURIComponent(canvas.key)}&canvas=${canvas.id}`
+  const readOne = async (route) => {
+    try {
+      const response = await fetch(`${api}${route}?${query}`, { headers, signal: AbortSignal.timeout(15_000) })
+      const text = await response.text()
+      let body = text
+      try {
+        body = JSON.parse(text)
+      } catch {}
+      return { status: response.status, body: steady(body) }
+    } catch (error) {
+      return { status: 'unread', body: String(error?.message ?? error) }
+    }
+  }
   const read = async () => {
     const out = {}
-    for (const route of routes) {
-      try {
-        const response = await fetch(`${api}${route}?${query}`, { headers, signal: AbortSignal.timeout(15_000) })
-        const text = await response.text()
-        let body = text
-        try {
-          body = JSON.parse(text)
-        } catch {}
-        out[route] = { status: response.status, body: steady(body) }
-      } catch (error) {
-        out[route] = { status: 'unread', body: String(error?.message ?? error) }
-      }
-    }
+    for (const route of routes) out[route] = await readOne(route)
     return out
   }
   /* Settle, as a person does not restart within a second of writing. */
@@ -154,10 +158,21 @@ async function main() {
 
   const found = []
   for (const route of routes) {
-    const paths = differ(before[route], after[route])
+    let paths = differ(before[route], after[route])
     if (!paths.length) continue
     if (route in KNOWN) {
       console.log(`known: ${route} (${KNOWN[route]})`)
+      continue
+    }
+    /* Something worked out after the start (a git status, a scan) may come a moment late: read again until
+       `SETTLE_MS`. One that comes back is said, as late; one that never does is the bug this looks for. */
+    const restarted = Date.now()
+    while (paths.length && Date.now() - restarted < SETTLE_MS) {
+      await new Promise((done) => setTimeout(done, 1000))
+      paths = differ(before[route], await readOne(route))
+    }
+    if (!paths.length) {
+      console.log(`late: ${route} reads the same again ${Math.round((Date.now() - restarted) / 1000)} s after the first read`)
       continue
     }
     found.push(route)
