@@ -15,4 +15,15 @@
  */
 export const APP_ENV_PREFIXES = ['KEHIKOT_', 'KEHIKKO_'] as const
 
-for (const name of Object.keys(process.env)) if (APP_ENV_PREFIXES.some((prefix) => name.startsWith(prefix))) delete process.env[name]
+/**
+ * Set once the suite's own process has dropped the shell's: a test that runs `bun test` again in a child (a DOM test in
+ * a process of its own, a probe) hands it what it means it to have — `KEHIKKO_SETTINGS_DOM=1`, the scratch locations —
+ * and the child keeps all of it. Dropped there too, a test that re-runs itself as a child by such a flag ran itself
+ * again, without end. Never a variable a shell holds: `setup-launch-env.test.ts` takes it out to be one.
+ */
+export const SUITE_ENV = 'KEHIKKO_TEST_SUITE'
+
+if (!process.env[SUITE_ENV]) {
+  for (const name of Object.keys(process.env)) if (APP_ENV_PREFIXES.some((prefix) => name.startsWith(prefix))) delete process.env[name]
+  process.env[SUITE_ENV] = String(process.pid)
+}
