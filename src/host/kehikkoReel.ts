@@ -44,7 +44,7 @@ export function steppedTo<T extends { id: number }>(order: readonly T[], openId:
 
 /**
  * The order the reel steps through, held. It is the menu's (`ordered` in `Canvases.tsx`), taken again when the set of
- * kehikot or the menu's sort changes, or when the menu opens — but NOT when only a visit moves one up: the menu's
+ * kehikot or the menu's sort changes, or when the menu closes (not as it opens: the reel would move behind it) — but NOT when only a visit moves one up: the menu's
  * default sort is Recent, so the kehikko just stepped to would jump to the front and › would only ever go back and
  * forth between two.
  */
