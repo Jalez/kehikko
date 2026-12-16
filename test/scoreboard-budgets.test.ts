@@ -139,6 +139,17 @@ describe('the runner’s readings', () => {
     expect(same.modules['kehikot.module-host']).toMatchObject({ wakesPerMin: 650, startedBetween: 0 })
   })
 
+  test('idle wakes: a thread that ended between the readings does not take the others’ wakes with it', () => {
+    const row = (threads: Record<string, number>) => {
+      const total = Object.values(threads).reduce((sum, one) => sum + one, 0)
+      return { cpu: 0, rss: 0, wakes: total, pids: [7], each: [{ pid: 7, wakes: total, threads, startedMs: 0 }] }
+    }
+    const reading = (at: number, threads: Record<string, number>) => ({ at, bootMs: 1_000_000, host: row({ 1: 0 }), modules: { 'kehikot.module-host': row(threads) }, browser: { cpu: 0, rss: 0, wakes: 0, pids: [], each: [] } })
+    /* Thread 9 (a Worker's, with 10,000 wakes) ended; 7 and 8 woke 600 times between, and a new thread 10 woke 50 times. */
+    const used = usage(reading(0, { 7: 1_000, 8: 1_000, 9: 10_000 }), reading(60_000, { 7: 1_300, 8: 1_300, 10: 50 }))
+    expect(used.modules['kehikot.module-host'].wakesPerMin).toBe(650)
+  })
+
   test('CI wall time: the median of main’s successful ci runs, and each commit from its first workflow to its last', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 11, 16, 0, minute)).toISOString()
     const run = (sha: string, path: string, from: number, to: number, conclusion = 'success') => ({ head_sha: sha, path, run_started_at: at(from), updated_at: at(to), conclusion })

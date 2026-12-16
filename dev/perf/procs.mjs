@@ -36,22 +36,25 @@ function cpuMs(text) {
  * A process's wakes so far (Linux): the voluntary context switches of EVERY thread of it, summed over
  * `/proc/<pid>/task/*\/status`. `/proc/<pid>/status` counts the main thread only, and Bun's own threads (its
  * allocator's scavenger, the GC's heap helpers) wake 1.5–3× as often again. Null when it cannot be read.
+ * `threads` keeps each thread's own count, so two readings are compared thread by thread (`usage`).
  */
 function wakesOf(pid) {
   let total = 0
   let read = false
+  const threads = {}
   try {
     for (const task of readdirSync(`/proc/${pid}/task`)) {
       try {
         const count = Number(/^voluntary_ctxt_switches:\s*(\d+)/m.exec(readFileSync(`/proc/${pid}/task/${task}/status`, 'utf8'))?.[1] ?? NaN)
         if (Number.isFinite(count)) {
           total += count
+          threads[task] = count
           read = true
         }
       } catch {}
     }
   } catch {}
-  return read ? total : null
+  return read ? { total, threads } : null
 }
 
 /** Every process: pid, parent, CPU ms so far, resident KB, working folder (or null), wakes so far (Linux). */
@@ -76,7 +79,8 @@ function table() {
         } catch {}
         /* When it started, in ms since boot (`starttime`, field 22): a process started between two readings woke only inside them. */
         const startedMs = (Number(fields[19]) * 1000) / TICK
-        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: wakesOf(name), startedMs })
+        const woke = wakesOf(name)
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: woke?.total ?? null, threads: woke?.threads ?? null, startedMs })
       } catch {}
     }
     return rows
@@ -85,7 +89,7 @@ function table() {
   for (const line of listed.split('\n')) {
     const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
     if (!pid) continue
-    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null, startedMs: null })
+    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null, threads: null, startedMs: null })
   }
   let cwds = ''
   try {
@@ -178,7 +182,7 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
       rss += row.rss
       if (wakes !== null && row.wakes !== null) wakes += row.wakes
     }
-    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, startedMs: row.startedMs, kind: kindOf(row.command ?? '') })) }
+    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, threads: row.threads, startedMs: row.startedMs, kind: kindOf(row.command ?? '') })) }
   }
   return {
     at,
@@ -192,16 +196,20 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
 /** CPU (% of one core), memory (MB, at the second reading) and, on Linux, wakes a minute between two readings. */
 export function usage(before, after) {
   const wall = after.at - before.at
-  /* Wakes between the readings: of a process in both, the difference; of one started after the first reading, all of
-     its wakes (it woke only inside the window). One that ended between them is not counted. Before this, a module host
-     started again inside the window counted nothing, and one run in three read its 650 wakes a minute as 0. */
+  /* Wakes between the readings, thread by thread: of a thread in both, the difference; of one started after the first
+     reading, all of its wakes. A process started after the first reading counts all of its own. A thread or process that
+     ended between them is not counted. Summed over threads first and then subtracted, a thread that ended took its
+     whole count out of the second sum: the difference went below zero, was read as 0, and one run in three said the
+     module host (a thread per Worker) did not wake at all. */
   const wokeBetween = (a, b) => {
     if (!a || !b || a.wakes === null || b.wakes === null) return null
     let woke = 0
     for (const now of b.each ?? []) {
       if (now.wakes === null) continue
       const was = (a.each ?? []).find((one) => one.pid === now.pid)
-      if (was && was.wakes !== null) woke += Math.max(0, now.wakes - was.wakes)
+      if (was && was.threads && now.threads) {
+        for (const [tid, count] of Object.entries(now.threads)) woke += Math.max(0, count - (was.threads[tid] ?? 0))
+      } else if (was && was.wakes !== null) woke += Math.max(0, now.wakes - was.wakes)
       else if (!was && before.bootMs !== null && now.startedMs !== null && now.startedMs >= before.bootMs) woke += now.wakes
     }
     return (woke / wall) * 60_000
