@@ -1,16 +1,18 @@
-import { TOOLS_WATCH_HEADER } from 'kehikot-module-protocol/serve'
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
-import { DoorStreams } from './doorStreams.ts'
+import { DoorStreams, moduleUpstream } from './doorStreams.ts'
 import { holdsOpen } from './ownConnection.ts'
 import { ProbeWatch } from './probeWatch.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
 import { because, tag } from '../base/traffic.ts'
-import { ADDRESS_CHECK_PATH, frameOriginOf, isModuleHost, machineBaseFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
+import { ADDRESS_CHECK_PATH, isModuleHost, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
+import { backHeaders, forwardHeaders } from './proxyHeaders.ts'
+
+export { forwardHeaders }
 
 /**
  * The host forwarding a request for a module to the process it knows is that module, at whatever
@@ -268,22 +270,6 @@ type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; respo
 
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
 
-/** Never forwarded: they describe one connection, not the request. */
-const HOP_BY_HOP = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-])
-
-/** Set on a WebSocket handshake by the browser for the connection, never relayed as headers. */
-const HANDSHAKE = new Set(['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'sec-websocket-protocol', 'sec-websocket-accept'])
-
 /** A refusal as a response: a sentence and a status, and nothing forwarded. */
 export function refused(status: number, why: string, sandboxed = false): Response {
   /* Marked as the host's own, so `whyQuiet` repeats the sentence rather than blaming the module. */
@@ -295,55 +281,6 @@ export function fromABrowser(headers: Headers): boolean {
   if (headers.has('origin')) return true
   for (const name of ['sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest']) if (headers.has(name)) return true
   return false
-}
-
-/** The address the request came by, as an origin plus base path, for putting a `Location` back. */
-function cameBy(route: ModuleRoute, port: number): { origin: string | null; base: string } {
-  if (route.kind === 'frame') return { origin: frameOriginOf(route, port), base: '' }
-  return { origin: `http://127.0.0.1:${port}`, base: new URL(machineBaseFor(route.id, port, route.version)).pathname }
-}
-
-/**
- * The headers the module is sent: the client's, without hop-by-hop ones, with `Host` the module's
- * own, and `Origin` and `Referer` the module's own when they named the module's frame address.
- */
-export function forwardHeaders(incoming: Headers, route: ModuleRoute, real: URL, port: number, socket = false): Headers {
-  const out = new Headers()
-  const named = (incoming.get('connection') ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean)
-  for (const [name, value] of incoming) {
-    const key = name.toLowerCase()
-    if (HOP_BY_HOP.has(key) || named.includes(key)) continue
-    if (socket && HANDSHAKE.has(key)) continue
-    out.set(key, value)
-  }
-  out.set('host', real.host)
-  const own = frameOriginOf(route, port)
-  const origin = incoming.get('origin')
-  if (origin !== null && own !== null && route.kind === 'frame' && origin === own) out.set('origin', real.origin)
-  const referer = incoming.get('referer')
-  if (referer !== null && own !== null && route.kind === 'frame' && referer.startsWith(`${own}/`)) out.set('referer', real.origin + referer.slice(own.length))
-  return out
-}
-
-/** The module's answer as this host sends it on: hop-by-hop headers gone, a `Location` put back on the address it came by. */
-function backHeaders(answer: Headers, route: ModuleRoute, real: URL, port: number): Headers {
-  const out = new Headers()
-  const named = (answer.get('connection') ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean)
-  for (const [name, value] of answer) {
-    const key = name.toLowerCase()
-    if (HOP_BY_HOP.has(key) || named.includes(key)) continue
-    /* `Headers` folds repeated headers into one; a cookie each is what a browser reads. */
-    if (key === 'set-cookie') continue
-    out.set(key, value)
-  }
-  for (const cookie of answer.getSetCookie?.() ?? []) out.append('set-cookie', cookie)
-  const location = answer.get('location')
-  if (location && location.startsWith(real.origin) && (location.length === real.origin.length || '/?#'.includes(location[real.origin.length]!))) {
-    const by = cameBy(route, port)
-    if (by.origin) out.set('location', by.origin + by.base + location.slice(real.origin.length))
-  }
-  if (route.kind === 'machine') out.append('content-security-policy', 'sandbox')
-  return out
 }
 
 export class ModuleProxy {
@@ -366,55 +303,12 @@ export class ModuleProxy {
     this.#direct = deps.direct ?? ownAsker
     this.#now = deps.now ?? Date.now
     this.#watch = deps.watch ?? new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
-    this.streams = deps.ownHeaders ? new DoorStreams({ list: (id, path, query) => this.#toolsOf(id, path, query), watch: (id, path, signal) => this.#toolsWatch(id, path, signal) }, { log: deps.log ?? console.log }) : null
-  }
-
-  /** The door's own `tools/list` for one query, unfiltered, without waking it (`Upstream.list`). */
-  async #toolsOf(id: string, path: string, query: string): Promise<unknown[] | null | undefined> {
-    const reached = await this.#reach({ kind: 'machine', id, path })
-    if (!reached.ok) return undefined
-    try {
-      const answer = await (this.#deps.ownFetch ?? fetch)(`${reached.real.origin}${path}${query}`, {
-        method: 'POST',
-        headers: { ...this.#deps.ownHeaders?.(), 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 'kehikot-tools-mark', method: 'tools/list', params: {} }),
-        signal: AbortSignal.timeout(10_000),
-      })
-      const text = await answer.text()
-      if (answer.status >= 300) return null
-      const json = (answer.headers.get('content-type') ?? '').includes('text/event-stream')
-        ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).at(-1) ?? ''
-        : text
-      const tools = (JSON.parse(json) as { result?: { tools?: unknown } } | null)?.result?.tools
-      return Array.isArray(tools) ? tools : null
-    } catch {
-      return undefined
+    const ownHeaders = deps.ownHeaders
+    const reach = async (id: string, path: string) => {
+      const reached = await this.#reach({ kind: 'machine', id, path })
+      return reached.ok ? reached.real.origin : null
     }
-  }
-
-  /** The module's watch of its tools (protocol 2.186.0, `Upstream.watch`), on a connection of its own. */
-  async #toolsWatch(id: string, path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | 'old' | null> {
-    const reached = await this.#reach({ kind: 'machine', id, path })
-    if (!reached.ok || signal.aborted) return null
-    try {
-      const answer = await this.#direct(`${reached.real.origin}${path}`, {
-        method: 'GET',
-        headers: { ...this.#deps.ownHeaders?.(), accept: 'text/event-stream', [TOOLS_WATCH_HEADER]: '1' },
-        signal,
-        connectMs: SOCKET_OPEN_TIMEOUT_MS,
-      })
-      if (answer.status === 405) {
-        void answer.body?.cancel().catch(() => {})
-        return 'old'
-      }
-      if (answer.status !== 200 || !answer.body) {
-        void answer.body?.cancel().catch(() => {})
-        return null
-      }
-      return answer.body
-    } catch {
-      return null
-    }
+    this.streams = ownHeaders ? new DoorStreams(moduleUpstream({ reach, ownHeaders, fetch: deps.ownFetch, direct: this.#direct }), { log: deps.log ?? console.log }) : null
   }
 
   /** Forget what was found about one module (all its versions), or all: its process changed. */

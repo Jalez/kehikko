@@ -1,4 +1,7 @@
-import { TOOLS_LIST_CHANGED, TOOLS_RETRY_MS, TOOLS_WATCH_EVENT, markOfEventId, toolsMark } from 'kehikot-module-protocol/serve'
+import { TOOLS_LIST_CHANGED, TOOLS_RETRY_MS, TOOLS_WATCH_EVENT, TOOLS_WATCH_HEADER, markOfEventId, toolsMark } from 'kehikot-module-protocol/serve'
+
+import { because } from '../base/traffic.ts'
+import type { Asker } from './identifyProbe.ts'
 
 /**
  * An agent's listening stream at a module's MCP door, served by this host (Jalez/kehikko: the door streams' fan-out).
@@ -351,11 +354,14 @@ export class DoorStreams {
     door.watching = false
   }
 
+  /** A keep-alive comment on every open stream: writes only. */
+  #beatAll(): void {
+    for (const door of this.#doors.values()) for (const one of door.queries.values()) for (const stream of one.streams) this.#write(stream, ': beat\n\n')
+  }
+
   #beating(): void {
     if (this.#beat) return
-    this.#beat = setInterval(() => {
-      for (const door of this.#doors.values()) for (const one of door.queries.values()) for (const stream of one.streams) this.#write(stream, ': beat\n\n')
-    }, this.#beatMs)
+    this.#beat = setInterval(() => this.#beatAll(), this.#beatMs)
     this.#beat.unref?.()
   }
 }
@@ -363,4 +369,62 @@ export class DoorStreams {
 /** A tool list's mark, as the module's doors make it; `NONE` for a door that lists nothing. */
 function markOf(list: unknown[] | null): string {
   return (list && toolsMark(list)) ?? NONE
+}
+
+/** What this host's own asks of a module for its agents' streams are filed under (Monitor). */
+export const DOOR_STREAMS_REASON = 'the host listens for a module’s tools to change, for its agents'
+
+/**
+ * `Upstream` at a module the proxy reaches (`moduleProxy.ts`): `reach` says where the module answers without waking it
+ * (null: not running), `ownHeaders` what this host's own calls carry (its launch secret), `direct` a connection of its
+ * own for the watch, so it never holds a place in `fetch`'s pool (#685).
+ */
+export function moduleUpstream(deps: {
+  reach(id: string, path: string): Promise<string | null>
+  ownHeaders(): Record<string, string>
+  fetch?: typeof fetch
+  direct: Asker
+}): Upstream {
+  return {
+    list: (id, path, query) =>
+      because(DOOR_STREAMS_REASON, async () => {
+        const origin = await deps.reach(id, path)
+        if (!origin) return undefined
+        try {
+          const answer = await (deps.fetch ?? fetch)(`${origin}${path}${query}`, {
+            method: 'POST',
+            headers: { ...deps.ownHeaders(), 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 'kehikot-tools-mark', method: 'tools/list', params: {} }),
+            signal: AbortSignal.timeout(10_000),
+          })
+          const text = await answer.text()
+          if (answer.status >= 300) return null
+          const json = (answer.headers.get('content-type') ?? '').includes('text/event-stream')
+            ? (text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).at(-1) ?? '')
+            : text
+          const tools = (JSON.parse(json) as { result?: { tools?: unknown } } | null)?.result?.tools
+          return Array.isArray(tools) ? tools : null
+        } catch {
+          return undefined
+        }
+      }),
+    watch: (id, path, signal) =>
+      because(DOOR_STREAMS_REASON, async () => {
+        const origin = await deps.reach(id, path)
+        if (!origin || signal.aborted) return null
+        try {
+          const answer = await deps.direct(`${origin}${path}`, {
+            method: 'GET',
+            headers: { ...deps.ownHeaders(), accept: 'text/event-stream', [TOOLS_WATCH_HEADER]: '1' },
+            signal,
+            connectMs: 5_000,
+          })
+          if (answer.status === 200 && answer.body) return answer.body
+          void answer.body?.cancel().catch(() => {})
+          return answer.status === 405 ? 'old' : null
+        } catch {
+          return null
+        }
+      }),
+  }
 }
