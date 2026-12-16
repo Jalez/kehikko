@@ -10,6 +10,10 @@
  * at two places, visible in both, though it was never moved while it could be seen. Between those two
  * frames the opacity at the move is what is judged, and a page moved while visible is a failure
  * whenever it happens.
+ *
+ * A glide (`src/host/glide.ts`: a switch where modules are on both kehikot, within one project) MOVES what
+ * is on both in full sight, on purpose, while the canvas says `data-glide`. Those frames are the glide,
+ * not a fidget, and are not judged; anything that moves once the glide is over is.
  */
 
 /** Runs in the page: starts both watches. `stopSampling` ends them and answers what was seen. */
@@ -26,6 +30,7 @@ export const SAMPLER = () => {
   const samples = []
   const relocated = []
   const phase = () => document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? null
+  const gliding = () => document.querySelector('[data-glide]') !== null
   const placeOf = (element) => `${element.style.transform} ${element.style.width} x ${element.style.height}`
   const places = new Map()
   for (const element of document.querySelectorAll('[data-frame]')) if (element.querySelector('iframe')) places.set(element, placeOf(element))
@@ -37,7 +42,7 @@ export const SAMPLER = () => {
       places.set(element, now)
       if (was === undefined || was === now) continue
       /* In the microtask after the commit that moved it: what it is painted at, before any frame. */
-      relocated.push({ what: `page ${element.getAttribute('data-frame')}`, from: was, to: now, seen: seen(element), at: samples.length, t: Math.round(performance.now()), phase: phase() })
+      relocated.push({ what: `page ${element.getAttribute('data-frame')}`, from: was, to: now, seen: seen(element), at: samples.length, t: Math.round(performance.now()), phase: phase(), glide: gliding() })
     }
   })
   watching.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] })
@@ -55,7 +60,7 @@ export const SAMPLER = () => {
       const id = element.getAttribute('data-module') ?? element.getAttribute('data-frame')
       rows.push({ what: `${element.hasAttribute('data-frame') ? 'page' : 'container'} ${id}`, x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), seen: seen(element) })
     }
-    samples.push({ t: Math.round(performance.now()), phase: phase(), rows })
+    samples.push({ t: Math.round(performance.now()), phase: phase(), glide: gliding(), rows })
     requestAnimationFrame(tick)
   }
   tick()
@@ -77,6 +82,8 @@ export function movesAfterShown({ samples, relocated }) {
     const before = new Map(samples[i - 1].rows.map((row) => [row.what, row]))
     /* The pages are handed over here, between these two frames: judged by `relocated` below. */
     const handOver = samples[i - 1].phase === 'leaving' && (samples[i].phase === 'arriving' || samples[i].phase === 'shown')
+    /* A glide, or its last frame: moving in sight is what it is for. */
+    if (samples[i].glide || samples[i - 1].glide) continue
     for (const row of samples[i].rows) {
       const was = before.get(row.what)
       if (!was || was.seen <= VISIBLE || row.seen <= VISIBLE) continue
@@ -87,7 +94,7 @@ export function movesAfterShown({ samples, relocated }) {
     }
   }
   for (const one of relocated) {
-    if (one.at > shownAt && one.seen > VISIBLE) moves.push(`${one.what} put from ${one.from} to ${one.to} while seen at ${one.seen.toFixed(2)} (${one.phase})`)
+    if (one.at > shownAt && one.seen > VISIBLE && !one.glide) moves.push(`${one.what} put from ${one.from} to ${one.to} while seen at ${one.seen.toFixed(2)} (${one.phase})`)
   }
   return moves
 }
