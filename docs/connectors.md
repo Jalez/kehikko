@@ -40,18 +40,24 @@ One probe, measured on this Mac against `Jalez/kehikko` (304 each time; 20 in a 
 
 Per hour, one project, one GitHub source:
 
-| | `main` before | with #947, local triggers and peek |
-|---|---|---|
-| Somebody actually looking (a page streaming) | 4 `gh` spawns, ~120 ms CPU, news ≤ 15 min | 60 peeks (~32 ms CPU, 0 spawns) + the schedule's 4 spawns (~120 ms) — news ≤ 60 s; own push/fetch ≤ 2 s |
-| Looked at once, then left (window hidden) | 4 spawns/h **for as long as the host runs** (`lookedAt` leak) | 0 after half an hour (#947); 0 peeks (no stream) |
-| Nobody ever looked | 0 | 0 |
+| | `main` before | with #947, #951, #953 | and the schedule's probe in-process |
+|---|---|---|---|
+| Somebody actually looking (a page streaming) | 4 `gh` spawns, ~120 ms CPU, news ≤ 15 min | 60 peeks (~32 ms) + 4 spawns (~120 ms), news ≤ 60 s | **64 requests, ~35 ms CPU, 0 spawns**, news ≤ 60 s |
+| Looked at, then left (window hidden) | 4 spawns/h **for as long as the host runs** (`lookedAt` leak) | 0 after half an hour | 0 after half an hour |
+| Nobody ever looked | 0 | 0 | 0 |
+| This Mac's own push or fetch | waits for the schedule | read in ~2 s | read in ~2 s |
 
-So latency goes from ≤ 15 min to ≤ 60 s while looking (~15x) and to ~2 s for this
-Mac's own push or fetch (~450x on the default, ~1800x on this project's
-`every: 60`), and the idle cost goes from 4 spawns an hour forever to nothing.
-What remains: the schedule's own probe still spawns `gh` (4/h while looking): it
-also re-reads open changes whose CI is running, which no ETag shows. Moving that
-probe in-process too is the next step.
+A process is spawned only when something did change (the since-read, through
+`gh`/`glab`), when there is no token, or when the network fails, and then the CLI
+asks as before. So latency goes from ≤ 15 min to ≤ 60 s while looking (~15x), to
+~2 s for this Mac's own push or fetch (~450x on the default `every`, ~1800x on this
+project's `every: 60`). Probe CPU at rest goes from ~120 ms/h to ~35 ms/h, and
+spawns at rest from 4/h (forever, with the leak) to **0**.
+
+One cost of the switch: an ETag kept from a `gh` answer may not match one made
+in-process (GitHub's weak ETags follow the encoding), so the first in-process
+probe of each address can answer 200 once. That is one since-read, after which
+the in-process ETag is kept.
 
 ## 2. The boundary
 

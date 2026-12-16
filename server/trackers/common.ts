@@ -171,27 +171,37 @@ export interface Probe {
 export const UNKNOWN: Probe = { changed: null, keep: () => {} }
 
 /**
- * Conditional requests (`-i -H If-None-Match: <etag>`), as `gh api` and
- * `glab api` both make them, against a store of the ETags kept per address.
- * One request; a 304 is "the same", a 200 with an ETag is "changed" and
- * hands back a `keep` that stores its ETag; anything else cannot say.
+ * One conditional GET made in this process (`Peeks.get`, `peek.ts`) instead of a `gh` or `glab` process: the status,
+ * the ETag and the body, or null when it could not be made (no token, offline, refused), and the CLI asks instead.
  */
-export function etags(): {
-  ask(run: (argv: string[]) => Promise<Ran>, argv: readonly string[], key: string): Promise<Probe>
+export type HttpGet = (tool: 'gh' | 'glab', host: string, path: string, etag: string | undefined) => Promise<{ status: number; etag: string | null; body: string } | null>
+
+/**
+ * Conditional requests against a store of the ETags kept per address: made in this process when the adapter was given
+ * `http` and the call says where (`at`), else (and whenever that could not be made) as `gh api` and `glab api` make
+ * them (`-i -H If-None-Match: <etag>`). One request; a 304 is "the same", a 200 with an ETag is "changed" and hands
+ * back a `keep` that stores its ETag; anything else cannot say.
+ */
+export function etags(http?: HttpGet): {
+  ask(run: (argv: string[]) => Promise<Ran>, argv: readonly string[], key: string, at?: { tool: 'gh' | 'glab'; host: string; path: string }): Promise<Probe>
 } {
   const kept = new Map<string, string>()
+  const said = (key: string, was: string | undefined, status: number, etag: string | null | undefined, body: string): Probe => {
+    if (status === 304 && was) return { changed: false, keep: () => {} }
+    if (status !== 200 || !etag) return UNKNOWN
+    return { changed: true, keep: () => void kept.set(key, etag), body }
+  }
   return {
-    async ask(run, argv, key) {
+    async ask(run, argv, key, at) {
       const was = kept.get(key)
+      const got = http && at ? await http(at.tool, at.host, at.path, was).catch(() => null) : null
+      if (got) return said(key, was, got.status, got.etag, got.body)
       const ran = await run([...argv.slice(0, 2), '-i', ...(was ? ['-H', `If-None-Match: ${was}`] : []), ...argv.slice(2)])
       const split = /\r?\n\r?\n/.exec(ran.out)
       const head = split ? ran.out.slice(0, split.index) : ran.out
       const body = split ? ran.out.slice(split.index + split[0].length) : ''
       const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(head)?.[1] ?? 0)
-      if (status === 304 && was) return { changed: false, keep: () => {} }
-      const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1]
-      if (status !== 200 || !etag) return UNKNOWN
-      return { changed: true, keep: () => void kept.set(key, etag), body }
+      return said(key, was, status, /^etag:\s*(.+?)\s*$/im.exec(head)?.[1], body)
     },
   }
 }

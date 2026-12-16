@@ -1,4 +1,5 @@
 import { isOwnerWide } from '../../src/shared/trackerSources.ts'
+import type { HttpGet } from './common.ts'
 import type { Source } from './sources.ts'
 
 /**
@@ -34,6 +35,7 @@ export const PEEK_TIMEOUT_MS = 10_000
 export type Fetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{
   status: number
   headers: { get(name: string): string | null }
+  text(): Promise<string>
 }>
 
 export interface PeekOptions {
@@ -49,15 +51,18 @@ interface Kept {
   again: number
 }
 
+/** Where a tracker host's REST API is: github.com's own host, an Enterprise Server's `/api/v3`, GitLab's `/api/v4`. */
+export const apiBase = (tracker: Source['tracker'], host: string): string =>
+  tracker === 'github' ? (host === 'github.com' ? 'https://api.github.com' : `https://${host}/api/v3`) : `https://${host}/api/v4`
+
 /** The API addresses a source's newest updated item is asked at, or none when it cannot be peeked. */
 export function peekAddresses(source: Source): string[] {
   if (isOwnerWide(source.repo)) return []
   if (source.tracker === 'github') {
     if (source.repo.split('/').length !== 2) return []
-    const api = source.host === 'github.com' ? 'https://api.github.com' : `https://${source.host}/api/v3`
-    return [`${api}/repos/${source.repo}/issues?state=all&sort=updated&direction=desc&per_page=1`]
+    return [`${apiBase('github', source.host)}/repos/${source.repo}/issues?state=all&sort=updated&direction=desc&per_page=1`]
   }
-  const api = `https://${source.host}/api/v4/projects/${encodeURIComponent(source.repo)}`
+  const api = `${apiBase('gitlab', source.host)}/projects/${encodeURIComponent(source.repo)}`
   return ['issues', 'merge_requests'].map((what) => `${api}/${what}?state=all&order_by=updated_at&sort=desc&per_page=1`)
 }
 
@@ -96,34 +101,50 @@ export class Peeks {
 
   async #ask(source: Source, url: string, token: string): Promise<boolean | null> {
     const was = this.#etags.get(url)
+    const got = await this.#request(source.tracker, source.host, url, token, was)
+    if (!got) return null
+    if (got.status === 304) return was ? false : null
+    if (got.status !== 200 || !got.etag) return null
+    this.#etags.set(url, got.etag)
+    if (!was) return null
+    return got.etag !== was
+  }
+
+  /**
+   * The schedule's probe (`etags` in `common.ts`, through each adapter), made here rather than by a `gh` or `glab`
+   * process: one conditional GET of `path` on the host's API, with the person's token. Null when it cannot be made, and
+   * the CLI is asked as before: nothing is lost when there is no token or no network.
+   */
+  readonly get: HttpGet = async (tool, host, path, etag) => {
+    const tracker = tool === 'gh' ? 'github' : 'gitlab'
+    const token = await this.#tokenFor({ tracker, host }, this.#now())
+    if (!token) return null
+    return this.#request(tracker, host, `${apiBase(tracker, host)}/${path.replace(/^\//, '')}`, token, etag, true)
+  }
+
+  async #request(tracker: Source['tracker'], host: string, url: string, token: string, etag: string | undefined, body = false) {
     const headers: Record<string, string> =
-      source.tracker === 'github'
+      tracker === 'github'
         ? { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
         : { 'PRIVATE-TOKEN': token }
-    if (was) headers['If-None-Match'] = was
+    if (etag) headers['If-None-Match'] = etag
     this.asked += 1
-    let got: Awaited<ReturnType<Fetch>>
     try {
-      got = await this.#fetch(url, { headers, signal: AbortSignal.timeout(PEEK_TIMEOUT_MS) })
+      const got = await this.#fetch(url, { headers, signal: AbortSignal.timeout(PEEK_TIMEOUT_MS) })
+      const poll = Number(got.headers.get('x-poll-interval'))
+      if (Number.isFinite(poll) && poll > 0) this.#floor.set(host, this.#now() + poll * 1000)
+      if (got.status === 401) {
+        this.#tokens.set(`${tracker}|${host}`, { token: null, again: this.#now() + TOKEN_AGAIN_MS })
+        return null
+      }
+      if (got.status !== 200 && got.status !== 304) return null
+      return { status: got.status, etag: got.headers.get('etag'), body: body && got.status === 200 ? await got.text() : '' }
     } catch {
       return null
     }
-    const poll = Number(got.headers.get('x-poll-interval'))
-    if (Number.isFinite(poll) && poll > 0) this.#floor.set(source.host, this.#now() + poll * 1000)
-    if (got.status === 401) {
-      this.#tokens.set(`${source.tracker}|${source.host}`, { token: null, again: this.#now() + TOKEN_AGAIN_MS })
-      return null
-    }
-    if (got.status === 304) return was ? false : null
-    if (got.status !== 200) return null
-    const etag = got.headers.get('etag')
-    if (!etag) return null
-    this.#etags.set(url, etag)
-    if (!was) return null
-    return etag !== was
   }
 
-  async #tokenFor(source: Source, now: number): Promise<string | null> {
+  async #tokenFor(source: Pick<Source, 'tracker' | 'host'>, now: number): Promise<string | null> {
     const key = `${source.tracker}|${source.host}`
     const kept = this.#tokens.get(key)
     if (kept && (kept.token || kept.again > now)) return kept.token

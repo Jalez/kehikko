@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { Openness } from '../server/page/open.ts'
+import { etags } from '../server/trackers/common.ts'
+import type { Ran } from '../server/git/feedback.ts'
 import { Peeks, TOKEN_AGAIN_MS, peekAddresses, type Fetch } from '../server/trackers/peek.ts'
 import { Trackers } from '../server/trackers/reading.ts'
 import type { Source } from '../server/trackers/sources.ts'
@@ -25,7 +27,7 @@ function fakeTracker() {
     const status = state.status || (init.headers['If-None-Match'] === state.etag ? 304 : 200)
     const headers = new Map<string, string>([['etag', state.etag]])
     if (state.poll) headers.set('x-poll-interval', state.poll)
-    return { status, headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null } }
+    return { status, headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null }, text: async () => (status === 200 ? '[]' : '') }
   }
   return { state, fetch }
 }
@@ -178,5 +180,75 @@ describe('Openness.streaming: somebody actually looking', () => {
     openness.closed('conn-1')
     expect(openness.streaming()).toEqual([])
     expect(openness.every()).toEqual([7])
+  })
+})
+
+describe("the schedule's probe, in this process", () => {
+  const spawned = (into: string[][]) => async (argv: string[]): Promise<Ran> => {
+    into.push(argv)
+    return { code: 0, out: 'HTTP/2.0 200 OK\r\nEtag: "cli"\r\n\r\n[]', err: '' }
+  }
+
+  test('asked over HTTP with the ETag kept: 304 is the same, no process', async () => {
+    const t = fakeTracker()
+    const peeks = new Peeks({ token: async () => 'tok', fetch: t.fetch })
+    const store = etags(peeks.get)
+    const argv: string[][] = []
+    const at = { tool: 'gh' as const, host: 'github.com', path: 'repos/acme/widgets/issues?per_page=1' }
+    const first = await store.ask(spawned(argv), ['gh', 'api', at.path], 'k', at)
+    expect(first.changed).toBe(true)
+    first.keep()
+    expect((await store.ask(spawned(argv), ['gh', 'api', at.path], 'k', at)).changed).toBe(false)
+    expect(argv).toHaveLength(0)
+    expect(t.state.asked.map((one) => one.url)).toEqual([
+      'https://api.github.com/repos/acme/widgets/issues?per_page=1',
+      'https://api.github.com/repos/acme/widgets/issues?per_page=1',
+    ])
+    expect(t.state.asked[1]!.headers['If-None-Match']).toBe('"v1"')
+  })
+
+  test('no token, or no network: the CLI asks, as before', async () => {
+    const argv: string[][] = []
+    const at = { tool: 'glab' as const, host: 'gitlab.example.org', path: 'projects/a%2Fb/issues' }
+    const noToken = etags(new Peeks({ token: async () => null, fetch: fakeTracker().fetch }).get)
+    expect((await noToken.ask(spawned(argv), ['glab', 'api', '--hostname', at.host, at.path], 'k', at)).changed).toBe(true)
+    const offline = etags(new Peeks({ token: async () => 'tok', fetch: async () => { throw new Error('offline') } }).get)
+    expect((await offline.ask(spawned(argv), ['glab', 'api', '--hostname', at.host, at.path], 'k', at)).changed).toBe(true)
+    expect(argv).toHaveLength(2)
+    expect(argv[0]!.slice(0, 3)).toEqual(['glab', 'api', '-i'])
+  })
+
+  test('GitLab: its API, its token header, and the body for a probe that is also the first page', async () => {
+    const t = fakeTracker()
+    const store = etags(new Peeks({ token: async () => 'tok', fetch: t.fetch }).get)
+    const at = { tool: 'glab' as const, host: 'gitlab.example.org', path: 'projects/a%2Fb/repository/branches?per_page=100&page=1' }
+    const got = await store.ask(async () => { throw new Error('no process') }, ['glab', 'api', at.path], 'k', at)
+    expect(got.body).toBe('[]')
+    expect(t.state.asked[0]!.url).toBe(`https://gitlab.example.org/api/v4/${at.path}`)
+    expect(t.state.asked[0]!.headers['PRIVATE-TOKEN']).toBe('tok')
+  })
+
+  test('a scheduled read with nothing new spawns nothing at all', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'kehikko-tracker-probe-')))
+    try {
+      mkdirSync(join(folder, '.git'))
+      writeFileSync(join(folder, '.git', 'config'), '[remote "origin"]\n')
+      const START = Date.parse('2026-10-05T12:00:00.000Z')
+      let clock = START
+      const f = fixtureTracker({ tracker: 'github', host: 'github.com', repo: 'acme/widgets', size: 20, now: START })
+      const t = fakeTracker()
+      const peeks = new Peeks({ token: async () => 'tok', fetch: t.fetch })
+      const trackers = new Trackers({ run: (argv, o) => f.run(argv, o), now: () => new Date(clock), peeks, inProcess: true })
+      await trackers.refresh(folder, { space: [] }, 'schedule')
+      clock += 15 * 60_000
+      f.reset()
+      expect((await trackers.refresh(folder, { space: [] }, 'schedule')).outcome).toBe('read')
+      const ghRuns = f.asked.filter((argv) => argv[0] === 'gh' || argv[0] === 'glab')
+      expect(ghRuns).toEqual([])
+      expect(t.state.asked.at(-1)!.headers['If-None-Match']).toBe('"v1"')
+      trackers.forget(folder)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })
