@@ -1,7 +1,9 @@
-import { placeIsRoot, type SpaceNode } from 'kehikot-module-protocol'
+import { nodeAt, placeIsRoot, type SpaceNode } from 'kehikot-module-protocol'
 
 import type { Place } from '../shared/inbox.ts'
 import { spacePathNow } from '../shared/spaces.ts'
+import { spaceOfNamed } from '../shared/spaceAddress.ts'
+import { positional } from '../shared/spaceHeld.ts'
 import { isHostEntry, moduleSaid } from '../shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE } from '../shared/trackerNotices.ts'
 
@@ -115,17 +117,15 @@ export function planGo(
   /* A space to go to: Root (`space: []`), or the place's epic with its parts or its whole path. No space, no go: never a guess. */
   const root = placeIsRoot(place)
   if (!place || (!root && place.epic === undefined)) return { steps: [], note: placeUnknown(who) }
-  if (place.epic !== undefined && target.epics !== null && !target.epics.includes(place.epic)) {
-    return { steps: [], note: `This project has no space ${place.epic} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
-  }
-
-  const notes: string[] = []
+  const goneSaid = (what: string): GoPlan => ({ steps: [], note: `This project has no space ${what} any more, so the place of ${who}’s item is unknown and nothing was opened.` })
   /* A space said by its path: where it is now, after any move — the same rule the server checked it by. */
   const said = place.space && place.space.length && place.space[0] === place.epic ? place.space : null
-  const space = said ? spacePathNow(said, place, target.tree) : null
-  if (said && space === null) {
-    return { steps: [], note: `This project has no space ${said.join('/')} any more, so the place of ${who}’s item is unknown and nothing was opened.` }
-  }
+  const found = root ? null : placeInTree(place as Place & { epic: string }, said, target)
+  if (found === false) return goneSaid(place.epic!)
+
+  const notes: string[] = []
+  const space = said ? spacePathNow(said, place, target.tree) : found
+  if (said && space === null) return goneSaid(said.join('/'))
   const ids = root ? [] : space
   const epic = ids ? (ids[0] ?? null) : place.epic!
   const parts = ids ? ids.slice(1, 2) : [...new Set(place.parts ?? [])]
@@ -152,6 +152,21 @@ export function planGo(
   if (epicStep) steps.push(epicStep)
   if (lit) steps.push({ kind: 'highlight', module: item.module })
   return { steps, note: notes.length ? notes.join(' ') : null }
+}
+
+/**
+ * Whether the space a place names is there, and its path when that is not what its epic and parts say by position:
+ * the tree's to say, at any depth — an epic record is not needed (a space moved up from a part has none). Its epic and
+ * parts, held or by position, find it. A place said by its path is `spacePathNow`'s. Without the tree, by the epics
+ * read. `false`: no such space.
+ */
+function placeInTree(place: Place & { epic: string }, said: readonly string[] | null, target: Target): string[] | null | false {
+  const tree = target.tree && target.tree.length ? target.tree : null
+  if (!tree) return target.epics !== null && !target.epics.includes(place.epic) ? false : null
+  if (said) return null
+  const named = spaceOfNamed(tree, place.epic, [...new Set(place.parts ?? [])])
+  if (named) return positional(tree, named.ids) ? null : named.ids
+  return nodeAt(tree, [place.epic]) ? null : false
 }
 
 /** A tracker notice: the kehikko that takes a picked ref, its epic when one names it, and the pick. */
