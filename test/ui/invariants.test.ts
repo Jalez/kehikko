@@ -1,7 +1,7 @@
 import { Window } from 'happy-dom'
 import { expect, test } from 'bun:test'
 
-import { checkUi } from './invariants.js'
+import { checkUi, kehikkoFits } from './invariants.js'
 
 /*
  * Each rule of `checkUi` (`test/ui/invariants.js`) finds what it is for and nothing in its right form,
@@ -180,4 +180,55 @@ test('owned-roles: a menu holding a live region or a field, a listbox holding a 
     ),
   ).not.toContain('owned-roles')
   expect(rules('<div role="grid" aria-label="g"><div><div role="row"><div aria-hidden="true">Today</div><div role="gridcell"><button>a</button></div></div></div></div>')).not.toContain('owned-roles')
+})
+
+test('kehikko-fits, on numbers: a container inside the canvas passes; one pixel over is allowed, two are not; a document that scrolls fails', () => {
+  const canvas = { left: 0, top: 32, right: 1280, bottom: 800 }
+  const still = { scrollWidth: 1280, scrollHeight: 823, width: 1280, height: 823 }
+  const at = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
+  expect(kehikkoFits(canvas, [at(8, 40, 640, 792), at(648, 40, 1272, 792)], still)).toEqual([])
+  /* Edge to edge, and a pixel over (sub-pixel rounding), still fits. */
+  expect(kehikkoFits(canvas, [at(0, 32, 1280, 800), at(-1, 31, 1281, 801)], still)).toEqual([])
+  const over = kehikkoFits(canvas, [at(8, 40, 640, 792), at(8, 40, 640, 802)], still)
+  expect(over.map((one) => one.at)).toEqual([1])
+  expect(over[0]?.detail).toContain('2px past its bottom')
+  expect(kehikkoFits(canvas, [at(-4, 40, 1290, 792)], still)[0]?.detail).toContain('4px past its left, 10px past its right')
+  /* 0.20.0: every container the whole width, one under the other, past the bottom of the canvas. */
+  expect(kehikkoFits(canvas, [at(8, 40, 1272, 792), at(8, 800, 1272, 1552)], still).map((one) => one.at)).toEqual([1])
+  /* The document scrolling, down or across, by more than a pixel. */
+  expect(kehikkoFits(canvas, [], { ...still, scrollHeight: 900 })).toEqual([{ at: -1, detail: 'the document scrolls: 1280×900 in a 1280×823 window' }])
+  expect(kehikkoFits(canvas, [], { ...still, scrollWidth: 1282 }).map((one) => one.at)).toEqual([-1])
+  expect(kehikkoFits(canvas, [], { ...still, scrollHeight: 824 })).toEqual([])
+})
+
+test('kehikko-fits, on a page: the containers of the canvas are read, a job inside one is not, and the document is', () => {
+  const doc = page(
+    '<main data-canvas><div class="react-grid-layout"><div class="react-grid-item"><div data-module="a">A <div data-testid="step-progress" data-module="a"></div></div></div><div class="react-grid-item"><div data-module="b">B</div></div></div></main>',
+  )
+  const box = (el: Element | null, left: number, top: number, right: number, bottom: number) => {
+    const rect = { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top }
+    Object.assign(el as Element, { getBoundingClientRect: () => rect, getClientRects: () => [rect] })
+  }
+  const main = doc.querySelector('main')
+  box(main, 0, 32, 1024, 768)
+  Object.defineProperties(main, { clientWidth: { value: 1024 }, clientHeight: { value: 736 }, clientLeft: { value: 0 }, clientTop: { value: 0 } })
+  box(doc.querySelector('[data-module="a"]'), 8, 40, 500, 760)
+  /* The job's bar lies outside, and is not a container: only its container is judged. */
+  box(doc.querySelector('[data-testid="step-progress"]'), 8, 900, 500, 960)
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 760)
+  const fits = () => checkUi(doc, { layout: true }).filter((one) => one.rule === 'kehikko-fits')
+  expect(fits()).toEqual([])
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 1500)
+  expect(fits().map((one) => one.who)).toEqual(['div "B"'])
+  expect(fits()[0]?.where).toContain('data-module="b"')
+  /* A container in the person's hand is judged where it lands. */
+  doc.querySelector('.react-grid-layout')?.classList.add('in-motion')
+  expect(fits()).toEqual([])
+  doc.querySelector('.react-grid-layout')?.classList.remove('in-motion')
+  box(doc.querySelector('[data-module="b"]'), 508, 40, 1016, 760)
+  Object.defineProperty(doc.documentElement, 'scrollHeight', { value: 2000 })
+  expect(fits().map((one) => one.where)).toEqual(['document'])
+  /* A page with no kehikko (a module's own page opened in a window) is a document of its own. */
+  main?.removeAttribute('data-canvas')
+  expect(fits()).toEqual([])
 })

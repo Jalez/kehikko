@@ -89,6 +89,7 @@ function draw(root: ReturnType<typeof createRoot>, open: number, containers: Pla
         gliding: 0,
         laid: containers.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })),
         rowHeight: 10,
+        rowGap: 8,
         onLayoutChange: () => {},
         gestures: {} as never,
         containers,

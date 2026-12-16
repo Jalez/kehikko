@@ -7,8 +7,9 @@
  *     MODE=before SHOTS=<dir> node dev/place-in-gaps.drive.mjs   # screenshots only (for the old rule)
  *
  * Two arrangements with a hole: one at the top (a full-size hole beside the
- * first container) and one low down on a short window (the hole is below the
- * fold, so the canvas must scroll to it). Adding Gamma from the modules list
+ * first container) and one low down on a short window (520 pixels: the gap between
+ * rows gives way and the whole kehikko fits, so the hole is on screen and the canvas
+ * does not scroll, `rowGapFor` in `src/shared/fit.ts`). Adding Gamma from the modules list
  * (its row opened, "Add to this kehikko") must put it in the hole, ring it (`data-landed`, fading over about 1.2 s; a
  * static outline cleared by the next press under reduced motion), scroll it into
  * view, and leave keyboard focus exactly where it was.
@@ -116,14 +117,14 @@ async function drive(kind, browserType, PAGE) {
       expect(ring.outline === 'solid' && parseFloat(ring.width) >= 2, `${run}: the ring is an outline (${ring.outline} ${ring.width})`)
       expect(reduced ? ring.animation === 'none' : ring.animation === 'landed-fade', `${run}: ${reduced ? 'no animation under reduced motion' : 'the ring fades'} (${ring.animation})`)
       if (SHOTS && !reduced) await page.screenshot({ path: join(SHOTS, `after-${kind}-${name}-1-ringed.png`) })
-      // In view: wholly inside the scrolling canvas.
+      // In view: wholly inside the canvas.
       const view = await page.evaluate(() => {
         const el = document.querySelector('[data-module="kehikot.gamma"]').getBoundingClientRect()
         const main = document.querySelector('main').getBoundingClientRect()
         return { top: el.top - main.top, bottom: main.bottom - el.bottom, left: el.left, scrolled: document.querySelector('main').scrollTop }
       })
       expect(view.top >= -1 && view.bottom >= -1, `${run}: it is in view (top ${Math.round(view.top)}, bottom margin ${Math.round(view.bottom)}, scrolled ${Math.round(view.scrolled)})`)
-      if (name === 'low') expect(view.scrolled > 0, `${run}: the canvas scrolled to it`)
+      expect(view.scrolled === 0, `${run}: the kehikko fits, so the canvas did not scroll (${Math.round(view.scrolled)})`)
       expect(await focused() === focusAfterClick, `${run}: the ring and the scroll left keyboard focus alone (${focusAfterClick})`)
       await page.waitForTimeout(2000)
       const still = await page.evaluate(() => document.querySelector('[data-module="kehikot.gamma"]').hasAttribute('data-landed'))

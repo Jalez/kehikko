@@ -12,7 +12,7 @@ import {
 import { readFileSync } from 'node:fs'
 
 import { STACK_UNDER_PX, columnsPx, leastColumns } from '../src/shared/narrowCanvas.ts'
-import { COLUMNS, FLOOR_ROW, NOMINAL_ROW, rowHeightFor } from '../src/shared/fit.ts'
+import { COLUMNS, NOMINAL_ROW, rowHeightFor, rowsFor, SHORTEST_ROW } from '../src/shared/fit.ts'
 
 /*
  * gh#847: a folded container drawn 13 pixels tall on a 700-pixel window in WebKit pushed every control out of its
@@ -32,7 +32,7 @@ describe('a fold is at least max(2 rows, 24 px)', () => {
   })
 
   test('at every row height down to the floor, never under 24 pixels a row it keeps, never under its rows', () => {
-    for (let row = FLOOR_ROW; row <= 30; row += 0.25) {
+    for (let row = SHORTEST_ROW; row <= 30; row += 0.25) {
       const one = foldedRowsAt({ rowHeight: row, gap: GAP })
       const two = foldedRowsAt({ rowHeight: row, gap: GAP }, 2)
       expect(one).toBeGreaterThanOrEqual(FOLDED_ROWS)
@@ -44,6 +44,16 @@ describe('a fold is at least max(2 rows, 24 px)', () => {
     }
   })
 
+  test('on a short window, where the gap gives way too, never under 24 pixels a row it keeps', () => {
+    for (let room = 140; room <= 568; room += 1) {
+      const { rowHeight, rowGap } = rowsFor(room)
+      for (const fold of [1, 2] as const) {
+        const rows = foldedRowsAt({ rowHeight, gap: rowGap }, fold)
+        expect(rows * rowHeight + (rows - 1) * rowGap).toBeGreaterThanOrEqual(FOLDED_LEAST_PX * fold - 1e-6)
+      }
+    }
+  })
+
   test('the 700-pixel window of header-fit: not the 13-pixel header', () => {
     const row = rowHeightFor({ room: 620, gap: GAP })
     expect(drawn(FOLDED_ROWS, row)).toBeLessThan(FOLDED_LEAST_PX)
@@ -51,7 +61,7 @@ describe('a fold is at least max(2 rows, 24 px)', () => {
   })
 
   test('the column grants a fold that height, and a corner pulled to it is a fold', () => {
-    const at = { rowHeight: FLOOR_ROW, gap: GAP }
+    const at = { rowHeight: SHORTEST_ROW, gap: GAP }
     const rows = foldedRowsAt(at)
     const boxes: Wished[] = [
       { i: 'a', x: 0, y: 0, w: 12, h: 20, wish: 20, collapsed: true },
