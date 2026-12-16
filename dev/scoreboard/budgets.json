@@ -1,0 +1,147 @@
+{
+  "about": "The scoreboard’s budgets: a ceiling for every number the other spaces improve. CI holds each, and each only goes down (dev/scoreboard/budgets.mjs; the board in docs/scoreboard.md). A space that makes a number better lowers its max here, with a line of history, in the same pull request. Never raise one, never remove one.",
+  "fileLimitKb": 64,
+  "budgets": [
+    {
+      "id": "large-files",
+      "name": "Files over 64 KB",
+      "unit": "files",
+      "source": "static",
+      "reading": "largeFiles",
+      "max": 7,
+      "set": {
+        "value": 7,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "git ls-files of main, code and docs (no lock files, fixtures or pictures)"
+      },
+      "owner": "CODE HEALTH",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 7,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-lines",
+      "name": "Lines in a copy (8-line runs, server/ src/ dev/)",
+      "unit": "lines",
+      "source": "static",
+      "reading": "duplicateLines",
+      "max": 1547,
+      "set": {
+        "value": 1547,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "dev/scoreboard/static.ts on main"
+      },
+      "owner": "CODE HEALTH",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1547,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "ui-allowed",
+      "name": "UI invariant violations allowed",
+      "unit": "violations",
+      "source": "static",
+      "reading": "uiAllowed",
+      "max": 37,
+      "set": {
+        "value": 37,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "test/ui/allowlist.json on main"
+      },
+      "owner": "UI IMPROVEMENTS › UI invariants",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 37,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "door-tokens",
+      "name": "Tokens every agent session is given by the host door",
+      "unit": "tokens",
+      "source": "static",
+      "reading": "doorTokens",
+      "max": 39654,
+      "set": {
+        "value": 39654,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "test/fixtures/mcp-tool-list.json, 4 bytes a token"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 39654,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "wake-tokens",
+      "name": "Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed)",
+      "unit": "tokens/h",
+      "source": "static",
+      "reading": "wakeTokensPerHour",
+      "max": 2214294,
+      "set": {
+        "value": 2214294,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "6.64 wakes an hour × 333 k tokens a wake"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 2214294,
+          "why": "the first budget: today’s number"
+        }
+      ]
+    },
+    {
+      "id": "ci-wall",
+      "name": "CI wall time (ci, push to main, median of 10)",
+      "unit": "min",
+      "source": "ci",
+      "reading": "ciWallMin",
+      "max": 17.05,
+      "set": {
+        "value": 15.05,
+        "noise": 2,
+        "on": "2026-12-16",
+        "where": "GitHub runs of ci.yml on main, 2026-12-15..16; noise: runner queueing"
+      },
+      "owner": "GREEN MAIN",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 17.05,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    }
+  ],
+  "files": {
+    "CLAUDE.md": 188416,
+    "server/server.ts": 172032,
+    "test/service-calls.test.ts": 81920,
+    "server/trackers/reading.ts": 81920,
+    "src/App.tsx": 73728,
+    "docs/README.md": 69632,
+    "test/space-checkout.test.ts": 69632
+  }
+}

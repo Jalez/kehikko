@@ -82,6 +82,17 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git show "origin/${{ github.base_ref }}:test/quarantine.json" > "$RUNNER_TEMP/quarantine-base.json" 2>/dev/null || rm -f "$RUNNER_TEMP/quarantine-base.json"
 
+      # The scoreboard's budgets only go down: none removed, none raised (dev/scoreboard/budgets.mjs, docs/scoreboard.md).
+      # What the checkout itself measures is held by test/scoreboard-budgets.test.ts in the suite below.
+      - name: Budgets only go down
+        if: github.event_name == 'pull_request'
+        run: |
+          if git show "origin/${{ github.base_ref }}:dev/scoreboard/budgets.json" > "$RUNNER_TEMP/budgets-base.json" 2>/dev/null; then
+            node dev/scoreboard/budgets.mjs ratchet "$RUNNER_TEMP/budgets-base.json"
+          else
+            echo "The base has no budgets yet: nothing to hold this change to."
+          fi
+
       # check:storage scans this host; the protocol checkout and registered
       # modules are absent here and are reported as missing, not failures.
       # CI=true: every step runs, none replayed from an earlier pass; a failed
