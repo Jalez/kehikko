@@ -206,6 +206,8 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium webkit
 
       - run: node dev/fill-to-bottom.drive.mjs
         env:
