@@ -1284,9 +1284,6 @@ export function App() {
   })
 
   return (
-    /* The shell: one window tall, and it never scrolls (`test/shell.test.ts`): a scrolling document carries the
-       bar off the screen. The canvas inside scrolls instead, where it shows (`kehikko-fits`); this clip is the
-       one `lint:no-clip-on-canvas` lists, with that reason (docs/ui-rules.md). */
     <div className="flex h-screen flex-col overflow-hidden" data-shell="">
       <Bar
         registry={registry}
