@@ -88,7 +88,7 @@
       ],
       "target": 100,
       "factor": "14x with a page open, ~250x with nothing open",
-      "ceiling": "Root's honest floor (2026-12-14, from POLLING TO PUSH's measurements): about 100/min with a page open, since Bun adds a flat ~75/min for any socket on its main loop (an experiment to move the page's socket off it is running), and 0–6/min with nothing open.",
+      "ceiling": "Root's honest floor (2026-12-14, from POLLING TO PUSH's measurements): about 100/min with a page open, since Bun adds a flat ~75/min for any socket on its main loop (filed upstream as oven-sh/bun#50825, https://github.com/oven-sh/bun/issues/50825; re-measure and lower this when Bun fixes it; an experiment to move the page's socket off it is running), and 0–6/min with nothing open.",
       "owner": "polling-to-push",
       "gate": {
         "reading": "idleWakesPerMin",

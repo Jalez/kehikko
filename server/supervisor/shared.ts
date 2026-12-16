@@ -78,7 +78,8 @@ export type Spawned = { ok: true; child: Child; input: Readable; output: Writabl
 /**
  * Start the module host: `run`'s script and args, in its own process group, its env as a module's
  * (`moduleEnv`) with `KEHIKOT_MODULE_HOST=stdio`, stdin and stdout piped to the host, stderr to its log.
- * Pipes, not a socket: an idle socket costs a Bun loop ~75 wakes a minute at each end, a pipe none.
+ * Pipes, not a socket: an idle socket costs a Bun loop ~75 wakes a minute at each end, a pipe none
+ * (upstream: https://github.com/oven-sh/bun/issues/50825).
  */
 export function spawnModuleHost(run: Runnable, exited: (code: number | null) => void): Spawned {
   try {
