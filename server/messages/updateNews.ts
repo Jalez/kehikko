@@ -1,8 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import type { AgentMessage } from 'kehikot-module-protocol'
 
-import type { SessionKey } from './agentMessages.ts'
-
 /*
  * The host's word of an update, as a message (#578): who it is from, and how it is known. Kept with the
  * messages it is read from, so the record (`agentMessages.ts`, which holds it back from a session that began
@@ -20,7 +18,7 @@ export const isUpdateNews = (message: AgentMessage): boolean => message.from.mod
  * session was told, and one that began after it started on that version. When a session began is when its place
  * token was issued (`issue` in `doorPlaces.ts`, one token a session, kept across a resume); with none held, nothing.
  */
-export function newsBefore(db: Database, project: number, reader: SessionKey): (message: AgentMessage) => boolean {
+export function newsBefore(db: Database, project: number, reader: { module: string; session: string }): (message: AgentMessage) => boolean {
   let began: number | null = null
   try {
     began =
