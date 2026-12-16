@@ -1370,9 +1370,7 @@ export class Trackers {
    */
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
-    /* The schedule's own read is nobody looking: counted as one, a project looked at once stayed on the schedule for as
-       long as the host ran, each read starting the half hour again. */
-    if (by !== 'schedule') held.lookedAt = Date.now()
+    if (by !== 'schedule') held.lookedAt = Date.now() /* The schedule's own read is nobody looking (else it never stops). */
     const named = this.#agentNamed(root, scope, by)
     if (named !== null && !named.ok) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: named.why })
     if (named?.ok) by = 'looking'
