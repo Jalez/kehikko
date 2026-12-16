@@ -121,7 +121,7 @@ The trend column is every budget a number has had, oldest first: the board's his
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip | 556 KB | 556 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1547 lines | 1547 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
