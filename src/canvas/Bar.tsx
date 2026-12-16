@@ -1,5 +1,5 @@
 import { LayoutGrid, Settings as Gear } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -27,11 +27,9 @@ import type { StorageViews } from './Storage.tsx'
 import { PinButton, PinnedMenu } from './PinnedPlaces.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
 import { IconButton } from './IconButton.tsx'
+import { BarMore } from './BarFold.tsx'
 import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
 import { barTrailFor } from '@/host/barFold.ts'
-
-/* The bar's "⋯", loaded when a bar first folds: a wide window's first load does not carry it (`BarFold.tsx`). */
-const BarMore = lazy(() => import('./BarFold.tsx').then((one) => ({ default: one.BarMore })))
 
 /**
  * The whole of the host's own interface.
@@ -255,7 +253,6 @@ export function Bar({
           <span className="relative flex shrink-0 items-center" data-bar-folded="">
             <Updates folded={foldedAt} />
             <ModulesControl list={list} modules={modules} folded={foldedAt} />
-            <Suspense fallback={null}>
             <BarMore
               folded={trail.folded}
               returnTo={more}
@@ -265,7 +262,6 @@ export function Bar({
               kehikko={open?.name ?? null}
               space={space}
             />
-            </Suspense>
           </span>
         ) : (
           <>

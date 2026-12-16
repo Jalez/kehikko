@@ -5,18 +5,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { cn } from '@/lib/utils'
-import { chordSaid } from '@/shared/agentSettings.ts'
 import { BAR_MORE_LABEL, type BarControl } from '@/host/barFold.ts'
 import { HELP_TITLE } from '@/host/helpMenu.ts'
 import { openModuleList } from '@/host/moduleList.ts'
-import { onMac, openSettings } from '@/host/openSettings.ts'
+import { openSettings } from '@/host/openSettings.ts'
 import type { AgentAwareness } from '@/host/registry.ts'
 import { ATTENTION } from './InboxCount.tsx'
 import { FeedbackDialog, useFeedback } from './Feedback.tsx'
@@ -33,8 +31,6 @@ import { useUpdates } from './useUpdatesEngine.tsx'
  * submenu of the same rows, Updates and Kehikko modules open their own panels, placed under the "⋯" (`FoldAnchor`)
  * and giving the keyboard back to it when they close (`backTo`). A row's action runs once the menu has closed and
  * given focus back to the "⋯", so a window or panel it opens returns there too.
- *
- * Loaded only when a bar first folds (`Bar.tsx`), so a wide window's first load does not carry it.
  */
 
 export function BarMore({
@@ -66,9 +62,7 @@ export function BarMore({
   }
   const door = toolsSaid(tools, 'Kehikot', 'host')
   const shown = engine?.shown ?? null
-  const mac = onMac()
   const has = (one: BarControl) => folded.includes(one)
-  const loud = modules.needing > 0 || door?.wrong === true || shown?.tone === 'action' || shown?.tone === 'error'
 
   return (
     <>
@@ -79,14 +73,14 @@ export function BarMore({
             label={BAR_MORE_LABEL}
             align="end"
             data-bar-more=""
-            className={cn('hover:text-foreground size-6 shrink-0', loud ? ATTENTION : 'text-muted-foreground')}
+            className={cn('hover:text-foreground size-6 shrink-0', modules.needing > 0 ? ATTENTION : 'text-muted-foreground')}
           >
             <MoreHorizontal className="size-3" />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-60 max-w-[calc(100vw-1rem)]"
+          className="w-60"
           data-bar-more-menu=""
           onCloseAutoFocus={() => {
             const run = pending.current
@@ -96,7 +90,6 @@ export function BarMore({
         >
           {has('updates') && engine ? (
             <DropdownMenuItem
-              data-bar-item="updates"
               className="text-xs"
               onSelect={later(() => (shown?.tone === 'action' ? void engine.restartWaiting() : engine.onOpenChange(true)))}
             >
@@ -105,25 +98,24 @@ export function BarMore({
             </DropdownMenuItem>
           ) : null}
           {has('settings') ? (
-            <DropdownMenuItem data-bar-item="settings" className="text-xs" onSelect={later(() => openSettings())}>
+            <DropdownMenuItem className="text-xs" onSelect={later(() => openSettings())}>
               <Gear className="size-3" />
               Settings
-              <DropdownMenuShortcut>{chordSaid(mac)}</DropdownMenuShortcut>
             </DropdownMenuItem>
           ) : null}
           {has('help') ? (
             <DropdownMenuSub onOpenChange={help.opened}>
-              <DropdownMenuSubTrigger data-bar-item="help" className="text-xs">
+              <DropdownMenuSubTrigger className="text-xs">
                 <CircleHelp className="size-3" />
                 {HELP_TITLE}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-56 max-w-[calc(100vw-1rem)]" data-help-menu="">
+              <DropdownMenuSubContent className="w-56">
                 <HelpItems state={help.state} feedback={feedback} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           ) : null}
           {has('tools') && door ? (
-            <DropdownMenuItem data-bar-item="tools" className="text-xs" onSelect={later(onTools)}>
+            <DropdownMenuItem className="text-xs" onSelect={later(onTools)}>
               {door.wrong ? <Unplug className="size-3" /> : <Plug className="size-3" />}
               {door.title}
             </DropdownMenuItem>
