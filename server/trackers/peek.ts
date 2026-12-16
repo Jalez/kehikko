@@ -132,3 +132,9 @@ export class Peeks {
     return token
   }
 }
+
+/** Whether any listed source of a project has something new; a source that could not be told is no news. */
+export async function changedAny(peeks: Peeks, sources: readonly Source[]): Promise<boolean> {
+  const said = await Promise.all(sources.filter((source) => source.listed).map((source) => peeks.changed(source).catch(() => null)))
+  return said.includes(true)
+}

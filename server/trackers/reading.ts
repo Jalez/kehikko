@@ -26,7 +26,8 @@ import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
-import { Peeks } from './peek.ts'
+import { cliToken, githubHtml } from './cliReads.ts'
+import { changedAny, Peeks } from './peek.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -585,42 +586,13 @@ export class Trackers {
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
     this.#images = {
-      token: options.images?.token ?? ((tracker, host) => this.#token(tracker, host)),
+      token: options.images?.token ?? ((tracker, host) => cliToken(this.#run, tracker, host)),
       fetch: options.images?.fetch ?? ((url, init) => fetch(url, init)),
       gitlabApi: options.images ? options.images.gitlabApi : glabBytes,
-      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => this.#githubHtml(host, repo, number),
+      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
-    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => this.#token(tracker, host) })
-  }
-
-  /** The person's own token for a host, from their CLI, for one request. Never stored, never sent to a page. */
-  async #token(tracker: Source['tracker'], host: string): Promise<string | null> {
-    const argv = tracker === 'github' ? ['gh', 'auth', 'token', '--hostname', host] : ['glab', 'config', 'get', 'token', '--host', host]
-    const ran = await this.#run(argv)
-    const token = ran.code === 0 ? ran.out.trim() : ''
-    return token || null
-  }
-
-  /**
-   * A GitHub item's description and comments as GitHub renders them (`body_html`), where a private
-   * repository's attachments carry their signed addresses. Read through the person's own `gh`, like
-   * every other GitHub read.
-   */
-  async #githubHtml(host: string, repo: string, number: number): Promise<string[] | null> {
-    const at = host !== 'github.com' ? ['--hostname', host] : []
-    const accept = ['-H', 'Accept: application/vnd.github.html+json']
-    const item = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}`, ...accept, '--jq', '.body_html // ""', ...at])
-    if (item.code !== 0) return null
-    const comments = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}/comments?per_page=100`, ...accept, '--jq', '[.[].body_html // ""]', ...at])
-    let more: string[] = []
-    try {
-      const parsed: unknown = comments.code === 0 ? JSON.parse(comments.out) : []
-      if (Array.isArray(parsed)) more = parsed.filter((x): x is string => typeof x === 'string')
-    } catch {
-      /* the description alone */
-    }
-    return [item.out, ...more]
+    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
   }
 
   /**
@@ -1632,19 +1604,11 @@ export class Trackers {
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
   }
 
-  /**
-   * Somebody is looking at this project right now (a page with its stream open on one of its kehikot): ask each of
-   * its sources whether anything moved, with one conditional request made in this process (`peek.ts`), and read what
-   * changed when one did, as the repository's news does (`nudged`). Nothing is spawned and nothing is read when
-   * nothing moved. Only a project held, in `schedule` mode, with no read running; the sources as the last read
-   * worked them out. Answers whether a read was started.
-   */
+  /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
   async peek(root: string): Promise<boolean> {
     const held = this.#held.get(root)
     if (!held || held.running || held.stored.at === null || this.#modeOf(root).mode !== 'schedule') return false
-    const sources = this.#sourcesFor(held).filter((source) => source.listed)
-    const said = await Promise.all(sources.map((source) => this.#peeks.changed(source).catch(() => null)))
-    if (!said.includes(true) || !this.#held.has(root)) return false
+    if (!(await changedAny(this.#peeks, this.#sourcesFor(held))) || !this.#held.has(root)) return false
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
     return true
   }
