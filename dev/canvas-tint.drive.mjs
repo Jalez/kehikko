@@ -169,7 +169,8 @@ try {
         await page.mouse.up()
         results.push(`     ${engine}: released inside: ${await look()}`)
       }
-      await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 200, y: 860 })
+      /* Out past its end, right and down across the kehikko, as a person selects a line to copy it. */
+      await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 1390, y: 860 })
       if (process.env.DEBUG_TINT) results.push(`     ${engine}: dragged out: ${await look()}`)
       await step(engine, page, 'dragging from an Inbox item over the kehikko', { within: '[data-inbox-top] li' })
       await page.mouse.up()
