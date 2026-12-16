@@ -32,10 +32,13 @@ import { BY as HOST_BY } from './retired.ts'
 import { feedUrl, updateFeed } from './updateFeed.ts'
 import type { Place } from './updatePlaces.ts'
 import { LOCAL_AT_ONCE, readCheckout } from './updates.ts'
+import { sayOnce } from '../inbox/machineHome.ts'
 
 /** What the catalog reads of the rest of the host. What is made after it is reached through these, at the moment it is used. */
 export interface CatalogDeps {
   db: Database
+  /** The projects the person is looking at: where a line about this computer is said, once (`sayOnce`). */
+  where: () => readonly number[]
   /** Where this host's own code lives, or null when bundled (`HOST_DIR` in `server.ts`). */
   hostDir: string | null
   registered: ReadonlyMap<string, Registration>
@@ -174,16 +177,15 @@ export function catalogOf(deps: CatalogDeps) {
     return installs.gitCopy(entry, tag, job, signal)
   }
 
+  /** Where a line about this computer is said: once, in its home (`sayOnce`), never in every project. */
+  const once = { inbox, where: deps.where, changed: (project: number, rev: number) => wakes.inboxChanged(project, rev) }
+
   /**
-   * An installed copy was moved back on its own to a release this Kehikot runs: said once in every
-   * project's Inbox, by the host, as done and low priority.
+   * An installed copy was moved back on its own to a release this Kehikot runs: said once, by the host, as done
+   * and low priority. About this computer, so in ONE project (`sayOnce`).
    */
   function tellSteppedBack(name: string, to: string): void {
-    const message = steppedBackSaid(name, to)
-    for (const project of listProjects(db)) {
-      const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'low', 'host')
-      wakes.inboxChanged(project.id, out.rev)
-    }
+    sayOnce(once, HOST_BY, steppedBackSaid(name, to), 'low')
   }
 
   /* Which protocol each Kehikot app release shipped: the `app-v*` tags of this
@@ -301,12 +303,7 @@ export function catalogOf(deps: CatalogDeps) {
       wakes.registryChanged()
       return pointed.ok ? { ok: true } : { ok: false, why: pointed.why }
     },
-    tell: (message) => {
-      for (const project of listProjects(db)) {
-        const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'done', refs: [] }, undefined, 'normal', 'host')
-        wakes.inboxChanged(project.id, out.rev)
-      }
-    },
+    tell: (message) => sayOnce(once, HOST_BY, message),
     changed: () => wakes.registryChanged(),
     home: homedir(),
     log: (line) => console.log(line),

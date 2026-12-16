@@ -22,3 +22,23 @@ export function machineHome(held: readonly number[], where: readonly number[]): 
 export function strays(held: readonly number[], home: number | null): number[] {
   return held.filter((project) => project !== home)
 }
+
+/** What `sayOnce` needs of the Inbox, and who to wake. */
+export interface SayOnceDeps {
+  inbox: { notice(project: number, module: string, name: string, line: { epic: string; message: string; level: 'done' | 'attention'; refs: string[] }, kehikko: string | undefined, priority: 'low' | 'normal', origin: 'host'): { rev: number } }
+  /** The projects the person is looking at, first the one to say it in (`settingsProjects`). */
+  where(): readonly number[]
+  changed(project: number, rev: number): void
+}
+
+/**
+ * A line the host says about this COMPUTER (a release stepped back, a registration pointed elsewhere, a version
+ * that did not start), said ONCE, born done, in its one home: never in every project, which the every-project
+ * panel would show once per project. Nothing is said with no project at all. `test/machine-inbox-once.test.ts`.
+ */
+export function sayOnce(deps: SayOnceDeps, by: { module: string; name: string }, message: string, priority: 'low' | 'normal' = 'normal', level: 'done' | 'attention' = 'done'): void {
+  const project = machineHome([], deps.where())
+  if (project === null) return
+  const out = deps.inbox.notice(project, by.module, by.name, { epic: '', message, level, refs: [] }, undefined, priority, 'host')
+  deps.changed(project, out.rev)
+}
