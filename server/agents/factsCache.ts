@@ -18,6 +18,10 @@ import type { FactsAnswer, FactsSaid } from './stepStatus.ts'
  *  - `KEEP_MS` is the backstop, for what no report says (a branch a conversation switched to). It is checked at a
  *    read: nothing here runs on a timer.
  *  - One ask per conversation however many readers ask at once; an answer that did not come is not kept.
+ *  - Protocol 2.179.0: a module that pushes its conversations' moves (`content.changed`, topic `facts`) is believed
+ *    instead. `told` drops that one conversation's answer; its Inbox reports drop nothing (a working conversation's
+ *    items change all the time, and one that names none dropped all of them); and an answer stands for the
+ *    safety net it is given, the notice board's `RESTING_MS` (`notices/sessions.ts`, wired in `server.ts`).
  *
  * In memory only, like what it holds: a restarted host asks again.
  */
@@ -54,6 +58,8 @@ export class FactsCache {
    * conversation was doing before it, so its answer is handed to whoever waited and not kept.
    */
   readonly #generation = new Map<string, number>()
+  /** Per conversation, how many times a push said it moved: an ask out before one is handed on, not kept. */
+  readonly #pushed = new Map<string, number>()
   /** How many times a module was asked, for tests and the log that count. */
   asked = 0
 
@@ -61,23 +67,30 @@ export class FactsCache {
     private readonly ask: FactsAsk,
     private readonly now: () => number = Date.now,
     private readonly keepMs = KEEP_MS,
+    /** Which modules push their conversations' moves (`notices/factsPushes.ts`, shared with the notice board's), and how long a pushing module's answer stands. */
+    private readonly pushes: { pushes(module: string): boolean; keepMs: number } | null = null,
   ) {}
+
+  #pushing(module: string): boolean {
+    return this.pushes?.pushes(module) ?? false
+  }
 
   /** One conversation's facts: what was said while it stands, else asked once however many wait for it. */
   facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid> {
     const key = `${one.module}\n${one.token}`
     const kept = this.#kept.get(key)
-    if (kept && this.now() - kept.at < this.keepMs) return Promise.resolve(kept.said)
+    if (kept && this.now() - kept.at < (this.#pushing(one.module) ? this.pushes!.keepMs : this.keepMs)) return Promise.resolve(kept.said)
     const asking = this.#asking.get(key)
     if (asking) return asking
     this.asked += 1
     const generation = this.#generation.get(one.module) ?? 0
+    const pushed = this.#pushed.get(key) ?? 0
     const made = this.ask(one, ms)
       .catch((): FactsAnswer => ({ said: null, session: null }))
       .then(({ said, session }) => {
         if (this.#asking.get(key) === made) this.#asking.delete(key)
         /* Asked before a move of its module: handed to who waited, and the record left to what was asked after. */
-        if ((this.#generation.get(one.module) ?? 0) !== generation) return said
+        if ((this.#generation.get(one.module) ?? 0) !== generation || (this.#pushed.get(key) ?? 0) !== pushed) return said
         if (said === null) this.#kept.delete(key)
         else this.#kept.set(key, { at: this.now(), said, module: one.module, session })
         return said
@@ -99,12 +112,26 @@ export class FactsCache {
     const signed = new Map([...now].map(([session, signs]) => [session, signs.sort().join('\n')]))
     const before = this.#reports.get(module)
     this.#reports.set(module, signed)
+    /* A module that pushes says which conversation moved itself (`told`): its reports are not read for it. */
+    if (this.#pushing(module)) return
     if (!before) return this.#drop(module, null)
     const moved = new Set<string>()
     for (const session of new Set([...before.keys(), ...signed.keys()])) if (before.get(session) !== signed.get(session)) moved.add(session)
     if (moved.size === 0) return
     if (moved.has('')) return this.#drop(module, null)
     this.#drop(module, moved)
+  }
+
+  /**
+   * A module's server said one of its conversations moved (protocol 2.179.0): what it said of that one is asked
+   * again at its next read, and an ask already out is not kept. Only the module's own conversation: the key is
+   * `module` and `token` together, so a module cannot drop another's.
+   */
+  told(module: string, token: string): void {
+    const key = `${module}\n${token}`
+    this.#pushed.set(key, (this.#pushed.get(key) ?? 0) + 1)
+    this.#kept.delete(key)
+    this.#asking.delete(key)
   }
 
   /** Forget what a module said: of every conversation (`null`), or of these. A conversation it never named goes too. */
