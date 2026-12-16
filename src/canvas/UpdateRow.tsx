@@ -295,7 +295,7 @@ function RowNotes({ row, release, have }: { row: UpdateRow; release: ModuleRelea
         </p>
       ) : null}
       {row.state === 'pinned' ? (
-        <p className="pt-1 text-amber-700 dark:text-amber-300" data-testid="updates-pinned">
+        <p className="pt-1 text-amber-800 dark:text-amber-300" data-testid="updates-pinned">
           {row.reason}
         </p>
       ) : null}

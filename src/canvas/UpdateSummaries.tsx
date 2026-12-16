@@ -171,7 +171,7 @@ export function CompatBadgeView({ badge }: { badge: CompatBadge }) {
           className={cn(
             'inline-flex h-4 shrink-0 items-center rounded-sm border px-1 text-[10px] leading-none font-normal whitespace-nowrap',
             badge.warn
-              ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+              ? 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300'
               : 'text-muted-foreground border-border',
           )}
         >
@@ -180,7 +180,7 @@ export function CompatBadgeView({ badge }: { badge: CompatBadge }) {
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <span className="block">{badge.tip}</span>
-        <span className="block opacity-70" data-compat-detail>
+        <span className="block" data-compat-detail>
           {badge.detail}
         </span>
       </TooltipContent>

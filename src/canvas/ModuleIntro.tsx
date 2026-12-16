@@ -267,7 +267,7 @@ export function ModuleIntroDialog({
           ? (lastSlide) => (
               <span className="contents">
                 {add.refused ? (
-                  <span role="alert" className="w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400" data-intro-refused="">
+                  <span role="alert" className="w-full text-xs leading-relaxed text-amber-800 dark:text-amber-400" data-intro-refused="">
                     {add.refused}
                   </span>
                 ) : null}

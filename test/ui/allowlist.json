@@ -21,47 +21,6 @@
       "ref": "gh#844"
     },
     {
-      "rule": "axe:color-contrast",
-      "who": "*",
-      "within": "div[data-module=*]",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "who": "alert \"This page was opened without the session*",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "who": "*",
-      "within": "div[role=\"dialog\"][data-slot=\"popover-content\"]",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "who": "span \"#.# s · p. #/#*",
-      "within": "div[role=\"menuitem\"][data-item=\"compile\"]*",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "who": "p \"http://*",
-      "within": "*[data-testid=\"module-cover\"]*",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
-      "rule": "axe:color-contrast",
-      "who": "*",
-      "within": "footer[data-testid=\"app-footer\"]",
-      "why": "Text in a container’s own chrome (its cover, name, version, branch) below the contrast ratio axe asks for.",
-      "ref": "gh#843"
-    },
-    {
       "rule": "axe:nested-interactive",
       "who": "option*",
       "why": "Each space row of the space picker is an option that holds buttons, wherever the picker is drawn (a popover, or the whole window at 200 px).",

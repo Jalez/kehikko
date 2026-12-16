@@ -22,7 +22,7 @@ import { MessagesSection, type MessagesView } from './Messages.tsx'
  */
 
 /** The attention colour: the same amber the Inbox module draws "needs you" in. */
-export const ATTENTION = 'text-amber-600 dark:text-amber-400'
+export const ATTENTION = 'text-amber-800 dark:text-amber-400'
 
 export interface InboxCountView {
   look: CountLook

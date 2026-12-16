@@ -361,7 +361,7 @@ export function UpdatedAutomatically({
             <ModuleIcon id={one.id} name={one.name} className="text-muted-foreground size-3" />
             <span className="min-w-0 flex-1 truncate">{doneSaid(one)}</span>
             {one.major ? (
-              <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-300" data-major>
+              <span className="shrink-0 text-[11px] text-amber-800 dark:text-amber-300" data-major>
                 major update
               </span>
             ) : null}
