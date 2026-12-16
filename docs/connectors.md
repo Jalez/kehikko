@@ -27,6 +27,32 @@ is latency** (minutes to an hour) and **the process per probe** (a 46 MB `gh`
 spawn each time). A connector's gain is measured on those two: news in about a
 second instead of up to `every` minutes, with no process spawned at rest.
 
+### Measured after: local triggers and the peek
+
+One probe, measured on this Mac against `Jalez/kehikko` (304 each time; 20 in a row in one Bun process):
+
+| | `gh api` probe (schedule) | in-process peek (`peek.ts`) |
+|---|---|---|
+| CPU per probe | ~30 ms | **0.54 ms** |
+| Memory | a 46 MB process, spawned and gone | **+0.2 MB** in the host, no process |
+| Wall time | 0.6 s | 0.46 s |
+| Rate limit | 0 (304) | 0 (304) |
+
+Per hour, one project, one GitHub source:
+
+| | `main` before | with #947, local triggers and peek |
+|---|---|---|
+| Somebody actually looking (a page streaming) | 4 `gh` spawns, ~120 ms CPU, news ≤ 15 min | 60 peeks (~32 ms CPU, 0 spawns) + the schedule's 4 spawns (~120 ms) — news ≤ 60 s; own push/fetch ≤ 2 s |
+| Looked at once, then left (window hidden) | 4 spawns/h **for as long as the host runs** (`lookedAt` leak) | 0 after half an hour (#947); 0 peeks (no stream) |
+| Nobody ever looked | 0 | 0 |
+
+So latency goes from ≤ 15 min to ≤ 60 s while looking (~15x) and to ~2 s for this
+Mac's own push or fetch (~450x on the default, ~1800x on this project's
+`every: 60`), and the idle cost goes from 4 spawns an hour forever to nothing.
+What remains: the schedule's own probe still spawns `gh` (4/h while looking): it
+also re-reads open changes whose CI is running, which no ETag shows. Moving that
+probe in-process too is the next step.
+
 ## 2. The boundary
 
 ### What a connector is

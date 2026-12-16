@@ -27,6 +27,7 @@ import { closerLink, withContributors, type Adapter, type Me } from './common.ts
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
 import { cliToken, githubHtml } from './cliReads.ts'
+import { changedAny, Peeks } from './peek.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -550,6 +551,8 @@ export interface TrackersOptions {
   images?: Partial<ImageFetch>
   /** Where a picture that could not be given is said, with why (`host.log` through the console by default). */
   log?: (line: string) => void
+  /** How a source is peeked at while somebody looks (`peek.ts`); the person's CLIs' tokens and real `fetch` by default. */
+  peeks?: Peeks
 }
 
 export class Trackers {
@@ -570,6 +573,7 @@ export class Trackers {
   #me = new Map<string, { me: Me; until: number }>()
   /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
+  #peeks: Peeks
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
@@ -588,6 +592,7 @@ export class Trackers {
       githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
+    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
   }
 
   /**
@@ -1596,6 +1601,15 @@ export class Trackers {
     const held = this.#held.get(root)
     if (!held || now - held.lookedAt > LOOKED_AT_MS) return
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
+  }
+
+  /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
+  async peek(root: string): Promise<boolean> {
+    const held = this.#held.get(root)
+    if (!held || held.running || held.stored.at === null || this.#modeOf(root).mode !== 'schedule') return false
+    if (!(await changedAny(this.#peeks, this.#sourcesFor(held))) || !this.#held.has(root)) return false
+    void this.refresh(root, { space: [] }, 'news').catch(() => {})
+    return true
   }
 
   /**
