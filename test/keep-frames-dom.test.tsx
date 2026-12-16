@@ -241,8 +241,8 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     /* Moved from where it was on Wide to where it is on Pair, in the glide's time. */
     const glide = boxAnimation(canvas.box('alpha'))
     expect(glide?.keyframes).toEqual([
-      { transform: 'translate(0px, 0px)', width: '600px', height: '400px' },
-      { transform: 'translate(800px, 0px)', width: '400px', height: '800px' },
+      { transform: 'translate(0px, 0px) scale(1.5, 0.5)', transformOrigin: '0 0' },
+      { transform: 'translate(800px, 0px) scale(1, 1)', transformOrigin: '0 0' },
     ])
     expect(glide?.ms).toBe(Switching.TIMING.glideMs)
     expect(canvas.box('alpha').style.transform).toBe('translate(800px, 0px)')
@@ -256,14 +256,14 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     expect(copyHeld).toEqual(['alpha', 'beta'])
     const copied = (id: string) => animated.find((one) => one.element.getAttribute('data-left-module') === null && one.element.querySelector(`[data-left-module="${id}"]`))
     expect(copied('alpha')?.keyframes).toEqual([
-      { translate: '0px 0px', width: '600px', height: '400px' },
-      { translate: '800px 0px', width: '400px', height: '800px' },
+      { transform: 'translate(0px, 0px) scale(1, 1)', transformOrigin: '0 0' },
+      { transform: 'translate(800px, 0px) scale(0.6667, 2)', transformOrigin: '0 0' },
     ])
     expect(copied('beta')?.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }])
     const item = (id: string) => document.querySelector(`[data-module="${id}"]`)!.parentElement!
     expect(animated.find((one) => one.element === item('alpha'))?.keyframes).toEqual([{ opacity: 0 }, { opacity: 0 }])
     expect(animated.find((one) => one.element === item('gamma'))?.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }])
-    expect(animated.some((one) => one.element === item('alpha') && 'translate' in (one.keyframes[0] ?? {}))).toBe(false)
+    expect(animated.some((one) => one.element === item('alpha') && 'transform' in (one.keyframes[0] ?? {}))).toBe(false)
     canvas.end()
   })
 
@@ -278,7 +278,7 @@ describe.skipIf(!inChild)('a switch between two kehikot that share a module', ()
     expect(sets()).toBe(0)
     expect(dimmest).toBe(1)
     expect(boxAnimation(canvas.box('alpha'))).toBeUndefined()
-    expect(animated.some((one) => 'translate' in (one.keyframes[0] ?? {}))).toBe(false)
+    expect(animated.some((one) => 'transform' in (one.keyframes[0] ?? {}))).toBe(false)
     expect(canvas.box('alpha').style.transform).toBe('translate(800px, 0px)')
     expect(fadeOf(canvas.box('beta'))?.ms).toBe(Switching.STILL.glideMs)
     reduced = false

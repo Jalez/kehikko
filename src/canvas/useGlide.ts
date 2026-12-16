@@ -45,7 +45,7 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
         was.remove()
         continue
       }
-      was.animate(chromeKeyframes(from, to), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
+      was.animate(chromeKeyframes(from, to, (was as HTMLElement).style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
       /* Under the copy for the glide, and a frame less: the two overlap for a frame at the end rather than leave one with neither. */
       item.animate(HIDDEN, { duration: Math.max(0, ms - FRAME_MS) })
     }
@@ -95,7 +95,7 @@ function drawnAt(element: Element): Rect {
   return { x: box.left, y: box.top, width: box.width, height: box.height }
 }
 
-/** A page box's place as drawn mid-animation: its computed `translate(x, y)` and size. */
+/** A page box's place as drawn mid-animation: its computed `matrix(sx, 0, 0, sy, x, y)` over its size. */
 function drawnBox(element: HTMLElement): Rect | null {
   const style = getComputedStyle(element)
   const matrix = /^matrix\(([^)]+)\)$/.exec(style.transform)
@@ -103,5 +103,5 @@ function drawnBox(element: HTMLElement): Rect | null {
   const width = parseFloat(style.width)
   const height = parseFloat(style.height)
   if (!parts || parts.length !== 6 || parts.some(Number.isNaN) || Number.isNaN(width) || Number.isNaN(height)) return null
-  return { x: parts[4]!, y: parts[5]!, width, height }
+  return { x: parts[4]!, y: parts[5]!, width: width * parts[0]!, height: height * parts[3]! }
 }

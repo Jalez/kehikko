@@ -49,14 +49,17 @@ describe('which pages glide', () => {
   })
 
   test('keyframes: a page box absolutely, a copied container by translate from its old place', () => {
-    expect(boxKeyframes(at(0), at(300))).toEqual([
-      { transform: 'translate(0px, 0px)', width: '100px', height: '100px' },
-      { transform: 'translate(300px, 0px)', width: '100px', height: '100px' },
+    /* A FLIP on the compositor: the box is at its new place and size, drawn from the old by a transform alone. */
+    expect(boxKeyframes(at(0), { x: 300, y: 0, width: 200, height: 50 })).toEqual([
+      { transform: 'translate(0px, 0px) scale(0.5, 2)', transformOrigin: '0 0' },
+      { transform: 'translate(300px, 0px) scale(1, 1)', transformOrigin: '0 0' },
     ])
-    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 })).toEqual([
-      { translate: '0px 0px', width: '100px', height: '100px' },
-      { translate: '300px 50px', width: '200px', height: '100px' },
+    /* The copied chrome keeps the grid item's own transform between a translate and a scale. */
+    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 }, 'translate(8px, 8px)')).toEqual([
+      { transform: 'translate(0px, 0px) translate(8px, 8px) scale(1, 1)', transformOrigin: '0 0' },
+      { transform: 'translate(300px, 50px) translate(8px, 8px) scale(2, 1)', transformOrigin: '0 0' },
     ])
+    expect(chromeKeyframes(at(0), at(0), 'none')[0]).toEqual({ transform: 'translate(0px, 0px) scale(1, 1)', transformOrigin: '0 0' })
   })
 })
 

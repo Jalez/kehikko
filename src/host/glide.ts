@@ -98,23 +98,46 @@ export interface Glide {
 /** The curve of a glide: quick to leave, gentle to land. */
 export const GLIDE_EASING = 'cubic-bezier(0.2, 0, 0, 1)'
 
+/** How much bigger `to` is than `from`, per axis: 1 where either has no size. */
+function scaleOf(from: Rect, to: Rect): [number, number] {
+  const ratio = (a: number, b: number) => (a > 0 && b > 0 ? round(a / b) : 1)
+  return [ratio(from.width, to.width), ratio(from.height, to.height)]
+}
+
+const round = (n: number) => Math.round(n * 10000) / 10000
+
 /**
- * A page's box, from where it was to where it is: absolute, as `boxStyle` places it (`host/frameBox.ts`),
- * so the animation does not depend on when React writes the new place.
+ * A page's box, from where it was to where it is, as a FLIP on the compositor: the box is already at
+ * its new place and size (`boxStyle`, `host/frameBox.ts`, written by React), and is drawn from where it
+ * was by a transform alone — a translate and a scale about its top left corner — back to none.
+ *
+ * Never its `width` and `height`: animated, those laid the canvas out and painted it on every frame of
+ * the glide, and resized the module's page on every frame, which reflowed it each time
+ * (`dev/space-switch.drive.mjs`, Chromium: layout 12 → 24 ms and paint 18 → 46 ms a switch once a
+ * switch of space glided). Scaled, the page is resized once, to where it goes, and stretched on its
+ * way there for the glide's 180 ms.
  */
 export function boxKeyframes(from: Rect, to: Rect): Keyframe[] {
-  const at = (box: Rect): Keyframe => ({ transform: `translate(${box.x}px, ${box.y}px)`, width: `${box.width}px`, height: `${box.height}px` })
-  return [at(from), at(to)]
+  const [sx, sy] = scaleOf(from, to)
+  return [
+    { transform: `translate(${from.x}px, ${from.y}px) scale(${sx}, ${sy})`, transformOrigin: '0 0' },
+    { transform: `translate(${to.x}px, ${to.y}px) scale(1, 1)`, transformOrigin: '0 0' },
+  ]
 }
 
 /**
  * A container's chrome in the still copy, from where it was seen to where its incoming container is,
- * both read on screen: by `translate`, which composes with the copied grid item's own `transform`.
+ * both read on screen: on the compositor too, by a transform that keeps the copied grid item's own
+ * (`base`, its `translate(x, y)` as react-grid-layout wrote it) and puts a translate before it and a
+ * scale after it, about its top left corner — so the copy moves by the difference and takes the new
+ * size without being laid out again.
  */
-export function chromeKeyframes(from: Rect, to: Rect): Keyframe[] {
+export function chromeKeyframes(from: Rect, to: Rect, base = ''): Keyframe[] {
+  const [sx, sy] = scaleOf(to, from)
+  const own = base.trim() === '' || base.trim() === 'none' ? '' : ` ${base.trim()}`
   return [
-    { translate: '0px 0px', width: `${from.width}px`, height: `${from.height}px` },
-    { translate: `${to.x - from.x}px ${to.y - from.y}px`, width: `${to.width}px`, height: `${to.height}px` },
+    { transform: `translate(0px, 0px)${own} scale(1, 1)`, transformOrigin: '0 0' },
+    { transform: `translate(${round(to.x - from.x)}px, ${round(to.y - from.y)}px)${own} scale(${sx}, ${sy})`, transformOrigin: '0 0' },
   ]
 }
 
