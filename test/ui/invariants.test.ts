@@ -134,7 +134,7 @@ test('no-canvas-tint: a selection dragged from the pinned menu across the canvas
   /* The person's repro: a press in the Pinned menu's label, dragged out over the kehikko. */
   const found = tinted(selected(CANVAS_PAGE(''), '#label', '#end'))
   expect(found.length).toBe(1)
-  expect(found[0].detail).toContain('3 part(s) of the canvas')
+  expect(found[0]?.detail).toContain('4 part(s) of the canvas')
 })
 
 test('no-canvas-tint: the same selection over chrome that is user-select: none paints nothing, and is not found', () => {

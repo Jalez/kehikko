@@ -141,6 +141,17 @@
     color: var(--foreground);
     font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
     overscroll-behavior: none;
+    /* The host is chrome, not a document: nothing in it is selected by a drag or select all. A selection
+       that started in a menu and was dragged out over the kehikko was painted over every container and
+       module page it spanned, and a click into a module's page does not clear it — the canvas stayed
+       washed in blue (`test/canvas-tint.test.ts`). */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* What a person types, and the quoted text they may want to copy (a command, an error, a skill). */
+  input, textarea, [contenteditable]:not([contenteditable='false']), pre, code {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 

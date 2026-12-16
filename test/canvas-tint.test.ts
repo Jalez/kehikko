@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { clearStraySelection, endsGesture } from '../src/app/gestures.ts'
+import { clearStraySelection, endsGesture } from '../src/host/gestures.ts'
 
 /*
  * "What is this select thing that clouds the whole kehikot?" — every container's body washed in blue, the bar

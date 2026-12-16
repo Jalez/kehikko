@@ -16,6 +16,10 @@ import { announce } from './host/theme.ts'
 import { tellStartup } from './host/startupReport.ts'
 import { capturePage, decide } from './host/pageLog.ts'
 import { addressOnly } from './shared/logLine.ts'
+import { clearSelectionOnEscape } from './host/gestures.ts'
+
+/* Escape takes away a text selection left on the page, so nothing stays painted over the kehikko. */
+clearSelectionOnEscape(window)
 
 /* The page's console warnings and errors and its decisions, to the host's page log (`host/pageLog.ts`). */
 capturePage()

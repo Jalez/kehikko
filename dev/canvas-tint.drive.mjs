@@ -96,7 +96,6 @@ try {
       await step(engine, page, 'Escape after dragging from the Pinned menu')
 
       /* A drag that starts on the kehikko, in the gap left of the first container, to the far corner. */
-      await page.mouse.click(700, 890)
       const first = await page.locator('.react-grid-item').first().boundingBox()
       await drag(page, { x: Math.max(2, first.x - 3), y: first.y + first.height / 2 }, { x: 1390, y: 880 })
       await page.mouse.up()
