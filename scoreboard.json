@@ -123,6 +123,16 @@
           "value": 537,
           "where": "CI ubuntu, host + 8 official modules idle (PR #853's base run)",
           "when": "2026-12-14"
+        },
+        {
+          "value": 610,
+          "where": "scratch host, 27 modules, 16 of them shared as Workers (KEHIKOT_SHARED_RUNTIME on), footprint 60 s after start; 660 with it off, 611 against 641 at 300 s (PR #878)",
+          "when": "2026-12-15"
+        },
+        {
+          "value": 240,
+          "where": "live app 0.19.2, the module host holding 14 modules as Workers, footprint 15–31 min after start (one module ≈13 MB as a Worker, ≈19 MB as a process); flat at 215–227 over v0.19.0's first hour with 11",
+          "when": "2026-12-16"
         }
       ],
       "target": 150,

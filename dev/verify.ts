@@ -18,6 +18,11 @@
  * three times, and one that passes on a retry is FLAKY — recorded, and still a failure unless it is in
  * `test/quarantine.json` with an owner.
  *
+ * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI spreads them over runners
+ * (`.github/workflows/test.yml`): `storage,behaviour.md,typecheck,quarantine,behaviour` on one, and the unit step
+ * cut in shards of equal time on the others, `unit:2/4` being the second of four (`bun test --shard=2/4
+ * --timings=test/timings.json`; the timings are refreshed with `bun dev/ci/timings.ts`, see there).
+ *
  * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
  * (`dev/bee-browser-tests.sh <branch> ./behaviour/screens.behaviour.ts`). Browsers never start on this machine.
  */
@@ -49,6 +54,19 @@ const STEPS: Step[] = [
   { name: 'behaviour', command: tests(['bun', 'dev/behaviour.ts', 'test']) },
 ]
 
+/** The steps `VERIFY_STEPS` names (all when unset), a `unit:i/n` as that shard of the unit step. */
+function chosen(steps: Step[], said: string | undefined): Step[] {
+  if (!said?.trim()) return steps
+  return said.split(',').map((word) => {
+    const [name, shard] = word.trim().split(':')
+    const step = steps.find((s) => s.name === name)
+    if (!step) throw new Error(`VERIFY_STEPS: no step "${name}" (${steps.map((s) => s.name).join(', ')})`)
+    if (!shard) return step
+    if (name !== 'unit' || !/^\d+\/\d+$/.test(shard)) throw new Error(`VERIFY_STEPS: only the unit step is cut in shards, as unit:i/n (not "${word}")`)
+    return { name: `unit ${shard}`, command: tests(['bun', 'test', `--shard=${shard}`, '--timings=test/timings.json']) }
+  })
+}
+
 /** A hash of this tree as git would commit it: every tracked file and every new one not ignored. */
 function treeHash(): string {
   const listed = Bun.spawnSync(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: HOST })
@@ -72,7 +90,7 @@ const seconds = (since: number) => `${((performance.now() - since) / 1000).toFix
 const hash = treeHash()
 mkdirSync(STAMPS, { recursive: true })
 const started = performance.now()
-for (const step of STEPS) {
+for (const step of chosen(STEPS, process.env.VERIFY_STEPS)) {
   const stamp = join(STAMPS, step.name.replace(/[^a-z0-9.]/gi, '-'))
   if (!FRESH && existsSync(stamp) && readFileSync(stamp, 'utf8') === hash) {
     console.log(`verify: ${step.name} — passed on this tree before`)

@@ -38,6 +38,7 @@ export const RULES = [
   'header-no-overlap',
   'menu-no-layout-shift',
   'focus-not-lost',
+  'no-canvas-tint',
   'axe',
 ]
 
@@ -267,6 +268,73 @@ function topmost(el, selector) {
   return found
 }
 
+/* What the canvas is made of: a module's page, its frame, a container. */
+const CANVAS = 'iframe,[data-frame],.react-grid-item'
+
+/**
+ * Whether `el` is painted when a selection spans it: `user-select` as it resolves, `auto` taking its parent's
+ * (an editable field is always selectable). In happy-dom only inline styles say anything.
+ */
+export function selectable(el) {
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    if (up.isContentEditable || up.tagName === 'INPUT' || up.tagName === 'TEXTAREA') return true
+    const style = up.ownerDocument.defaultView?.getComputedStyle(up)
+    const value = style ? style.userSelect || style.webkitUserSelect || style.getPropertyValue('-webkit-user-select') : ''
+    if (value === 'none') return false
+    if (value && value !== 'auto') return true
+  }
+  return true
+}
+
+/** A colour's alpha, 0 to 1; 0 when it cannot be read. */
+function alphaOf(colour) {
+  if (!colour || colour === 'transparent') return 0
+  const m = colour.match(/rgba?\(([^)]+)\)/)
+  if (!m) return 1
+  const parts = m[1].split(/[\s,/]+/).filter(Boolean)
+  if (parts.length < 4) return 1
+  const a = parts[3]
+  return a.endsWith('%') ? Number(a.slice(0, -1)) / 100 : Number(a)
+}
+
+/** Every tint across the canvas: a selection painted over it, and (with layout) a translucent layer over most of the window. */
+function tints(doc, scope, layout) {
+  const out = []
+  const selection = doc.getSelection?.()
+  if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+    const range = selection.getRangeAt(0)
+    const start = range.commonAncestorContainer
+    const home = start.nodeType === 1 ? start : start.parentElement
+    if (!(home && (home.isContentEditable || home.closest?.('input,textarea')))) {
+      const over = [...scope.querySelectorAll(CANVAS)].filter((el) => {
+        try {
+          /* A selection held inside one container (reading text in its footer) is that container's, not a tint over it. */
+          return range.intersectsNode(el) && !el.contains(start) && selectable(el)
+        } catch {
+          return false
+        }
+      })
+      if (over.length) out.push({ el: over[0], detail: `a text selection is painted over ${over.length} part(s) of the canvas ("${mask(selection.toString().replace(/\s+/g, ' ').trim().slice(0, 40))}")` })
+    }
+  }
+  if (!layout) return out
+  const win = doc.defaultView
+  if (!win) return out
+  const area = win.innerWidth * win.innerHeight
+  const named = [...doc.querySelectorAll('[role="dialog"],[role="alertdialog"]')].some((one) => !hidden(one, true) && accessibleName(one))
+  if (named) return out
+  for (const el of scope.querySelectorAll('body *')) {
+    const box = el.getBoundingClientRect()
+    if (box.width * box.height < area * 0.6) continue
+    const style = win.getComputedStyle(el)
+    if (style.position !== 'fixed' && style.position !== 'absolute') continue
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue
+    const alpha = alphaOf(style.backgroundColor) * Number(style.opacity || 1)
+    if (alpha > 0 && alpha < 1) out.push({ el, detail: `a translucent layer (${style.backgroundColor}) covers ${Math.round(box.width)}×${Math.round(box.height)} with no named dialog to leave it by` })
+  }
+  return out
+}
+
 /**
  * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
  * too. Never throws: a rule that cannot read the page says nothing.
@@ -325,6 +393,11 @@ export function checkUi(doc, options = {}) {
     if (!box.querySelector('[role="progressbar"]')) said('step-says-step-time-bar', box, `step "${step}" has no bar`)
     if (step !== 'queued' && !/\d+:\d\d/.test(line)) said('step-says-step-time-bar', box, `step "${step}" says no time: "${line}"`)
   }
+
+  /* no-canvas-tint: at rest, nothing washes the canvas. A text selection is painted over every selectable block
+     and frame it spans (WebKit fills the gaps between them too), so one that reaches the canvas is a tint; and a
+     translucent layer laid over most of the window is one unless a named dialog says what it is and how to leave. */
+  for (const found of tints(doc, scope, layout)) said('no-canvas-tint', found.el, found.detail)
 
   /* not-colour-alone: a coloured mark with no words of its own is named, or sits beside words. */
   for (const el of each('[class]')) {
@@ -420,7 +493,13 @@ export function checkUi(doc, options = {}) {
 /* ------------------------------------------------------------------ */
 
 const MENUS = '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]'
-const MOVERS = 'button,[role="button"],a[href],[data-menu],header'
+/* A tooltip: the shared one says so (`data-slot`, `src/components/ui/tooltip.tsx`); Radix's own role is there only with an aria-label. */
+const TOOLTIP = '[data-slot="tooltip-content"],[role="tooltip"]'
+/** The menus open now: a tooltip is drawn in a popper's wrapper too, but a tooltip showing is no menu opening. */
+const openMenus = (doc) => [...doc.querySelectorAll(MENUS)].filter((el) => !el.querySelector(TOOLTIP) && !el.closest(TOOLTIP))
+/* Everything a person keeps their eye on behind a menu: every control, every landmark and header, every container,
+   every breadcrumb. Not only buttons: a crumb, a field or a container that slides is as much a shift. */
+const MOVERS = `${CONTROLS},[data-menu],header,footer,nav,main,aside,[data-module],[data-slot="breadcrumb-item"]`
 
 /**
  * Watch a page: check it once it has settled after loading, and again after every pointer or key press,
@@ -537,19 +616,29 @@ export function watchUi(win, send) {
     }
   }
 
-  /** @type {null | { control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
+  /** @typedef {{ control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect>, cut?: { rects: Map<Element, DOMRect>, menus: Element[] } }} Press */
+  /** @type {null | Press} */
   let pressed = null
+  /** Presses whose check is still to run: the next press ends what each of them is judged on (`cut`). */
+  /** @type {Set<Press>} */
+  const pending = new Set()
   let queue = Promise.resolve()
 
   const before = (event, keyboard) => {
     if (!event.isTrusted) return
+    /* What an earlier press is judged on ends here: what this press does (a row opened, a module added and scrolled to)
+       is this press's, not the earlier menu's. */
+    for (const one of pending) {
+      if (one.cut) continue
+      one.cut = { rects: new Map([...one.rects.keys()].filter((el) => el.isConnected).map((el) => [el, el.getBoundingClientRect()])), menus: openMenus(doc) }
+    }
     const target = /** @type {Element | null} */ (event.target instanceof win.Element ? event.target : null)
     const control = target?.closest(CONTROLS) ?? null
     const measure = () => {
       const rects = new Map()
       let n = 0
       for (const el of doc.querySelectorAll(MOVERS)) {
-        if (n > 400) break
+        if (n > 800) break
         if (el.closest(MENUS)) continue
         const r = el.getBoundingClientRect()
         if (r.width === 0 && r.height === 0) continue
@@ -558,7 +647,7 @@ export function watchUi(win, send) {
       }
       return rects
     }
-    const menus = doc.querySelectorAll(MENUS).length
+    const menus = openMenus(doc).length
     const press = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus, rects: measure() }
     pressed = press
     /* "Before" is the last frame before the menu appeared, not the moment of the press: what moved between the press and
@@ -566,7 +655,7 @@ export function watchUi(win, send) {
        until a menu is there, for at most 2 s. */
     const until = Date.now() + 2000
     const again = () => {
-      if (doc.querySelectorAll(MENUS).length > menus || Date.now() > until) return
+      if (openMenus(doc).length > menus || Date.now() > until) return
       press.rects = measure()
       win.requestAnimationFrame(again)
     }
@@ -577,6 +666,7 @@ export function watchUi(win, send) {
     if (!event.isTrusted || !pressed) return
     const was = pressed
     pressed = null
+    pending.add(was)
     queue = queue.then(async () => {
       await settle()
       check()
@@ -596,15 +686,19 @@ export function watchUi(win, send) {
         found.push({ ...(/** @type {Violation} */ (was.controlIs)), detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
       }
       /* menu-no-layout-shift: a menu that opened moved nothing behind it. */
-      const menus = doc.querySelectorAll(MENUS)
+      pending.delete(was)
+      const menus = was.cut?.menus ?? openMenus(doc)
       if (menus.length > was.menus) {
         for (const [el, r] of was.rects) {
-          if (!el.isConnected || el.closest(MENUS)) continue
-          const now = el.getBoundingClientRect()
+          if (was.cut ? !was.cut.rects.has(el) : !el.isConnected) continue
+          if (el.closest(MENUS)) continue
+          const now = was.cut?.rects.get(el) ?? el.getBoundingClientRect()
           if (now.width === 0 && now.height === 0) continue
           const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
           if (moved > 1) {
-            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px when a menu opened from ${was.controlSaid || 'a press'}`))
+            const opened = [...menus].map((one) => where(one)).join(', ')
+            const how = `x ${Math.round(now.left - r.left)}, y ${Math.round(now.top - r.top)}, w ${Math.round(now.width - r.width)}, h ${Math.round(now.height - r.height)}`
+            found.push(violation('menu-no-layout-shift', el, `moved ${Math.round(moved)}px (${how}) when ${opened} opened from ${was.controlSaid || 'a press'}`))
             break
           }
         }
