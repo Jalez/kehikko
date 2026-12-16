@@ -19,7 +19,7 @@ import { join } from 'node:path'
 
 import { openAllSpaces, untilHere } from './bar-controls.mjs'
 import { bootHost, fixtureEpic, HOST, lookedAt, scratch, stop } from './scratch-host.mjs'
-import { ARM, armPages, counted, READ, readPages, said, traceSwitch } from './switch-counts.mjs'
+import { ARM, armPages, clearOver, counted, launched, makePair, READ, readPages, said, sender, traceSwitch } from './switch-counts.mjs'
 
 const CHECK = process.env.CHECK === '1'
 const BROWSERS = (process.env.BROWSERS ?? 'chromium,webkit').split(',').filter(Boolean)
@@ -34,26 +34,10 @@ const failures = []
 const say = (line) => console.log(line)
 
 const PAGE = await bootHost('space-switch')
-const api = `http://127.0.0.1:${scratch.api}`
-const send = async (method, path, body) => {
-  const response = await fetch(`${api}${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
-  return response.json()
-}
-const listed = await (await fetch(`${api}/host/canvases`)).json()
+const send = sender()
+const listed = await (await fetch(`http://127.0.0.1:${scratch.api}/host/canvases`)).json()
 const a = listed.projects.find((one) => one.path.endsWith('project-a'))
-await send('POST', '/host/canvases', {
-  name: 'Pair',
-  project: a.id,
-  placements: [
-    { i: 'kehikot.gamma', x: 0, y: 0, w: 16, h: 56 },
-    { i: 'kehikot.alpha', x: 16, y: 0, w: 8, h: 56 },
-  ],
-})
+await makePair(send, a.id)
 await fixtureEpic(a.path, 'review', 'Review')
 const SPACES = { Methods: { slug: 'methods', kehikko: 'Wide' }, Results: { slug: 'results', kehikko: 'Tall' }, Review: { slug: 'review', kehikko: 'Pair' } }
 const ON = {
@@ -79,33 +63,17 @@ const median = (values) => {
 const rows = []
 for (const kind of BROWSERS) {
   await place()
-  let browser
-  try {
-    browser = await pw[kind].launch()
-  } catch (error) {
-    failures.push(`${kind}: cannot launch (${String(error.message).split('\n')[0]})`)
-    continue
-  }
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: REDUCED ? 'reduce' : 'no-preference' })
-  await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
-  const page = await context.newPage()
-  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
+  const opened = await launched(pw, kind, REDUCED, failures)
+  if (!opened) continue
+  const { browser, context, page } = opened
   let docs = []
   page.on('request', (request) => {
     const module = ports.get(new URL(request.url()).port)
     if (module && request.resourceType() === 'document') docs.push(module)
   })
-  const clearOver = async () => {
-    for (let tries = 0; tries < 8 && (await page.locator('[role="dialog"], [role="menu"]').count()); tries += 1) {
-      const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
-      if (await myself.count()) await myself.first().click()
-      else await page.keyboard.press('Escape')
-      await page.waitForTimeout(300)
-    }
-  }
   /* The row of a top-level space in the space picker, opened. */
   const rowOf = async (name) => {
-    await clearOver()
+    await clearOver(page)
     await openAllSpaces(page, CEILING)
     const up = page.locator('[data-space-picker] [data-space-crumbs] button[data-space-crumb=""]')
     if (await up.count()) await up.click()

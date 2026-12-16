@@ -199,6 +199,8 @@ export function CanvasSurface({
         >
         {width === null ? null : (
         <CanvasGrid
+          containers={containers}
+          wiring={wiring}
           width={width}
           moving={moving}
           gliding={gliding}
@@ -206,8 +208,6 @@ export function CanvasSurface({
           rowHeight={rowHeight}
           onLayoutChange={onLayoutChange}
           gestures={gestures}
-          containers={containers}
-          wiring={wiring}
         />
         )}
         </div>

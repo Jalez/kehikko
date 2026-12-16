@@ -21,6 +21,76 @@
  *     `UpdateLayer`), summed. `null` in a browser without the trace.
  */
 
+import { scratch } from './scratch-host.mjs'
+
+/** A writer to the scratch host's API, as its page would send it. */
+export function sender() {
+  return async (method, path, body) => {
+    const response = await fetch(`http://127.0.0.1:${scratch.api}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${scratch.page}` },
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    return response.json()
+  }
+}
+
+/** Pair: a kehikko of project-a with two of the three stand-ins, each in a place of its own (Beta is not on it). */
+export const makePair = (send, project) =>
+  send('POST', '/host/canvases', {
+    name: 'Pair',
+    project,
+    placements: [
+      { i: 'kehikot.gamma', x: 0, y: 0, w: 16, h: 56 },
+      { i: 'kehikot.alpha', x: 16, y: 0, w: 8, h: 56 },
+    ],
+  })
+
+/** Whatever is open over the canvas — a menu still closing, the question a fresh host asks once — closed. */
+export async function clearOver(page) {
+  for (let tries = 0; tries < 8 && (await page.locator('[role="dialog"], [role="menu"]').count()); tries += 1) {
+    const myself = page.locator('[role="dialog"] button', { hasText: 'do it myself' })
+    if (await myself.count()) await myself.first().click()
+    else await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+  }
+}
+
+/**
+ * A browser and a page on the scratch host's page, as the switch drives open them: 1400 × 900, reduced motion
+ * when asked, the releases list refused (no network), and the page's own errors failures. `null` when the
+ * browser cannot start, which is a failure too.
+ */
+export async function launched(pw, kind, reduced, failures) {
+  let browser
+  try {
+    browser = await pw[kind].launch()
+  } catch (error) {
+    failures.push(`${kind}: cannot launch (${String(error.message).split('\n')[0]})`)
+    return null
+  }
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: reduced ? 'reduce' : 'no-preference' })
+  await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
+  const page = await context.newPage()
+  page.on('pageerror', (error) => failures.push(`${kind}: the page threw: ${error.message}`))
+  return { browser, context, page }
+}
+
+/** Each module's page in the host's page, with the module it is (`data-frame`): `[frame, id]`. */
+export async function eachPage(page) {
+  const out = []
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue
+    const id = await frame
+      .frameElement()
+      .then((element) => element.evaluate((one) => one.closest('[data-frame]')?.getAttribute('data-frame') ?? null))
+      .catch(() => null)
+    if (id) out.push([frame, id])
+  }
+  return out
+}
+
 /** In the host's page, before the press: marks every page and container, counts loads and chrome mutations, and samples every painted frame. */
 export const ARM = () => {
   const seen = (element) => {
@@ -110,13 +180,7 @@ export const READ = () => {
  * cross-origin frame's animation frames are held back in WebKit; its timers less so).
  */
 export async function armPages(page) {
-  for (const frame of page.frames()) {
-    if (frame === page.mainFrame()) continue
-    const id = await frame
-      .frameElement()
-      .then((element) => element.evaluate((one) => one.closest('[data-frame]')?.getAttribute('data-frame') ?? null))
-      .catch(() => null)
-    if (!id) continue
+  for (const [frame, id] of await eachPage(page)) {
     await frame
       .evaluate((own) => {
         window.__own = own

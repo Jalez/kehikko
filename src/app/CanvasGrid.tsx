@@ -136,17 +136,7 @@ export interface CanvasWiring {
  * placement. Moved out of `App.tsx` as it was drawn there; the layer it sits
  * in, and the pages beneath it, stay in `App.tsx`.
  */
-export function CanvasGrid({
-  width,
-  moving,
-  gliding,
-  laid,
-  rowHeight,
-  onLayoutChange,
-  gestures,
-  containers,
-  wiring,
-}: {
+export function CanvasGrid({ width, moving, gliding, laid, rowHeight, onLayoutChange, gestures, containers, wiring }: {
   width: number
   moving: string | null
   gliding: number

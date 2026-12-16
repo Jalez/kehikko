@@ -228,7 +228,7 @@
       "unit": "lines",
       "source": "static",
       "reading": "duplicateLines",
-      "max": 1547,
+      "max": 1521,
       "set": {
         "value": 1547,
         "noise": 0,
@@ -241,6 +241,11 @@
           "on": "2026-12-16",
           "max": 1547,
           "why": "the first budget: today’s number"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 1521,
+          "why": "the switch drives share one probe (dev/switch-counts.mjs), and the grid’s props are no longer a copy of the page’s"
         }
       ]
     },

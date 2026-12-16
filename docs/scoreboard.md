@@ -123,7 +123,7 @@ The trend column is every budget a number has had, oldest first: the board's his
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip | 556 KB | 556 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
-| Lines in a copy (8-line runs, server/ src/ dev/) | 1547 lines | 1547 | test (every PR) | CODE HEALTH |
+| Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
 | Tokens every agent session is given by the host door | 39654 tokens | 39654 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 2214294 tokens/h | 2214294 | test (every PR) | 1000x CONTEXT DIET |
