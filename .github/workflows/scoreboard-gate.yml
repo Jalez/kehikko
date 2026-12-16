@@ -79,6 +79,7 @@ jobs:
         run: |
           node dev/perf/bench.mjs
           JSON="$RUNNER_TEMP/base/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+          JSON="$RUNNER_TEMP/base/answers.json" bun dev/perf/door-answers-bench.ts
         env:
           OUT: ${{ runner.temp }}/base
 
@@ -87,6 +88,7 @@ jobs:
         run: |
           node dev/perf/bench.mjs
           JSON="$RUNNER_TEMP/head/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+          JSON="$RUNNER_TEMP/head/answers.json" bun dev/perf/door-answers-bench.ts
         env:
           OUT: ${{ runner.temp }}/head
 

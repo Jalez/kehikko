@@ -17,6 +17,7 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
+import { readOnce } from './messageReads.ts'
 
 /**
  * Messages between agent sessions (protocol 2.41.0, `agents:message`): the one
@@ -193,7 +194,7 @@ export function ensureAgentMessages(db: Database): void {
   `)
 }
 
-interface Row {
+type Row = {
   id: number
   at: number
   from_module: string
@@ -230,7 +231,10 @@ const parse = (text: string): unknown => {
   }
 }
 
-function toMessage(row: Row): AgentMessage | null {
+/** A row read into a message, once per row (`readOnce`, `messageReads.ts`). */
+const toMessage = (row: Row): AgentMessage | null => readOnce(row, readMessage)
+
+function readMessage(row: Row): AgentMessage | null {
   const place = parse(row.from_place) as { epic?: unknown; parts?: unknown; kehikko?: unknown; space?: unknown } | null
   const read = agentMessageSchema.safeParse({
     id: row.id,

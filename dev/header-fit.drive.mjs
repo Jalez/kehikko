@@ -20,9 +20,11 @@
  *     header, its items overlapping nothing and inside the row, a text cut with an ellipsis, no
  *     sideways scroll, the optional meter gone and runs as icons under 300, the runs in one "⋯" under
  *     220 — and no footer at all when folded;
- *   - and the window's own bar, from 1400 down to 360 pixels: one row, the pinned places and the
- *     Pin button whole and overlapping nothing, "Pinned" a word only at 900 and wider, and pinning,
- *     listing and unpinning from the menu at 400.
+ *   - and the window's own bar, from 1400 down to 280 pixels: one row, the pinned places and the
+ *     Pin button whole and overlapping nothing, "Pinned" a word only at 900 and wider, every control
+ *     inside the bar, Updates, Settings, Help, tools and modules in one "⋯" under 480 with the Inbox
+ *     beside it, the "⋯" worked by keyboard at 320, and pinning, listing and unpinning from the menu at 400;
+ *   - and folded, the header at least 24 pixels tall on this 700-pixel window (`foldedRowsAt`).
  *
  *     node dev/header-fit.drive.mjs            # BROWSERS=webkit to pick one
  *
@@ -116,6 +118,8 @@ const MEASURE = (id) => {
   /* Everything inside the header, and the header itself, on one row. */
   const h = rect(header)
   if (!header.dataset.dense && h.height > 34) bad.push(`the header is ${h.height}px tall`)
+  /* Folded, the container is at least 24 pixels tall, whatever a row is (gh#847: 13 in WebKit here). */
+  if (box.dataset.fold && rect(box).height < 23) bad.push(`folded, the container is ${rect(box).height.toFixed(1)}px tall`)
   const centres = items.map((el) => rect(el).top + rect(el).height / 2)
   if (centres.length && Math.max(...centres) - Math.min(...centres) > 4) bad.push(`not one row: centres span ${(Math.max(...centres) - Math.min(...centres)).toFixed(1)}px`)
   for (const el of items) {
@@ -199,7 +203,7 @@ const MEASURE_FOOTER = (id) => {
  * inside it and overlap nothing, the word "Pinned" is there only at 900 pixels and wider, and the Pin
  * button is there at every width.
  */
-const BAR_WIDTHS = [1400, 1100, 900, 899, 800, 640, 480, 400, 360]
+const BAR_WIDTHS = [1400, 1100, 900, 899, 800, 640, 480, 479, 400, 360, 320, 280]
 const MEASURE_BAR = () => {
   const bar = document.querySelector('header[data-testid="bar"]')
   const bad = []
@@ -238,7 +242,26 @@ const MEASURE_BAR = () => {
   const wide = window.innerWidth >= 900
   if (wide && !drawn(word)) bad.push('the word "Pinned" is gone at 900px or wider')
   if (!wide && drawn(word)) bad.push('the word "Pinned" is still drawn under 900px')
-  return { bad, state: { width: Math.round(b.width), height: Math.round(b.height), word: drawn(word) ? 'word' : 'icon', pin: drawn(pin) ? 'drawn' : 'gone' } }
+  /* Every control of the bar inside it (gh#847): nothing cut off by its overflow. */
+  for (const one of bar.querySelectorAll('button')) {
+    if (!drawn(one)) continue
+    const r = rect(one)
+    if (r.left < b.left - 1 || r.right > b.right + 1) bad.push(`"${one.getAttribute('aria-label') ?? one.textContent}" lies outside the bar`)
+  }
+  /* Under 480 the trailing controls are rows of one "⋯", the Inbox control beside it (`host/barFold.ts`); wider,
+     each is its own button, or all are in the "⋯" when they would not fit — never some of each. */
+  const more = bar.querySelector('[data-bar-more]')
+  const folds = drawn(more)
+  const own = ['[data-testid="updates-indicator"]', '[data-testid="settings-gear"]', '[data-tour="help"]', '[data-tour="modules"]']
+  if (window.innerWidth < 480 && !folds) bad.push('no "⋯" under 480px')
+  for (const one of own) {
+    const there = drawn(bar.querySelector(one))
+    if (folds && there) bad.push(`${one} is its own button beside the "⋯"`)
+    if (!folds && !there) bad.push(`${one} is not drawn, and there is no "⋯"`)
+  }
+  const inbox = bar.querySelector('[data-inbox-count]')
+  if (inbox && !drawn(inbox)) bad.push('the Inbox control is not drawn')
+  return { bad, state: { width: Math.round(b.width), height: Math.round(b.height), word: drawn(word) ? 'word' : 'icon', pin: drawn(pin) ? 'drawn' : 'gone', trail: folds ? '⋯' : 'buttons' } }
 }
 
 async function driveBar(page, kind, scheme) {
@@ -259,9 +282,13 @@ async function driveBar(page, kind, scheme) {
     const run = `${kind} ${scheme} bar ${width}px`
     await page.setViewportSize({ width, height: 700 })
     await page.waitForTimeout(250)
+    /* The "⋯" is loaded when a bar first folds: wait for it, or for the bar's own buttons. */
+    await page
+      .waitForFunction(() => Boolean(document.querySelector('header[data-testid="bar"] [data-bar-more], header[data-testid="bar"] [data-testid="settings-gear"]')), null, { timeout: 6000 })
+      .catch(() => {})
     const { bad, state } = await page.evaluate(MEASURE_BAR)
     await page.locator('header[data-testid="bar"]').screenshot({ path: join(SHOTS, `${kind}-${scheme}-bar-${width}.png`) })
-    say(`${bad.length ? 'FAIL' : 'ok  '} ${run}: bar ${state.width}x${state.height}px, pinned ${state.word}, pin button ${state.pin}${bad.length ? `\n      ${bad.slice(0, 6).join('\n      ')}` : ''}`)
+    say(`${bad.length ? 'FAIL' : 'ok  '} ${run}: bar ${state.width}x${state.height}px, pinned ${state.word}, pin button ${state.pin}, trailing ${state.trail}${bad.length ? `\n      ${bad.slice(0, 6).join('\n      ')}` : ''}`)
     if (bad.length) failures.push(`${run}: ${bad[0]}`)
   }
   /* Narrow: the Pin button pins the place on screen (filled), and the menu lists it with its unpin. */
@@ -282,6 +309,30 @@ async function driveBar(page, kind, scheme) {
   } catch (error) {
     failures.push(`${kind} ${scheme} bar 400px: pin, list and unpin failed (${error.message})`)
     say(`FAIL ${kind} ${scheme} bar 400px: pin, list and unpin failed (${error.message})`)
+  }
+  /* The "⋯" at 320, by keyboard alone: every row named, Kehikko modules opens its list, and Escape gives the
+     keyboard back to the "⋯" (gh#847). */
+  try {
+    await page.setViewportSize({ width: 320, height: 700 })
+    const more = page.locator('header[data-testid="bar"] [data-bar-more]')
+    await more.waitFor({ timeout: 6000 })
+    await more.focus()
+    await page.keyboard.press('Enter')
+    const menu = page.locator('[data-bar-more-menu]')
+    await menu.waitFor({ timeout: 6000 })
+    const rows = await menu.locator('[role="menuitem"]').evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim()))
+    if (rows.length < 4 || rows.some((one) => !one)) throw new Error(`the rows say ${JSON.stringify(rows)}`)
+    await page.screenshot({ path: join(SHOTS, `${kind}-${scheme}-bar-more-320.png`), clip: { x: 0, y: 0, width: 320, height: 300 } })
+    const modules = menu.locator('[data-bar-item="modules"]')
+    await modules.focus()
+    await page.keyboard.press('Enter')
+    await page.locator('[data-module-row]').first().waitFor({ timeout: 6000 })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-bar-more'), null, { timeout: 6000 })
+    say(`ok   ${kind} ${scheme} bar 320px: the "⋯" holds ${rows.length} named rows, opens the module list by keyboard, and takes the keyboard back`)
+  } catch (error) {
+    failures.push(`${kind} ${scheme} bar 320px: the "⋯" by keyboard failed (${error.message})`)
+    say(`FAIL ${kind} ${scheme} bar 320px: the "⋯" by keyboard failed (${error.message})`)
   }
   await page.setViewportSize({ width: 1400, height: 700 })
 }
