@@ -499,6 +499,8 @@ const jobSteps = new JobSteps({ changed: () => wakes.stepsChanged() })
 let tellNews: (project: number, place: { epic: string; parts?: string[] }, body: string) => void = () => {}
 /* The notice board's desk, below, for the same reason: what a reading says closed ends the notices about it. */
 let noticesOnRead: (project: number) => void = () => {}
+/* Finish's desk, below: a reading that says a pull request merged removes its worktree when that is safe (`clearMerged`). */
+let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
   told: (root, signal) => {
@@ -520,6 +522,7 @@ const trackers = new Trackers({
       /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
       for (const one of out.news) tellNews(project.id, one.place, one.body)
       noticesOnRead(project.id)
+      mergedOnRead(project.id)
     }
     /* Who the person is on each forge, kept for "You're mentioned in What's new". */
     forgeLogins.learned(me)
@@ -2628,6 +2631,7 @@ const checkoutCare = checkoutCareDesk({
   news: (project) => wakes.epicsChanged(project),
   log: (line) => console.log(line),
 })
+mergedOnRead = (project) => void checkoutCare.clearMerged(project).catch(() => {})
 /* The quiet folders, looked at on start and every six hours. */
 setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
 setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
