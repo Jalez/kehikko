@@ -50,7 +50,9 @@ export const SKIPPED = {
 }
 
 /** Keys that say when, or which process, and nothing else. */
-const VOLATILE = /^(at|rev|revision|since|ms|pid|port|uptime|started|startedAt|seenAt|time|ts|age|until|last|lastAt|now|updatedAt|checkedAt|readAt|generation|launch|nonce|token|cookie)$/i
+/* `boot` names the host process, and `swept` counts that process's sweeps from 1: per process by design, compared
+   only within one (`newerReading`, `test/quiet-start.test.ts`). */
+const VOLATILE = /^(at|rev|revision|since|ms|pid|port|uptime|started|startedAt|seenAt|time|ts|age|until|last|lastAt|now|updatedAt|checkedAt|readAt|generation|launch|nonce|token|cookie|boot|swept)$/i
 
 /** How long a route that differs right after a restart is read again before the difference is the finding. */
 const SETTLE_MS = 30_000
