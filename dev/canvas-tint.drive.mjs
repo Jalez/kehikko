@@ -162,16 +162,18 @@ try {
           return `li user-select ${st?.userSelect || st?.webkitUserSelect}; selection "${s?.toString().slice(0, 40)}" collapsed ${s?.isCollapsed} anchor ${s?.anchorNode?.nodeName} in li ${li?.contains(s?.anchorNode ?? null)}`
         })
       if (process.env.DEBUG_TINT) {
-        await page.mouse.move(at.x + 2, at.y + at.height / 2)
-        await page.mouse.down()
-        await page.mouse.move(at.x + 60, at.y + at.height / 2)
-        results.push(`     ${engine}: inside the item: ${await look()}`)
-        await page.mouse.up()
-        results.push(`     ${engine}: released inside: ${await look()}`)
+        await page.evaluate(() => {
+          window.__seen = []
+          document.addEventListener('selectionchange', () => {
+            const s = document.getSelection()
+            const said = `${s?.anchorNode?.nodeName}@${s?.anchorOffset}→${s?.focusNode?.nodeName}${s?.focusNode?.nodeType === 1 ? `<${s.focusNode.tagName}>` : ''}@${s?.focusOffset} "${s?.toString().slice(0, 25)}"`
+            if (window.__seen.at(-1) !== said) window.__seen.push(said)
+          })
+        })
       }
       /* Out past its end, right and down across the kehikko, as a person selects a line to copy it. */
       await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 1390, y: 860 })
-      if (process.env.DEBUG_TINT) results.push(`     ${engine}: dragged out: ${await look()}`)
+      if (process.env.DEBUG_TINT) results.push(`     ${engine}: dragged out: ${await look()}; changes: ${(await page.evaluate(() => window.__seen)).slice(0, 14).join(' | ')}`)
       await step(engine, page, 'dragging from an Inbox item over the kehikko', { within: '[data-inbox-top] li' })
       await page.mouse.up()
       await step(engine, page, 'released after dragging from an Inbox item', { within: '[data-inbox-top] li' })
