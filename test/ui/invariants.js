@@ -38,6 +38,7 @@ export const RULES = [
   'header-no-overlap',
   'menu-no-layout-shift',
   'focus-not-lost',
+  'no-canvas-tint',
   'axe',
 ]
 
@@ -267,6 +268,72 @@ function topmost(el, selector) {
   return found
 }
 
+/* What the canvas is made of: a module's page, its frame, a container. */
+const CANVAS = 'iframe,[data-frame],.react-grid-item'
+
+/**
+ * Whether `el` is painted when a selection spans it: `user-select` as it resolves, `auto` taking its parent's
+ * (an editable field is always selectable). In happy-dom only inline styles say anything.
+ */
+export function selectable(el) {
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    if (up.isContentEditable || up.tagName === 'INPUT' || up.tagName === 'TEXTAREA') return true
+    const style = up.ownerDocument.defaultView?.getComputedStyle(up)
+    const value = style ? style.userSelect || style.webkitUserSelect || style.getPropertyValue('-webkit-user-select') : ''
+    if (value === 'none') return false
+    if (value && value !== 'auto') return true
+  }
+  return true
+}
+
+/** A colour's alpha, 0 to 1; 0 when it cannot be read. */
+function alphaOf(colour) {
+  if (!colour || colour === 'transparent') return 0
+  const m = colour.match(/rgba?\(([^)]+)\)/)
+  if (!m) return 1
+  const parts = m[1].split(/[\s,/]+/).filter(Boolean)
+  if (parts.length < 4) return 1
+  const a = parts[3]
+  return a.endsWith('%') ? Number(a.slice(0, -1)) / 100 : Number(a)
+}
+
+/** Every tint across the canvas: a selection painted over it, and (with layout) a translucent layer over most of the window. */
+function tints(doc, scope, layout) {
+  const out = []
+  const selection = doc.getSelection?.()
+  if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+    const range = selection.getRangeAt(0)
+    const start = range.commonAncestorContainer
+    const home = start.nodeType === 1 ? start : start.parentElement
+    if (!(home && (home.isContentEditable || home.closest?.('input,textarea')))) {
+      const over = [...scope.querySelectorAll(CANVAS)].filter((el) => {
+        try {
+          return range.intersectsNode(el) && selectable(el)
+        } catch {
+          return false
+        }
+      })
+      if (over.length) out.push({ el: over[0], detail: `a text selection is painted over ${over.length} part(s) of the canvas ("${mask(selection.toString().replace(/\s+/g, ' ').trim().slice(0, 40))}")` })
+    }
+  }
+  if (!layout) return out
+  const win = doc.defaultView
+  if (!win) return out
+  const area = win.innerWidth * win.innerHeight
+  const named = [...doc.querySelectorAll('[role="dialog"],[role="alertdialog"]')].some((one) => !hidden(one, true) && accessibleName(one))
+  if (named) return out
+  for (const el of scope.querySelectorAll('body *')) {
+    const box = el.getBoundingClientRect()
+    if (box.width * box.height < area * 0.6) continue
+    const style = win.getComputedStyle(el)
+    if (style.position !== 'fixed' && style.position !== 'absolute') continue
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue
+    const alpha = alphaOf(style.backgroundColor) * Number(style.opacity || 1)
+    if (alpha > 0 && alpha < 1) out.push({ el, detail: `a translucent layer (${style.backgroundColor}) covers ${Math.round(box.width)}×${Math.round(box.height)} with no named dialog to leave it by` })
+  }
+  return out
+}
+
 /**
  * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
  * too. Never throws: a rule that cannot read the page says nothing.
@@ -325,6 +392,11 @@ export function checkUi(doc, options = {}) {
     if (!box.querySelector('[role="progressbar"]')) said('step-says-step-time-bar', box, `step "${step}" has no bar`)
     if (step !== 'queued' && !/\d+:\d\d/.test(line)) said('step-says-step-time-bar', box, `step "${step}" says no time: "${line}"`)
   }
+
+  /* no-canvas-tint: at rest, nothing washes the canvas. A text selection is painted over every selectable block
+     and frame it spans (WebKit fills the gaps between them too), so one that reaches the canvas is a tint; and a
+     translucent layer laid over most of the window is one unless a named dialog says what it is and how to leave. */
+  for (const found of tints(doc, scope, layout)) said('no-canvas-tint', found.el, found.detail)
 
   /* not-colour-alone: a coloured mark with no words of its own is named, or sits beside words. */
   for (const el of each('[class]')) {
