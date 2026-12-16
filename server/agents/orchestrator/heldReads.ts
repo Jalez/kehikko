@@ -17,6 +17,8 @@ import { onceEach, subSpaceReports } from './subSpaceReports.ts'
 export interface HeldReads {
   /** What the watcher's last look read of a run, by its start's id (`OrchestratorWatcher.runState`). */
   runState(project: number, start: number): StepRunState | undefined
+  /** Whether the watcher's last look read a run stalled for its quiet (`OrchestratorWatcher.stalled`, #965). */
+  stalled?(project: number, start: number): boolean
   /** The project's messages as the watch keeps them (`watchedMessages` in `server.ts`). */
   messages(project: number): readonly AgentMessage[]
   /** Whether a module runs conversations: only their reports are listed (`fromAConversation`). */
@@ -31,11 +33,11 @@ export const runsAgentsOf =
 
 /** `read_orchestration`'s held state, as `Orchestration` reads it: the watcher's last look, the kept messages, who runs conversations. */
 export function heldReadsOf(
-  watcher: () => { runState(project: number, start: number): StepRunState | undefined } | undefined,
+  watcher: () => { runState(project: number, start: number): StepRunState | undefined; stalled?(project: number, start: number): boolean } | undefined,
   messages: (project: number) => readonly AgentMessage[],
   deliverers: () => readonly { module: string }[],
 ): HeldReads {
-  return { runState: (project, start) => watcher()?.runState(project, start), messages, runsAgents: runsAgentsOf(deliverers) }
+  return { runState: (project, start) => watcher()?.runState(project, start), stalled: (project, start) => watcher()?.stalled?.(project, start) ?? false, messages, runsAgents: runsAgentsOf(deliverers) }
 }
 
 const DAY = 24 * 3_600_000
@@ -56,7 +58,7 @@ export function heldLines(
     said(ids: readonly string[]): string
   },
 ): string[] {
-  const budget = budgetOf(starts, { project: ask.project, parent: ask.parent, top: ask.top, now: ask.now }, (start) => held?.runState(ask.project, start))
+  const budget = budgetOf(starts, { project: ask.project, parent: ask.parent, top: ask.top, now: ask.now }, (start) => held?.runState(ask.project, start), (start) => held?.stalled?.(ask.project, start) ?? false)
   const lines = budgetLines(budget, ask.limits, ask.topName, ask.now, ask.said)
   const { here } = ask
   if (!held || !here.module || !here.token) return lines

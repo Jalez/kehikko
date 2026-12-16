@@ -23,7 +23,7 @@ import type { messageDesk, MessageAsked } from './messageRoutes.ts'
 import type { Reach } from './reach.ts'
 import { sessionIdOf, type SessionKey } from './agentMessages.ts'
 import { addressWords } from './addresses.ts'
-import { decisionSaid } from './decisionAnswers.ts'
+import { unshownSaid } from './decisionAnswers.ts'
 import { gather, knockBody, type Gathered, type Whom } from './knockWhom.ts'
 import { OUTSIDE, OUTSIDE_LIMIT_SAID } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
@@ -179,12 +179,12 @@ const waitedOf = (reach: Pick<Reach, 'at'>, now: number): number => Math.max(0, 
 
 /**
  * The words for one session a message is for: its address, and whether it was handed it or when it will be — and for
- * one waiting at the person's decision, that this is its answer and whether it was woken for it (#694, `decisionSaid`).
+ * one waiting at the person's decision, that this is its answer and whether it was woken for it (#694, `decisionSaid`), or one unshown past UNSHOWN_TELL_MS (#965, `unshownSaid`).
  */
 function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
   const state = one.shown
     ? 'shown it'
-    : decisionSaid(one, waitedMs) ?? (one.working === true
+    : unshownSaid(one, waitedMs) ?? (one.working === true
       ? 'not shown it yet: it is in a turn now and is shown it at its next tool call'
       : one.working === false
         ? 'not shown it yet: it is not in a turn now, so it is shown it when its next turn starts (or when its module wakes it for this)'

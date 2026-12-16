@@ -6,6 +6,7 @@ import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { cutOffSaid } from '../restartRuns.ts'
 import { PARENT_SAYS } from './parentSays.ts'
 import { blockedOf, blockedSaid, BLOCKED_TODO } from './runBlocked.ts'
+import { QUIET_SAYS, RUN_QUIET_KEY } from './quietRuns.ts'
 import { runSession, stalledNow } from './restartRefusal.ts'
 import type { ParentRow, ParentStore } from './store.ts'
 
@@ -44,7 +45,10 @@ const clip = (text: string, most: number): string => (text.length <= most ? text
 function heldOn(store: ParentStore, entries: readonly Entry[], parent: number, row: StartRow): string {
   const blocked = row.stopped === null ? blockedOf(entries, row) : null
   if (blocked) return `; ${blockedSaid(blocked)}. ${BLOCKED_TODO}`
-  if (row.stopped === null && stalledNow(store, entries, parent, row)) return `; stalled: its module has not said what it does for ${ORCHESTRATION.STALLED_MS / 60_000} minutes (it may wait on a prompt nobody sees; ask the person to look)`
+  if (row.stopped === null && stalledNow(store, entries, parent, row)) {
+    if (store.told(parent, `${RUN_QUIET_KEY}${row.id}`)) return `; stalled: ${QUIET_SAYS.why} (ask the person to look, or message it)`
+    return `; stalled: its module has not said what it does for ${ORCHESTRATION.STALLED_MS / 60_000} minutes (it may wait on a prompt nobody sees; ask the person to look)`
+  }
   return ''
 }
 

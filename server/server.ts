@@ -114,7 +114,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { decidingDesk } from './messages/decisionAnswers.ts'
+import { decidingDesk, unshownTeller } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -1881,6 +1881,9 @@ const messageRoutes = messageDesk({
     return entry ? entry.state === 'working' : null
   },
 })
+/* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
+const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body), changed: (project, rev) => wakes.inboxChanged(project, rev) })
+setInterval(() => void because('messages: the unshown told to their senders', async () => tellUnshownNow()).catch(() => undefined), 60_000).unref?.()
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
   store: orchestratorStore,
