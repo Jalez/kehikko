@@ -308,3 +308,33 @@ describe('only the host writes the links file', () => {
     expect([...PAGE_ONLY].filter((path) => path.startsWith('/host/map'))).toEqual([])
   })
 })
+
+describe('a turn that ended is not the space done (protocol 2.186.0, left)', () => {
+  const entry = (state: 'working' | 'attention' | 'done', extra: Record<string, unknown> = {}) =>
+    ({ module: 'kehikot.claude', name: 'Claude', id: 'e', state, label: 'turn', priority: 'normal', refs: [], entered: 1, opened: 1, closed: null, how: null, seen: null, dismissed: null, origin: 'module', session: 'e', place: { epic: 'auth', parts: ['docs'], space: ['auth', 'docs'] }, ...extra }) as never
+  const docs = async (entries: unknown[]) => {
+    const { readSpaceStates, eachStateNode } = await import('../server/projects/spaceStates.ts')
+    const map = await readSpaceStates({ db: openDb(':memory:'), project: { id: 1, path: project(), uid: null }, entries: entries as never, nameOf: (id) => id }, ['auth'])
+    const node = eachStateNode(map.nodes).find((one) => one.key === 'auth/docs')!
+    return { state: node.state, left: node.left ?? null }
+  }
+
+  test('its agent ended its turn with the work open: paused, never done', async () => {
+    expect(await docs([entry('done')])).toEqual({ state: 'idle', left: 'paused' })
+  })
+
+  test('seeing that turn does not finish the space: still paused', async () => {
+    expect(await docs([entry('done', { seen: 1 })])).toEqual({ state: 'idle', left: 'paused' })
+  })
+
+  test('a turn that stopped without finishing needs the person and is stalled', async () => {
+    expect(await docs([entry('attention', { named: { id: 'stalled', says: 'Stopped without finishing' } })])).toEqual({ state: 'you', left: 'stalled' })
+  })
+
+  test('at work, waiting for an answer, put away or nobody: no turn end', async () => {
+    expect((await docs([entry('working')])).left).toBeNull()
+    expect((await docs([entry('attention')])).left).toBeNull()
+    expect((await docs([entry('done', { dismissed: 1 })])).left).toBeNull()
+    expect((await docs([])).left).toBeNull()
+  })
+})
