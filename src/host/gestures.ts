@@ -10,6 +10,9 @@
  * `clearStraySelection` is Escape's one-press way out of a text selection left on the page; a field's own
  * selection is left alone.
  */
+
+import { quietFocus } from '../lib/focusKeep.ts'
+
 export function endsGesture(win: Window, end: () => void): () => void {
   const stop = () => end()
   const key = (event: KeyboardEvent) => {
@@ -46,11 +49,7 @@ export function clearStraySelection(doc: Document): boolean {
 function takeAway(doc: Document, selection: Selection): void {
   const had = doc.activeElement as HTMLElement | null
   selection.removeAllRanges()
-  if (!had || had === doc.body || doc.activeElement === had || !had.isConnected) return
-  const marked = had.dataset.quietFocus !== undefined
-  if (!marked) had.dataset.quietFocus = ''
-  had.focus({ preventScroll: true })
-  if (!marked) delete had.dataset.quietFocus
+  if (had && had !== doc.body && doc.activeElement !== had) quietFocus(had)
 }
 
 /**

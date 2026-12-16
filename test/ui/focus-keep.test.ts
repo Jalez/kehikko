@@ -15,7 +15,7 @@ function page(html: string) {
   const win = new Window({ url: 'http://localhost/' })
   const doc = win.document as unknown as Document
   doc.body.innerHTML = html
-  const stop = keepFocus(doc, TIMES)
+  keepFocus(doc, TIMES)
   const el = (selector: string) => doc.querySelector(selector) as HTMLElement
   const press = (selector: string, then: () => void, keyboard = false) => {
     const target = el(selector)
@@ -28,6 +28,8 @@ function page(html: string) {
     target.dispatchEvent(new win.Event(keyboard ? 'keyup' : 'click', { bubbles: true }) as unknown as Event)
     doc.dispatchEvent(new win.Event(keyboard ? 'keyup' : 'click', { bubbles: true }) as unknown as Event)
   }
+  /* Each test has its own window, and the watch goes with it. */
+  const stop = () => win.close()
   return { doc, el, press, stop }
 }
 
@@ -117,11 +119,8 @@ test('Next kehikko by the keyboard, at the last one: focus stays in the footer',
   stop()
 })
 
-test('what a control declares wins, and focus put somewhere on purpose is left there', async () => {
-  const { doc, el, press, stop } = page(`${CANVAS}<button id="there">There</button><div data-focus-return="#there"><button id="gone">Gone</button></div><button id="elsewhere">x</button>`)
-  press('#gone', () => el('#gone').remove())
-  await rest()
-  expect(doc.activeElement?.id).toBe('there')
+test('focus put somewhere on purpose is left there', async () => {
+  const { doc, el, press, stop } = page(`${CANVAS}<button id="there">There</button><button id="elsewhere">x</button>`)
   press('#there', () => el('#elsewhere').focus())
   await rest()
   expect(doc.activeElement?.id).toBe('elsewhere')

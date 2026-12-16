@@ -189,7 +189,7 @@ export function Hint({
       child.onFocus?.(event as never)
       /* Also a trigger that marks itself (`data-quiet-focus`): focus handed back as a dialog closes. */
       if (event.defaultPrevented || pointerDown.current) return
-      if (quiet?.current || (event.currentTarget as HTMLElement).dataset.quietFocus) return
+      if (quiet?.current || (event.currentTarget as HTMLElement).dataset.quietFocus !== undefined) return
       show()
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {

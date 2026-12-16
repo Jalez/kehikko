@@ -2,6 +2,7 @@ import { ExternalLink, ScrollText } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { quietFocus } from '@/lib/focusKeep.ts'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
@@ -172,10 +173,7 @@ export function ReleaseNotesDialog({
           /* Radix returns focus to a DialogTrigger, and this dialog has none:
              it goes back to the button that opened it, quietly. */
           event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
+          quietFocus(opener)
         }}
       >
         <ModalHeader
@@ -289,10 +287,7 @@ export function ModuleNotesDialog({
         data-testid="release-notes"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
+          quietFocus(opener)
         }}
       >
         <ModalHeader
@@ -598,10 +593,7 @@ export function MovedNotesDialog({
         data-testid="release-notes"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
+          quietFocus(opener)
         }}
       >
         <ModalHeader
