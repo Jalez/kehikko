@@ -9,7 +9,7 @@ rule changes, its check changes with it. A rule the machines cannot see yet says
 | --- | --- | --- |
 | `checkUi` in `test/ui/invariants.js` | the DOM as it stands; with layout in a real browser | every page every browser test opens, after it settles and after every press (`watchUi`, injected by `dev/ui-guard.mjs`); the state matrix in happy-dom |
 | `watchUi` in `test/ui/invariants.js` | what one press did: focus, what moved | every press on every page of a browser test, and of the behaviour suite's screens tier |
-| axe-core | serious and critical violations only | each page once it has settled, and again whenever a menu opens (what an open modal hides, `data-aria-hidden`, is read when it is not hidden) |
+| axe-core | serious and critical violations only | each page once it has settled, and again whenever a menu opens (what an open modal hides, `data-aria-hidden`, is read when it is not hidden). A read starts only when nothing is fading or folding (`document.getAnimations()`, at most 3 s), is read again when something began to move during it, and a contrast found under an ancestor whose computed opacity is under 1 (a container fading in) is read again once that is opaque (at most 2 s; still translucent on the third read, it is kept). |
 | the state matrix (`dev/visual/uiStatesStandIn.tsx`) | every component with a lifecycle, in every state | happy-dom on every pull request (`test/ui/state-matrix.test.tsx`); Chromium and WebKit at 380, 280 and 200 px, light and dark (`dev/visual/ui-states.shots.mjs`) |
 | `test/ui/lint.test.ts` | the source | every pull request |
 | `test/ui/contrast.test.ts` | the theme's colours in `src/index.css`, light and dark | every pull request |
