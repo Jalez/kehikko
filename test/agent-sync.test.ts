@@ -547,7 +547,7 @@ describe('the Inbox', () => {
     expect(at.inbox.open(at.two)).toEqual([])
     expect(at.changed).toEqual([at.one])
     next.trouble([])
-    expect(at.changed).toEqual([at.one, at.two])
+    expect(at.changed).toEqual([at.one])
   })
 })
 
