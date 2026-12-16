@@ -534,12 +534,12 @@ describe('the same header at every width and fold', () => {
         expect(heading && section.contains(heading)).toBe(true)
       }
       expect([...content.querySelectorAll('[data-section] > [data-slot="dropdown-menu-label"]')].map((el) => el.textContent)).toEqual(['View', 'Go', 'Run', 'Shown', 'Help', 'Container'])
-      /* A column says nothing to a screen reader, and scrolls on its own when the window is short. */
+      /* A column says nothing to a screen reader; in a short window the menu scrolls, columns and all, as the keyboard can reach. */
       for (const column of columns) {
         expect(column.getAttribute('role')).toBe('none')
-        expect(column.className).toMatch(/overflow-y-auto/)
+        expect(column.className).not.toMatch(/overflow-y-auto/)
       }
-      expect(content.className).toMatch(/overflow-hidden/)
+      expect(content.className).toMatch(/overflow-y-auto/)
       expect(content.className).not.toMatch(/max-w-64/)
       /* The top of each column has no separator over it. */
       for (const column of columns) expect(column.querySelector('[data-section]')!.firstElementChild!.getAttribute('data-slot')).toBe('dropdown-menu-label')

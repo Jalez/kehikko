@@ -430,7 +430,7 @@ describe('the kehikko menu', () => {
 describe('the space picker', () => {
   if (!inChild) return
   const head = () => document.querySelector<HTMLElement>('[data-space-head]')!
-  const list = () => document.querySelector<HTMLElement>('[role="listbox"]')!
+  const list = () => document.querySelector<HTMLElement>('[role="grid"]')!
 
   test('no block above the list: the space you are in is its own row, marked and no choice, and typing goes to the filter', async () => {
     await drawSpaces()

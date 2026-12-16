@@ -54,7 +54,7 @@ export function IconButton({
     <>
       {label}
       {shortcut ? ` (${shortcut})` : null}
-      {about ? <span className="mt-0.5 block opacity-80">{about}</span> : null}
+      {about ? <span className="mt-0.5 block">{about}</span> : null}
     </>
   )
   const named = { 'aria-label': label, 'aria-description': about }

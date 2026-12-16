@@ -1,5 +1,5 @@
 import { LayoutGrid, Settings as Gear } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -27,6 +27,9 @@ import type { StorageViews } from './Storage.tsx'
 import { PinButton, PinnedMenu } from './PinnedPlaces.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
 import { IconButton } from './IconButton.tsx'
+import { BarMore } from './BarFold.tsx'
+import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
+import { barTrailFor } from '@/host/barFold.ts'
 
 /**
  * The whole of the host's own interface.
@@ -142,6 +145,23 @@ export function Bar({
   const presences = registry?.presences ?? []
   const onCanvas = new Set(placed)
   const modules = modulesButton(presences)
+  const list: ModuleListProps = { registry, onCanvas, onPlace, onUnplace, onLookAgain, ...(onIntro ? { onIntro } : {}) }
+  const space = spaceIdsOf(subject.space).join('/') || null
+  /* Which trailing controls fold into "⋯": by the window's width, and by whether they fit (`host/barFold.ts`).
+     `needs` is how wide the bar's content had to be, the last time all of it did not fit as buttons: folded
+     until the bar is that wide again. */
+  const [needs, setNeeds] = useState(0)
+  const windowWidth = useWindowWidth()
+  const trail = barTrailFor(windowWidth, needs === 0 || width >= needs)
+  useLayoutEffect(() => {
+    const bar = strip.current
+    if (!bar || trail.folded.length > 0) return
+    const over = bar.scrollWidth - bar.clientWidth
+    const next = over > 1 ? width + over : 0
+    if (next !== needs) setNeeds(next)
+  })
+  const more = useRef<HTMLButtonElement | null>(null)
+  const foldedAt = useMemo<FoldedAt>(() => ({ returnTo: more }), [])
 
   return (
     /* One provider for the strip. Every `Hint` inside it brings its own as a
@@ -168,8 +188,8 @@ export function Bar({
        */}
       <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
 
-        {/* Back, Forward and "Reload this kehikko"; one "⋯" at the narrowest. See `PlaceNav.tsx`. */}
-        <PlaceNav view={nav} width={width} />
+        {/* Back, Forward and "Reload this kehikko"; one "⋯" in a window under 480, as the other end folds. See `PlaceNav.tsx`. */}
+        <PlaceNav view={nav} width={windowWidth} />
 
         {/*
          * Where the page stands: the project, then one space of its tree at
@@ -208,7 +228,8 @@ export function Bar({
         <Trouble trouble={trouble} onLookAgain={onLookAgain} looking={looking} />
 
         {/* The small count of what needs the person, with the Inbox module's
-            icon. The Inbox itself is a module on a kehikko. See `InboxCount.tsx`. */}
+            icon. The Inbox itself is a module on a kehikko. It never folds
+            (`host/barFold.ts`). See `InboxCount.tsx`. */}
         {inbox ? <InboxCount view={inbox} /> : null}
 
         {/* The project's shared tracker reading: its age, and "Refresh all". */}
@@ -222,113 +243,103 @@ export function Bar({
          * container, and not a quick toggle on the bar.
          */}
         {/*
-         * The host's own MCP door, and whether an agent has been told about it.
-         *
-         * This strip is to the host what a container header is to a module, and
-         * every module's header has this control — `ToolsMark`, the plug — so
-         * a host that serves a door of its own (`server/mcp/mcp.ts`: what is on the
-         * canvas and which containers are picked out) and offered nothing here
-         * was the one door on the screen an agent could not be connected to
-         * from the screen. The same component, deliberately: a second drawing
-         * of "is the agent hearing this" would disagree with the first the day
-         * either changed.
-         *
-         * Same weight as the module version and not louder for being the
-         * host's. The essay in `Tools.tsx` is the argument: a connected door
-         * gets the quietest control on the strip, and only an untold or a
-         * stale one is loud. It sits with the right-hand cluster because that
-         * is where the host talks about itself — how the canvas is drawn, what
-         * is registered — and before the module list because the list is the
-         * outermost thing on the strip and this is a fact about the host, not
-         * about a module.
-         *
-         * `registry.host` is absent from a server older than this page, and
-         * then nothing is drawn — the same silence a module with no door gets,
-         * rather than a control that opens on a refusal.
+         * In a window under 480 pixels, Updates, Settings, Help, the host's tools
+         * and Kehikko modules fold into one "⋯" (`host/barFold.ts`, gh#847): at
+         * 400, 320 and 280 pixels they lay outside the bar, where nobody could
+         * press them. Updates and the module list keep their panels, placed under
+         * the "⋯" (`BarFold.tsx`).
          */}
-        {/* Whether the host and its modules are behind GitHub. The tooltip
-            says when that was last asked; a press asks now. See `Updates.tsx`. */}
-        <Updates />
-
-        {/* Settings, always here: how Kehikot works with the person's agents
-            and what the Inbox tells them, for every project at once. Icon-only
-            like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too. A project's
-            own settings are the gear on its row in the projects menu. See `Settings.tsx`. */}
-        <SettingsGear />
-
-        {/* Help: the introduction, the tour, What's new and feedback on Kehikot
-            itself — the same menu every container header has for its module.
-            Its own control, beside the gear and apart from it. See `Help.tsx`. */}
-        <HelpMenu kehikko={open?.name ?? null} space={spaceIdsOf(subject.space).join('/') || null} />
-
-        <ToolsMark agent={registry?.host?.agent} name="Kehikot" about="host" onOpen={onTools} />
-
-
-        {/*
-         * There used to be a ↻ here, and it is worth writing down why it went.
-         *
-         * It swept the registry: it asked every registered program again what
-         * it is, without reloading the page. That capability is NOT redundant
-         * and has not been removed — see `App.tsx`, which now does it on its
-         * own. A reload would sweep too, and would also destroy every module's
-         * document: a terminal session mid-command, a half-typed item, every
-         * scroll position on the canvas. The whole persistent-iframe design in
-         * `Frames.tsx` exists to prevent exactly that, and the button was the
-         * only thing that could re-read the registry without it.
-         *
-         * What was wrong with it was the button, not the sweep. Its purpose was
-         * not guessable from an icon in a strip — the person who owns this asked
-         * what it was for — and a control nobody can name is a control that gets
-         * pressed by accident or never. The sweep now happens when the window
-         * comes back to the front and after anything that changes what is
-         * registered, which are the two moments somebody would have pressed it.
-         */}
-
-        {/*
-         * The module list. When a module needs something from the person
-         * (`attention`), the button carries it: a "!" in the warning colour
-         * on its corner, and the label says how many and which. That used to
-         * be a sentence of its own in the strip ("1 needs attention"), away
-         * from the list it was about; on the button, it is where pressing
-         * leads to them, and the list draws them first ("Needs you"). Not how
-         * many are not running — modules sleep when nothing needs them, so
-         * that number was most of the list most of the time and said nothing.
-         */}
-        <ModuleListPopover>
-          <PopoverTrigger asChild>
-            <IconButton
-              label={modules.label}
-              align="end"
-              data-tour="modules"
-              data-needing={modules.needing > 0 ? modules.needing : undefined}
-              className={cn(
-                  'hover:text-foreground relative size-6',
-                  modules.needing > 0 ? ATTENTION : 'text-muted-foreground',
-                )}
-            >
-              <LayoutGrid className="size-3" />
-              {modules.needing > 0 ? (
-                <span
-                  aria-hidden="true"
-                  data-modules-mark=""
-                  className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
-                >
-                  !
-                </span>
-              ) : null}
-            </IconButton>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1rem)] min-w-[17.5rem] p-0">
-            <ModuleList
-              registry={registry}
-              onCanvas={onCanvas}
-              onPlace={onPlace}
-              onUnplace={onUnplace}
-              onLookAgain={onLookAgain}
-              onIntro={onIntro}
+        {trail.folded.length > 0 ? (
+          <span className="relative flex shrink-0 items-center" data-bar-folded="">
+            <Updates folded={foldedAt} />
+            <ModulesControl list={list} modules={modules} folded={foldedAt} />
+            <BarMore
+              folded={trail.folded}
+              returnTo={more}
+              tools={registry?.host?.agent}
+              onTools={onTools}
+              modules={modules}
+              kehikko={open?.name ?? null}
+              space={space}
             />
-          </PopoverContent>
-        </ModuleListPopover>
+          </span>
+        ) : (
+          <>
+            {/* Whether the host and its modules are behind GitHub. The tooltip
+                says when that was last asked; a press asks now. See `Updates.tsx`. */}
+            <Updates />
+
+            {/* Settings, always here: how Kehikot works with the person's agents
+                and what the Inbox tells them, for every project at once. Icon-only
+                like its neighbours; ⌘, (Ctrl+, off a Mac) opens it too. A project's
+                own settings are the gear on its row in the projects menu. See `Settings.tsx`. */}
+            <SettingsGear />
+
+            {/* Help: the introduction, the tour, What's new and feedback on Kehikot
+                itself — the same menu every container header has for its module.
+                Its own control, beside the gear and apart from it. See `Help.tsx`. */}
+            <HelpMenu kehikko={open?.name ?? null} space={space} />
+
+            {/*
+             * The host's own MCP door, and whether an agent has been told about it.
+             *
+             * This strip is to the host what a container header is to a module, and
+             * every module's header has this control — `ToolsMark`, the plug — so
+             * a host that serves a door of its own (`server/mcp/mcp.ts`: what is on the
+             * canvas and which containers are picked out) and offered nothing here
+             * was the one door on the screen an agent could not be connected to
+             * from the screen. The same component, deliberately: a second drawing
+             * of "is the agent hearing this" would disagree with the first the day
+             * either changed.
+             *
+             * Same weight as the module version and not louder for being the
+             * host's. The essay in `Tools.tsx` is the argument: a connected door
+             * gets the quietest control on the strip, and only an untold or a
+             * stale one is loud. It sits with the right-hand cluster because that
+             * is where the host talks about itself — how the canvas is drawn, what
+             * is registered — and before the module list because the list is the
+             * outermost thing on the strip and this is a fact about the host, not
+             * about a module.
+             *
+             * `registry.host` is absent from a server older than this page, and
+             * then nothing is drawn — the same silence a module with no door gets,
+             * rather than a control that opens on a refusal.
+             */}
+            <ToolsMark agent={registry?.host?.agent} name="Kehikot" about="host" onOpen={onTools} />
+
+            {/*
+             * There used to be a ↻ here, and it is worth writing down why it went.
+             *
+             * It swept the registry: it asked every registered program again what
+             * it is, without reloading the page. That capability is NOT redundant
+             * and has not been removed — see `App.tsx`, which now does it on its
+             * own. A reload would sweep too, and would also destroy every module's
+             * document: a terminal session mid-command, a half-typed item, every
+             * scroll position on the canvas. The whole persistent-iframe design in
+             * `Frames.tsx` exists to prevent exactly that, and the button was the
+             * only thing that could re-read the registry without it.
+             *
+             * What was wrong with it was the button, not the sweep. Its purpose was
+             * not guessable from an icon in a strip — the person who owns this asked
+             * what it was for — and a control nobody can name is a control that gets
+             * pressed by accident or never. The sweep now happens when the window
+             * comes back to the front and after anything that changes what is
+             * registered, which are the two moments somebody would have pressed it.
+             */}
+
+            {/*
+             * The module list. When a module needs something from the person
+             * (`attention`), the button carries it: a "!" in the warning colour
+             * on its corner, and the label says how many and which. That used to
+             * be a sentence of its own in the strip ("1 needs attention"), away
+             * from the list it was about; on the button, it is where pressing
+             * leads to them, and the list draws them first ("Needs you"). Not how
+             * many are not running — modules sleep when nothing needs them, so
+             * that number was most of the list most of the time and said nothing.
+             */}
+            <ModulesControl list={list} modules={modules} />
+          </>
+        )}
       </header>
       </UpdatesProvider>
     </TooltipProvider>
@@ -351,6 +362,64 @@ export function SettingsGear() {
       <Gear className="size-3" />
     </IconButton>
   )
+}
+
+type ModuleListProps = Pick<ComponentProps<typeof ModuleList>, 'registry' | 'onCanvas' | 'onPlace' | 'onUnplace' | 'onLookAgain' | 'onIntro'>
+
+/**
+ * "Kehikko modules": its button and its list, which a press elsewhere can open too (`openModuleList`). `folded`: the
+ * window is narrow and the bar's "⋯" holds it (`host/barFold.ts`): no button, the list placed under the "⋯".
+ */
+function ModulesControl({ list, modules, folded }: { list: ModuleListProps; modules: { label: string; needing: number }; folded?: FoldedAt }) {
+  return (
+    <ModuleListPopover>
+      {folded ? (
+        <FoldAnchor />
+      ) : (
+        <PopoverTrigger asChild>
+          <IconButton
+            label={modules.label}
+            align="end"
+            data-tour="modules"
+            data-needing={modules.needing > 0 ? modules.needing : undefined}
+            className={cn('hover:text-foreground relative size-6', modules.needing > 0 ? ATTENTION : 'text-muted-foreground')}
+          >
+            <LayoutGrid className="size-3" />
+            {modules.needing > 0 ? (
+              <span
+                aria-hidden="true"
+                data-modules-mark=""
+                className="absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-amber-500 text-[9px] leading-none font-bold text-white dark:bg-amber-400 dark:text-black"
+              >
+                !
+              </span>
+            ) : null}
+          </IconButton>
+        </PopoverTrigger>
+      )}
+      <PopoverContent
+        align="end"
+        aria-label="Kehikko modules"
+        className="w-96 max-w-[calc(100vw-1rem)] min-w-[17.5rem] p-0"
+        {...(folded ? { onCloseAutoFocus: backTo(folded) } : {})}
+      >
+        <ModuleList {...list} />
+      </PopoverContent>
+    </ModuleListPopover>
+  )
+}
+
+/** The window's width, as the bar's fold reads it (`host/barFold.ts`): `innerWidth`, again on every resize. */
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth))
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const seen = () => setWidth(window.innerWidth)
+    seen()
+    window.addEventListener('resize', seen)
+    return () => window.removeEventListener('resize', seen)
+  }, [])
+  return width
 }
 
 /** The module list's popover, which a press elsewhere can open too (`openModuleList`). */

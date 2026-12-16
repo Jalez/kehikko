@@ -387,7 +387,8 @@ export function spaceOfRecord(place: { epic: string | null; parts: readonly stri
   /* With the project's tree, where the recorded space is NOW, after a move at any depth (`relocate`). */
   if (tree && tree.length) {
     const held = relocate(tree, place)
-    if (held) return held.picked.length === 1 ? [...held.ids, held.picked[0]!] : held.ids
+    /* The tree read says where it is, or that it is not there: never the record's own words over it. */
+    return held ? (held.picked.length === 1 ? [...held.ids, held.picked[0]!] : held.ids) : null
   }
   if (place.space && place.space.length && spaceAgrees(place.space, place.epic, place.parts)) return [...place.space]
   return spaceFromEpicParts(place.epic, place.parts)?.ids ?? null

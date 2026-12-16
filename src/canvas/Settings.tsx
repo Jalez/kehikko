@@ -423,7 +423,7 @@ export function SettingsBody({
     ...(key === 'tools' && problems > 0
       ? {
           note: (
-            <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-700 tabular-nums dark:text-amber-300">
+            <span className="ml-auto rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-800 tabular-nums dark:text-amber-300">
               {problems}
               <span className="sr-only"> left alone</span>
             </span>

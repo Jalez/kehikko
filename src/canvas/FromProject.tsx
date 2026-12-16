@@ -79,7 +79,7 @@ function KehikkoCard({
         {settings ? ` · ${settings}` : ''}
       </span>
       {lacking.length ? (
-        <span className="text-amber-700 dark:text-amber-400 min-w-0 text-[11px] leading-snug [overflow-wrap:anywhere]" data-elsewhere-lacking="">
+        <span className="text-amber-800 dark:text-amber-400 min-w-0 text-[11px] leading-snug [overflow-wrap:anywhere]" data-elsewhere-lacking="">
           Not installed: {lacking.join(', ')}
         </span>
       ) : null}

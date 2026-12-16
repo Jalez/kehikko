@@ -4,7 +4,7 @@
  * 280 and 200 pixels, light and dark, and at 900 for every part drawn. Closed; with the space picker where you are
  * opens (its time headings first, its search focused) and with a search typed in it; with the projects menu the
  * project's chevron opens (projects only, the settings gear on another project's row with its tooltip); with the
- * folded middle's menu at 380; with the "⋯" that holds Back, Forward and Reload at 200; with Back's tooltip; and,
+ * folded middle's menu at 380; with the "⋯" that holds Back, Forward and Reload under 480; with Back's tooltip; and,
  * three down, with the kehikko menu (the footer's, drawn under the bar) and the window "duplicate this kehikko…" opens.
  * Drawn by Vite from `dev/visual/header-nav.html`; run in GitHub Actions (`.github/workflows/visual.yml`), which
  * keeps the pictures as an artifact to be looked at.
@@ -113,8 +113,8 @@ try {
           await page.waitForTimeout(300)
         }
 
-        /* Back's tooltip (the three buttons), or the "⋯" holding them at the narrowest. */
-        if (width >= 220) {
+        /* Back's tooltip (the three buttons), or the "⋯" holding them in a window under 480 (`NAV_MENU_UNDER`). */
+        if (width >= 480) {
           await page.locator('[data-place-back]').hover()
           await page.locator('[role="tooltip"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: Back has no tooltip`))
           await page.waitForTimeout(250)

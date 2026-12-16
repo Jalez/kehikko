@@ -189,7 +189,7 @@ export function SubSpaces({
           onClick={press}
         >
           <Icon aria-hidden className={`size-3.5 ${inHand ? 'motion-safe:animate-spin' : ''}`} />
-          <span className="max-[640px]:hidden">{look.word}</span>
+          <span className="max-[900px]:hidden">{look.word}</span>
         </IconButton>
         {menu ? (
           <DropdownMenu onOpenChange={(open) => !open && returnFocus()}>

@@ -62,14 +62,14 @@ export function useDevelopment(): {
 /** The switch and, under it, every official module with where it runs from. */
 export function DevelopmentSetting() {
   const { state, trouble, change } = useDevelopment()
-  if (!state) return trouble ? <p className="text-xs text-amber-600 dark:text-amber-400">{trouble}</p> : null
+  if (!state) return trouble ? <p className="text-xs text-amber-800 dark:text-amber-400">{trouble}</p> : null
   /* Every official module, whether development is on or off: where each runs from is always worth seeing. */
   const listed = state.modules
   return (
     <div data-development-setting className="rounded-lg border px-4">
       <SwitchRow label={DEVELOPMENT.label} description={DEVELOPMENT.description} checked={state.on} onChange={(on) => void change({ on })} switchAttrs={{ 'data-testid': 'development-switch' }} />
       {trouble ? (
-        <p role="alert" className="pb-2 text-xs text-amber-600 dark:text-amber-400">
+        <p role="alert" className="pb-2 text-xs text-amber-800 dark:text-amber-400">
           {trouble}
         </p>
       ) : null}
@@ -169,7 +169,7 @@ function UnusedFolders({ home }: { home: string | null }) {
         </Button>
       )}
       {said ? <p role="status">{said}</p> : null}
-      {trouble ? <p role="alert" className="text-amber-600 dark:text-amber-400">{trouble}</p> : null}
+      {trouble ? <p role="alert" className="text-amber-800 dark:text-amber-400">{trouble}</p> : null}
     </div>
   )
 }
@@ -188,7 +188,7 @@ function ModuleLine({ one, on, home, change }: { one: DevModule; on: boolean; ho
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {one.move ? (
-            <span className={cn('flex items-center gap-1', one.move.step === 'failed' || one.move.step === 'restored' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+            <span className={cn('flex items-center gap-1', one.move.step === 'failed' || one.move.step === 'restored' ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground')}>
               {busy ? <LoaderCircle className="size-3 animate-spin" aria-hidden /> : null}
               {moveSaid(one.move.step)}
             </span>
@@ -236,7 +236,7 @@ function ModuleLine({ one, on, home, change }: { one: DevModule; on: boolean; ho
           </div>
         </div>
       ) : null}
-      {one.move?.why ? <p className="mt-1 leading-relaxed break-words text-amber-600 dark:text-amber-400">{one.move.why}</p> : null}
+      {one.move?.why ? <p className="mt-1 leading-relaxed break-words text-amber-800 dark:text-amber-400">{one.move.why}</p> : null}
       {on && one.folder && one.release ? <p className="text-muted-foreground mt-0.5">Your folder: {pathSaid(one.folder, home)}</p> : null}
       {adding ? (
         <form
@@ -268,7 +268,7 @@ export function RunsFrom({ one, on, home, change }: { one: DevModule | undefined
   if (!one || !showsRuns(on, one)) return null
   const unexpected = drifted(one) && !on && one.runs.from === 'folder'
   return (
-    <p className={cn('text-xs leading-relaxed break-words', unexpected ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')} data-runs-from={one.runs.from}>
+    <p className={cn('text-xs leading-relaxed break-words', unexpected ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground')} data-runs-from={one.runs.from}>
       {runsSaid(one.runs, home)}
       {one.mode === 'folder' && one.runs.from === 'folder' ? ' (kept in development)' : null}
       {unexpected ? ' — Kehikko development is off, so this should run from its release. ' : null}
