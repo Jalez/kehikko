@@ -29,14 +29,13 @@ export function timingsFromLog(log: string): Record<string, number> {
     open = null
   }
   for (const line of log.split('\n')) {
-    const stamped = STAMP.exec(line.replace(/\r$/, ''))
-    if (!stamped) continue
-    const at = Date.parse(stamped[1])
-    const text = stamped[2]
-    const start = START.exec(text)
-    if (start) {
+    const [, stamp, text] = STAMP.exec(line.replace(/\r$/, '')) ?? []
+    if (!stamp || text === undefined) continue
+    const at = Date.parse(stamp)
+    const file = START.exec(text)?.[1]
+    if (file) {
       close(at)
-      open = { file: start[1].replace(/^\.\//, ''), at }
+      open = { file: file.replace(/^\.\//, ''), at }
     } else if (END.test(text)) close(at)
   }
   return out
