@@ -26,6 +26,7 @@ import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
+import { Peeks } from './peek.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -549,6 +550,8 @@ export interface TrackersOptions {
   images?: Partial<ImageFetch>
   /** Where a picture that could not be given is said, with why (`host.log` through the console by default). */
   log?: (line: string) => void
+  /** How a source is peeked at while somebody looks (`peek.ts`); the person's CLIs' tokens and real `fetch` by default. */
+  peeks?: Peeks
 }
 
 export class Trackers {
@@ -569,6 +572,7 @@ export class Trackers {
   #me = new Map<string, { me: Me; until: number }>()
   /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
+  #peeks: Peeks
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
@@ -587,6 +591,7 @@ export class Trackers {
       githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => this.#githubHtml(host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
+    this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => this.#token(tracker, host) })
   }
 
   /** The person's own token for a host, from their CLI, for one request. Never stored, never sent to a page. */
@@ -1625,6 +1630,23 @@ export class Trackers {
     const held = this.#held.get(root)
     if (!held || now - held.lookedAt > LOOKED_AT_MS) return
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
+  }
+
+  /**
+   * Somebody is looking at this project right now (a page with its stream open on one of its kehikot): ask each of
+   * its sources whether anything moved, with one conditional request made in this process (`peek.ts`), and read what
+   * changed when one did, as the repository's news does (`nudged`). Nothing is spawned and nothing is read when
+   * nothing moved. Only a project held, in `schedule` mode, with no read running; the sources as the last read
+   * worked them out. Answers whether a read was started.
+   */
+  async peek(root: string): Promise<boolean> {
+    const held = this.#held.get(root)
+    if (!held || held.running || held.stored.at === null || this.#modeOf(root).mode !== 'schedule') return false
+    const sources = this.#sourcesFor(held).filter((source) => source.listed)
+    const said = await Promise.all(sources.map((source) => this.#peeks.changed(source).catch(() => null)))
+    if (!said.includes(true) || !this.#held.has(root)) return false
+    void this.refresh(root, { space: [] }, 'news').catch(() => {})
+    return true
   }
 
   /**

@@ -650,6 +650,24 @@ function watchOpenProjects(): void {
 setInterval(() => watchOpenProjects(), 60_000).unref?.()
 
 /**
+ * While somebody is actually looking at a project (a page's stream is open on one of its kehikot), its trackers are
+ * asked once a minute whether anything moved: one conditional request each, in this process, a 304 when nothing did
+ * (`Trackers.peek`, `server/trackers/peek.ts`). No page streaming, nothing asked.
+ */
+function peekLookedAt(): void {
+  const open = new Set(openness.streaming())
+  if (!open.size) return
+  const roots = new Set<string>()
+  for (const canvas of listCanvases(db)) {
+    if (!open.has(canvas.id) || canvas.project === null) continue
+    const root = projectById(db, canvas.project)?.path
+    if (root) roots.add(root)
+  }
+  for (const root of roots) void because('tracker peek: somebody is looking', () => trackers.peek(root)).catch(() => {})
+}
+setInterval(() => peekLookedAt(), 60_000).unref?.()
+
+/**
  * A project folder renamed or moved while this host runs is followed by
  * itself, through its bookmark (`followProjects`, `bookmarks.ts`): the same
  * relink as "Locate…", then the same news to every page. Checked when a
