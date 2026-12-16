@@ -18,6 +18,8 @@ import { readFileSync, readdirSync, readlinkSync } from 'node:fs'
 import { sep } from 'node:path'
 
 const LINUX = process.platform === 'linux'
+/** The row the module host's process is said under (`MODULE_HOST_ID` in `server/supervisor/shared.ts`). */
+export const MODULE_HOST = 'kehikot.module-host'
 const TICK = LINUX ? Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).trim()) || 100 : 100
 const PAGE_KB = LINUX ? Number(execFileSync('getconf', ['PAGESIZE'], { encoding: 'utf8' }).trim()) / 1024 || 4 : 4
 
@@ -138,6 +140,14 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
     const id = row.cwd.slice(installs.length + 1).split(sep)[0]
     ;(modules[id] ??= new Set())
     for (const pid of subtree(rows, row.pid)) modules[id].add(pid)
+  }
+  /* The module host (`server/moduleHost/`): the host's own program started again under it, running every official
+     module as a Worker. Its working folder is not an installed copy, so it is its own row, with what it started. */
+  const program = (row) => (row?.command ?? '').split(' ')[0]
+  for (const row of rows.values()) {
+    if (row.ppid !== host || !program(row) || program(row) !== program(rows.get(host))) continue
+    ;(modules[MODULE_HOST] ??= new Set())
+    for (const pid of subtree(rows, row.pid)) modules[MODULE_HOST].add(pid)
   }
   const others = new Set(exclude.flatMap((pid) => [...subtree(rows, pid)]))
   const inModules = new Set(Object.values(modules).flatMap((pids) => [...pids]))
