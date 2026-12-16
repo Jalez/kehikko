@@ -131,7 +131,7 @@ import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
-import { machineHome } from './inbox/machineHome.ts'
+import { machineHome, sayOnce } from './inbox/machineHome.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
 import { placeDesk } from './agents/placeRoutes.ts'
@@ -876,6 +876,16 @@ const github = githubGateway({
  * further down (`tagLister`, `builds`, `restarts`, `lastPresences`) is reached through functions, read
  * when it is used.
  */
+
+/**
+ * Where a line about this COMPUTER is said, once (`sayOnce`): the projects the person is looking at
+ * (`settingsProjects`, from the agent setup's wiring below), and before that is made, the first project there is.
+ */
+let machineWhere = (): readonly number[] => {
+  const first = listProjects(db).find((one) => !one.missing)
+  return first ? [first.id] : []
+}
+
 const {
   updatePlaces,
   spokenName,
@@ -897,6 +907,7 @@ const {
   proposals,
 } = catalogOf({
   db,
+  where: () => machineWhere(),
   hostDir: HOST_DIR,
   registered,
   presenceOf: (id) => lastPresences.get(id),
@@ -1518,12 +1529,9 @@ const anywayWorld: AnywayWorld = {
   answersAs: (url) => answersAs(url),
 }
 
-/** Said in every project's Inbox, by the host: a new version did not start and the one before runs again; a held restart goes. */
+/** Said by the host, ONCE (`sayOnce`: about this computer): a new version did not start and the one before runs again; a held restart goes. */
 function tellInboxes(sentence: string): void {
-  for (const project of listProjects(db)) {
-    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message: sentence, level: 'done', refs: [] }, undefined, 'normal', 'host')
-    wakes.inboxChanged(project.id, out.rev)
-  }
+  sayOnce({ inbox, where: () => machineWhere(), changed: (project, rev) => wakes.inboxChanged(project, rev) }, HOST_BY, sentence)
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
@@ -1588,6 +1596,7 @@ const { skillDesk, seenOf, settingsProjects, setupDeps, agentTold, agentSync, se
   loaders: skillLoaderNames,
   doorUrl: (id, url) => agentDoorUrl(id, url),
 })
+machineWhere = settingsProjects
 
 const visitsDesk = visitsRoute({ db })
 
