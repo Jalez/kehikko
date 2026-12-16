@@ -74,7 +74,9 @@ function table() {
         try {
           command = readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ').slice(0, 300)
         } catch {}
-        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: wakesOf(name) })
+        /* When it started, in ms since boot (`starttime`, field 22): a process started between two readings woke only inside them. */
+        const startedMs = (Number(fields[19]) * 1000) / TICK
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: wakesOf(name), startedMs })
       } catch {}
     }
     return rows
@@ -83,7 +85,7 @@ function table() {
   for (const line of listed.split('\n')) {
     const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
     if (!pid) continue
-    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null })
+    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null, startedMs: null })
   }
   let cwds = ''
   try {
@@ -97,6 +99,16 @@ function table() {
     else if (line.startsWith('n') && rows.has(pid)) rows.get(pid).cwd = line.slice(1)
   }
   return rows
+}
+
+/** Ms since the machine started (`/proc/uptime`), as `starttime` counts; null off Linux. */
+function sinceBoot() {
+  if (!LINUX) return null
+  try {
+    return Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0]) * 1000
+  } catch {
+    return null
+  }
 }
 
 /** `root` and every process under it. */
@@ -133,6 +145,7 @@ function kindOf(command) {
 export function sample({ host, installs, browserRoot = process.pid, exclude = [], browserAlso = null }) {
   const rows = table()
   const at = Date.now()
+  const bootMs = sinceBoot()
   const hostTree = subtree(rows, host)
   const modules = {}
   for (const row of rows.values()) {
@@ -165,10 +178,11 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
       rss += row.rss
       if (wakes !== null && row.wakes !== null) wakes += row.wakes
     }
-    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, kind: kindOf(row.command ?? '') })) }
+    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, startedMs: row.startedMs, kind: kindOf(row.command ?? '') })) }
   }
   return {
     at,
+    bootMs,
     host: sum([host]),
     modules: Object.fromEntries(Object.entries(modules).map(([id, pids]) => [id, sum(pids)])),
     browser: sum(browser),
@@ -178,17 +192,23 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
 /** CPU (% of one core), memory (MB, at the second reading) and, on Linux, wakes a minute between two readings. */
 export function usage(before, after) {
   const wall = after.at - before.at
-  /* Wakes of the processes in both readings only: one that started or ended between them would count its whole life. */
+  /* Wakes between the readings: of a process in both, the difference; of one started after the first reading, all of
+     its wakes (it woke only inside the window). One that ended between them is not counted. Before this, a module host
+     started again inside the window counted nothing, and one run in three read its 650 wakes a minute as 0. */
   const wokeBetween = (a, b) => {
     if (!a || !b || a.wakes === null || b.wakes === null) return null
     let woke = 0
     for (const now of b.each ?? []) {
+      if (now.wakes === null) continue
       const was = (a.each ?? []).find((one) => one.pid === now.pid)
-      if (was && was.wakes !== null && now.wakes !== null) woke += Math.max(0, now.wakes - was.wakes)
+      if (was && was.wakes !== null) woke += Math.max(0, now.wakes - was.wakes)
+      else if (!was && before.bootMs !== null && now.startedMs !== null && now.startedMs >= before.bootMs) woke += now.wakes
     }
     return (woke / wall) * 60_000
   }
-  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, wakesPerMin: wokeBetween(a, b), processes: b?.pids.length ?? 0 })
+  /* Processes of a row started after the first reading: a module that was started again while nobody did anything. */
+  const startedBetween = (a, b) => (b?.each ?? []).filter((now) => !(a?.each ?? []).some((one) => one.pid === now.pid)).length
+  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, wakesPerMin: wokeBetween(a, b), processes: b?.pids.length ?? 0, startedBetween: startedBetween(a, b) })
   /* Each kind of browser process's share of the CPU between the readings. */
   const kinds = {}
   for (const now of after.browser.each ?? []) {

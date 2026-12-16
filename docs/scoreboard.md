@@ -143,6 +143,18 @@ Files over 64 KB, each held at its size (no other file may pass 64 KB, and none 
 
 <!-- budgets:end -->
 
+### Budgets held in other repositories
+
+A number measured by a bench that runs in a module or kit repository is held by that repository's own CI, in the same
+format and with the same ratchet (a copy of `budgets.mjs`). The host's CI does not run those benches, so they are not in
+`budgets.json`:
+
+| repository | number | budget | lowered by |
+|---|---|---:|---|
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page CPU, 7 live agent terminals (1 on screen, 6 kept hidden) | 27.4 % | PERFORMANCE › Canvas rendering |
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page memory at most, the same 7 terminals | 449 MB | PERFORMANCE › Canvas rendering |
+
+
 ## The daily measurement
 
 `bun dev/scoreboard/measure.ts --project <the project>`, run daily through the Queue by the SCOREBOARD space's
