@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
  */
 
 const inChild = process.env.KEHIKKO_REEL_DOM === '1'
-const TESTS = 6
+const TESTS = 7
 
 if (!inChild) {
   test('the kehikko reel, rendered in a process of its own', () => {
@@ -29,6 +29,7 @@ let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Footer: typeof import('../src/canvas/KehikkoReel.tsx').KehikkoFooter
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
+let adoptVisits: typeof import('../src/host/pickerStore.ts').adoptVisits
 
 beforeAll(async () => {
   if (!inChild) return
@@ -39,6 +40,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   ;({ KehikkoFooter: Footer } = await import('../src/canvas/KehikkoReel.tsx'))
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
+  ;({ adoptVisits } = await import('../src/host/pickerStore.ts'))
 })
 
 afterAll(async () => {
@@ -152,6 +154,24 @@ if (inChild) {
       act(() => unmount?.())
       document.body.innerHTML = ''
     }
+  })
+
+  test('the reel holds still while its menu is open, and takes the menu’s order when it closes', async () => {
+    await mount()
+    expect([sideOf('previous')?.textContent, sideOf('next')?.textContent]).toEqual(['Alpha', 'Delta'])
+    /* Delta visited last: the menu's Recent puts it first, but a visit alone never moves the reel. */
+    act(() => adoptVisits({ kehikot: { '1/k4': Date.now() } }))
+    expect([sideOf('previous')?.textContent, sideOf('next')?.textContent]).toEqual(['Alpha', 'Delta'])
+    const trigger = document.querySelector<HTMLElement>('[aria-label="switch kehikko"]')!
+    await act(async () => void trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    /* Open: the names beside it are the ones it had (`menu-no-layout-shift`). */
+    expect([sideOf('previous')?.textContent, sideOf('next')?.textContent]).toEqual(['Alpha', 'Delta'])
+    await act(async () => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    /* Closed: Delta, Alpha, Beta, Gamma — the menu's order, around Beta. */
+    expect([sideOf('previous')?.textContent, sideOf('next')?.textContent]).toEqual(['Alpha', 'Gamma'])
+    act(() => adoptVisits({}))
   })
 
   test('two kehikot: the other one once; one alone: the arrows say there is nothing to switch to', async () => {

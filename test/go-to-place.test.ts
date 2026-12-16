@@ -134,6 +134,26 @@ describe('planGo', () => {
     expect(plan.note).toContain('unknown')
   })
 
+  test('a space moved up from a part, with no epic record of its own, is gone to by the tree, however its place says it', () => {
+    /* `hippos-3d` was a part of kiosk, moved up to the top: no epic names it, and it holds kiosk's part hippos-3d. */
+    const tree = [
+      { id: 'kiosk', name: 'Kiosk', children: [] },
+      { id: 'tables', name: 'Tables', children: [] },
+      { id: 'hippos-3d', name: 'Hippos 3D', held: { epic: 'kiosk', part: 'hippos-3d' }, children: [{ id: 'furniture', name: 'Furniture', children: [] }] },
+    ]
+    const step = { kind: 'epic' as const, epic: 'hippos-3d', parts: [] as string[], space: ['hippos-3d'] }
+    /* As a conversation in it records its place: its own id, and its path. */
+    expect(planGo(claude({ epic: 'hippos-3d', space: ['hippos-3d'], kehikko: 'k-design' }), here(), target({ tree })).steps).toEqual([step, { kind: 'highlight', module: 'kehikot.claude' }])
+    /* By its id alone. */
+    expect(planGo(claude({ epic: 'hippos-3d', kehikko: 'k-design' }), here(), target({ tree })).steps[0]).toEqual(step)
+    /* As an older module standing in it is told it: the epic and part it holds. */
+    expect(planGo(claude({ epic: 'kiosk', parts: ['hippos-3d'], kehikko: 'k-design' }), here(), target({ tree })).steps[0]).toEqual(step)
+    /* A child of it. */
+    expect(planGo(claude({ epic: 'hippos-3d', parts: ['furniture'], kehikko: 'k-design' }), here(), target({ tree })).steps[0]).toEqual({ kind: 'epic', epic: 'hippos-3d', parts: ['furniture'], space: ['hippos-3d', 'furniture'] })
+    /* One the tree does not have is gone. */
+    expect(planGo(claude({ epic: 'nowhere', kehikko: 'k-design' }), here(), target({ tree })).note).toBe('This project has no space nowhere any more, so the place of Claude’s item is unknown and nothing was opened.')
+  })
+
   test('Root is a space like any other: Go to it stands in Root, on the kehikko named or open (protocol 2.142.0)', () => {
     const root = { module: 'kehikot.claude', name: 'Claude', place: { space: [] as string[], kehikko: 'k-design' } }
     expect(planGo(root, here(), target())).toEqual({

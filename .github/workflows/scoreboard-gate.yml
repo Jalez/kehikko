@@ -7,6 +7,10 @@
 # On main it measures main alone and keeps the numbers as the `scoreboard` artifact, which the daily measurement
 # (`dev/scoreboard/measure.mjs`) reads.
 #
+# The budgets (`dev/scoreboard/budgets.json`, docs/scoreboard.md "Budgets: only down"): the head's numbers are judged
+# against the ceilings the runner holds — memory, idle wakes, cold start, event-loop holds, the page's first load — on
+# pull requests and on main; and on main, after a push and each night, CI's wall time read from GitHub (`ci-wall`).
+#
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a read-only token.
 name: scoreboard gate
 
@@ -14,6 +18,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -25,6 +31,7 @@ concurrency:
 
 jobs:
   gate:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -69,6 +76,7 @@ jobs:
         run: |
           node dev/perf/bench.mjs
           JSON="$RUNNER_TEMP/base/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+          JSON="$RUNNER_TEMP/base/answers.json" bun dev/perf/door-answers-bench.ts
         env:
           OUT: ${{ runner.temp }}/base
 
@@ -77,6 +85,7 @@ jobs:
         run: |
           node dev/perf/bench.mjs
           JSON="$RUNNER_TEMP/head/door.json" CALLS=400 PLACES=40 bun dev/perf/door-bench.mjs
+          JSON="$RUNNER_TEMP/head/answers.json" bun dev/perf/door-answers-bench.ts
         env:
           OUT: ${{ runner.temp }}/head
 
@@ -88,6 +97,11 @@ jobs:
         if: github.event_name != 'pull_request'
         run: node head/dev/scoreboard/gate.mjs "$RUNNER_TEMP/head" "$RUNNER_TEMP/head" head/scoreboard.json
 
+      # Judged even when the gate above failed: both tables are in the summary.
+      - name: Budgets the runner holds
+        if: success() || failure()
+        run: node head/dev/scoreboard/budgets.mjs bench "$RUNNER_TEMP/head"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,3 +110,24 @@ jobs:
             ${{ runner.temp }}/base
             ${{ runner.temp }}/head
           if-no-files-found: ignore
+
+  # CI's wall time, from main's own runs: a pull request cannot slow runs that already ended (dev/scoreboard/ciWall.mjs).
+  ci-wall:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: dev/scoreboard
+
+      - name: CI wall time
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node dev/scoreboard/ciWall.mjs --out "$RUNNER_TEMP/ci-wall.json"
+          node dev/scoreboard/budgets.mjs ci "$RUNNER_TEMP/ci-wall.json"

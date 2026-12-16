@@ -5,7 +5,6 @@ import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
 import { keyOf } from '../../../src/shared/spaces.ts'
 import { conversationPlaceAt, spaceArgOf, spaceNamed } from '../../../src/shared/spaceAddress.ts'
 import { belongsWords, lookingWords, placeIds, type Here } from '../../messages/doorPlaces.ts'
-import { readParts } from '../../projects/holdings.ts'
 import { ensurePinnedPlaces, readPinnedPlaces } from '../../projects/pinnedPlaces.ts'
 import { listProjects, projectById, type Project } from '../../projects/projects.ts'
 import { spaceTreeView } from '../../projects/spaces.ts'
@@ -277,7 +276,9 @@ async function setMyPlace(args: Record<string, unknown>, door: Door): Promise<{ 
   }
   const epic = args.epic === undefined ? undefined : args.epic
   if (epic === undefined) return { text: 'set_my_place needs space (a path of ids, or one id, as read_canvas prints them) — or its older name epic: the id of a top-level space, or null for none.', failed: true }
-  if (epic !== null && (typeof epic !== 'string' || epic.length > 80 || readParts(project.path, epic) === null)) {
+  /* The tree says what is at the top, not the epic files: a space moved up from a part has none and is still a top-level space. */
+  const top = typeof epic === 'string' ? (spaceTreeView(project.path).find((node) => node.id === epic) ?? null) : null
+  if (epic !== null && (typeof epic !== 'string' || epic.length > 80 || !top)) {
     return {
       text: `${typeof epic === 'string' ? `"${epic.slice(0, 80)}" is not a top-level space of ${project.name}` : 'epic (older name of a top-level space) must be an id or null'} — only a space the project already has can be recorded; read_canvas lists them all with their paths. Nothing was recorded.`,
       failed: true,
@@ -289,7 +290,7 @@ async function setMyPlace(args: Record<string, unknown>, door: Door): Promise<{ 
   }
   const parts = rawParts as string[]
   if (parts.length) {
-    const has = new Set(epic === null ? [] : (readParts(project.path, epic) ?? []).map((part) => part.id))
+    const has = new Set((top?.children ?? []).map((part) => part.id))
     const strangers = parts.filter((one) => !has.has(one))
     if (strangers.length) {
       return { text: `${strangers.map((one) => one.slice(0, 80)).join(', ')} ${strangers.length === 1 ? 'is not a direct sub-space' : 'are not direct sub-spaces'} of ${epic ?? 'no space'}. Nothing was recorded.`, failed: true }

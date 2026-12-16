@@ -45,3 +45,17 @@ export function summarise(runs) {
   for (const run of runs) walk(run, '')
   return Object.fromEntries([...paths].map(([path, values]) => [path, summary(values)]))
 }
+
+/**
+ * The event loop's holds over one host's life, from its log: each `the event loop was held for N ms` line
+ * (`server/base/loopStalls.ts`, over 100 ms while somebody waits) and the ones it says it held back since the last.
+ */
+export function loopHolds(text) {
+  let count = 0
+  let worstMs = 0
+  for (const match of text.matchAll(/the event loop was held for (\d+) ms[^\n]*?(?:\(and (\d+) more since the last line\))?$/gm)) {
+    count += 1 + Number(match[2] ?? 0)
+    worstMs = Math.max(worstMs, Number(match[1]))
+  }
+  return { count, worstMs }
+}

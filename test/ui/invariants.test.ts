@@ -108,3 +108,46 @@ test('a violation says what the element is, the same wherever it renders, and th
   const { whoIs } = await import('./invariants.js')
   expect(whoIs(page('<p role="status" aria-label="Step 4 of 6">x</p>').querySelector('p')!)).toBe('status "Step # of #"')
 })
+
+/* A page with a bar, a menu and a canvas of two containers, one framing a module's page; `from`..`to` selected. */
+function selected(html: string, from: string, to: string): Document {
+  const doc = page(html)
+  const range = doc.createRange()
+  range.setStartBefore(doc.querySelector(from)!)
+  range.setEndAfter(doc.querySelector(to)!)
+  doc.getSelection()!.removeAllRanges()
+  doc.getSelection()!.addRange(range)
+  return doc
+}
+const CANVAS_PAGE = (bodyStyle: string) =>
+  `<div id="all" style="${bodyStyle}"><header id="bar" style="user-select: none">Pinned 2</header>` +
+  '<div role="menu" id="menu"><div id="label">pinned places</div></div>' +
+  '<div class="react-grid-item" id="inbox"><p>Needs you</p></div>' +
+  '<div class="react-grid-item" id="codex"><div data-frame="kehikot.codex"><iframe title="Codex"></iframe></div></div><p id="end">end</p></div>'
+const tinted = (doc: Document) => checkUi(doc, { layout: false }).filter((one) => one.rule === 'no-canvas-tint')
+
+test('no-canvas-tint: a resting page with nothing selected is not tinted', () => {
+  expect(tinted(page(CANVAS_PAGE('')))).toEqual([])
+})
+
+test('no-canvas-tint: a selection dragged from the pinned menu across the canvas paints it, and is found', () => {
+  /* The person's repro: a press in the Pinned menu's label, dragged out over the kehikko. */
+  const found = tinted(selected(CANVAS_PAGE(''), '#label', '#end'))
+  expect(found.length).toBe(1)
+  expect(found[0]?.detail).toContain('4 part(s) of the canvas')
+})
+
+test('no-canvas-tint: the same selection over chrome that is user-select: none paints nothing, and is not found', () => {
+  expect(tinted(selected(CANVAS_PAGE('user-select: none'), '#label', '#end'))).toEqual([])
+  /* A selection inside one island of text (a field, the menu alone) never reaches the canvas. */
+  expect(tinted(selected(CANVAS_PAGE(''), '#label', '#label'))).toEqual([])
+})
+
+test('no-canvas-tint: a selection held inside one container’s reading text is not a tint over it', () => {
+  const doc = selected(
+    '<div class="react-grid-item" id="box"><p data-reading id="said">A message to copy</p><iframe title="x"></iframe></div><div class="react-grid-item" id="other"></div>',
+    '#said',
+    '#said',
+  )
+  expect(tinted(doc)).toEqual([])
+})

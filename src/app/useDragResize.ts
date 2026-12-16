@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ItemCallback, Layout } from 'react-grid-layout'
 import { fromGrid, type Placement } from '@/shared/canvases.ts'
 import { reportArranging } from '@/host/canvasesClient.ts'
-import { dragged, granted, redrawn, topEdge, wishing } from '@/shared/columns.ts'
+import { dragged, granted, redrawn, topEdge, wishing, type RowsAt } from '@/shared/columns.ts'
 import { cornerOf } from '@/host/corners.ts'
 import { rowsHolding } from '@/shared/fit.ts'
 
@@ -47,6 +47,8 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
      the pages stop taking the pointer for the duration, and why the one under
      the hand is hidden rather than chased. */
   const [moving, setMoving] = useState<string | null>(null)
+  /* The row height drawn: a fold is at least 24 pixels at it (`foldedRowsAt`, gh#847). */
+  const rowsAt = useMemo<RowsAt>(() => ({ rowHeight, gap: rowGap }), [rowHeight, rowGap])
   /* Which container's TOP edge a hand is pulling, if any: a top corner trades
      rows with what is on top of the container rather than with what is below
      it, so how far it may travel is a different number (`mostUp`). Known only
@@ -199,9 +201,9 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
        */
       const wanted = rowsFor(px)
       if (wanted <= container.wish) return
-      change({ placements: redrawn(placements.map((p) => (p.i === id ? { ...p, wish: wanted } : p))) })
+      change({ placements: redrawn(placements.map((p) => (p.i === id ? { ...p, wish: wanted } : p)), rowsAt) })
     },
-    [change, open?.placements, rowHeight],
+    [change, open?.placements, rowHeight, rowsAt],
   )
 
   const onLayoutChange = useCallback(
@@ -228,7 +230,7 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
       /* The rows a top edge took from, or gave to, the containers on top of
          it: those heights were chosen by the same hand, so they are wishes. */
       const given = traded.current
-      const placements = fromGrid(was, next, held, given, twoRowsFor)
+      const placements = fromGrid(was, next, held, given, twoRowsFor, rowsAt)
       /*
        * Then drawn at what the wishes are granted. A move can change who
        * shares a column with whom — a container dragged out of a full column
@@ -243,7 +245,7 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
        * loop — and `Writer` merges what does get through, so a whole gesture
        * is one request rather than forty.
        */
-      const drawn = redrawn(placements)
+      const drawn = redrawn(placements, rowsAt)
       if (!samePlacements(open?.placements ?? [], drawn)) {
         /* Spent only by a call that writes. The grid also reports a layout at
            the START of a gesture, when `maxH` changes as the press lands on a
@@ -254,7 +256,7 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
         change({ placements: drawn })
       }
     },
-    [change, open?.placements],
+    [change, open?.placements, rowsAt],
   )
 
 
@@ -381,7 +383,7 @@ export function useDragResize({ open, openId, change, twoRowsFor, rowHeight, row
         remeasure()
         return
       }
-      const heights = before ? wishing(stored, item.i, dragged(before, item.h, twoRowsFor(item.i))) : granted(stored)
+      const heights = before ? wishing(stored, item.i, dragged(before, item.h, twoRowsFor(item.i), rowsAt), undefined, undefined, rowsAt) : granted(stored, undefined, undefined, rowsAt)
       for (const one of layout) {
         const height = heights.get(one.i)
         if (height !== undefined) one.h = height

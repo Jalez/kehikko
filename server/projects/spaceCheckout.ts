@@ -180,11 +180,15 @@ export class SpaceCheckouts {
     let links = linksOf(folder, common)
     if (!links.ok && links.reason === 'gone') {
       /* Moved with what it stands beside: at the place it would be made now, and its entry still names the old one. */
-      const beside = join(containerOf(main).container, basename(folder))
-      const there = beside === folder ? links : linksOf(beside, common)
-      if (!there.ok && there.reason === 'moved' && there.said === join(folder, '.git')) {
-        folder = beside
-        links = there
+      /* Where it is made now, or where it was made before `.noindex`: a worktree is never moved from one to the other. */
+      const { container, legacy } = containerOf(main)
+      for (const beside of [join(container, basename(folder)), join(legacy, basename(folder))]) {
+        const there = beside === folder ? links : linksOf(beside, common)
+        if (!there.ok && there.reason === 'moved' && there.said === join(folder, '.git')) {
+          folder = beside
+          links = there
+          break
+        }
       }
     }
     const { state, why } = standing(row, folder, links, listed)

@@ -85,7 +85,50 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     window.contentView!.addSubview(web)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    Task { if self.args[1] == "cost" { await self.cost() } else { await self.runAll() } }
+    Task {
+      await self.onScreen()
+      if self.args[1] == "cost" { await self.cost() } else { await self.runAll() }
+    }
+  }
+
+  /* The window as the window server has it: until it is on screen, WebKit takes the page as hidden and draws nothing
+     to it, and a capture shows the page's background alone. A cold runner puts the window on screen late, so the
+     first scene waits for it (an event, not a time). */
+  var visible: Bool { window.occlusionState.contains(.visible) }
+  var occlusion: NSObjectProtocol?
+
+  func onScreen() async {
+    let start = Date()
+    if !visible {
+      await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { _ in
+          MainActor.assumeIsolated {
+            guard self.visible, let seen = self.occlusion else { return }
+            NotificationCenter.default.removeObserver(seen)
+            self.occlusion = nil
+            done.resume()
+          }
+        }
+      }
+    }
+    say(String(format: "window on screen after %.0f ms", Date().timeIntervalSince(start) * 1000))
+  }
+
+  /* WebKit's next presentation update, committed to the window server: what the page has drawn by now is what the
+     window shows. `_doAfterNextPresentationUpdate:` (WKWebViewPrivate, macOS 10.12) is what WebKit's own tests wait
+     on before a pixel is read. Without it the probe cannot tell a page not drawn from a page not drawn YET. */
+  func presented() async -> Int {
+    let start = Date()
+    let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+    guard web.responds(to: selector) else {
+      say("WKWebView has no _doAfterNextPresentationUpdate: the probe cannot wait for a drawn frame")
+      exit(2)
+    }
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+      let block: @convention(block) () -> Void = { done.resume() }
+      web.perform(selector, with: unsafeBitCast(block, to: AnyObject.self))
+    }
+    return Int(Date().timeIntervalSince(start) * 1000)
   }
 
   nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -199,12 +242,15 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
           await pause(step.ms)
         }
         await pause(400)
+        let drawnIn = await presented()
         let name = "\(one.name)-\(round)"
+        if !visible { say("\(name): the window is not on screen as it is captured") }
         let before = ink(await capture(out, "\(name)-unscrolled"), inWindow: true)
         let rendered = ink(await snapshot(), inWindow: false)
         let topBefore = await at()
         _ = await js("probe.tell({ probe: 'by', top: 1 }); true")
         await pause(400)
+        let scrolledIn = await presented()
         let after = ink(await capture(out, "\(name)-after-1px"), inWindow: true)
         /* Blank: the window shows under a quarter of what a fresh render of the same page draws. */
         let blank = { (x: Double) in x >= 0 && rendered > 0.05 && x < rendered * 0.25 }
@@ -214,7 +260,7 @@ final class Probe: NSObject, NSApplicationDelegate, WKNavigationDelegate {
           let said = one.expect == .drawn ? "not drawn before a scroll" : "the probe no longer sees the fault"
           wrong.append("\(one.name) round \(round) (\(one.why)): \(before < 0 ? "not captured" : "\(verdict), \(said)")")
         }
-        say(String(format: "%@ round %d: %.2f%% inked unscrolled, %.2f%% after a 1px scroll, a fresh render %.2f%%, scrollTop %@: %@ (meant %@)", one.name, round, before * 100, after * 100, rendered * 100, topBefore, verdict, meant))
+        say(String(format: "%@ round %d: %.2f%% inked unscrolled, %.2f%% after a 1px scroll, a fresh render %.2f%%, scrollTop %@: %@ (meant %@); presented in %d ms, %d ms after the scroll", one.name, round, before * 100, after * 100, rendered * 100, topBefore, verdict, meant, drawnIn, scrolledIn))
       }
     }
     say(wrong.isEmpty ? "Every page was as meant: the rule drawn before any scroll, the fault still seen." : "Not as meant:\n  " + wrong.joined(separator: "\n  "))

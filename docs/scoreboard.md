@@ -17,7 +17,7 @@ Measured 2026-12-14. "Live" is the running app, read only (Monitor, `record_perf
 | Idle requests a minute | 150 live idle (the person's reading); 293 live with 12 agents at work | **0.15** | 1000 | POLLING TO PUSH |
 | Idle CPU, every Kehikot process | 0.2 % CI host + 8 modules, at rest; 0.3 % CI host alone; 5.8 % live host with agents at work | **0.02 %** | 15 | POLLING TO PUSH |
 | Idle wakes a minute | 1,402 CI with a page open (host ~1,100, references 182, queue ~55, six modules 4–16); 1,494 host alone with nothing open | **100** with a page open, **0–6** with nothing open | 14 / 250 | POLLING TO PUSH |
-| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
+| Memory, every module together | 3.4 GB live (25 modules, with agents' processes); 347 MB live host; 537 MB CI host + 8 modules; 79 MB CI host alone; 610 MB with 16 modules shared, against 660 MB as processes (scratch host, 27 modules); 240 MB live for the module host with 14 modules as Workers | **150 MB** (Kehikot's own) | ≈6 | ONE PROCESS |
 | Cold start (host → open kehikko up) | 3.0 s live median, 17.8 s p95 (31 starts); 748 ms CI | **300 ms**, p95 600 ms | 10 / 30 | PERFORMANCE › Startup and memory |
 | Module start (started → answering) | 370 ms CI | **30 ms** | 12 | ONE PROCESS |
 | p95 click, input → paint | 24 ms bee (Inbox popover; 78 ms to drawn) | **16 ms** | 1.5 | PERFORMANCE › Canvas rendering |
@@ -88,6 +88,72 @@ measurement reads.
 Click and space-switch latency, dead ends and UI violations are held by their own suites (the browser benchmark on
 bee, `test/lifecycle-model.test.ts` for dead ends (#856), the UI checker's allow list that only shrinks, #841). A number only one side measured is "not measured" in the
 table and does not fail. The existing absolute budgets (`dev/perf/budgets.json`, `perf-budget.yml`) stay.
+
+## Budgets: only down
+
+The gate above says a pull request made nothing worse than its base. A budget says more: every number the other spaces
+improve has a ceiling, CI holds it, and the ceiling only goes down. When PERFORMANCE, CODE HEALTH, GREEN MAIN or
+1000x CONTEXT DIET make a number better, the same pull request lowers its budget, and nobody can lose that gain again.
+The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `dev/scoreboard/budgets.mjs` judges it.
+
+- **Held on every pull request** (`test`, part of `ci / result`): files over 64 KB and each one's size, lines in a copy,
+  UI invariant violations allowed, the tokens the host door gives every agent session and the tokens an hour its wakes
+  cost a parent (`dev/scoreboard/static.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
+  or raised fails the pull request (`budgets.mjs ratchet` against the base).
+- **Held by the scoreboard gate's runner** (`scoreboard-gate.yml`, pull requests and main): memory of every process
+  together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
+  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load. Each budget is the
+  number it was set from with its noise on top, so a slow runner does not fail a change and a real step up does.
+- **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's wall time, read from GitHub. A pull
+  request cannot slow runs that already ended, so it is not judged there.
+
+The trend column is every budget a number has had, oldest first: the board's history.
+
+<!-- budgets:start — written by `node dev/scoreboard/budgets.mjs board`; edit dev/scoreboard/budgets.json -->
+
+| number | budget | trend (each budget it has had) | held by | lowered by |
+|---|---:|---|---|---|
+| Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
+| Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
+| Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 1452 /min | 1452 | scoreboard gate (runner) | PERFORMANCE |
+| Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
+| Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
+| Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
+| The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
+| The page’s first load, gzip | 556 KB | 556 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
+| Lines in a copy (8-line runs, server/ src/ dev/) | 1547 lines | 1547 | test (every PR) | CODE HEALTH |
+| UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
+| Tokens every agent session is given by the host door | 39654 tokens | 39654 | test (every PR) | 1000x CONTEXT DIET |
+| Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 2214294 tokens/h | 2214294 | test (every PR) | 1000x CONTEXT DIET |
+| CI wall time (ci, push to main, median of 10) | 17.05 min | 17.05 | CI wall (main) | GREEN MAIN |
+
+Files over 64 KB, each held at its size (no other file may pass 64 KB, and none is added):
+
+| file | ceiling |
+|---|---:|
+| `CLAUDE.md` | 184 KB |
+| `server/server.ts` | 168 KB |
+| `test/service-calls.test.ts` | 80 KB |
+| `server/trackers/reading.ts` | 80 KB |
+| `src/App.tsx` | 72 KB |
+| `docs/README.md` | 68 KB |
+| `test/space-checkout.test.ts` | 68 KB |
+
+<!-- budgets:end -->
+
+### Budgets held in other repositories
+
+A number measured by a bench that runs in a module or kit repository is held by that repository's own CI, in the same
+format and with the same ratchet (a copy of `budgets.mjs`). The host's CI does not run those benches, so they are not in
+`budgets.json`:
+
+| repository | number | budget | lowered by |
+|---|---|---:|---|
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page CPU, 7 live agent terminals (1 on screen, 6 kept hidden) | 27.4 % | PERFORMANCE › Canvas rendering |
+| [kehikko-agent-kit](https://github.com/Jalez/kehikko-agent-kit/blob/main/dev/scoreboard/budgets.json) (#42) | Page memory at most, the same 7 terminals | 449 MB | PERFORMANCE › Canvas rendering |
+
 
 ## The daily measurement
 

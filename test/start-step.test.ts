@@ -232,7 +232,7 @@ describe('the dialog shows what Start would make, and makes nothing', () => {
     expect(offer.step).toMatchObject({ title: 'Wire the login', space: { ids: SUB, names: ['Auth', 'Login', 'Wire the login'], there: false } })
     const checkout = offer.step!.checkout
     if (checkout.outcome !== 'none') throw new Error(JSON.stringify(checkout))
-    expect(checkout.folder.startsWith(join(at, 'site-worktrees'))).toBe(true)
+    expect(checkout.folder.startsWith(join(at, 'site-worktrees.noindex'))).toBe(true)
     expect(checkout.branch.startsWith('space/')).toBe(true)
     expect(checkout.base).toMatchObject({ branch: 'main', of: 'origin', commit: git(dir, 'rev-parse', 'origin/main').trim() })
     expect(typeof checkout.base.fetchedAt).toBe('number')
@@ -240,7 +240,7 @@ describe('the dialog shows what Start would make, and makes nothing', () => {
     expect(stepRunsSaid(offer.step!, PLAIN)).toBe('One starts in the project folder. The space’s own worktree is made the first time it asks for it, to change files, never before; work that only reads or plans never has one.')
     /* Nothing is there for it: no space, no folder, no branch, no row. */
     expect(underLogin()).toEqual([])
-    expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
     expect(git(dir, 'branch', '--list', 'space/*').trim()).toBe('')
     expect([counted('space_checkouts'), counted('space_plan_keys'), counted('agent_starts'), posted.length]).toEqual([0, 0, 0, 0])
     /* A step of the whole epic is under the epic. */
@@ -284,7 +284,7 @@ describe('Start makes the step’s space and no worktree; the first ask makes it
       /* No worktree, no folder beside the repository, no branch, no row. */
       expect(row.checkout).toBeNull()
       expect(trees()).toBe(1)
-      expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+      expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
       expect(git(dir, 'branch', '--list', 'space/*').trim()).toBe('')
       expect(counted('space_checkouts')).toBe(0)
       const body = posted.at(-1)!.body
@@ -323,7 +323,7 @@ describe('Start makes the step’s space and no worktree; the first ask makes it
     expect([one.outcome, two.outcome]).toEqual(['accepted', 'accepted'])
     expect(underLogin()).toEqual(['wire-the-login'])
     expect([trees(), counted('space_checkouts')]).toEqual([1, 0])
-    expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
     const { mcp } = await import('../server/mcp/mcp.ts')
     const about = { name: 'kehikko', version: '0' }
     const listed = await mcp({ id: 1, method: 'tools/list' }, { db, readsOnly: true } as never, about)
@@ -336,7 +336,7 @@ describe('Start makes the step’s space and no worktree; the first ask makes it
     expect(trees()).toBe(1)
     world('plain')
     expect(await ask(['auth', 'login'])).toEqual({ outcome: 'none', why: WORKTREE_SAYS.noRepository })
-    expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
     expect(await onDemand.mine(null)).toEqual({ outcome: 'failed', why: WORKTREE_SAYS.nowhere })
   })
 
@@ -393,7 +393,7 @@ describe('a project with no repository of its own', () => {
     expect(await ask()).toEqual({ outcome: 'none', why: WORKTREE_SAYS.noRepository })
     expect(posted[0]!.body).toMatchObject({ project: project.path, place: { space: SUB } })
     expect(posted[0]!.body).not.toHaveProperty('folder')
-    expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
   })
 })
 
@@ -424,7 +424,7 @@ describe('hostile steps', () => {
     expect((await calls.offer(call({ ...BODY, step: { epic: 'auth', id: 'nope' } }))) as unknown).toEqual({ result: { outcome: 'declined', why: SERVICE_CALL_SAYS.noStep, answer: null } })
     expect([counted('agent_starts'), counted('space_plan_keys'), counted('space_checkouts'), posted.length]).toEqual([0, 0, 0, 0])
     expect(underLogin()).toEqual([])
-    expect(existsSync(join(at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'site-worktrees.noindex'))).toBe(false)
   })
 
   test('a step whose epic is no space of the project is declined, as is a host that cannot read steps', async () => {

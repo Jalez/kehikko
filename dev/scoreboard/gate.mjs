@@ -26,7 +26,7 @@ const median = (values) => {
 }
 
 /** The readings the gate knows, from one commit's measurements. Each is a median over the runs that measured it. */
-export function readings(results, door = null) {
+export function readings(results, door = null, answers = null) {
   const runs = (results?.runs ?? []).filter((one) => one.engine === 'http' && !one.failed)
   const each = (pick) => median(runs.map(pick))
   const moduleStart = (run) =>
@@ -37,10 +37,20 @@ export function readings(results, door = null) {
     idleWakesPerMin: each((run) => run.idle?.allWakesPerMin),
     idleRssMb: each((run) => run.idle?.allRssMb),
     openKehikkoUpMs: each((run) => run.cold?.openKehikkoUp),
+    /* The first module's page answered, from the host's spawn: the soonest a person can see a frame drawn. */
+    firstFrameMs: each((run) => median([Math.min(...Object.values(run.timeline ?? {}).map((one) => one.answered ?? Infinity))].filter(Number.isFinite))),
     moduleStartMs: each(moduleStart),
+    processRssMaxMb: each((run) => run.idle?.processRssMaxMb),
+    workerHeapMaxMb: each((run) => run.idle?.workerHeapMaxMb),
+    loopHolds: each((run) => run.loopHolds?.count),
+    loopHoldWorstMs: each((run) => run.loopHolds?.worstMs),
     hostHealthyMs: median((results?.hostOnly ?? []).map((one) => one.healthy)),
     pageGzipKb: typeof results?.bundles?.page?.gzip === 'number' ? results.bundles.page.gzip / 1024 : null,
     doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
+    /* The host's busiest answers to modules, in process (dev/perf/door-answers-bench.ts). */
+    messageReadMs: typeof answers?.messageReadMs === 'number' ? answers.messageReadMs : null,
+    messageUnreadMs: typeof answers?.messageUnreadMs === 'number' ? answers.messageUnreadMs : null,
+    statusRepeatMs: typeof answers?.statusRepeatMs === 'number' ? answers.statusRepeatMs : null,
   }
 }
 
