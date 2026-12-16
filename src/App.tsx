@@ -1350,7 +1350,6 @@ export function App() {
         open={open}
         calm={calm}
         width={width}
-        openId={openId}
         moving={moving}
         gliding={gliding}
         laid={laid}

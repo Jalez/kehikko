@@ -11,3 +11,15 @@ export function namesOf(tree: readonly SpaceNode[], ids: readonly string[]): str
   }
   return out
 }
+
+/** A space's names, root first, as the person wrote them, each with its id. */
+export function namedPath(tree: readonly SpaceNode[], ids: readonly string[]): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = []
+  let level: readonly SpaceNode[] = tree
+  for (const id of ids) {
+    const node = level.find((one) => one.id === id)
+    out.push({ id, name: node?.name ?? id })
+    level = node?.children ?? []
+  }
+  return out
+}

@@ -5,6 +5,7 @@ import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { blockedOf, blockedSaid, BLOCKED_TODO } from './runBlocked.ts'
+import { QUIET_SAYS, RUN_QUIET_KEY } from './quietRuns.ts'
 import type { ParentStore } from './store.ts'
 
 /**
@@ -32,17 +33,21 @@ function movedOn(entries: readonly Entry[], row: StartRow): boolean {
   return entries.some((entry) => isLive(entry) && entry.module === row.agent.module && !!entry.session && ids.includes(entry.session.slice(0, LIMITS.SHOW_ID)) && (entry.state === 'working' || entry.state === 'done'))
 }
 
-/** Whether the watcher told this parent the run stalled (its state unknown for `STALLED_MS`), and it has not moved on since. */
+/**
+ * Whether the watcher told this parent the run stalled, and it has not moved on since: its state was unknown for
+ * `STALLED_MS` and its own entry does not say it works or finished, or it is said to work and nothing was heard of it
+ * for `RUN_QUIET_MS` (#965, `quietRuns.ts`) — then an entry that still says working is that stale word, not news.
+ */
 export function stalledNow(store: Pick<ParentStore, 'told'>, entries: readonly Entry[], parent: number, row: StartRow): boolean {
-  return store.told(parent, `run-stalled:${row.id}`) && !movedOn(entries, row)
+  return store.told(parent, `run-stalled:${row.id}`) && (store.told(parent, `${RUN_QUIET_KEY}${row.id}`) || !movedOn(entries, row))
 }
 
 export const RESTART_SAYS = {
   blocked: (start: number, title: string, where: string, held: string, session: string) =>
     `Nothing was started: your start ${start} (“${title}”) in ${where}, with the same brief, is ${held}. ${BLOCKED_TODO} `
     + `Tell the person it waits for them. Once they answered it, that run goes on by itself (${session}). If they changed the permission mode instead, they take back start ${start} in their Inbox, and then you may start it again.`,
-  stalled: (start: number, title: string, where: string, session: string) =>
-    `Nothing was started: your start ${start} (“${title}”) in ${where}, with the same brief, stalled: its module has not said what it does for ${ORCHESTRATION.STALLED_MS / 60_000} minutes, and a restart would most likely stall the same way (it may wait on a permission prompt nobody can see). `
+  stalled: (start: number, title: string, where: string, session: string, quiet = false) =>
+    `Nothing was started: your start ${start} (“${title}”) in ${where}, with the same brief, stalled: ${quiet ? QUIET_SAYS.why : `its module has not said what it does for ${ORCHESTRATION.STALLED_MS / 60_000} minutes`}, and a restart would most likely stall the same way (it may wait on a permission prompt nobody can see). `
     + `Ask the person to look at it (Go to it, in their Inbox; ${session}): they answer what it waits for, or change the permission mode for runs that spaces start in that agent module’s settings and take back start ${start}. Then you may start it again.`,
 } as const
 
@@ -72,5 +77,5 @@ export function restartRefusal(deps: { starts: Pick<AgentStarts, 'treeRows'>; st
   const said = session ? `session ${last.agent.module} ${session}` : 'its session is not known yet'
   const blocked = blockedOf(deps.entries, last)
   if (blocked) return RESTART_SAYS.blocked(last.id, last.title, where, blockedSaid(blocked), said)
-  return stalledNow(deps.store, deps.entries, ask.parent, last) ? RESTART_SAYS.stalled(last.id, last.title, where, said) : null
+  return stalledNow(deps.store, deps.entries, ask.parent, last) ? RESTART_SAYS.stalled(last.id, last.title, where, said, deps.store.told(ask.parent, `${RUN_QUIET_KEY}${last.id}`)) : null
 }

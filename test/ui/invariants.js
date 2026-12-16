@@ -654,8 +654,29 @@ export function watchUi(win, send) {
      that moved on starts a fade (focus mode's header revealing or hiding) half way through, and axe reads the text's
      colour blended with what is behind it — a contrast that no still page has. A read is kept only when nothing began to
      move while it ran (`transitionrun`, `animationstart`: the events, not a time); one that saw something move is read
-     again once the page is still. Bounded: a page that keeps moving is read at most three times. */
+     again once the page is still. Bounded: a page that keeps moving is read at most three times.
+     A read also waits, before it starts, until nothing is fading or folding (`moving`, at most 3 s): a fade already
+     running when axe began sends no event, and one that ended before axe did was read mid-way. And a contrast found on
+     words under something not yet opaque (an ancestor's computed opacity under 1: two containers fading in on
+     place-in-gaps were read at 2%, #050505 on black) is read again once that is opaque, waited for at most 2 s; still
+     translucent on the last read, it is what a person sees, and is kept. */
   const MOTION = ['transitionrun', 'animationstart']
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  /** Something between `el` and the page is drawn translucent: its own or an ancestor's computed opacity under 1. */
+  const translucent = (el) => {
+    for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+      const opacity = Number.parseFloat(win.getComputedStyle(up).opacity)
+      if (!Number.isNaN(opacity) && opacity < 1) return true
+    }
+    return false
+  }
+  /** Until nothing moves and none of `els` is under anything translucent, every 100 ms, for at most `ceiling` ms. */
+  const opaque = async (els, ceiling) => {
+    for (let waited = 0; waited < ceiling; waited += 100) {
+      if (!moving() && !els.some((el) => el.isConnected && translucent(el))) return
+      await wait(100)
+    }
+  }
   const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
     if (!axe || axeRuns >= 12) return
@@ -664,6 +685,7 @@ export function watchUi(win, send) {
     const saw = () => {
       moved = true
     }
+    await opaque([], 3000)
     for (const kind of MOTION) doc.addEventListener(kind, saw, true)
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
@@ -675,6 +697,13 @@ export function watchUi(win, send) {
       if (moved || moving()) {
         if (again >= 2) return
         await settle()
+        return runAxe(again + 1)
+      }
+      const fading = result.violations
+        .filter((one) => one.id === 'color-contrast' && (one.impact === 'serious' || one.impact === 'critical'))
+        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && translucent(el)))
+      if (fading.length && again < 2) {
+        await opaque(fading, 2000)
         return runAxe(again + 1)
       }
       const found = []

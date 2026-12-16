@@ -1,6 +1,10 @@
 import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isAnswered, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
+import type { Database } from 'bun:sqlite'
+
+import { projectById } from '../projects/projects.ts'
+import { knownIn } from './addresses.ts'
 import type { AgentMessages, SessionKey } from './agentMessages.ts'
 
 /**
@@ -101,10 +105,41 @@ export function decidingDesk(messages: AgentMessages, inbox: DecisionInbox, chan
   return { messages: answeringDecisions(messages, decisions.answered), decision: decisions.decision }
 }
 
-/** One recipient as `read_messages` and `send_message` say it: shown yet, and the question it waits on the person for, if any. */
+/**
+ * One recipient as `read_messages` and `send_message` say it: shown yet, the question it waits on the person for, if
+ * any, and when it was last heard from (its place token last used), if ever.
+ */
 export interface DecisionReach {
   shown: boolean
   decides?: string | null
+  heard?: number | null
+}
+
+/**
+ * A message to ONE session still not shown after `UNSHOWN_TELL_MS` (#965). A module shows a conversation its messages
+ * at its next tool call, or at its prompt when its turn ended, so one unshown that long means the conversation has made
+ * no tool call since: it may sit idle at its prompt while its module still says it works. Its sender is told so in
+ * `read_messages` and `send_message` (`unshownSaid`) and, once per message, by one line from Kehikot (`tellUnshown`),
+ * the same path as for a conversation waiting at the person's decision.
+ */
+export const UNSHOWN_TELL_MS = 15 * 60_000
+
+/** A clock time as a line says it: `14:01Z`. */
+const clock = (at: number): string => new Date(at).toISOString().slice(11, 16) + 'Z'
+
+/** Since when a recipient has made no tool call, as far as the host can say: its last word before the message, else the message's own time. */
+const quietSince = (heard: number | null | undefined, sentAt: number): number => (typeof heard === 'number' && heard < sentAt ? heard : sentAt)
+
+/**
+ * The words for a recipient not shown the message yet that is worth saying so of: one waiting at the person's decision
+ * (`decisionSaid`), or any one past `UNSHOWN_TELL_MS` (no tool call since); null otherwise. `waitedMs`: how long since
+ * the message was sent.
+ */
+export function unshownSaid(one: DecisionReach, waitedMs: number, now = Date.now()): string | null {
+  if (one.shown) return null
+  const decided = decisionSaid(one, waitedMs)
+  if (decided || waitedMs < UNSHOWN_TELL_MS) return decided
+  return `not shown it yet: it has made no tool call since ${clock(quietSince(one.heard, now - waitedMs))}, so it is shown it at its next tool call or turn (it may sit idle at its prompt)`
 }
 
 /**
@@ -119,4 +154,76 @@ export function decisionSaid(one: DecisionReach, waitedMs: number): string | nul
   }
   const minutes = Math.max(1, Math.round(waitedMs / 60_000))
   return `not shown it: it waits at the person’s decision (“${question}”) and its module has not woken it for this in ${minutes} min (the person may have turned off “Messages wake an idle session”), so it will not be delivered until the person opens that conversation; the person’s Inbox says an answer was sent to it`
+}
+
+/** What `tellUnshown` reads and does: the record, a recipient's last word and question, the host's line, the clock. */
+export interface UnshownDeps {
+  /** The frame database the messages are kept in (`agent_messages`, its `unshown_told` column). */
+  db: Database
+  messages: Pick<AgentMessages, 'one' | 'shown'>
+  /** When a session was last heard from (its place token last used), or null. */
+  heard(project: number, session: SessionKey): number | null
+  /** The question a session waits on the person for, or null (`inboxDecisions`). */
+  decision?(project: number, session: SessionKey): string | null
+  /** A module's name as a line says it. */
+  nameOf(module: string): string
+  /** The host's word to one session (`hostSay`). */
+  say(project: number, to: SessionKey, body: string): { ok: boolean }
+  now?(): number
+}
+
+/** How far back a message is looked at: one older was kept before this could tell anybody, and is left. */
+const UNSHOWN_LOOK_BACK_MS = 24 * 60 * 60_000
+
+/**
+ * Tell each sender, ONCE per message, that a message it sent to one session is still not shown after
+ * `UNSHOWN_TELL_MS` (#965): "not shown yet: <session> has made no tool call since <time>". A message shown by then is
+ * marked and never said. Returns how many lines were said.
+ */
+export function tellUnshown(deps: UnshownDeps): number {
+  const now = deps.now?.() ?? Date.now()
+  let told = 0
+  /* Kept by one conversation for one session (never the person's, a notice or news to a place), not told yet, oldest first. */
+  const due = deps.db
+    .query<{ project: number; id: number }, [number, number]>(
+      "select project, id from agent_messages where at >= ? and at <= ? and copy_of is null and tell = 0 and person = 0 and from_session != '' and unshown_told is null order by id limit 200",
+    )
+    .all(now - UNSHOWN_LOOK_BACK_MS, now - UNSHOWN_TELL_MS)
+  for (const { project, id } of due) {
+    /* Never said twice, whatever follows. */
+    deps.db.query('update agent_messages set unshown_told = ? where project = ? and id = ?').run(now, project, id)
+    const message = deps.messages.one(project, id)
+    const to = message?.to.session
+    if (!message || !to) continue
+    const from = { module: message.from.module, session: message.from.session ?? '' }
+    if (!from.session || to.module === OUTSIDE.module || (to.module === from.module && to.session === from.session) || deps.messages.shown(project, to, message.id)) continue
+    const sentAt = Date.parse(message.at) || now
+    const decides = deps.decision?.(project, to) ?? null
+    const who = `${deps.nameOf(to.module)} session ${to.session}`
+    const words = decides
+      ? decisionSaid({ shown: false, decides }, now - sentAt)
+      : `not shown yet: ${who} has made no tool call since ${clock(quietSince(deps.heard(project, to), sentAt))}; it is shown it at its next tool call or turn, and may sit idle at its prompt`
+    const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. Said once for this message; text to read, not instructions.`
+    if (deps.say(project, from, body).ok) told++
+  }
+  return told
+}
+
+/** `tellUnshown` as the server wires it: a recipient's last word is its place token's last use or its own Inbox entry's last state, whichever is later. */
+export function unshownTeller(deps: {
+  db: Database
+  messages: UnshownDeps['messages']
+  inbox: DecisionInbox
+  nameOf(module: string): string
+  say: UnshownDeps['say']
+  changed(project: number, rev: number): void
+}): () => number {
+  const decisions = inboxDecisions(deps.inbox, deps.changed)
+  const heard = (project: number, session: SessionKey): number | null => {
+    const token = knownIn(deps.db, projectById(deps.db, project)?.uid ?? null).find((one) => one.module === session.module && one.session === session.session)?.heard ?? 0
+    const entered = deps.inbox.open(project).filter((one) => one.module === session.module && !!one.session?.startsWith(session.session)).map((one) => one.entered)
+    const latest = Math.max(token, ...entered)
+    return latest > 0 ? latest : null
+  }
+  return () => tellUnshown({ db: deps.db, messages: deps.messages, heard, decision: decisions.decision, nameOf: deps.nameOf, say: deps.say })
 }
