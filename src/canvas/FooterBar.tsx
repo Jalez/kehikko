@@ -184,7 +184,7 @@ export function FooterBar({
 /** The mark that says a level besides its colour. */
 function LevelMark({ level }: { level: 'normal' | 'warn' | 'critical' }) {
   if (level === 'critical') return <OctagonAlert className="text-destructive size-3 shrink-0" aria-hidden data-level="critical" />
-  if (level === 'warn') return <TriangleAlert className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden data-level="warn" />
+  if (level === 'warn') return <TriangleAlert className="size-3 shrink-0 text-amber-800 dark:text-amber-400" aria-hidden data-level="warn" />
   return null
 }
 
@@ -375,7 +375,7 @@ function FooterRun({
     >
       {face}
       {bare ? null : <span className="min-w-0 truncate">{armed ? `${item.label}?` : item.label}</span>}
-      {!bare && item.result && !armed ? <span className="text-muted-foreground/80 hidden shrink-0 @min-[380px]/container:inline">{item.result}</span> : null}
+      {!bare && item.result && !armed ? <span className="text-muted-foreground hidden shrink-0 @min-[380px]/container:inline">{item.result}</span> : null}
     </IconButton>
   )
 }

@@ -606,7 +606,9 @@ export function watchUi(win, send) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
           const el = node.element ?? null
-          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}`))
+          /* A contrast finding says its colours and ratio (axe's own words), so a run says what to change. */
+          const measured = one.id === 'color-contrast' ? (node.any?.[0]?.message ?? '') : ''
+          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}`))
         }
       }
       tell(found)

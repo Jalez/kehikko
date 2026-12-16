@@ -149,7 +149,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
         {lines.length ? (
           <ul className="space-y-1.5">
             {lines.map((one) => (
-              <li key={one.key} className={`leading-snug ${one.off ? 'opacity-70' : ''}`} data-tracker-line={one.name}>
+              <li key={one.key} className={`leading-snug ${one.off ? 'text-muted-foreground' : ''}`} data-tracker-line={one.name}>
                 <span className="font-mono">{one.name}</span>
                 <span className="text-muted-foreground"> {one.kind === 'github' ? 'GitHub' : 'GitLab'}</span>
                 {one.error ? (
