@@ -26,6 +26,7 @@ import { loadReadingFile, ReadingWriter } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
+import { cliToken, githubHtml } from './cliReads.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -581,41 +582,12 @@ export class Trackers {
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
     this.#images = {
-      token: options.images?.token ?? ((tracker, host) => this.#token(tracker, host)),
+      token: options.images?.token ?? ((tracker, host) => cliToken(this.#run, tracker, host)),
       fetch: options.images?.fetch ?? ((url, init) => fetch(url, init)),
       gitlabApi: options.images ? options.images.gitlabApi : glabBytes,
-      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => this.#githubHtml(host, repo, number),
+      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
     }
     this.#log = options.log ?? ((line) => console.log(line))
-  }
-
-  /** The person's own token for a host, from their CLI, for one request. Never stored, never sent to a page. */
-  async #token(tracker: Source['tracker'], host: string): Promise<string | null> {
-    const argv = tracker === 'github' ? ['gh', 'auth', 'token', '--hostname', host] : ['glab', 'config', 'get', 'token', '--host', host]
-    const ran = await this.#run(argv)
-    const token = ran.code === 0 ? ran.out.trim() : ''
-    return token || null
-  }
-
-  /**
-   * A GitHub item's description and comments as GitHub renders them (`body_html`), where a private
-   * repository's attachments carry their signed addresses. Read through the person's own `gh`, like
-   * every other GitHub read.
-   */
-  async #githubHtml(host: string, repo: string, number: number): Promise<string[] | null> {
-    const at = host !== 'github.com' ? ['--hostname', host] : []
-    const accept = ['-H', 'Accept: application/vnd.github.html+json']
-    const item = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}`, ...accept, '--jq', '.body_html // ""', ...at])
-    if (item.code !== 0) return null
-    const comments = await this.#run(['gh', 'api', `repos/${repo}/issues/${number}/comments?per_page=100`, ...accept, '--jq', '[.[].body_html // ""]', ...at])
-    let more: string[] = []
-    try {
-      const parsed: unknown = comments.code === 0 ? JSON.parse(comments.out) : []
-      if (Array.isArray(parsed)) more = parsed.filter((x): x is string => typeof x === 'string')
-    } catch {
-      /* the description alone */
-    }
-    return [item.out, ...more]
   }
 
   /**
