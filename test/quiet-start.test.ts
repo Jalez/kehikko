@@ -15,8 +15,8 @@ import { newerReading, registryIn, type RegistryView } from '../src/host/registr
  * whole start over plain HTTP (`test/cold-start.test.ts`), and with the real page on bee.
  */
 
-const view = (swept: number | undefined, lifecycle?: string): RegistryView =>
-  ({ swept, presences: [{ id: 'kehikot.a', lifecycle }], sweep: { dir: '', rejected: [] }, protocol: 2 }) as unknown as RegistryView
+const view = (swept: number | undefined, lifecycle?: string, boot?: string): RegistryView =>
+  ({ swept, boot, presences: [{ id: 'kehikot.a', lifecycle }], sweep: { dir: '', rejected: [] }, protocol: 2 }) as unknown as RegistryView
 
 describe('the reading the page takes', () => {
   test('is checked the same way from a look and from the news', () => {
@@ -34,6 +34,14 @@ describe('the reading the page takes', () => {
     /* An older host numbers none. */
     expect(newerReading(view(undefined), view(1))).toBe(true)
     expect(newerReading(view(4), view(undefined))).toBe(true)
+  })
+
+  test('after a host restart under the page, the new host\'s first reading is taken', () => {
+    /* The old host had swept 33 times; the new one counts from 1. Compared as numbers, the page kept its old
+       reading until the new host had swept 33 times (`dev/restart-same.drive.mjs`, #933). */
+    expect(newerReading(view(33, undefined, 'old'), view(1, undefined, 'new'))).toBe(true)
+    expect(newerReading(view(33, undefined, 'same'), view(1, undefined, 'same'))).toBe(false)
+    expect(registryIn({ ...view(1), boot: 7 })).toBe(null)
   })
 })
 
