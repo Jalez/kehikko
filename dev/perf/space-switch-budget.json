@@ -1,4 +1,557 @@
 {
   "about": "Ceilings for a switch of space whose kehikot share modules (dev/space-switch.drive.mjs, CHECK=1, run by test/space-switch.test.ts in CI's browser job and on bee): the median over the drive's switches, per engine. Each only goes down (test/space-switch-budget.test.ts holds it against main's).",
-  "budgets": []
+  "budgets": [
+    {
+      "id": "space-switch.chromium.remounted",
+      "name": "Space switch: containers on both kehikot mounted again",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "count",
+      "reading": "remounted",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "the grid keeps a container per module across kehikot; before: 2 remounted (median), every container on both mounted again on every switch"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.reloads",
+      "name": "Space switch: pages on both kehikot loaded again",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "count",
+      "reading": "reloads",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.blankMostMs",
+      "name": "Space switch: longest a module on both showed nothing",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "blankMostMs",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.shownMs",
+      "name": "Space switch: press to shown",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "shownMs",
+      "max": 1200,
+      "set": {
+        "value": 463,
+        "noise": 737,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 463 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.settledMs",
+      "name": "Space switch: press to settled",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "settledMs",
+      "max": 1200,
+      "set": {
+        "value": 455,
+        "noise": 745,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 455 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.layoutMs",
+      "name": "Space switch: style and layout on the main thread",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "layoutMs",
+      "max": 40,
+      "set": {
+        "value": 13.5,
+        "noise": 26.5,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 40,
+          "why": "measured 13.5 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium.paintMs",
+      "name": "Space switch: paint on the main thread",
+      "engine": "chromium",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "paintMs",
+      "max": 60,
+      "set": {
+        "value": 19,
+        "noise": 41,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 60,
+          "why": "measured 19 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit.remounted",
+      "name": "Space switch: containers on both kehikot mounted again",
+      "engine": "webkit",
+      "reducedMotion": false,
+      "unit": "count",
+      "reading": "remounted",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "the grid keeps a container per module across kehikot; before: 2 remounted (median), every container on both mounted again on every switch"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit.reloads",
+      "name": "Space switch: pages on both kehikot loaded again",
+      "engine": "webkit",
+      "reducedMotion": false,
+      "unit": "count",
+      "reading": "reloads",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit.blankMostMs",
+      "name": "Space switch: longest a module on both showed nothing",
+      "engine": "webkit",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "blankMostMs",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit.shownMs",
+      "name": "Space switch: press to shown",
+      "engine": "webkit",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "shownMs",
+      "max": 1200,
+      "set": {
+        "value": 543,
+        "noise": 657,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 543 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit.settledMs",
+      "name": "Space switch: press to settled",
+      "engine": "webkit",
+      "reducedMotion": false,
+      "unit": "ms",
+      "reading": "settledMs",
+      "max": 1200,
+      "set": {
+        "value": 494,
+        "noise": 706,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 494 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.remounted",
+      "name": "Space switch: containers on both kehikot mounted again",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "count",
+      "reading": "remounted",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "the grid keeps a container per module across kehikot; before: 2 remounted (median), every container on both mounted again on every switch"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.reloads",
+      "name": "Space switch: pages on both kehikot loaded again",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "count",
+      "reading": "reloads",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.blankMostMs",
+      "name": "Space switch: longest a module on both showed nothing",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "blankMostMs",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.shownMs",
+      "name": "Space switch: press to shown",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "shownMs",
+      "max": 1200,
+      "set": {
+        "value": 354,
+        "noise": 846,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 354 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.settledMs",
+      "name": "Space switch: press to settled",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "settledMs",
+      "max": 1200,
+      "set": {
+        "value": 314,
+        "noise": 886,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 314 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.layoutMs",
+      "name": "Space switch: style and layout on the main thread",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "layoutMs",
+      "max": 40,
+      "set": {
+        "value": 13.3,
+        "noise": 26.7,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 40,
+          "why": "measured 13.3 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.chromium-reduced.paintMs",
+      "name": "Space switch: paint on the main thread",
+      "engine": "chromium",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "paintMs",
+      "max": 60,
+      "set": {
+        "value": 15.4,
+        "noise": 44.6,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 60,
+          "why": "measured 15.4 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit-reduced.remounted",
+      "name": "Space switch: containers on both kehikot mounted again",
+      "engine": "webkit",
+      "reducedMotion": true,
+      "unit": "count",
+      "reading": "remounted",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "the grid keeps a container per module across kehikot; before: 2 remounted (median), every container on both mounted again on every switch"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit-reduced.reloads",
+      "name": "Space switch: pages on both kehikot loaded again",
+      "engine": "webkit",
+      "reducedMotion": true,
+      "unit": "count",
+      "reading": "reloads",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit-reduced.blankMostMs",
+      "name": "Space switch: longest a module on both showed nothing",
+      "engine": "webkit",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "blankMostMs",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0,
+          "why": "held at what it is"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit-reduced.shownMs",
+      "name": "Space switch: press to shown",
+      "engine": "webkit",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "shownMs",
+      "max": 1200,
+      "set": {
+        "value": 403,
+        "noise": 797,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 403 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    },
+    {
+      "id": "space-switch.webkit-reduced.settledMs",
+      "name": "Space switch: press to settled",
+      "engine": "webkit",
+      "reducedMotion": true,
+      "unit": "ms",
+      "reading": "settledMs",
+      "max": 1200,
+      "set": {
+        "value": 346,
+        "noise": 854,
+        "on": "2026-12-16",
+        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+      },
+      "owner": "performance/canvas-rendering",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 1200,
+          "why": "measured 346 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        }
+      ]
+    }
+  ]
 }
