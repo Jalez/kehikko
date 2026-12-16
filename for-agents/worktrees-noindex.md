@@ -1,0 +1,1 @@
+- A space's worktree is now made in `<repository>-worktrees.noindex/`, which Spotlight does not index. A worktree you make yourself (`git worktree add`, in any repository) goes under a folder whose name ends in `.noindex` too. Never move a worktree that already exists.
