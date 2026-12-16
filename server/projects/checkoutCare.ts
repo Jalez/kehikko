@@ -25,8 +25,8 @@ import { mintServerPass } from 'kehikot-module-protocol/serve'
 import { z } from 'zod'
 
 import { CARE_COUNTS, CARE_DEFAULT, CARE_SAYS, careCountOf, quietDays, type CareFolder, type CheckoutCare } from '../../src/shared/checkoutCare.ts'
-import { mergedWorktrees, spaceWorktrees, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
-import { changeOn, clearWorktrees, keptLines, removedCount, type ClearDeps, type Cleared } from './finishWorktrees.ts'
+import { spaceWorktrees, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
+import { changeOn, clearWorktrees, keptLines, removedCount, type ClearDeps } from './finishWorktrees.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
@@ -46,8 +46,7 @@ import { spaceTree } from './spaces.ts'
  * person's Finish, an agent's `finish_space` (`finishBy`), Finish on a quiet line — first removes the ones that are
  * safe through `clearWorktrees` (`finishWorktrees.ts`, the one place this host removes a worktree) and is refused,
  * with each one left said, while any holds work. Spaces finished before that rule are swept the same way only on a
- * press: `tidy_worktrees`, or the Inbox offer the person accepts (`offerTidy`); never on a timer. A worktree whose
- * pull request is merged and that no conversation is in goes when the tracker reading that says so lands (`clearMerged`).
+ * press: `tidy_worktrees`, or the Inbox offer the person accepts (`offerTidy`); never on a timer.
  *
  * Any other folder goes only through the ONE module that provides `checkouts.keeper` (protocol 2.127.0), asked as
  * this host's own (`vouchHost`) and only on the person's press: Remove on the Inbox line of quiet work, or clearing
@@ -421,31 +420,6 @@ export class CheckoutCareDesk {
       : await clearWorktrees([...seen.values()], this.deps.clearing(project.path))
     for (const one of cleared) this.deps.log?.(`kehikko: worktree ${one.folder} ${one.outcome === 'removed' ? 'removed' : `kept: ${one.said}`}`)
     return { cleared, unread }
-  }
-
-  readonly #clearingMerged = new Set<number>()
-
-  /**
-   * As soon as a tracker reading lands: every worktree of the project whose branch's pull request is merged and that no
-   * live conversation works in (`mergedWorktrees`), removed with its local branch when `clearWorktrees` finds it safe.
-   * Not on a timer and with no press: the reading landing is the news that work merged. A space whose worktree went
-   * gets a fresh one from `my_worktree` the next time it changes files. One run per project at a time.
-   */
-  async clearMerged(projectId: number): Promise<Cleared[]> {
-    const project = this.deps.projectById(projectId)
-    if (!known(project) || this.#clearingMerged.has(project.id)) return []
-    this.#clearingMerged.add(project.id)
-    try {
-      const facts = await this.deps.worktreesOf(project).catch(() => null)
-      const merged = facts ? mergedWorktrees(facts) : []
-      if (!merged.length) return []
-      const cleared = await clearWorktrees(merged, this.deps.clearing(project.path))
-      for (const one of cleared) this.deps.log?.(`kehikko: merged worktree ${one.folder} ${one.outcome === 'removed' ? 'removed' : `kept: ${one.said}`}`)
-      if (removedCount(cleared)) this.sweepProject(project)
-      return cleared
-    } finally {
-      this.#clearingMerged.delete(project.id)
-    }
   }
 
   /** Clear a space's worktrees before it is finished: said removed, or the refusal with each one left. */

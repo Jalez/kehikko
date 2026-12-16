@@ -14,6 +14,7 @@ import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, readCare } from './projects/checkoutCare.ts'
+import { MergedWorktrees } from './projects/clearMerged.ts'
 import { pullOf } from './projects/finishWorktrees.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
@@ -499,7 +500,7 @@ const jobSteps = new JobSteps({ changed: () => wakes.stepsChanged() })
 let tellNews: (project: number, place: { epic: string; parts?: string[] }, body: string) => void = () => {}
 /* The notice board's desk, below, for the same reason: what a reading says closed ends the notices about it. */
 let noticesOnRead: (project: number) => void = () => {}
-/* Finish's desk, below: a reading that says a pull request merged removes its worktree when that is safe (`clearMerged`). */
+/* Finish's desk, below: a reading that says a pull request merged removes its worktree when that is safe (`clearMerged.ts`). */
 let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
@@ -2631,7 +2632,15 @@ const checkoutCare = checkoutCareDesk({
   news: (project) => wakes.epicsChanged(project),
   log: (line) => console.log(line),
 })
-mergedOnRead = (project) => void checkoutCare.clearMerged(project).catch(() => {})
+/* A worktree whose pull request merged goes when the reading that says so lands (`clearMerged.ts`). */
+const mergedWorktrees = new MergedWorktrees({
+  projectById: (id) => projectById(db, id),
+  worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
+  clearing: (root) => ({ git: runOwnGit, pull: pullOf(runQuietly, () => trackers.rowsHeld(root)) }),
+  removed: (project) => checkoutCare.sweepProject(project),
+  log: (line) => console.log(line),
+})
+mergedOnRead = (project) => void mergedWorktrees.clear(project).catch(() => {})
 /* The quiet folders, looked at on start and every six hours. */
 setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
 setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
