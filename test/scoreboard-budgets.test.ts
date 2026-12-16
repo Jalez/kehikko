@@ -1,0 +1,138 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+// @ts-expect-error a plain .mjs script, no types
+import { board, judge, loadBudgets, ratchet, withBoard } from '../dev/scoreboard/budgets.mjs'
+// @ts-expect-error a plain .mjs script, no types
+import { wall } from '../dev/scoreboard/ciWall.mjs'
+// @ts-expect-error a plain .mjs script, no types
+import { loopHolds } from '../dev/perf/stats.mjs'
+import { duplicateLines, largeFiles, measure, significant } from '../dev/scoreboard/static.ts'
+
+/**
+ * The scoreboard's budgets (`dev/scoreboard/budgets.json`, docs/scoreboard.md "Budgets: only down"): this checkout is
+ * within every budget read from the checkout itself, the board says the list, and the rules that keep a budget only
+ * going down. What a runner measures is judged in `scoreboard-gate.yml`; the list against its base in `test.yml`.
+ */
+
+const budget = (over: Record<string, unknown> = {}) => ({ id: 'x', name: 'X', unit: 'ms', source: 'static', reading: 'x', max: 10, history: [{ on: 'd', max: 10 }], owner: 'O', ...over })
+const list = (budgets: unknown[], files: Record<string, number> = {}) => ({ fileLimitKb: 64, budgets, files })
+
+describe('this checkout', () => {
+  test('is within every budget it holds itself: file sizes, copies, UI violations allowed, tokens to agents', () => {
+    const verdict = judge(loadBudgets(), 'static', measure())
+    expect(verdict.rows.filter((row: { verdict: string }) => row.verdict !== 'within').map((row: { id: string; value: number; max: number }) => `${row.id}: ${row.value} > ${row.max}`)).toEqual([])
+    expect(verdict.rows.length).toBeGreaterThanOrEqual(5)
+  })
+
+  test('the board in docs/scoreboard.md is budgets.json (node dev/scoreboard/budgets.mjs board)', () => {
+    const text = readFileSync(join(import.meta.dir, '..', 'docs', 'scoreboard.md'), 'utf8')
+    expect(withBoard(text, loadBudgets())).toBe(text)
+  })
+
+  test('every budget is its own history’s last line, and every number Root named has one', () => {
+    const budgets = loadBudgets()
+    expect(ratchet(budgets, budgets)).toEqual([])
+    const readings = new Set(budgets.budgets.map((one: { reading: string }) => one.reading))
+    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
+  })
+})
+
+describe('judge', () => {
+  test('over its max fails, at it passes, and a budget nobody measured fails too', () => {
+    const budgets = list([budget(), budget({ id: 'y', reading: 'y' }), budget({ id: 'z', reading: 'z' })])
+    const { rows, over } = judge(budgets, 'static', { x: 10, y: 10.5 })
+    expect(rows.map((row: { verdict: string }) => row.verdict)).toEqual(['within', 'over', 'unmeasured'])
+    expect(over).toBe(2)
+  })
+
+  test('only its own source', () => {
+    expect(judge(list([budget({ source: 'bench' })]), 'static', {}).rows).toEqual([])
+  })
+
+  test('a listed file is held at its ceiling; any other at the limit', () => {
+    const budgets = list([], { 'big.ts': 70_000 })
+    const files = (measured: Record<string, number>) => judge(budgets, 'static', { files: measured }).rows.map((row: { id: string }) => row.id)
+    expect(files({ 'big.ts': 70_000 })).toEqual([])
+    expect(files({ 'big.ts': 70_001 })).toEqual(['file:big.ts'])
+    expect(files({ 'new.ts': 64 * 1024 + 1 })).toEqual(['file:new.ts'])
+  })
+})
+
+describe('ratchet: a budget only goes down', () => {
+  test('lowered with a line of history passes', () => {
+    expect(ratchet(list([budget()]), list([budget({ max: 8, history: [{ max: 10 }, { max: 8 }] })]))).toEqual([])
+  })
+
+  test('raised, removed, re-pointed, or a max its history does not say: each refused', () => {
+    expect(ratchet(list([budget()]), list([budget({ max: 11, history: [{ max: 10 }, { max: 11 }] })]))[0]).toContain('only goes down')
+    expect(ratchet(list([budget()]), list([]))[0]).toContain('removed')
+    expect(ratchet(list([budget()]), list([budget({ reading: 'other' })]))[0]).toContain('now measures')
+    expect(ratchet(list([budget()]), list([budget({ max: 8 })]))[0]).toContain('history')
+  })
+
+  test('a file’s ceiling only goes down, and no file is added to the list', () => {
+    expect(ratchet(list([], { a: 100 }), list([], { a: 90 }))).toEqual([])
+    expect(ratchet(list([], { a: 100 }), list([], {}))).toEqual([])
+    expect(ratchet(list([], { a: 100 }), list([], { a: 101 }))[0]).toContain('only goes down')
+    expect(ratchet(list([], {}), list([], { b: 1 }))[0]).toContain('added')
+    expect(ratchet({ ...list([]), fileLimitKb: 64 }, { ...list([]), fileLimitKb: 65 })[0]).toContain('fileLimitKb')
+  })
+
+  test('a new budget may be added', () => {
+    expect(ratchet(list([]), list([budget()]))).toEqual([])
+  })
+})
+
+describe('the board', () => {
+  test('each budget with its trend, oldest first', () => {
+    const text = board(list([budget({ max: 8, history: [{ max: 10 }, { max: 8 }] })]))
+    expect(text).toContain('| X | 8 ms | 10 → 8 |')
+  })
+})
+
+describe('the static readings', () => {
+  test('a copy: a run of eight significant lines found twice counts its lines in both places', () => {
+    const block = Array.from({ length: 8 }, (_, n) => `const value${n} = compute(${n})`).join('\n')
+    const files = new Map([
+      ['a.ts', `${block}\nconst onlyHere = 1`],
+      ['b.ts', `// a comment\n${block.split('\n').join('\n\n')}`],
+      ['c.ts', block.split('\n').slice(0, 7).join('\n')],
+    ])
+    expect(duplicateLines(files)).toEqual({ lines: 16, byFile: { 'a.ts': 8, 'b.ts': 8 } })
+  })
+
+  test('comments, imports, blank lines and lone brackets are not compared', () => {
+    expect(['', '  // x', ' * y', "import { a } from 'b'", '});', 'return a + b'].map(significant)).toEqual([null, null, null, null, null, 'return a + b'])
+  })
+
+  test('large files: over the limit, lock files and fixtures left out', () => {
+    expect(largeFiles(['a.ts', 'bun.lock', 'test/fixtures/x.json', 'b.ts'], 100, (path) => (path === 'b.ts' ? 50 : 200))).toEqual({ 'a.ts': 200 })
+  })
+})
+
+describe('the runner’s readings', () => {
+  test('event-loop holds: each line, and the ones it held back', () => {
+    const log = [
+      'kehikko: the event loop was held for 240 ms at 5 ms — last doing: a (heap 2 → 1 MB) (and 3 more since the last line)',
+      'other line',
+      'kehikko: the event loop was held for 120 ms at 9 ms (main thread ran 100 ms of it) — last doing: b',
+    ].join('\n')
+    expect(loopHolds(log)).toEqual({ count: 5, worstMs: 240 })
+    expect(loopHolds('')).toEqual({ count: 0, worstMs: 0 })
+  })
+
+  test('CI wall time: the median of main’s successful ci runs, and each commit from its first workflow to its last', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 16, 0, minute)).toISOString()
+    const run = (sha: string, path: string, from: number, to: number, conclusion = 'success') => ({ head_sha: sha, path, run_started_at: at(from), updated_at: at(to), conclusion })
+    const runs = [
+      run('c', '.github/workflows/ci.yml', 0, 20),
+      run('c', '.github/workflows/scoreboard-gate.yml', 0, 25),
+      run('b', '.github/workflows/ci.yml', 0, 10),
+      run('a', '.github/workflows/ci.yml', 0, 12),
+      run('z', '.github/workflows/ci.yml', 0, 99, 'failure'),
+    ]
+    expect(wall(runs)).toMatchObject({ ciWallMin: 12, gatesWallMin: 12, runs: 3 })
+  })
+})

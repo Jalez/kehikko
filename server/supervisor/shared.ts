@@ -78,7 +78,8 @@ export type Spawned = { ok: true; child: Child; input: Readable; output: Writabl
 /**
  * Start the module host: `run`'s script and args, in its own process group, its env as a module's
  * (`moduleEnv`) with `KEHIKOT_MODULE_HOST=stdio`, stdin and stdout piped to the host, stderr to its log.
- * Pipes, not a socket: an idle socket costs a Bun loop ~75 wakes a minute at each end, a pipe none.
+ * Pipes, not a socket: an idle socket costs a Bun loop ~75 wakes a minute at each end, a pipe none
+ * (upstream: https://github.com/oven-sh/bun/issues/50825).
  */
 export function spawnModuleHost(run: Runnable, exited: (code: number | null) => void): Spawned {
   try {
@@ -295,4 +296,14 @@ export class SharedRuntime {
     this.#log(`kehikko: the module host ended${code === null ? '' : ` (exit code ${code})`}; ${held.length} module(s) in it count as exited, and the next one starts in ${wait} ms at the earliest`)
     for (const worker of held) worker.ended(1)
   }
+}
+
+/**
+ * Where a module the host started runs, as its start line says it: its own pid, or, for a Worker, the
+ * module host's. The first Worker starts before the module host has booted, when that pid is not known
+ * yet (it was logged as "pid 0"); the module host's own line, next, names it.
+ */
+export function whereItRuns(child: Pick<Child, 'pid' | 'shared'>): string {
+  if (!child.shared) return `pid ${child.pid}`
+  return child.pid ? `a Worker in the module host, pid ${child.pid}` : 'a Worker in the module host, which is starting'
 }

@@ -40,7 +40,6 @@
   {"file":"src/canvas/ModuleFrame.tsx","lines":681},
   {"file":"src/canvas/Intro.tsx","lines":679},
   {"file":"src/canvas/Tools.tsx","lines":671},
-  {"file":"server/agents/agentSync.ts","lines":649},
   {"file":"server/modules/development.ts","lines":643},
   {"file":"server/modules/versionRuns.ts","lines":635},
   {"file":"src/canvas/ReleaseNotes.tsx","lines":635},

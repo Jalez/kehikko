@@ -45,7 +45,7 @@ export function Start({
         <Play className="size-3" />
         {running ? 'starting…' : 'start it'}
       </Button>
-      {said ? <p className="text-muted-foreground max-w-[46ch] text-xs leading-relaxed">{said}</p> : null}
+      {said ? <p data-reading="" className="text-muted-foreground max-w-[46ch] text-xs leading-relaxed">{said}</p> : null}
       {printed.length ? (
         <pre className="bg-muted text-muted-foreground max-h-28 w-full max-w-[64ch] overflow-x-hidden overflow-y-auto rounded px-2 py-1.5 text-left font-mono text-[11px] leading-snug break-all whitespace-pre-wrap">
           {printed.join('\n')}

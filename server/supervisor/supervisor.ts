@@ -2,6 +2,7 @@ import { buildStamp } from 'kehikot-module-protocol'
 import { fetchManifest, type Presence } from '../modules/discover.ts'
 import { nameFromId } from '../../src/shared/skills.ts'
 import type { Nursery, Startable } from '../modules/launch.ts'
+import { whereItRuns } from './shared.ts'
 import {
   endedTooOftenLine,
   EXIT_RESTARTS_WINDOW_MS,
@@ -400,7 +401,7 @@ export class Supervisor<V extends Seen = Seen> {
     }
     const ran = this.#deps.processes.run(id, can.run)
     if (!ran.ok || !ran.child) return
-    this.#log(`kehikko: started ${id} at ${can.run.url} — ${why} (pid ${ran.child.pid})`)
+    this.#log(`kehikko: started ${id} at ${can.run.url} — ${why} (${whereItRuns(ran.child)})`)
     /* The copy as it is starts now; whether a newer release is out is asked
        beside it, never before it. See `releaseWait.ts`. */
     const place = this.#deps.installedPlace(id)

@@ -7,7 +7,7 @@ import { bundleArchiveName, bundleRunScript, checksumLine, sha256, writeTarGz, t
 
 import { installDesk } from '../server/modules/installs.ts'
 import { Job } from '../server/base/jobSteps.ts'
-import { bundleDesk, INCOMING, isBundle, PREVIOUS, type BundleDeps } from '../server/modules/moduleBundles.ts'
+import { BUNDLE_WAIT_MS, bundleDesk, INCOMING, isBundle, PREVIOUS, type BundleDeps } from '../server/modules/moduleBundles.ts'
 import type { Official } from '../server/modules/official.ts'
 import { readCheckout, update } from '../server/modules/updates.ts'
 import type { Place } from '../server/modules/updatePlaces.ts'
@@ -332,6 +332,82 @@ describe('reading and updating an installed bundle', () => {
     expect(done.swapped?.from).toBe('v1.0.0')
     expect(done.swapped?.to).toBe('v1.1.0')
     expect(readFileSync(join(root, ID, 'serve.ts'), 'utf8')).toBe('console.log("1.1.0")')
+  })
+
+  /* H6: a release's tag is out minutes before its bundle. Read in that gap, an update installed a git
+     checkout, which then ran as its own process instead of in the module host. */
+  test('a release whose bundle is not up yet is waited for, not installed from git, and swapped in once it is', async () => {
+    const root = fresh()
+    const releases: Record<string, { archive?: Uint8Array }> = { 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': {} }
+    const gh = github(releases)
+    await installed(root, gh, 'v1.0.0')
+    let at = 1_000_000
+    const copies: string[] = []
+    const place: Place = {
+      id: ID,
+      name: 'Sample',
+      dir: join(root, ID),
+      bundles: desk(root, gh, { now: () => at }),
+      gitCopy: async (_place, tag) => (copies.push(tag), { ok: false, why: 'not in this test' }),
+    }
+    let stopped = 0
+    await readCheckout(place, true)
+    const waited = await update(place, undefined, { merged: () => void (stopped += 1) })
+    expect(waited.ok).toBe(true)
+    if (!waited.ok) return
+    expect(waited.swapped).toBeUndefined()
+    expect(copies).toEqual([])
+    expect(stopped).toBe(0)
+    expect(readFileSync(join(root, ID, 'serve.ts'), 'utf8')).toBe('console.log("1.0.0")')
+
+    /* Its bundle is uploaded 20 minutes later: the next look swaps it in. */
+    at += 20 * 60_000
+    releases['v1.1.0']!.archive = archiveOf('1.1.0')
+    await readCheckout(place, true)
+    const swapped = await update(place, undefined, { merged: () => void (stopped += 1) })
+    expect(swapped.ok).toBe(true)
+    if (!swapped.ok) return
+    expect(swapped.swapped?.to).toBe('v1.1.0')
+    expect(copies).toEqual([])
+    expect(readFileSync(join(root, ID, 'serve.ts'), 'utf8')).toBe('console.log("1.1.0")')
+  })
+
+  test('a release that still has no bundle after the wait goes the git way, as before', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': {} })
+    await installed(root, gh, 'v1.0.0')
+    let at = 1_000_000
+    const copies: string[] = []
+    const place: Place = {
+      id: ID,
+      name: 'Sample',
+      dir: join(root, ID),
+      bundles: desk(root, gh, { now: () => at }),
+      gitCopy: async (_place, tag) => (copies.push(tag), { ok: false, why: 'not in this test' }),
+    }
+    await readCheckout(place, true)
+    expect((await update(place, undefined, {})).ok).toBe(true)
+    at += BUNDLE_WAIT_MS - 1
+    expect((await update(place, undefined, {})).ok).toBe(true)
+    expect(copies).toEqual([])
+    at += 1
+    const done = await update(place, undefined, {})
+    expect(copies).toEqual(['v1.1.0'])
+    expect(done.ok).toBe(false)
+  })
+
+  test('the wait is per release, from the first time it was found with none', () => {
+    const root = fresh()
+    let at = 0
+    const d = desk(root, github({}), { now: () => at })
+    const source = { id: ID, repo: REPO }
+    expect(d.waitsForBundle(source, 'v1.1.0')).toBe(true)
+    at = BUNDLE_WAIT_MS - 1
+    expect(d.waitsForBundle(source, 'v1.1.0')).toBe(true)
+    expect(d.waitsForBundle(source, 'v1.2.0')).toBe(true)
+    at = BUNDLE_WAIT_MS
+    expect(d.waitsForBundle(source, 'v1.1.0')).toBe(false)
+    expect(d.waitsForBundle(source, 'v1.2.0')).toBe(true)
   })
 
   test('a bundle that fails its checks is not swapped in, and the running version is untouched', async () => {

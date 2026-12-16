@@ -12,6 +12,7 @@ import {
   type ConversationPlace,
   type InboxAdoptResult,
   type ServiceProvider,
+  type SpaceNode,
 } from 'kehikot-module-protocol'
 
 import { callModule } from './agentSession.ts'
@@ -30,6 +31,8 @@ import {
 import { isHostQuestion } from '../../src/shared/hostIds.ts'
 import { TRACKER_NOTICES_MODULE, type Seen } from '../../src/shared/trackerNotices.ts'
 import { kehikkoOfSpace, NO_SPACES, type SpaceKehikot } from '../../src/shared/spaceKehikot.ts'
+import { spaceNamed, spaceOfNamed } from '../../src/shared/spaceAddress.ts'
+import { positional } from '../../src/shared/spaceHeld.ts'
 
 /**
  * Adopting a tracker item no space names, and the conversations that worked on it (protocol 2.88.0).
@@ -76,6 +79,8 @@ export interface AdoptionDeps {
   pathOf(project: number): string | null
   /** The project's epics, with their parts, refs and the repository their file names. */
   epics(root: string): (EpicForAdoption & { parts: { id: string; name: string }[] })[]
+  /** The project's tree of spaces (`spaceTreeView`): where a space is found, at any depth, with or without an epic record. */
+  tree?(root: string): readonly SpaceNode[]
   /** The tracker reading's rows for the project now. */
   rows(root: string): readonly RowForAdoption[]
   /** Write or take back a ref (`editEpicRef`). */
@@ -366,9 +371,17 @@ export class Adoption {
     const seen = this.#item(project, module, id)
     if (!seen) return declined(ADOPTION_SAYS.noItem, 'no-such-item')
     const epics = this.deps.epics(root)
+    /*
+     * The space is found in the tree, at any depth, by its path or by its epic and parts (as held, or by position): a
+     * space moved up from a part has no epic record of its own, and holds that part of its old epic. Its refs are kept
+     * at that holding key.
+     */
+    const tree = this.deps.tree?.(root) ?? []
+    const named = tree.length ? spaceOfNamed(tree, epic, parts, space) : null
+    if (named) ({ epic, parts } = named)
     const target = epics.find((one) => one.epic === epic)
-    if (!target) return declined(`This project has no space ${epic}.`)
-    const into = space && space.length ? [...space] : null
+    if (!target) return declined(`This project has no space ${space && space.length ? space.join('/') : epic}.`)
+    const into = space && space.length ? [...space] : named && !positional(tree, named.ids) ? named.ids : null
     const written = this.deps.editRef(root, epic, seen.ref, parts, true)
     if (written.outcome === 'declined') return declined(written.why)
 
@@ -376,7 +389,7 @@ export class Adoption {
     const placedIn = into ?? (parts.length === 1 ? [epic, parts[0]!] : [epic])
     /* A conversation's place says its space by position, with the path kept (`conversationPlaceAt`'s rule): never the holding key. */
     const at = this.#at(project, null, placedIn)?.key ?? kehikko
-    const to: ConversationPlace = into ? { ...epicPartsOf(into), kehikko: at, ...(into.length > 1 ? { space: into } : {}) } : { epic, parts: [...parts], kehikko: at }
+    const to: ConversationPlace = into ? { ...epicPartsOf(into), kehikko: at, ...(into.length > 1 || !positional(tree, into) ? { space: into } : {}) } : { epic, parts: [...parts], kehikko: at }
     const { found } = await this.#candidates(root, seen, this.#limit('findMs') + 500)
     const brought: Brought[] = []
     const bring = async (one: { module: string; session: string; title: string; program: string }) => {
@@ -396,8 +409,10 @@ export class Adoption {
     await Promise.all(sure.map((one) => bring(one)))
     for (const one of found) if (elsewhere(one, to) && (confidentMatch(one.match) || also.includes(one.session))) brought.push({ module: one.module, program: one.program, session: one.session, title: one.title, outcome: 'elsewhere', to })
 
-    const partNames = parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
-    const said = adoptedSaid(target.title, partNames, brought.filter((one) => one.title !== ''))
+    /* Said by the space's own names where the tree has it: a moved space is not its old epic's part. */
+    const names = named ? spaceNames(tree, named.ids) : null
+    const partNames = names ? [] : parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
+    const said = adoptedSaid(names ? names.join(' › ') : target.title, partNames, brought.filter((one) => one.title !== ''))
     this.#keep(project, id, { kind: 'adopt', ref: seen.ref, epic, parts: [...parts], brought, said, undone: false })
     this.deps.changed(project)
     return {
@@ -523,3 +538,8 @@ function ranked(found: readonly Candidate[]): Candidate[] {
   return [...found].sort((a, b) => rank(a) - rank(b) || b.lastActive - a.lastActive).slice(0, 20)
 }
 
+/** The names of the spaces along a path, root first; null when the tree does not have it. */
+function spaceNames(tree: readonly SpaceNode[], ids: readonly string[]): string[] | null {
+  const found = spaceNamed(tree, { ids })
+  return found.ok && found.path.length ? found.path.map((step) => step.name ?? step.id) : null
+}
