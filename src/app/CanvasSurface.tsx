@@ -141,7 +141,7 @@ export function CanvasSurface({
        */}
       {/* `data-canvas`: the kehikko's area, which every container lies inside and which never clips one
           (`kehikko-fits` and `lint:no-clip-on-canvas`, docs/ui-rules.md). */}
-      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto" data-canvas="">
+      <main ref={surface} data-focus-home="" tabIndex={-1} className="relative min-h-0 flex-1 overflow-auto outline-none" data-canvas="">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}
         {project?.missing ? (
