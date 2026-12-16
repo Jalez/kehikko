@@ -36,6 +36,7 @@ export const RULES = [
   'header-one-row',
   'header-not-clipped',
   'header-no-overlap',
+  'folded-least-height',
   'menu-no-layout-shift',
   'focus-not-lost',
   'no-canvas-tint',
@@ -484,6 +485,14 @@ export function checkUi(doc, options = {}) {
         if (w > 1 && h > 1) said('header-no-overlap', parts[j], `overlaps ${where(parts[i])} by ${Math.round(w)}×${Math.round(h)}`)
       }
     }
+  }
+
+  /* folded-least-height: a folded container is at least 24 px a row it keeps, so its header holds its 24 px controls. */
+  for (const box of each('[data-module][data-fold]')) {
+    if (!shown(box)) continue
+    const rows = Number(box.getAttribute('data-fold')) === 2 ? 2 : 1
+    const tall = box.getBoundingClientRect().height
+    if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
   }
   return out
 }

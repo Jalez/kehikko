@@ -96,20 +96,15 @@ import { IconButton } from './IconButton.tsx'
  * the-session caveat is shown to both without exception.
  */
 
-/** The control on the container header. It opens the window below. */
-export function ToolsMark({
-  agent,
-  name,
-  about = 'module',
-  onOpen,
-}: {
-  /** What the sweep read from the agent's configuration. `undefined` draws nothing. */
-  agent: AgentAwareness | undefined
-  name: string
-  /** Whose door: a module's, or the host's own. Only the wording differs. */
-  about?: 'module' | 'host'
-  onOpen(): void
-}) {
+/**
+ * What the plug says about a door: its name (`title`), the sentence under it (`label`) and whether it is loud.
+ * Null: no door, nothing drawn. Shared by the plug and the bar's "⋯" row for the host's own door (`host/barFold.ts`).
+ */
+export function toolsSaid(
+  agent: AgentAwareness | undefined,
+  name: string,
+  about: 'module' | 'host' = 'module',
+): { wrong: boolean; title: string; label: string } | null {
   if (!agent || agent.kind === 'none') return null
 
   const wrong = agent.kind !== 'told'
@@ -125,20 +120,40 @@ export function ToolsMark({
           : agent.kind === 'refused'
             ? agent.why
             : `${name}'s tools are connected, as "${agent.as}". Open this to see what it offers, or to disconnect it.`
+  const title =
+    agent.kind === 'untold'
+      ? 'tools not known to any agent'
+      : agent.kind === 'elsewhere'
+        ? 'tools configured elsewhere'
+        : agent.kind === 'renamed'
+          ? 'tools connected under an old name'
+          : agent.kind === 'refused'
+            ? 'tools not connected: the name is taken'
+            : 'tools, connected'
+  return { wrong, title, label }
+}
+
+/** The control on the container header. It opens the window below. */
+export function ToolsMark({
+  agent,
+  name,
+  about = 'module',
+  onOpen,
+}: {
+  /** What the sweep read from the agent's configuration. `undefined` draws nothing. */
+  agent: AgentAwareness | undefined
+  name: string
+  /** Whose door: a module's, or the host's own. Only the wording differs. */
+  about?: 'module' | 'host'
+  onOpen(): void
+}) {
+  const said = toolsSaid(agent, name, about)
+  if (!said) return null
+  const { wrong, label, title } = said
 
   return (
     <IconButton
-      label={
-          agent.kind === 'untold'
-            ? 'tools not known to any agent'
-            : agent.kind === 'elsewhere'
-              ? 'tools configured elsewhere'
-              : agent.kind === 'renamed'
-                ? 'tools connected under an old name'
-                : agent.kind === 'refused'
-                  ? 'tools not connected: the name is taken'
-                  : 'tools, connected'
-        }
+      label={title}
       about={label}
       side="bottom"
       /* `pointer-events-auto` explicitly. The container is `pointer-events-none` so

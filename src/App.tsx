@@ -105,6 +105,9 @@ import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
 import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
+/** What the grid reports while the canvas is one column: drawn, never written. */
+const ignoreLayout = () => {}
+
 /**
  * The canvas.
  *
@@ -327,6 +330,8 @@ export function App() {
    * conversion that gives a module the height it actually asked for.
    */
   const rowHeight = useMemo(() => rowHeightFor({ room, gap: MARGIN[1] }), [room])
+  /* The row height and gap a fold's least height is counted in (`foldedRowsAt`, gh#847). */
+  const rowsAt = useMemo(() => ({ rowHeight, gap: MARGIN[1] }), [rowHeight])
 
   /* The kehikot, from the server and back: the first read, the writes, the open kehikko and project
      remembered and reported, and the stream of news. See `app/useCanvases.ts`. */
@@ -1063,7 +1068,7 @@ export function App() {
   const containers = placements
 
   /* A fold's glide, and the arrangement as the grid is given it with how tall each container may become: `app/useLaid.ts`. */
-  const laid = useLaid({ openId, containers, glide, pulling })
+  const { laid, stacked } = useLaid({ openId, containers, glide, pulling, rowsAt, width })
   const placed = placements.map((p) => p.i)
 
   /* Where a new container landed, ringed and brought into view: `useArrivals` in `app/landed.ts`. */
@@ -1355,7 +1360,8 @@ export function App() {
         gliding={gliding}
         laid={laid}
         rowHeight={rowHeight}
-        onLayoutChange={onLayoutChange}
+        /* One column on a narrow canvas is only drawn (`useLaid`): what the grid reports then is not the arrangement. */
+        onLayoutChange={stacked ? ignoreLayout : onLayoutChange}
         gestures={gestures}
         containers={containers}
         framings={framings}

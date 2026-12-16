@@ -17,6 +17,7 @@ import { StepList } from './StepProgress.tsx'
 import { IconButton } from './IconButton.tsx'
 import { UpdatesProvider, useUpdates, type UpdatesEngine } from './useUpdatesEngine.tsx'
 import { AppRow, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
+import { backTo, FoldAnchor, type FoldedAt } from './BarFold.tsx'
 
 /* The engine (`useUpdatesEngine.tsx`), one update row (`UpdateRow.tsx`) and each module's update in the
    module list (`ModuleUpdates.tsx`) are beside this file, and kept importable from here. */
@@ -107,9 +108,9 @@ export { changeSaid, ModuleUpdateDetail, ModuleUpdatesBar, ModuleVersionLine, up
  */
 
 /** The Updates menu: the page's engine when there is one, else one of its own (a test that draws it alone). */
-function UpdatesNow({ markMs, disarmMs }: { markMs?: number; disarmMs?: number } = {}) {
+function UpdatesNow({ markMs, disarmMs, folded }: { markMs?: number; disarmMs?: number; folded?: FoldedAt } = {}) {
   const shared = useUpdates()
-  if (shared) return <UpdatesMenu engine={shared} />
+  if (shared) return <UpdatesMenu engine={shared} folded={folded} />
   return (
     <UpdatesProvider {...(markMs !== undefined ? { markMs } : {})} {...(disarmMs !== undefined ? { disarmMs } : {})}>
       <UpdatesFromContext />
@@ -121,16 +122,21 @@ function UpdatesFromContext() {
   return <UpdatesMenu engine={useUpdates()!} />
 }
 
-function UpdatesMenu({ engine }: { engine: UpdatesEngine }) {
+/**
+ * `folded`: the window is narrow and the bar's "⋯" holds Updates (`host/barFold.ts`): no button here, the panel
+ * opens from the "⋯" row, placed under the "⋯", and gives the keyboard back to it.
+ */
+function UpdatesMenu({ engine, folded }: { engine: UpdatesEngine; folded?: FoldedAt | undefined }) {
   const { open, onOpenChange, restarting, notesOpen, status, check, setAuto, autoTrouble, appOne, held, restartPastHold, applyApp, checkAll, notes, phase, cancel, moved, movedOpen, setMovedOpen } = engine
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <UpdatesTrigger engine={engine} />
+      {folded ? <FoldAnchor /> : <UpdatesTrigger engine={engine} />}
 
       <PopoverContent
         align="end"
         side="bottom"
         aria-label="Updates"
+        {...(folded ? { onCloseAutoFocus: backTo(folded) } : {})}
         className="updates-panel flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-[22rem] flex-col p-0"
         /* The release-notes dialog is outside this panel: the panel stays
            open behind it, so focus has its button to come back to. */

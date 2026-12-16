@@ -1,4 +1,4 @@
-import { CANVAS_ROWS, COLUMNS } from './fit.ts'
+import { CANVAS_ROWS, COLUMNS, rowsHolding } from './fit.ts'
 
 /**
  * A column is a fixed height budget, and growing a container spends it.
@@ -126,9 +126,33 @@ export const FOLDED_ROWS = 2
  */
 export const FOLDED_TWO_ROWS = 4
 
-/** How tall this container is drawn while folded: one row's height, or two. */
-export function foldedHeight(box: Pick<Wished, 'foldRows'>): number {
-  return box.foldRows === 2 ? FOLDED_TWO_ROWS : FOLDED_ROWS
+/**
+ * The least a folded container is drawn, in pixels, a row at a time: its header's controls are 24 pixels
+ * (`size-6`), and a header shorter than them pushed every control out of it — the 13-pixel folded header
+ * WebKit drew on a 700-pixel window, where a row is under three pixels (gh#847). A two-row fold is twice it.
+ */
+export const FOLDED_LEAST_PX = 24
+
+/** The row height the canvas draws with, and the gap between rows (`rowHeightFor` in `fit.ts`). */
+export interface RowsAt {
+  rowHeight: number
+  gap: number
+}
+
+/**
+ * How many rows a fold is drawn at: `FOLDED_ROWS` (or `FOLDED_TWO_ROWS`), and on a canvas whose rows are short,
+ * as many as hold `FOLDED_LEAST_PX` (twice that for two rows) — at least max(2 rows, 24 px). Still a count: the
+ * row height is the window's (`fit.ts`), never the arrangement's, so nothing here can feed back into it.
+ */
+export function foldedRowsAt(at: RowsAt | undefined, foldRows: 1 | 2 | undefined = 1): number {
+  const rows = foldRows === 2 ? FOLDED_TWO_ROWS : FOLDED_ROWS
+  if (!at) return rows
+  return Math.max(rows, rowsHolding(FOLDED_LEAST_PX * (foldRows === 2 ? 2 : 1), at.rowHeight, at.gap))
+}
+
+/** How tall this container is drawn while folded: one row's height, or two — at least 24 pixels a row where `at` is known. */
+export function foldedHeight(box: Pick<Wished, 'foldRows'>, at?: RowsAt): number {
+  return foldedRowsAt(at, box.foldRows)
 }
 
 /**
@@ -300,12 +324,14 @@ export function granted(
   boxes: readonly Wished[],
   rows = CANVAS_ROWS,
   floor = SQUEEZED_ROWS,
+  /** The row height drawn, where it is known (the page): a fold is then at least 24 pixels (`foldedRowsAt`). */
+  at?: RowsAt,
 ): Map<string, number> {
   /* What each container asks of the column. A wish is bounded here rather than
      trusted: a wish of no rows is a container deleted by a rounding error, and
      a wish past the canvas is simply "as much as there is". */
   const wanted = (box: Wished) =>
-    box.tiled ? Math.min(rows, TILE_ROWS) : box.collapsed ? foldedHeight(box) : Math.max(1, Math.min(rows, Math.round(box.wish)))
+    box.tiled ? Math.min(rows, TILE_ROWS) : box.collapsed ? foldedHeight(box, at) : Math.max(1, Math.min(rows, Math.round(box.wish)))
 
   /* The least a container may be pushed to by anybody ABOVE it wanting more:
      its wish, if that is under the floor — a container that asked for two rows
@@ -425,11 +451,13 @@ export function wishing(
   change: Partial<Pick<Wished, 'wish' | 'collapsed' | 'foldRows' | 'tiled'>>,
   rows = CANVAS_ROWS,
   floor = SQUEEZED_ROWS,
+  at?: RowsAt,
 ): Map<string, number> {
   return granted(
     boxes.map((one) => (one.i === id ? { ...one, ...change } : one)),
     rows,
     floor,
+    at,
   )
 }
 
@@ -445,8 +473,8 @@ export function wishing(
  * object, so an arrangement that was already drawn right is the same as
  * before and nothing is written.
  */
-export function redrawn<T extends Wished>(placements: readonly T[]): T[] {
-  const heights = granted(placements)
+export function redrawn<T extends Wished>(placements: readonly T[], at?: RowsAt): T[] {
+  const heights = granted(placements, CANVAS_ROWS, SQUEEZED_ROWS, at)
   return placements.map((p) => {
     const h = heights.get(p.i)
     return h === undefined || h === p.h ? p : { ...p, h }
@@ -468,8 +496,8 @@ export function redrawn<T extends Wished>(placements: readonly T[]): T[] {
  *
  * A placement already so is returned as the same object.
  */
-export function arranged<T extends Wished>(placements: readonly T[]): T[] {
-  return laid(redrawn(placements))
+export function arranged<T extends Wished>(placements: readonly T[], at?: RowsAt): T[] {
+  return laid(redrawn(placements, at))
 }
 
 /**
@@ -621,10 +649,12 @@ export function dragged(
   before: Pick<Wished, 'h' | 'wish' | 'collapsed'>,
   h: number,
   twoRows = false,
+  /** The row height drawn: the fold's height is then `foldedRowsAt`'s, as it is drawn. */
+  at?: RowsAt,
 ): Pick<Wished, 'wish' | 'collapsed' | 'foldRows'> {
   if (h === before.h) return { wish: before.wish, collapsed: before.collapsed }
-  if (h <= FOLDED_ROWS) return twoRows ? { wish: before.wish, collapsed: true, foldRows: 1 } : { wish: before.wish, collapsed: true }
-  if (twoRows && h <= FOLDED_TWO_ROWS) return { wish: before.wish, collapsed: true, foldRows: 2 }
+  if (h <= foldedRowsAt(at, 1)) return twoRows ? { wish: before.wish, collapsed: true, foldRows: 1 } : { wish: before.wish, collapsed: true }
+  if (twoRows && h <= foldedRowsAt(at, 2)) return { wish: before.wish, collapsed: true, foldRows: 2 }
   return { wish: h, collapsed: false }
 }
 
@@ -693,4 +723,45 @@ export function topEdge(
   if (over.length === 0) return { h: Math.min(grown, box.h), y: box.y, given }
   for (const one of over) if (!one.collapsed || d > 0) given.set(one.i, one.h - d)
   return { h: grown, y: box.y - d, given }
+}
+
+/**
+ * Under this many pixels a container's header no longer holds its controls (an 86-pixel container drew its fold
+ * button outside its header, gh#847): the canvas then draws every container in one column instead (`stacksAt`).
+ */
+export const STACK_UNDER_PX = 120
+
+/** How wide `columns` of the canvas are drawn, in pixels, on a canvas `width` wide with `gap` between columns. */
+export function columnsPx(columns: number, width: number, gap: number, of = COLUMNS): number {
+  const column = (width - gap * (of + 1)) / of
+  return columns * column + Math.max(0, columns - 1) * gap
+}
+
+/**
+ * Whether the canvas is drawn as one column: some container — a tile aside, which is small on purpose and draws no
+ * header — would be drawn under `STACK_UNDER_PX` wide at this canvas width.
+ */
+export function stacksAt(boxes: readonly Pick<Box, 'w' | 'tiled'>[], width: number, gap: number): boolean {
+  return boxes.some((box) => !box.tiled && columnsPx(box.w, width, gap) < STACK_UNDER_PX)
+}
+
+/**
+ * Every container in one column, the whole width, in the order the grid reads them (by row, then column), each at
+ * its own height, one under the other. Only DRAWN: the arrangement stays as it is stored, and comes back as it was
+ * when the window is wide again; while stacked nothing is dragged or resized, so nothing is written from it.
+ */
+export function stackedColumn<T extends Box>(boxes: readonly T[]): T[] {
+  let y = 0
+  const at = new Map<string, T>()
+  for (const box of inGridOrder(boxes)) {
+    at.set(box.i, { ...box, x: 0, w: box.tiled ? drawnWidth(box) : COLUMNS, y })
+    y += box.h
+  }
+  return boxes.map((box) => at.get(box.i)!)
+}
+
+/** The fewest columns drawn at least `STACK_UNDER_PX` wide at this canvas width (all of them, when none are). */
+export function leastColumns(width: number, gap: number): number {
+  for (let columns = 1; columns <= COLUMNS; columns += 1) if (columnsPx(columns, width, gap) >= STACK_UNDER_PX) return columns
+  return COLUMNS
 }
