@@ -112,11 +112,6 @@ export function dotOf(facts: DotFacts): RunLook {
   return lookOf(runStateOf(facts))
 }
 
-/** The dot of a presence. */
-export function dotOfPresence(presence: Pick<Presence, 'condition' | 'lifecycle' | 'reached' | 'stopped'>): RunLook {
-  return dotOf({ condition: presence.condition, lifecycle: presence.lifecycle, reached: presence.reached, stopped: presence.stopped })
-}
-
 export const STOP_LABEL = 'Stop'
 export const START_LABEL = 'Start'
 

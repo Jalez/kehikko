@@ -21,9 +21,6 @@ export type SpaceOwnEdit = SpaceSectionsEdit | SpaceDescribeEdit
 /** Whether an edit is one of a space's own record (`SpaceOwnEdit`). */
 export const isOwnEdit = (edit: object): edit is SpaceOwnEdit => 'sections' in edit || 'describe' in edit
 
-/** The space an edit of its own record is about (`[]`: Root's sections). */
-export const ownEditAbout = (edit: SpaceOwnEdit): string[] => ('sections' in edit ? edit.sections.space : edit.describe.path)
-
 export interface SpaceEdited {
   outcome: 'changed' | 'unchanged' | 'declined' | 'no-such-space' | 'confirm'
   why: string

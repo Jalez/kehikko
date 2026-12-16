@@ -44,6 +44,5 @@ export function offersInboxUse(manifest: { declares: { uses?: readonly string[] 
 /** What the Inbox panel says of the muted modules: never mute silently. */
 export const mutedWords = (count: number): string => `${count} ${count === 1 ? 'module' : 'modules'} muted`
 
-/** The by-line's offer on an entry, and its tooltip. */
+/** The by-line's offer on an entry. */
 export const stopWords = (name: string): string => `Stop showing ${name} here`
-export const stopTitle = 'Turns “Use inbox” off for this module everywhere: nothing it says is shown, sounded or counted until you turn it back on'

@@ -16,7 +16,7 @@ export interface MessageLimits {
   messagesPerHour: number | null
 }
 
-export const MESSAGE_LIMIT_DEFAULTS: MessageLimits = { messagesPerMinute: LIMITS.MESSAGES_PER_MINUTE, messagesPerHour: LIMITS.MESSAGES_PER_HOUR }
+const MESSAGE_LIMIT_DEFAULTS: MessageLimits = { messagesPerMinute: LIMITS.MESSAGES_PER_MINUTE, messagesPerHour: LIMITS.MESSAGES_PER_HOUR }
 
 function ready(db: Database): void {
   db.exec(`
@@ -45,12 +45,6 @@ export function setMessageLimits(db: Database, project: number, change: Partial<
     next.messagesPerHour,
     at,
   )
-}
-
-/** One limit as a change gives it: null (Off), or a whole number from 1 with no fixed most; undefined when it is neither. */
-export function messageLimitOf(value: unknown): number | null | undefined {
-  if (value === null) return null
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : undefined
 }
 
 /**

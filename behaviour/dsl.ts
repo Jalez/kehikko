@@ -35,7 +35,6 @@ export const given = step('Given')
 export const when = step('When')
 export const then = step('Then')
 export const and = step('And')
-export const but = step('But')
 
 /** One row of an outline: the words put in for `<name>` placeholders, and anything the steps need. */
 export interface Example {

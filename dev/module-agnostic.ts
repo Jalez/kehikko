@@ -20,10 +20,10 @@ import { join } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 
 /** Agent vendors and their programs. Never a word in the host's own text. */
-export const VENDORS = ['Claude', 'Codex', 'OpenAI', 'Anthropic', 'Gemini', 'Copilot']
+const VENDORS = ['Claude', 'Codex', 'OpenAI', 'Anthropic', 'Gemini', 'Copilot']
 
 /** Modules that are not on the official list but are known to exist; their names are no more the host's than the listed ones'. */
-export const UNLISTED_MODULES = ['Flows', 'Screenplay', 'Journey']
+const UNLISTED_MODULES = ['Flows', 'Screenplay', 'Journey']
 
 /** The names of the modules in `modules.json`. */
 export function officialNames(root = ROOT): string[] {

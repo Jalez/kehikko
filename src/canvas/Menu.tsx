@@ -1,9 +1,7 @@
 import { Pencil, Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu.tsx'
-import { Input } from '@/components/ui/input.tsx'
 import { IconButton } from './IconButton.tsx'
 
 /**
@@ -290,109 +288,5 @@ export function AddItem({
         <span className="flex-1">{children}</span>
       </DropdownMenuItem>
     </>
-  )
-}
-
-/**
- * A one-field rename form, in place of the list.
- *
- * ## The list is replaced rather than one row swapped
- *
- * A row that turned into a text field would be the smaller change and it does
- * not work: Radix moves focus to whatever item the pointer crosses, so drifting
- * the mouse one row while typing blurs the field and commits half a name. With
- * the list gone for the duration there is nothing to drift onto, and the form
- * has room for a sentence about what will and will not change.
- *
- * ## The keys stop here
- *
- * The menu around it reads keystrokes as typeahead and the canvas behind it
- * has its own keyboard — see `presses.ts` — and in a field `s` means `s`.
- * Enter saves, Escape abandons.
- *
- * ## A refusal leaves it standing
- *
- * `onSave` answers whether it was written. Nothing typed or nothing changed is
- * not a write and simply closes. A refusal keeps the form open with the typed
- * name still in it, and the reason — the server's own sentence — goes to the
- * error line, where every other refusal in this host goes.
- */
-export function NameForm({
-  heading,
-  initial,
-  label,
-  placeholder,
-  maxLength,
-  note,
-  onSave,
-  onDone,
-}: {
-  heading: string
-  initial: string
-  /** What the field is called to a screen reader. */
-  label: string
-  placeholder?: string
-  /** A courtesy stop. Whatever saves the name is what actually decides. */
-  maxLength: number
-  /** Said under the field: what this does not change. */
-  note?: ReactNode
-  onSave(name: string): Promise<boolean> | boolean
-  onDone(): void
-}) {
-  const [draft, setDraft] = useState(initial)
-  const [saving, setSaving] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-
-  /* Focused and selected on the way in: this form replaced a list the person
-     had already reached, and a field without the caret in it is one they have
-     to go and click. */
-  useEffect(() => {
-    field.current?.focus()
-    field.current?.select()
-  }, [])
-
-  const commit = async () => {
-    const name = draft.trim()
-    if (!name || name === initial) {
-      onDone()
-      return
-    }
-    setSaving(true)
-    const written = await onSave(name)
-    setSaving(false)
-    if (written) onDone()
-  }
-
-  return (
-    <div
-      className="px-2 py-1.5"
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.key === 'Enter') void commit()
-        if (event.key === 'Escape') onDone()
-      }}
-    >
-      <p className="text-muted-foreground pb-1.5 text-xs font-medium">{heading}</p>
-      <Input
-        ref={field}
-        value={draft}
-        disabled={saving}
-        onChange={(event) => setDraft(event.target.value)}
-        aria-label={label}
-        placeholder={placeholder}
-        spellCheck={false}
-        maxLength={maxLength}
-        className="h-7 w-full text-xs"
-      />
-      {note ? <p className="text-muted-foreground pt-1.5 text-[11px] leading-snug">{note}</p> : null}
-      <div className="flex justify-end gap-1 pt-2">
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onDone}>
-          cancel
-        </Button>
-        <Button size="sm" className="h-6 px-2 text-xs" disabled={saving} onClick={() => void commit()}>
-          {saving ? 'saving…' : 'save'}
-        </Button>
-      </div>
-    </div>
   )
 }
