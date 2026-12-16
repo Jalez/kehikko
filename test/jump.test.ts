@@ -10,6 +10,7 @@ import { epicsDir } from '../server/base/hostData.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
+import { editSpaces } from '../server/projects/spaces.ts'
 import { Wakes, type JumpOrder, type News } from '../server/page/wake.ts'
 import { makeAsk, type CanvasControls } from '../src/host/ask.ts'
 import { jumpOrderIn } from '../src/host/canvasesClient.ts'
@@ -382,6 +383,20 @@ describe('jump, the tool', () => {
     clock += JUMP_MIN_INTERVAL_MS
     await call('jump', { project: other.path }, door())
     expect(asked.at(-1)!.ask).toEqual({ project: other.id })
+  })
+
+  test('a space moved up from a part, with no epic record of its own, is a top-level space: by its id or name, with its children', async () => {
+    /* `auth` was a part of share, moved up to the top: no epic file names it. */
+    expect(editSpaces(project.path, { move: { path: ['share', 'auth'], parent: [] } }).path).toEqual(['auth'])
+    expect(editSpaces(project.path, { create: { parent: ['auth'], name: 'Passkeys', id: 'passkeys', summary: 'Sign in with a passkey' } }).outcome).toBe('changed')
+    const done = await call('jump', { epic: 'auth' }, door())
+    expect(done.failed).toBe(false)
+    expect(asked.at(-1)!.ask).toEqual({ epic: 'auth' })
+    clock += JUMP_MIN_INTERVAL_MS
+    await call('jump', { epic: 'Sign-in', parts: ['Passkeys'] }, door())
+    expect(asked.at(-1)!.ask).toEqual({ epic: 'auth', parts: ['passkeys'] })
+    clock += JUMP_MIN_INTERVAL_MS
+    expect((await call('jump', { epic: 'nowhere' }, door())).text).toContain('has no top-level space nowhere')
   })
 
   test('Root, named as [] or "/", is reached like any space: sent as space [] with no epic or parts (#709)', async () => {
