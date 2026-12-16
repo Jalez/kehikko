@@ -40,6 +40,7 @@ import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
 import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { Nudges } from './trackers/nudge.ts'
 import { refsOf } from './trackers/spaceRefs.ts'
 import { desks, json } from './base/routes.ts'
 import { logDesk } from './page/logRoutes.ts'
@@ -503,6 +504,8 @@ let noticesOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
   told: (root, signal) => {
+    /* A project read once is heard from then on: its own push or fetch reads it at once (`nudge.ts`). */
+    void nudges.follow(root)
     for (const project of listProjects(db)) {
       if (project.path === root) wakes.trackerChanged(project.id, signal)
     }
@@ -526,6 +529,8 @@ const trackers = new Trackers({
     forgeLogins.learned(me)
   },
 })
+/* A project's own push or fetch, heard in its repository's remote reflog: its sources read at once (`nudge.ts`). */
+const nudges = new Nudges({ run: account.run, nudge: (root) => because('tracker refresh: the repository moved', () => trackers.nudged(root)) })
 /* The person's login per forge, machine-wide: what tracker reads learned, else
    asked once through the reading's own adapter and kept. `forgeLogins.ts`. */
 const forgeLogins = new ForgeLogins(db, (tracker, host) => trackers.me(tracker, host))
@@ -2499,7 +2504,18 @@ const updateRoutes = updateDesk({
 })
 const canvasRoutes = canvasDesk({ db, official })
 const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
-const projectRoutes = projectDesk({ db, wakes, trackers, followMoved, watchOpenProjects })
+const projectRoutes = projectDesk({
+  db,
+  wakes,
+  trackers: {
+    forget: (root) => {
+      trackers.forget(root)
+      nudges.forget(root)
+    },
+  },
+  followMoved,
+  watchOpenProjects,
+})
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 /* Deleted spaces: the list, the preview of what is filed under a space, Restore and Delete permanently. `spaceLifecycle.ts`. */
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })

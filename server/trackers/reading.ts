@@ -809,7 +809,7 @@ export class Trackers {
   refusal(root: string, by: ReadBy): string | null {
     const { mode } = this.#modeOf(root)
     if (mode === 'off') return MODE_REFUSED.off
-    if (by === 'press' || by === 'looking' || (by === 'schedule' && mode === 'schedule')) return null
+    if (by === 'press' || by === 'looking' || ((by === 'schedule' || by === 'news') && mode === 'schedule')) return null
     return MODE_REFUSED[mode]
   }
 
@@ -1370,7 +1370,8 @@ export class Trackers {
    */
   refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult> {
     const held = this.#of(root)
-    held.lookedAt = Date.now()
+    /* News from the repository is nobody looking: it must not keep a project nobody looks at on the schedule. */
+    if (by !== 'news') held.lookedAt = Date.now()
     const named = this.#agentNamed(root, scope, by)
     if (named !== null && !named.ok) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: named.why })
     if (named?.ok) by = 'looking'
@@ -1613,6 +1614,17 @@ export class Trackers {
     this.#saves.get(root)?.flush()
     this.#saves.delete(root)
     this.#held.delete(root)
+  }
+
+  /**
+   * The project's own repository moved (`nudge.ts`): read what changed now rather than at the next `every`, as the
+   * schedule would — only a project held and looked at in the last half hour, in `schedule` mode (`refusal`), and
+   * joining a read already running. Starts nothing for a project that is not held: news never adds one.
+   */
+  nudged(root: string, now: number = Date.now()): void {
+    const held = this.#held.get(root)
+    if (!held || now - held.lookedAt > LOOKED_AT_MS) return
+    void this.refresh(root, { space: [] }, 'news').catch(() => {})
   }
 
   /**
