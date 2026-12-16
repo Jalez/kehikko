@@ -167,3 +167,58 @@ test('the host’s reading text is marked: Inbox items, messages, trouble, notic
     expect([file, source.includes('data-reading')]).toEqual([file, true])
   }
 })
+
+/*
+ * WebKit takes the focus off the focused element when the page's selection is taken away (`removeAllRanges`):
+ * Escape on "Reload this kehikko" after a drag out of it, or on the footer's kehikko switcher after its menu
+ * closed, left the keyboard on the body (#936's catcher, `focus-not-lost`). Taking a stray selection away keeps
+ * the focus where it was, and handing it back raises no tooltip (`data-quiet-focus`, `Hint.tsx`).
+ */
+function blursLikeWebKit(d: Document) {
+  const selection = d.getSelection()!
+  const take = selection.removeAllRanges.bind(selection)
+  selection.removeAllRanges = () => {
+    take()
+    ;(d.activeElement as HTMLElement | null)?.blur()
+  }
+}
+
+test('taking a stray selection away keeps the focus on the control that had it, without its tooltip', () => {
+  const win = doc(READING_PAGE)
+  const d = win.document as unknown as Document
+  const press = d.querySelector('#press') as HTMLButtonElement
+  const quiet: (string | undefined)[] = []
+  press.addEventListener('focus', () => quiet.push(press.dataset.quietFocus))
+  blursLikeWebKit(d)
+  const stray = (focused: boolean) => {
+    selectFrom(d, press.firstChild!, 0, d.querySelector('#body')!.firstChild!, 3)
+    if (focused) press.focus()
+    quiet.length = 0
+  }
+
+  /* Escape */
+  stray(true)
+  expect(clearStraySelection(d)).toBe(true)
+  expect(d.activeElement).toBe(press)
+  expect(quiet).toEqual([''])
+  expect(press.dataset.quietFocus).toBeUndefined()
+
+  /* A selection that reached out of every reading block */
+  stray(true)
+  expect(confineSelection(d)).toBe('cleared')
+  expect(d.activeElement).toBe(press)
+
+  /* A trigger that marks itself quiet stays marked. */
+  press.dataset.quietFocus = 'own'
+  stray(true)
+  clearStraySelection(d)
+  expect(d.activeElement).toBe(press)
+  expect(press.dataset.quietFocus).toBe('own')
+
+  /* Nothing focused: nothing is focused afterwards either. */
+  delete press.dataset.quietFocus
+  press.blur()
+  stray(false)
+  clearStraySelection(d)
+  expect(d.activeElement).toBe(d.body)
+})
