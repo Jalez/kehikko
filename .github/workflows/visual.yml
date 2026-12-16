@@ -121,8 +121,8 @@ jobs:
   # another origin, takes it off screen and back while scrolled down, and captures the window as composited before
   # any scroll. Two pages: a plain long document, and a module's real page (React, Tailwind) — the fixture page of a
   # public module repository at a pinned commit, built here. Fails when the rule leaves a page blank, or when the
-  # fault set by hand is no longer seen. Then prices the rule: WebKit's CPU and memory, idle, with 12 pages hidden at
-  # full size by opacity, by visibility, and with none. Kept as `frames-wkwebview`.
+  # fault set by hand is no longer seen. Then, on main, prices the rule: WebKit's CPU and memory, idle, with 12 pages hidden
+  # at full size by opacity, by visibility, and with none. Kept as `frames-wkwebview`.
   frames-wkwebview:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -168,8 +168,10 @@ jobs:
       - name: Probe
         run: '"$RUNNER_TEMP/probe" http://127.0.0.1:8711/host.html http://127.0.0.1:8712/module.html http://127.0.0.1:8713/visual/index.html "$RUNNER_TEMP/frames-wkwebview" 3'
 
+      # A price, not a check (it never fails the job): 7 of the job's 9.5 minutes. On main only, where every merge
+      # still records it; a pull request is not held for it.
       - name: Price the rule
-        if: always()
+        if: always() && github.event_name == 'push'
         run: |
           # Three rounds, each in another order, so that what ran before weighs on each the same.
           for order in "none opacity visibility" "visibility none opacity" "opacity visibility none"; do
