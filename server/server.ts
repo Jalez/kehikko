@@ -55,12 +55,11 @@ import { checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
-import { FactsPushes } from './notices/factsPushes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
 import { MODULE_HOST_ID, trafficWorkers } from './supervisor/shared.ts'
-import { agentsWiring } from './agentsWiring.ts'
+import { agentsWiring, factsReaders } from './agentsWiring.ts'
 import { inboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
 import { callDesk } from './answers/callRoutes.ts'
@@ -121,8 +120,7 @@ import { ghostKey } from './projects/spaceStates.ts'
 import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
-import { StepNews, StepStatus, askFactsAnswer, hasStepRuns } from './agents/stepStatus.ts'
-import { FactsCache } from './agents/factsCache.ts'
+import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
 import { anyPreparing, prepareOfToken } from './agents/prepareStarts.ts'
@@ -597,7 +595,8 @@ const stepRecords = new StepRecords({
  * own Inbox report says that conversation moved (`factsCache.ts`): whose turn a step is and the parents' watcher both
  * read through it, so a reread on news that moved nothing asks no module.
  */
-const factsCache = new FactsCache((one, ms) => askFactsAnswer({ originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null }, one, ms))
+/* Protocol 2.179.0: which modules push their conversations' moves, and which moved. Shared by every reader of facts. */
+const { pushes: factsPushes, cache: factsCache } = factsReaders(async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null)
 const stepStatus = new StepStatus({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
@@ -1977,7 +1976,6 @@ watching.watcher.start()
  * there now. See `noticeRoutes.ts`.
  */
 /* Protocol 2.179.0: what modules pushed of their sessions' moves, read by the board and the checkouts list alike. */
-const factsPushes = new FactsPushes()
 const noticeRoutes = noticeDesk({
   db,
   pushes: factsPushes,
@@ -2190,7 +2188,7 @@ const serverAsk = serverAskDesk({
       spaces: spaceAnswers,
       /* Protocol 2.179.0: a module's server says what moved — its material, or a session's place and facts. */
       report: (from, at, epic, facts) => {
-        if (facts !== undefined) return void noticeRoutes.factsTold(from, facts)
+        if (facts !== undefined) return void (factsCache.told(from, facts), noticeRoutes.factsTold(from, facts))
         contentWatch.reported(at, from)
         contents.announce(at, from, epic)
       },
