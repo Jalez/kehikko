@@ -96,7 +96,7 @@ export function ModuleVersionLine({ engine, id }: { engine: UpdatesEngine; id: s
       tabIndex={asked === id ? -1 : undefined}
     >
       {Object.hasOwn(pins, id) ? (
-        <span className="text-amber-700 dark:text-amber-300" data-testid="updates-pinned">
+        <span className="text-amber-800 dark:text-amber-300" data-testid="updates-pinned">
           {pins[id]!.containers} pinned to {pins[id]!.versions.join(', ')}
         </span>
       ) : null}

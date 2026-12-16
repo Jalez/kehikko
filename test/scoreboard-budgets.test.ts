@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // @ts-expect-error a plain .mjs script, no types
-import { board, judge, loadBudgets, ratchet, withBoard } from '../dev/scoreboard/budgets.mjs'
+import { board, judge, loadBudgets, overLine, ratchet, withBoard } from '../dev/scoreboard/budgets.mjs'
+// @ts-expect-error a plain .mjs script, no types
+import { judge as gateJudge, startTime, worseLine } from '../dev/scoreboard/gate.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { wall } from '../dev/scoreboard/ciWall.mjs'
 // @ts-expect-error a plain .mjs script, no types
@@ -161,5 +163,31 @@ describe('the runner’s readings', () => {
       run('z', '.github/workflows/ci.yml', 0, 99, 'failure'),
     ]
     expect(wall(runs)).toMatchObject({ ciWallMin: 12, gatesWallMin: 12, runs: 3 })
+  })
+})
+
+describe('the one line a pull request shows', () => {
+  test('over: each reading over its budget, with its base said as the same when it is within the gate’s noise', () => {
+    const budgets = list([budget({ source: 'bench', reading: 'pageGzipKb', max: 555.67, unit: 'KB' }), budget({ id: 'w', source: 'bench', reading: 'idleWakesPerMin', max: 1452 })])
+    const verdict = judge(budgets, 'bench', { pageGzipKb: 555.9052, idleWakesPerMin: 1600 })
+    const gates = [{ reading: 'pageGzipKb', abs: 1, rel: 0.002 }, { reading: 'idleWakesPerMin', abs: 60, rel: 0.15 }]
+    expect(overLine(verdict, { pageGzipKb: 555.93, idleWakesPerMin: 1200 }, gates)).toBe('over: pageGzipKb 555.91>555.67 (base same), idleWakesPerMin 1600>1452 (base 1200)')
+    expect(overLine(verdict, null, gates)).toBe('over: pageGzipKb 555.91>555.67, idleWakesPerMin 1600>1452')
+    expect(overLine(judge(budgets, 'bench', { pageGzipKb: 1, idleWakesPerMin: 1 }), null, gates)).toBe('')
+  })
+
+  test('worse: each reading worse than its base beyond its noise', () => {
+    const verdict = gateJudge({ openKehikkoUpMs: 649 }, { openKehikkoUpMs: 1042 }, [{ reading: 'openKehikkoUpMs', abs: 80, rel: 0.15, quality: 'q', unit: 'ms' }])
+    expect(worseLine(verdict)).toBe('worse: openKehikkoUpMs 649→1042')
+    expect(worseLine(gateJudge({ x: 1 }, { x: 1 }, [{ reading: 'x', abs: 0, rel: 0 }]))).toBe('')
+  })
+})
+
+describe('a start’s time over the runs', () => {
+  test('the fastest: a late look in two runs of three (#940: 1042, 648, 1061) does not move it; a slower start in every run does', () => {
+    expect(startTime([1042, 648, 1061])).toBe(648)
+    expect(startTime([900, 910, 905])).toBe(900)
+    expect(startTime([null, 700])).toBe(700)
+    expect(startTime([])).toBe(null)
   })
 })

@@ -29,6 +29,8 @@ const BOARD = join(HOST, 'docs', 'scoreboard.md')
 
 export const loadBudgets = (file = BUDGETS) => JSON.parse(readFileSync(file, 'utf8'))
 
+/** Two decimals at most, never rounded to a whole number: a line that says 556>556 says nothing. */
+const exact = (value) => String(Math.round(value * 100) / 100)
 const round = (value) => (value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : String(Math.round(value * 100) / 100))
 
 /**
@@ -51,6 +53,25 @@ export function judge(budgets, source, measured) {
     }
   }
   return { rows, over: rows.filter((row) => row.verdict !== 'within').length }
+}
+
+/**
+ * The rows over their budget in one line, each with its base when one was measured: `over: pageGzipKb 555.91>555.67
+ * (base same)`. "base same" when the base was within the noise the gate allows that reading (`scoreboard.json`), so a
+ * change that only inherits main's overshoot says so; '' when nothing is over.
+ */
+export function overLine({ rows }, base = null, gates = []) {
+  const over = rows.filter((row) => row.verdict !== 'within' && !row.file).map((row) => {
+    if (row.verdict === 'unmeasured') return `${row.reading} not measured`
+    const was = base?.[row.reading]
+    const gate = gates.find((one) => one.reading === row.reading)
+    const noise = gate ? Math.max(gate.abs ?? 0, (gate.rel ?? 0) * Math.abs(was ?? 0)) : 0
+    const said = typeof was !== 'number' ? '' : Math.abs(row.value - was) <= noise ? ' (base same)' : ` (base ${exact(was)})`
+    return `${row.reading} ${exact(row.value)}>${exact(row.max)}${said}`
+  })
+  const files = rows.filter((row) => row.file && row.verdict !== 'within').map((row) => `${row.name} ${row.value}>${row.max} bytes`)
+  const all = [...over, ...files]
+  return all.length ? `over: ${all.join(', ')}` : ''
 }
 
 /** A judgement as Markdown, for a job's summary. */
@@ -140,10 +161,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`)
   }
   if (command === 'bench' || command === 'static' || command === 'ci') {
-    if (!arg) throw new Error(`usage: node dev/scoreboard/budgets.mjs ${command} <${command === 'bench' ? 'dir' : 'file.json'}>`)
+    if (!arg) throw new Error(`usage: node dev/scoreboard/budgets.mjs ${command} <${command === 'bench' ? 'dir [base dir]' : 'file.json'}>`)
     const measured = command === 'bench' ? benchFrom(arg) : JSON.parse(readFileSync(arg, 'utf8'))
     const verdict = judge(budgets, command, measured)
     summary(said(verdict, command))
+    /* The one line the summary check shows (scoreboard-gate.yml), and an annotation readable without the log. */
+    const base = command === 'bench' && flag && existsSync(join(flag, 'results.json')) ? benchFrom(flag) : null
+    const scoreboard = JSON.parse(readFileSync(join(HOST, 'scoreboard.json'), 'utf8'))
+    const line = overLine(verdict, base, scoreboard.qualities.flatMap((one) => [one.gate, ...(one.gateAlso ?? [])].filter(Boolean)))
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `line=${line}\n`)
+    if (line && process.env.GITHUB_ACTIONS) console.log(`::error title=${line}::Over its budget (dev/scoreboard/budgets.json)`)
     if (verdict.over) process.exit(1)
   } else if (command === 'ratchet') {
     const problems = ratchet(JSON.parse(readFileSync(arg, 'utf8')), budgets)

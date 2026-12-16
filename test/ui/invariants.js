@@ -36,8 +36,12 @@ export const RULES = [
   'header-one-row',
   'header-not-clipped',
   'header-no-overlap',
+  'folded-least-height',
   'menu-no-layout-shift',
   'focus-not-lost',
+  'no-control-in-control',
+  'dialog-named',
+  'owned-roles',
   'no-canvas-tint',
   'axe',
 ]
@@ -83,6 +87,58 @@ const CONTROLS = [
   '[role="spinbutton"]',
   '[role="treeitem"]',
 ].join(',')
+
+/* A control whose contents are presentational (ARIA's "children presentational"): what it holds is read as its
+   name, so a control inside one is a control nobody can reach. axe's `nested-interactive`, in happy-dom too. */
+const WHOLE_CONTROLS = ['button', 'checkbox', 'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'switch', 'tab', 'slider']
+
+/* What a role may hold (ARIA's "required owned elements", as axe's `aria-required-children` reads them). A `group`
+   that is allowed is looked into; so is an element with no role, no global aria attribute and no tabindex. */
+const OWNS = {
+  menu: ['group', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'menu', 'separator'],
+  menubar: ['group', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'menu', 'separator'],
+  listbox: ['group', 'option'],
+  grid: ['row', 'rowgroup'],
+  treegrid: ['row', 'rowgroup'],
+  rowgroup: ['row'],
+  row: ['cell', 'columnheader', 'gridcell', 'rowheader'],
+  tablist: ['tab'],
+  tree: ['group', 'treeitem'],
+  list: ['listitem'],
+}
+
+/* The roles the elements a menu or a list might hold have without saying so. */
+const IMPLICIT = { BUTTON: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', UL: 'list', OL: 'list', LI: 'listitem', HR: 'separator', NAV: 'navigation', TABLE: 'table', FIELDSET: 'group', DETAILS: 'group', DIALOG: 'dialog', H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading' }
+const GLOBAL_ARIA = ['aria-atomic', 'aria-busy', 'aria-controls', 'aria-current', 'aria-describedby', 'aria-details', 'aria-flowto', 'aria-keyshortcuts', 'aria-label', 'aria-labelledby', 'aria-live', 'aria-owns', 'aria-relevant', 'aria-roledescription']
+
+/** The role an element has, said or implied; null for none (and for `none`/`presentation`). */
+function roleOf(el) {
+  const said = el.getAttribute('role')?.trim().split(/\s+/)[0]
+  if (said) return said === 'none' || said === 'presentation' ? null : said
+  if (el.tagName === 'A' && el.hasAttribute('href')) return 'link'
+  if (el.tagName === 'INPUT') {
+    const type = el.getAttribute('type') ?? 'text'
+    if (type === 'hidden') return null
+    return { checkbox: 'checkbox', radio: 'radio', range: 'slider', button: 'button', submit: 'button', reset: 'button' }[type] ?? 'textbox'
+  }
+  if (el.tagName === 'IMG') return el.getAttribute('alt') === '' ? null : 'img'
+  return IMPLICIT[el.tagName] ?? null
+}
+
+/** What `parent` holds that its role does not allow, looking through what has no role. */
+function notOwned(parent, allowed, shown) {
+  const out = []
+  const queue = [...parent.children]
+  while (queue.length) {
+    const el = queue.shift()
+    if (!shown(el)) continue
+    const role = roleOf(el)
+    const marked = el.hasAttribute('tabindex') || GLOBAL_ARIA.some((attr) => el.hasAttribute(attr))
+    if ((!role && !marked) || (role === 'group' && allowed.includes('group'))) queue.push(...el.children)
+    else if (!role || !allowed.includes(role)) out.push(el)
+  }
+  return out
+}
 
 /* Where one fact lives once: a module's row (with the update drawn inside it), the app's update row. A dialog or a
    menu is a list of such things, where the same words in two rows are two facts ("not installed", twice). */
@@ -441,6 +497,27 @@ export function checkUi(doc, options = {}) {
     }
   }
 
+  /* no-control-in-control: nothing that can be pressed or focused inside a control whose contents are its name. */
+  for (const el of each(WHOLE_CONTROLS.map((role) => `[role="${role}"]`).join(',') + ',button')) {
+    if (!shown(el)) continue
+    const inner = [...el.querySelectorAll(`${CONTROLS},[tabindex]`)].find((one) => shown(one))
+    if (inner) said('no-control-in-control', el, `holds ${where(inner)}`)
+  }
+
+  /* dialog-named: a dialog says what it is (aria-label, aria-labelledby or a title). */
+  for (const el of each('[role="dialog"],[role="alertdialog"],dialog[open]')) {
+    if (!shown(el)) continue
+    const by = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.textContent?.trim() ?? '').join('')
+    if (!by && !el.getAttribute('aria-label')?.trim() && !el.getAttribute('title')?.trim()) said('dialog-named', el, 'a dialog with no name')
+  }
+
+  /* owned-roles: a menu holds menu items, a listbox options, a grid rows of cells — nothing else. */
+  for (const el of each(Object.keys(OWNS).map((role) => `[role="${role}"]`).join(','))) {
+    if (!shown(el)) continue
+    const role = /** @type {keyof typeof OWNS} */ (roleOf(el))
+    for (const one of notOwned(el, OWNS[role], shown)) said('owned-roles', one, `a ${roleOf(one) ?? one.tagName.toLowerCase()} inside a ${role}, which holds only ${OWNS[role].join(', ')}`)
+  }
+
   /* module-text-is-text: a module's words never become markup. */
   for (const el of each('[data-module-text]')) {
     if (el.children.length > 0) said('module-text-is-text', el, 'a module’s string rendered as elements')
@@ -484,6 +561,14 @@ export function checkUi(doc, options = {}) {
         if (w > 1 && h > 1) said('header-no-overlap', parts[j], `overlaps ${where(parts[i])} by ${Math.round(w)}×${Math.round(h)}`)
       }
     }
+  }
+
+  /* folded-least-height: a folded container is at least 24 px a row it keeps, so its header holds its 24 px controls. */
+  for (const box of each('[data-module][data-fold]')) {
+    if (!shown(box)) continue
+    const rows = Number(box.getAttribute('data-fold')) === 2 ? 2 : 1
+    const tall = box.getBoundingClientRect().height
+    if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
   }
   return out
 }
@@ -597,7 +682,9 @@ export function watchUi(win, send) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
         for (const node of one.nodes) {
           const el = node.element ?? null
-          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}`))
+          /* A contrast finding says its colours and ratio (axe's own words), so a run says what to change. */
+          const measured = one.id === 'color-contrast' ? (node.any?.[0]?.message ?? '') : ''
+          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}`))
         }
       }
       tell(found)

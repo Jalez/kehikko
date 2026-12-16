@@ -85,14 +85,14 @@ const sideOf = (way: 'previous' | 'next') => document.querySelector<HTMLElement>
 const currentName = () => document.querySelector('[data-kehikko-current-name]')?.textContent
 
 if (inChild) {
-  test('the open one between its neighbours, dimmed and smaller, and the arrows named after where they go', async () => {
+  test('the open one between its neighbours, muted and smaller, and the arrows named after where they go', async () => {
     await mount()
     expect(document.querySelector('[data-testid="app-footer"]')?.tagName).toBe('FOOTER')
     expect(currentName()).toBe('Beta')
     /* The menu's order is A to Z or Recent; with no visits Recent falls back to A to Z: Alpha, Beta, Delta, Gamma. */
     expect(sideOf('previous')?.textContent).toBe('Alpha')
     expect(sideOf('next')?.textContent).toBe('Delta')
-    expect(sideOf('previous')!.className).toContain('opacity-60')
+    expect(sideOf('previous')!.className).toContain('text-muted-foreground')
     expect(sideOf('previous')!.className).toContain('text-[11px]')
     expect(step('previous').getAttribute('aria-label')).toBe('Previous kehikko: Alpha')
     expect(step('next').getAttribute('aria-label')).toBe('Next kehikko: Delta')

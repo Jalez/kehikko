@@ -51,7 +51,7 @@ export function TileFace({
               className={`flex max-w-full min-w-0 items-center gap-1 text-[11px] ${one.level === 'critical' ? 'text-destructive' : one.level === 'warn' ? 'text-foreground' : 'text-muted-foreground'}`}
             >
               {one.level === 'critical' ? <OctagonAlert className="size-3 shrink-0" aria-label="critical" /> : null}
-              {one.level === 'warn' ? <TriangleAlert className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-label="warning" /> : null}
+              {one.level === 'warn' ? <TriangleAlert className="size-3 shrink-0 text-amber-800 dark:text-amber-400" aria-label="warning" /> : null}
               <span className="truncate">{one.text}</span>
             </span>
           ))}

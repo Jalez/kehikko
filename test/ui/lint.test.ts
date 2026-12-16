@@ -20,6 +20,11 @@ import { allowed } from './allow.mjs'
  *    what opened it (where its box would push what is beside it: `menu-no-layout-shift`). Outside
  *    `src/components/ui/` a floating Radix primitive's root or content is not used — the shared component is,
  *    and there every content of one sits in its `Portal`.
+ *  - lint:text-full-strength: text is a theme colour at full strength, which `test/ui/contrast.test.ts` measures
+ *    against its surfaces. A colour thinned with `/NN` (`text-muted-foreground/70`) is a colour nobody measured,
+ *    and `opacity-NN` fades the words with it: both are refused. What is dimmed because it cannot be pressed
+ *    (WCAG does not ask contrast of a disabled control) or has no words (an icon, a skeleton, a dragged row) is
+ *    listed in DIMMED, by file, with how many and why.
  *
  * A finding fails unless `test/ui/allowlist.json` lists it.
  */
@@ -56,6 +61,23 @@ const STATE_BG = /\b(?:bg|fill)-(?:red|green|amber|emerald|yellow|orange|rose|li
 /* A self-closing span, div or i, with attributes that may hold expressions two braces deep. */
 const EMPTY_TAG = /<(span|div|i)\s((?:[^<>{}]|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*?)\/>/g
 
+/** Files that dim with `opacity-NN`, how many times, and what: never words that can be read and pressed. */
+const DIMMED: Record<string, [count: number, why: string]> = {
+  'src/canvas/FooterBar.tsx': [1, 'a run that cannot be pressed now (aria-disabled)'],
+  'src/canvas/PinnedRun.tsx': [1, 'a run that cannot be pressed now (aria-disabled)'],
+  'src/canvas/PinnedPlaces.tsx': [2, 'the row being dragged, and a tool that cannot be pressed (aria-disabled)'],
+  'src/canvas/settingsKit.tsx': [1, 'a setting that is disabled'],
+  'src/canvas/LidClosedSettings.tsx': [1, 'a setting that is disabled'],
+  'src/canvas/SettingsSections.tsx': [1, 'a choice that is disabled (cursor-not-allowed)'],
+  'src/canvas/ModuleRows.tsx': [1, 'a muted module’s icon, beside its name in muted words'],
+  'src/components/ui/skeleton.tsx': [1, 'a skeleton bar: no words'],
+}
+
+/* A text colour thinned by an alpha (`text-muted-foreground/70`); `text-sm/6` is a size and its line height. */
+const THIN_TEXT = /(?<![\w-])text-(?!(?:xs|sm|base|lg|\d?xl|\[)[/\s'"`])[a-z]+(?:-[a-z]+)*(?:-\d{2,3})?\/\d+/g
+/* A bare `opacity-NN` below full (a variant's, `hover:opacity-80`, is not bare). */
+const FADED = /(?<![\w:-])opacity-(?:[1-9]\d?)(?![\w-])/g
+
 /* The Radix packages whose content floats over the page. */
 const FLOATING = /import \* as (\w+) from '@radix-ui\/react-(?:dropdown-menu|popover|tooltip|select|hover-card|context-menu|menubar|navigation-menu)'/g
 
@@ -81,6 +103,14 @@ export function lint(path: string, text: string): Finding[] {
     }
     const portals = [...text.matchAll(new RegExp(`<${name}\\.Portal\\b`, 'g'))].length
     if (contents > portals) out.push({ rule: 'lint:menu-in-portal', where: file, detail: `${contents} contents of ${name}, ${portals} in a portal: each content sits in its Portal` })
+  }
+  for (const match of text.matchAll(THIN_TEXT)) {
+    out.push({ rule: 'lint:text-full-strength', where: file, detail: `a text colour thinned: ${match[0]}` })
+  }
+  const faded = [...text.matchAll(FADED)].length
+  const [count, why] = DIMMED[file] ?? [0, '']
+  if (faded !== count) {
+    out.push({ rule: 'lint:text-full-strength', where: file, detail: `${faded} opacity-NN here, DIMMED lists ${count}${why ? ` (${why})` : ''}: words are a theme colour at full strength` })
   }
   for (const match of text.matchAll(EMPTY_TAG)) {
     const attrs = match[2] ?? ''
@@ -109,6 +139,11 @@ test('each lint rule finds what it is for', () => {
   expect(lint(at, '<span className="size-2 rounded-full bg-red-500" aria-hidden />')).toEqual([])
   expect(lint(at, '<span className="size-2 rounded-full bg-red-500" title="failed" />')).toEqual([])
   expect(lint(at, '<span className="size-2 rounded-full bg-muted" />')).toEqual([])
+  expect(lint(at, '<p className="text-muted-foreground/70 text-xs">at</p>').map((one) => one.rule)).toEqual(['lint:text-full-strength'])
+  expect(lint(at, '<p className={`text-amber-600/80`}>at</p>').map((one) => one.rule)).toEqual(['lint:text-full-strength'])
+  expect(lint(at, '<p className="text-sm/6 text-muted-foreground">at</p>')).toEqual([])
+  expect(lint(at, '<b className="block opacity-70">about</b>').map((one) => one.rule)).toEqual(['lint:text-full-strength'])
+  expect(lint(at, '<b className="opacity-0 hover:opacity-80 disabled:opacity-50 group-hover:opacity-100">x</b>')).toEqual([])
   const menu = "import * as Menu from '@radix-ui/react-dropdown-menu'\n"
   expect(lint(at, `${menu}<Menu.Root><Menu.Content /></Menu.Root>`).map((one) => one.rule)).toEqual(['lint:menu-in-portal'])
   expect(lint(at, `${menu}<Menu.RadioItem value="a" />`)).toEqual([])

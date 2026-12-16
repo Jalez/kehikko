@@ -43,7 +43,7 @@ export function MyModules({
           Kehikot does not vouch for them: install only what you trust, because it runs here with your permissions.
         </p>
         {mine.broken ? (
-          <p role="alert" className="text-[11px] leading-relaxed text-amber-600 dark:text-amber-400">
+          <p role="alert" className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-400">
             {mine.broken}
           </p>
         ) : null}
@@ -69,7 +69,7 @@ function Adopt({ one, onAdopt, refused }: { one: Adoptable; onAdopt(): void; ref
         Keep it as one of my modules
       </Button>
       {refused ? (
-        <p role="alert" className="leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="leading-relaxed text-amber-800 dark:text-amber-400">
           {refused}
         </p>
       ) : null}
@@ -157,7 +157,7 @@ function InstallFromRepository({ onAdded }: { onAdded(): void }) {
       </div>
       {checked ? <Found checked={checked} adding={at === 'adding'} onInstall={add} onCancel={reset} /> : null}
       {refused ? (
-        <p role="alert" className="text-xs leading-relaxed break-words text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-xs leading-relaxed break-words text-amber-800 dark:text-amber-400">
           {refused}
         </p>
       ) : null}
@@ -216,7 +216,7 @@ function Found({ checked, adding, onInstall, onCancel }: { checked: Checked; add
         </dd>
       </dl>
       {checked.newer ? (
-        <p className="leading-relaxed text-amber-600 dark:text-amber-400">
+        <p className="leading-relaxed text-amber-800 dark:text-amber-400">
           <span title={protocolDetailSaid(checked.newer.protocol, checked.newer.has)}>
             It needs {checked.newer.app ? `Kehikot ${checked.newer.app} or later` : 'a newer Kehikot than this one'}
           </span>
@@ -286,7 +286,7 @@ export function Propose({ id, name }: { id: string; name: string }) {
         </button>
       )}
       {refused ? (
-        <p role="alert" className="leading-relaxed text-amber-600 dark:text-amber-400">
+        <p role="alert" className="leading-relaxed text-amber-800 dark:text-amber-400">
           {refused}
         </p>
       ) : null}
