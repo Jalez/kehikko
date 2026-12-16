@@ -214,6 +214,20 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 ### Next slices
 
 1. **Place… and rules** — the person places an arrival once and it becomes a rule (`connect_rules`, a space follower).
-2. **Wake or start** — `to=agents` with no live conversation starts one in the space within the person's limits, and
-   points it at the Browser module to see the same view; the fix happens in its worktree on its own dev server.
+2. ~~Wake or start~~ — built (§7).
 3. **The SSE feed** for apps on a server; **hello kinds** in a space's Hears….
+
+## 7. Slice 2: a conversation started when nobody is in the space
+
+Decided (Root): a per-app switch, **off by default** — "May start a conversation when nobody is in the space" in
+Settings › Connected apps — held to the project's existing limits for space runs, at most one start per item an hour.
+
+- `to=agents` and somebody is live in the space: they are told (slice 1); nothing is started.
+- Nobody live, the switch on: ONE conversation is started in the space by the host's own start
+  (`ServiceCalls.byHost`, the kehikko's agent, the space's own worktree), so it shows like any start, with Cancel.
+- Its brief: how to see the same view (the Browser module's tools on the route the event names), to fix it in its own
+  worktree on its own dev server with the app's container pointed there, a PR when the person is happy, never the copy
+  the person runs — then the event, as data.
+- Refused, said on the Inbox item: the person's rule is never; a start for this item within the hour; the hour's starts
+  (`startsAnHour`) or the app starts of the last hour counted at work (`atWork`) are full. A start the agent module
+  refuses is said there too.

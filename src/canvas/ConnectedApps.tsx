@@ -71,6 +71,13 @@ function AppRow({
         Delivers to {app.projects.map(projectName).join(', ') || 'no project'} · {app.events} events, last {when(app.lastAt)} ·{' '}
         {app.kinds.length ? `sends ${app.kinds.map((one) => one.kind).join(', ')}` : 'has not said hello'}
       </p>
+      <label className="flex items-start gap-2 text-xs" data-app-starts>
+        <input type="checkbox" className="mt-0.5" checked={app.starts} onChange={(event) => void run({ act: 'starts', id: app.id, on: event.target.checked })} />
+        <span>
+          {CONNECT_SAYS.startsSwitch}
+          <span className="text-muted-foreground block">{CONNECT_SAYS.startsDetail}</span>
+        </span>
+      </label>
       {fresh ? (
         <div className="space-y-1" data-fresh-token>
           <p className="text-xs">{CONNECT_SAYS.tokenOnce}</p>

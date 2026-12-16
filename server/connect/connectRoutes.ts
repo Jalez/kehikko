@@ -84,11 +84,16 @@ function personActs(deps: DeliverDeps, asked: Asked): Response {
     store.setProjects(id, projects)
     return json({ ok: true, app: store.app(id) })
   }
+  if (asked.act === 'starts') {
+    if (typeof (asked as { on?: unknown }).on !== 'boolean') return json({ ok: false, why: 'on is true or false.' }, 400)
+    store.setStarts(id, (asked as { on: boolean }).on)
+    return json({ ok: true, app: store.app(id) })
+  }
   if (asked.act === 'test') {
     const out = deliver(deps, store.app(id)!, testEvent((deps.clock ?? Date.now)()))
     return json({ ok: out.status === 202, delivered: out.body }, out.status === 202 ? 200 : out.status)
   }
-  return json({ ok: false, why: 'The act is add, rotate, revoke, projects or test.' }, 400)
+  return json({ ok: false, why: 'The act is add, rotate, revoke, projects, starts or test.' }, 400)
 }
 
 /** An app's request: its token, then its body, then what it asks. */
