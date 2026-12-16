@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Framing, Rect } from '@/host/framing.ts'
-import { boxKeyframes, chromeKeyframes, gliders, toldAt } from '@/host/glide.ts'
+import { boxKeyframes, chromeKeyframes, gliders, projectOfSlot, toldAt } from '@/host/glide.ts'
 import { arrivalMs, ask, finish, held, looks, shown, STILL, step, TIMING, type Switch } from '@/host/switching.ts'
 
 /* The rule of a glide (`host/glide.ts`): which pages glide, and what the switch does when some do. */
@@ -25,7 +25,7 @@ const framing = (id: string, over: Partial<Framing> = {}): Framing =>
   }) as unknown as Framing
 
 describe('which pages glide', () => {
-  test('seen on the kehikko left, shown on the one arriving, in the same project and space', () => {
+  test('seen on the kehikko left, shown on the one arriving, in the same project', () => {
     const before = [framing('a'), framing('b'), framing('c', { shown: false })]
     const seen = new Map([
       ['a', at(0)],
@@ -34,20 +34,32 @@ describe('which pages glide', () => {
     const was = toldAt(before)
     const now = [framing('a', { rect: at(300) }), framing('b', { shown: false, away: true }), framing('c')]
     expect([...gliders(seen, was, now)]).toEqual(['a'])
-    /* Another project or space: the same module, another instance. Nothing glides. */
+    /* Another space of the project: the same page, moved, and told the space as it is released. */
+    expect([...gliders(seen, was, [framing('a', { slot: 'p1|methods' })])]).toEqual(['a'])
+    /* Another project: another set of pages for the person. Nothing glides. */
     expect([...gliders(seen, was, [framing('a', { slot: 'p2|' })])]).toEqual([])
+    expect([...gliders(seen, was, [framing('a', { slot: 'p2|methods' })])]).toEqual([])
     expect([...gliders(null, was, now)]).toEqual([])
   })
 
+  test('the project of a slot', () => {
+    expect(projectOfSlot('12|a/b')).toBe('12')
+    expect(projectOfSlot('12|')).toBe('12')
+    expect(projectOfSlot(null)).toBeNull()
+  })
+
   test('keyframes: a page box absolutely, a copied container by translate from its old place', () => {
-    expect(boxKeyframes(at(0), at(300))).toEqual([
-      { transform: 'translate(0px, 0px)', width: '100px', height: '100px' },
-      { transform: 'translate(300px, 0px)', width: '100px', height: '100px' },
+    /* A FLIP on the compositor: the box is at its new place and size, drawn from the old by a transform alone. */
+    expect(boxKeyframes(at(0), { x: 300, y: 0, width: 200, height: 50 })).toEqual([
+      { transform: 'translate(0px, 0px) scale(0.5, 2)', transformOrigin: '0 0' },
+      { transform: 'translate(300px, 0px) scale(1, 1)', transformOrigin: '0 0' },
     ])
-    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 })).toEqual([
-      { translate: '0px 0px', width: '100px', height: '100px' },
-      { translate: '300px 50px', width: '200px', height: '100px' },
+    /* The copied chrome keeps the grid item's own transform between a translate and a scale. */
+    expect(chromeKeyframes(at(0), { x: 300, y: 50, width: 200, height: 100 }, 'translate(8px, 8px)')).toEqual([
+      { transform: 'translate(0px, 0px) translate(8px, 8px) scale(1, 1)', transformOrigin: '0 0' },
+      { transform: 'translate(300px, 50px) translate(8px, 8px) scale(2, 1)', transformOrigin: '0 0' },
     ])
+    expect(chromeKeyframes(at(0), at(0), 'none')[0]).toEqual({ transform: 'translate(0px, 0px) scale(1, 1)', transformOrigin: '0 0' })
   })
 })
 

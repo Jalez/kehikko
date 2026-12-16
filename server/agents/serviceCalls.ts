@@ -134,6 +134,8 @@ export interface ServiceCallDeps {
   rule(): StartsRule
   /** Whether a conversation is at work now (`atWork.ts`). */
   atWork(one: { module: string; token: string; project: string }): Promise<AtWork>
+  /** Whether the parents' watcher's last look read a start's run stalled for its quiet (`OrchestratorWatcher.stalled`, #965): its slot is free. */
+  stalled?(project: number, start: number): boolean
   /** The whole list of what conversations started in a project: the host's own Inbox list. */
   list(project: number, items: ActivityItem[]): void
   /** A start of the person's failed with the dialog answered already: said in their Inbox. */
@@ -581,6 +583,8 @@ export class ServiceCalls {
     const most = limits?.running ?? this.deps.starts.most().running
     const working = async (row: StartRow, token: string) => (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no'
     const ask = async (row: StartRow): Promise<[number, boolean]> => {
+      /* Said to work and quiet for too long (#965): no load, whatever its module says. */
+      if (this.deps.stalled?.(project, row.id)) return [row.id, false]
       const { phase } = phaseOf(row, this.deps.starts.now())
       if (phase === 'starting') return [row.id, true]
       const token = row.token ?? (await this.#find(row))

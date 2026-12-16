@@ -106,8 +106,10 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
   number it was set from with its noise on top, so a slow runner does not fail a change and a real step up does.
   A start's time is the fastest of the runs: noise on a shared runner only adds time, and now and then the host
   notices one module ~400 ms late, which flipped a median (#940). A change that slows every start still shows.
-- **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's wall time, read from GitHub. A pull
-  request cannot slow runs that already ended, so it is not judged there.
+- **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's running time, read from GitHub: the
+  time some job of `ci` ran, with the wait for a runner left out. That wait grows with how many pull requests run at
+  once (0 when quiet, 38 minutes at worst on 2026-12-16), not with this code; it is said as `ciQueueMin` and not held.
+  A pull request cannot slow runs that already ended, so it is not judged there.
 
 The trend column is every budget a number has had, oldest first: the board's history.
 
@@ -129,12 +131,15 @@ with the base the same, is merged (Root, 2026-12-16).
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| A project’s messages read by a module (all kept) | 0.319 ms | 0.319 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| A project’s unread messages, asked by a module | 0.171 ms | 0.171 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| An answer asked again with nothing new (steps.status, 50 steps) | 0.021 ms | 0.021 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
-| Lines in a copy (8-line runs, server/ src/ dev/) | 1547 lines | 1547 | test (every PR) | CODE HEALTH |
+| Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
 | Tokens every agent session is given by the host door | 39654 tokens | 39654 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 2214294 tokens/h | 2214294 | test (every PR) | 1000x CONTEXT DIET |
-| CI wall time (ci, push to main, median of 10) | 17.05 min | 17.05 | CI wall (main) | GREEN MAIN |
+| CI running time (ci, push to main, median of 10; waiting for a runner left out) | 11.88 min | 17.05 → 11.88 | CI wall (main) | GREEN MAIN |
 
 Files over 64 KB, each held at its size (no other file may pass 64 KB, and none is added):
 

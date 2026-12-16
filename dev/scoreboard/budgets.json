@@ -206,6 +206,72 @@
       ]
     },
     {
+      "id": "message-read",
+      "name": "A project’s messages read by a module (all kept)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "messageReadMs",
+      "max": 0.319,
+      "set": {
+        "value": 0.255,
+        "noise": 0.064,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.189–0.255; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.319,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "message-unread",
+      "name": "A project’s unread messages, asked by a module",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "messageUnreadMs",
+      "max": 0.171,
+      "set": {
+        "value": 0.137,
+        "noise": 0.034,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.095–0.137; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.171,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
+      "id": "status-repeat",
+      "name": "An answer asked again with nothing new (steps.status, 50 steps)",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "statusRepeatMs",
+      "max": 0.021,
+      "set": {
+        "value": 0.017,
+        "noise": 0.004,
+        "on": "2026-12-16",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.011–0.017; noise: 25 %, as the door call’s gate"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-16",
+          "max": 0.021,
+          "why": "the first budget: today’s number and its noise"
+        }
+      ]
+    },
+    {
       "id": "large-files",
       "name": "Files over 64 KB",
       "unit": "files",
@@ -233,7 +299,7 @@
       "unit": "lines",
       "source": "static",
       "reading": "duplicateLines",
-      "max": 1547,
+      "max": 1521,
       "set": {
         "value": 1547,
         "noise": 0,
@@ -246,6 +312,11 @@
           "on": "2026-12-16",
           "max": 1547,
           "why": "the first budget: today’s number"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 1521,
+          "why": "the switch drives share one probe (dev/switch-counts.mjs), and the grid’s props are no longer a copy of the page’s"
         }
       ]
     },
@@ -317,16 +388,16 @@
     },
     {
       "id": "ci-wall",
-      "name": "CI wall time (ci, push to main, median of 10)",
+      "name": "CI running time (ci, push to main, median of 10; waiting for a runner left out)",
       "unit": "min",
       "source": "ci",
       "reading": "ciWallMin",
-      "max": 17.05,
+      "max": 11.88,
       "set": {
-        "value": 15.05,
+        "value": 9.88,
         "noise": 2,
         "on": "2026-12-16",
-        "where": "GitHub runs of ci.yml on main, 2026-12-15..16; noise: runner queueing"
+        "where": "GitHub runs of ci.yml on main, 2026-12-16: the time some job ran (dev/scoreboard/ciWall.mjs); the runner wait, 9.7 min median and 38 at worst, is said as ciQueueMin and not held"
       },
       "owner": "GREEN MAIN",
       "history": [
@@ -334,6 +405,11 @@
           "on": "2026-12-16",
           "max": 17.05,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-16",
+          "max": 11.88,
+          "why": "measured as the time a job ran, not the time waiting for a runner (24.1 min with it); ci itself runs in 9.9 after the test shards"
         }
       ]
     }
