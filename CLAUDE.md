@@ -246,7 +246,7 @@
 - The host talks to it over its stdin/stdout (`KEHIKOT_MODULE_HOST=stdio`,
   `spawnModuleHost`, `moduleHostOver`): never add a socket, tether or IPC
   channel to it. An idle socket costs a Bun loop ~75 wakes a minute at each end;
-  a pipe costs none (measured, Bun 1.4.4). Its own lines go to stderr (its log).
+  a pipe costs none (measured, Bun 1.4.4; upstream: oven-sh/bun#50825). Its own lines go to stderr (its log).
   Its stdin ending is a quit. It is stopped by the `quit` op, then SIGKILL to its
   group after the grace, never by SIGTERM alone: with Workers holding PTYs Bun
   1.4.4 may not deliver it.
