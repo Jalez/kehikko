@@ -118,17 +118,16 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
             className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
           >
             {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
-            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. Room is kept for both
-                its words and "reading…", so a read starting or ending moves nothing on the bar (`shortRoom`). */}
-            <span className="inline-grid">
+            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. Room is kept for the
+                other of its words and "reading…" (`shortRoom`), so a read starting or ending moves nothing on the bar.
+                The other word is drawn by CSS (`data-tracker-room`, unseen): no text of the control, nothing read out. */}
+            <span
+              className="inline-grid after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-tracker-room)] max-[420px]:after:hidden"
+              data-tracker-room={room.find((words) => words !== short) ?? ''}
+            >
               <span className="col-start-1 row-start-1 max-[420px]:sr-only" data-tracker-short>
                 {short}
               </span>
-              {room.map((words) => (
-                <span key={words} aria-hidden="true" className="invisible col-start-1 row-start-1 max-[420px]:hidden" data-tracker-room>
-                  {words}
-                </span>
-              ))}
             </span>
             {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
             {since ? (

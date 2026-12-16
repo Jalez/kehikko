@@ -60,30 +60,38 @@ describe('the words', () => {
 describe('a read moves nothing on the bar', () => {
   const is = { refreshing: false, broken: false, empty: false, failed: 0, age: null as string | null, since: false, sources: 2 }
   test('the room kept is the same while reading and after, and holds both words', () => {
-    for (const state of [{ ...is, empty: true, sources: 0 }, { ...is, age: '5 min ago' }, { ...is, since: true }, { ...is, broken: true }, { ...is, failed: 1 }, is]) {
+    for (const state of [{ ...is, age: '5 min ago' }, { ...is, since: true }, { ...is, broken: true }, { ...is, failed: 1 }, is]) {
       const reading = shortRoom({ ...state, refreshing: true })
       expect(reading).toEqual(shortRoom(state))
       expect(reading).toContain('reading…')
       expect(reading).toContain(shortLabel(state))
     }
   })
-  test('drawn: the words in sight, and both kept, hidden from sight and from a screen reader', async () => {
+  test('with no source there is nothing to read: "add" stays, and no room is kept beside it (the bar is tight at 480)', () => {
+    const none = { ...is, empty: true, sources: 0 }
+    expect(shortLabel({ ...none, refreshing: true })).toBe('add')
+    expect(shortRoom(none)).toEqual(['add'])
+    expect(shortRoom({ ...none, refreshing: true })).toEqual(['add'])
+  })
+  test('drawn: the words in sight, and the other kept by CSS, not as text of the control', async () => {
     const { renderToStaticMarkup } = await import('react-dom/server')
     const { createElement } = await import('react')
     const { TooltipProvider } = await import('../src/components/ui/tooltip.tsx')
     const { TrackerReading } = await import('../src/canvas/TrackerReading.tsx')
+    const source = { id: 'gh', tracker: 'github', ref: 'o/r', error: null }
     const draw = (refreshing: boolean) => {
-      const tracker = { at: null, fullAt: null, refreshing, sources: [], listing: { sources: [], broken: null } }
+      const tracker = { at: null, fullAt: null, refreshing, sources: [source], listing: { sources: [source], broken: null } }
       return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(TrackerReading, { tracker: tracker as never, onRefresh: () => {} })))
     }
-    const room = (html: string) => [...html.matchAll(/<span[^>]*data-tracker-room[^>]*>([^<]*)</g)].map((one) => one[1])
+    const room = (html: string) => html.match(/data-tracker-room="([^"]*)"/)?.[1]
     const idle = draw(false)
     const reading = draw(true)
-    expect(idle).toMatch(/data-tracker-short[^>]*>add</)
+    expect(idle).toMatch(/data-tracker-short[^>]*>not read yet</)
     expect(reading).toMatch(/data-tracker-short[^>]*>reading…</)
-    expect(room(idle)).toEqual(['add', 'reading…'])
-    expect(room(reading)).toEqual(room(idle))
-    expect(idle).toMatch(/<span aria-hidden="true" class="invisible[^"]*"[^>]*data-tracker-room/)
+    expect(room(idle)).toBe('reading…')
+    expect(room(reading)).toBe('not read yet')
+    expect(idle).toMatch(/after:invisible[^"]*after:content-\[attr\(data-tracker-room\)\]/)
+    /* The kept word is no text of the control: a test or a screen reader reading it hears only what is in sight. */
+    expect(idle.replace(/<[^>]+>/g, '')).not.toContain('reading…')
   })
 })
-
