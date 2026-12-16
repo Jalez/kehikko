@@ -14,7 +14,7 @@
  * 2. the trigger of the menu, popover or dialog it was in (its `aria-controls`, nearest first),
  * 3. the first control still in place in the nearest of its containers that is still there — the next row of a
  *    list after a row went away, Back after Forward went disabled — but never a container as wide as the page,
- * 4. the page's home, `[data-focus-home]` (the canvas), made focusable for the moment it holds focus.
+ * 4. the page's home, `[data-focus-home]` (the canvas, `tabindex=-1`: focusable, never a stop for Tab).
  *
  * Whatever moves focus on purpose wins: this only ever acts while focus is on the body, and keeps looking for a
  * while after the press, so focus handed to a module's page late (`focusAfter`) or returned by a menu after its
@@ -23,9 +23,9 @@
  * that left the window altogether (the document has no focus) is not pulled back.
  */
 
-/** What a press is on: the controls `watchUi` counts (`test/ui/invariants.js`) that the page draws (no slider, spin
-    button or tree item is). */
-const CONTROLS = 'button,a[href],input,select,textarea,summary,[role=button],[role=link],[role^=menuitem],[role=tab],[role$=box],[role=switch],[role=radio],[role=option]'
+/** What a press is on: a control, or anything with a role (a menu, a dialog: Escape on it). Only what can hold focus
+    is ever given it (`tabIndex`, `quietFocus`). */
+const CONTROLS = 'button,a,input,select,textarea,summary,[role]'
 
 /**
  * Focus `el` if it can hold it, quietly: focus handed back, not arrived at, raises no tooltip (`data-quiet-focus`,
@@ -70,10 +70,6 @@ export function keepFocus(doc: Document = document, times = { start: 250, every:
       /* As wide as the page: its first control is the top of the page, the body's answer again. */
       if (home && box.contains(home)) break
       if (box.isConnected) for (const inside of box.querySelectorAll<HTMLElement>(CONTROLS)) if (inside.tabIndex >= 0 && quietFocus(inside)) return
-    }
-    if (home && !home.hasAttribute('tabindex')) {
-      home.tabIndex = -1
-      home.addEventListener('blur', () => home.removeAttribute('tabindex'), { once: true })
     }
     quietFocus(home)
   }

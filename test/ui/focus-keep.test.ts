@@ -33,7 +33,7 @@ function page(html: string) {
   return { doc, el, press, stop }
 }
 
-const CANVAS = '<main data-focus-home=""><p>canvas</p></main>'
+const CANVAS = '<main data-focus-home="" tabindex="-1"><p>canvas</p></main>'
 
 test("an item of a module's ⋯ menu that closes it: focus goes back to the menu's trigger", async () => {
   const { doc, el, press, stop } = page(`
@@ -97,9 +97,8 @@ test('Go back, and the close of a notice: the mark goes, and focus goes to the c
   press('#go', () => el('#mark').remove())
   await rest()
   expect(doc.activeElement?.hasAttribute('data-focus-home')).toBe(true)
-  /* Not a stop for Tab once it lets go. */
-  ;(doc.activeElement as HTMLElement).blur()
-  expect(el('main').hasAttribute('tabindex')).toBe(false)
+  /* Never a stop for Tab. */
+  expect(el('main').tabIndex).toBe(-1)
   stop()
 })
 
