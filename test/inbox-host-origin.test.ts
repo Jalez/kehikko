@@ -425,8 +425,10 @@ describe('the record', () => {
       uninstall: async () => ({ ok: true, said: '' }) as never, tell: () => undefined,
     })
     await offers.offer()
-    for (const at of [project, other]) expect(inbox.entry(at, RETIRED_INBOX_MODULE, RETIRED_ITEM)).toMatchObject({ origin: 'host', closed: null })
-    expect((await press(RETIRED_INBOX_MODULE, RETIRED_ITEM, { choice: 0 }, other)).status).toBe(200)
+    /* One machine-level item: the host's row where it is held, and the older copy in another project closed. */
+    expect(inbox.entry(project, RETIRED_INBOX_MODULE, RETIRED_ITEM)).toMatchObject({ origin: 'host', closed: null })
+    expect(inbox.entry(other, RETIRED_INBOX_MODULE, RETIRED_ITEM)!.closed).not.toBeNull()
+    expect((await press(RETIRED_INBOX_MODULE, RETIRED_ITEM, { choice: 0 }, project)).status).toBe(200)
   })
 
   test('downgrade: an older host’s write takes the trust away, and the host’s next write gives it back', async () => {

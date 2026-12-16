@@ -3,6 +3,7 @@ import { LIMITS, type ActivityItem } from 'kehikot-module-protocol'
 import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isAnswered, isOpen } from '../../src/shared/inbox.ts'
 import type { Inbox } from '../inbox/inbox.ts'
+import { machineHome, strays } from '../inbox/machineHome.ts'
 import type { Retired } from './official.ts'
 import { confirmWords, failedWords, listed, type Asked, type Failed } from './retiredFailure.ts'
 import type { UninstallOutcome } from './uninstall.ts'
@@ -16,7 +17,8 @@ import type { Answerer, StoppedAnswerer } from './whoAnswers.ts'
  * wherever its directory is — which the modules menu draws as a "Deprecated" badge, with "Replaced by
  * <successor>." when the list names one, and Uninstall beside it.
  *
- * And ONE Inbox item says it (`retiredOffer`): "Atlas, Notifications and Tests are retired and still
+ * And ONE Inbox item says it (`retiredOffer`), in ONE project (`machineHome`: it is about this computer, and the
+ * panel shows every project's items): "Atlas, Notifications and Tests are retired and still
  * installed. Uninstall them?", with one press to uninstall them all — each fully, as Uninstall does
  * (`uninstall.ts`), project data kept. Asked on start and when the list or the registry changes; "Not
  * now" holds until the app starts again. Nothing is ever removed without that press. Where the item stands is
@@ -174,15 +176,21 @@ export class RetiredOffer {
     this.#list(project, [answered || fresh ? { ...item, since: Math.max(this.#clock(), (was?.entered ?? 0) + 1) } : item])
   }
 
-  /** The one item, in every project it is held in and where the person is: the confirm, the refusal, or the question. */
+  /**
+   * The one item — the confirm, the refusal, or the question — in its ONE home project (`machineHome`): where it
+   * already is, else where the person is. A copy in any other project (an earlier run put one in each) is cleared.
+   */
   #put(names: readonly string[], fresh = false): void {
     const held = this.#deps.inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM)
     if (names.length === 0 || this.#declined) {
       for (const project of held) this.#list(project, [])
       return
     }
+    const home = machineHome(held, this.#deps.where())
+    for (const project of strays(held, home)) this.#list(project, [])
+    if (home === null) return
     const item = this.#armed ? confirmItem(this.#armed) : this.#failed.length ? failedItem(this.#failed) : retiredItem(names)
-    for (const project of new Set([...held, ...this.#deps.where()])) this.#raise(project, item, fresh)
+    this.#raise(home, item, fresh)
   }
 
   /**

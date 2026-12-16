@@ -17,7 +17,8 @@ import { listProjects } from '../projects/projects.ts'
 import { holderOf, refreshChoice, type SetupDeps } from '../settings/agentSetup.ts'
 import { settingsRoute } from '../settings/agentSettings.ts'
 import { agentKnows } from './agents.ts'
-import { AgentSync, settingsInbox, type ModuleSeen, type SyncDeps } from './agentSync.ts'
+import { AgentSync, type ModuleSeen, type SyncDeps } from './agentSync.ts'
+import { settingsInbox } from './settingsInbox.ts'
 import { ownSkillDeclarations, withHost } from './ownSkills.ts'
 import { doorName, heldName, nameRefusal, type Door } from './register.ts'
 import { claudeSkillsDir, skillsRoute } from './skills.ts'
@@ -142,7 +143,8 @@ export function setupWiring(deps: SetupWiringDeps) {
   /**
    * Where the sync's Inbox lines go: the projects a page has open, else the
    * first project whose folder is there. The record is per project; these are
-   * about the machine, so they go where the person is looking.
+   * about the machine, so each caller says them in ONE of these
+   * (`machineHome`), never in each: the panel shows every project's items.
    */
   function settingsProjects(): number[] {
     const open = new Set(openness.every())

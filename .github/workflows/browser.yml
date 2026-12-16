@@ -4,7 +4,7 @@
 # run only when an agent ran `dev/bee-browser-tests.sh`: nine of them went stale against the
 # breadcrumbs, the tree of spaces and the agent-start bounds, failing on main, and nothing said so.
 #
-# The same files `dev/bee-browser-tests.sh` picks, in three shards. bee stays the place to run them
+# The same files `dev/bee-browser-tests.sh` picks, in four shards of equal time. bee stays the place to run them
 # from the Mac before a PR; this is what holds main to them.
 #
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a
@@ -21,13 +21,13 @@ permissions:
 
 jobs:
   browser-tests:
-    name: browser tests (${{ matrix.shard }}/3)
+    name: browser tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       # The whole history and origin/main, as bee's checkout has them: some tests read both.
       - uses: actions/checkout@v4
@@ -62,20 +62,18 @@ jobs:
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
         run: |
           mkdir -p "$SHOTS"
-          # The files bee picks (`dev/bee-browser-tests.sh`), dealt round the shards in order.
-          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; grep -l "tier: 'screens'" behaviour/*.behaviour.ts | sed 's|^|./|'; } | sort)
-          FILES=()
-          for i in "${!ALL[@]}"; do [ $(( i % 3 + 1 )) -eq "$SHARD" ] && FILES+=("${ALL[$i]}"); done
-          echo "shard $SHARD: ${FILES[*]}"
-          # A failed test is tried again on its own; one that passes only then is flaky (dev/ci/flaky.ts).
-          bun dev/ci/flaky.ts -- bun test "${FILES[@]}"
+          # The files bee picks (`dev/bee-browser-tests.sh`), as paths (`./`: bun reads a bare word as a name filter).
+          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; grep -l "tier: 'screens'" behaviour/*.behaviour.ts; } | sort | sed 's|^|./|')
+          # Shards of equal time, not of equal count (test/timings-browser.json, `bun dev/ci/timings.ts`): cut by
+          # count, one shard ran 480 s and another 290 s.
+          bun dev/ci/flaky.ts -- bun test --shard="$SHARD/4" --timings=test/timings-browser.json "${ALL[@]}"
 
       - name: File the flaky tests
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          FLAKY_JOB: browser tests (${{ matrix.shard }}/3)
+          FLAKY_JOB: browser tests (${{ matrix.shard }}/4)
         run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'
 
       - uses: ./.github/actions/upload-artifact

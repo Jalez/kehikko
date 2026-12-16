@@ -246,7 +246,7 @@
 - The host talks to it over its stdin/stdout (`KEHIKOT_MODULE_HOST=stdio`,
   `spawnModuleHost`, `moduleHostOver`): never add a socket, tether or IPC
   channel to it. An idle socket costs a Bun loop ~75 wakes a minute at each end;
-  a pipe costs none (measured, Bun 1.4.4). Its own lines go to stderr (its log).
+  a pipe costs none (measured, Bun 1.4.4; upstream: oven-sh/bun#50825). Its own lines go to stderr (its log).
   Its stdin ending is a quit. It is stopped by the `quit` op, then SIGKILL to its
   group after the grace, never by SIGTERM alone: with Workers holding PTYs Bun
   1.4.4 may not deliver it.
@@ -300,6 +300,14 @@
   collection. The host never wraps the global timers: the CPU profile names a timer's callback by its stack.
 - `/kehikko-performance` (`skills/kehikko-performance/SKILL.md`, one of `OWN_SKILLS`) is the agent's way in:
   record through `record_performance`, explain the summary, post it to an issue only on the person's yes.
+
+## The scoreboard's budgets only go down
+
+- `dev/scoreboard/budgets.json` holds a ceiling for every number the scoreboard tracks (memory, idle wakes, cold start,
+  event-loop holds, CI wall time, lines in a copy, file sizes, UI violations allowed, tokens sent to agents). CI fails a
+  change that goes over one, or that raises or removes one (docs/scoreboard.md, "Budgets: only down").
+- Made a number better? Lower its `max` in the same pull request, with a line of `history`, then
+  `node dev/scoreboard/budgets.mjs board`. Over one? Make it better again; never raise it.
 
 ## Browser tests run on bee
 

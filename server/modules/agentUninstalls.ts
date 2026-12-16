@@ -9,6 +9,7 @@ import { idOf } from '../../src/shared/whatsNew.ts'
 import { isHostQuestion, isReservedId, type HOST_LISTS } from '../../src/shared/hostIds.ts'
 import type { Entry } from '../../src/shared/inbox.ts'
 import type { Inbox } from '../inbox/inbox.ts'
+import { machineHome } from '../inbox/machineHome.ts'
 import type { UninstallOutcome } from './uninstall.ts'
 import { answererSaid } from './whoAnswers.ts'
 
@@ -188,7 +189,9 @@ export class AgentUninstalls {
         : ''
       return { ok: false, why: `${done.why}${named}` }
     }
-    const projects = [...new Set([...(caller.project === null ? [] : [caller.project]), ...this.#deps.where()])]
+    /* About this computer: said in ONE project — the caller's, else where the person is (`machineHome`). */
+    const home = caller.project ?? machineHome([], this.#deps.where())
+    const projects = home === null ? [] : [home]
     this.#deps.db
       .query('insert into agent_uninstalls (module, name, by, request, url, own, at, status, projects) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, done.name, plain(caller.by, 80), request, done.url ?? null, done.own ?? null, this.#now(), 'done', JSON.stringify(projects))

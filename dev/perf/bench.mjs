@@ -52,7 +52,7 @@ import { brotliCompressSync, gzipSync } from 'node:zlib'
 
 import { fixtureEpic, freePort, HOST, owns, scratch, stopInside } from '../scratch-host.mjs'
 import { sample, usage } from './procs.mjs'
-import { said, summarise, summary } from './stats.mjs'
+import { loopHolds, said, summarise, summary } from './stats.mjs'
 
 /* WKWebView's WebKit processes are launchd's children, not the driver's: found by name (CI only). */
 const WEBKIT_SERVICES = /com\.apple\.WebKit\./
@@ -908,6 +908,7 @@ async function coldHttp(ids, ports, n) {
     }
     if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules } = await idleHttp(t0))
     stream.abort()
+    run.loopHolds = loopHolds(readFileSync(at(`logs-bench-host-${hostRuns}.log`), 'utf8'))
   } catch (error) {
     run.failed = String(error?.stack ?? error)
   } finally {
@@ -949,9 +950,31 @@ async function idleHttp(t0) {
       hostCpu: used.host.cpu,
       hostRssMb: used.host.rss,
       hostWakesPerMin: used.host.wakesPerMin,
+      /* The biggest single process (the host, the module host with every Worker in it, or a module of its own). */
+      processRssMaxMb: all.some((one) => one.rss === null) ? null : Math.max(...all.map((one) => one.rss)),
+      ...(await workerHeaps()),
     },
     calls: { 'the host\'s record': calls },
     modules: used.modules,
+  }
+}
+
+/**
+ * Each official module's Worker heap, as the module host's watchdog last sampled it (H5): read from a five-second
+ * performance recording (`/host/perf/record`, `server/base/perfRecorder.ts`) taken after the idle window, so the window
+ * itself is not measured with a recording running. The biggest heap and every heap together; null when no Worker runs.
+ */
+async function workerHeaps() {
+  try {
+    const said = await send('POST', '/host/perf/record', { seconds: 5, wait: true })
+    if (!said?.dir) return { workerHeapMaxMb: null, workerHeapsMb: null, workers: 0 }
+    const summary = JSON.parse(readFileSync(join(said.dir, 'summary.json'), 'utf8'))
+    const heaps = (summary.processes ?? []).filter((one) => typeof one.heapMb === 'number').map((one) => one.heapMb)
+    if (!heaps.length) return { workerHeapMaxMb: null, workerHeapsMb: null, workers: 0 }
+    return { workerHeapMaxMb: Math.max(...heaps), workerHeapsMb: heaps.reduce((sum, one) => sum + one, 0), workers: heaps.length }
+  } catch (error) {
+    log(`no Worker heaps: ${error?.message ?? error}`)
+    return { workerHeapMaxMb: null, workerHeapsMb: null, workers: 0 }
   }
 }
 

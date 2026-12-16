@@ -1,4 +1,4 @@
-import { epicPartsOf, findSpace, LIMITS, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
+import { epicPartsOf, findSpace, LIMITS, nodeAt, spaceWords as placeSpaceWords } from 'kehikot-module-protocol'
 import { createHash } from 'node:crypto'
 
 import { isReservedId, reservedSaid } from '../../../src/shared/hostIds.ts'
@@ -220,14 +220,20 @@ function resolveTarget(
 
   const subject = readSubject(door.db, project.id)
   const dir = epicsIn(project.path)
-  const epics = dir ? listEpics(dir) : []
+  const tree = spaceTree(project.path)
+  /*
+   * The top-level spaces are the tree's, an epic record or not: a space moved up from a part holds no epic of its own
+   * and is a top-level space all the same. Its sub-spaces are its children in the tree.
+   */
+  const records = dir ? listEpics(dir) : []
+  const epics = [...records, ...tree.filter((node) => !records.some((one) => one.slug === node.id)).map((node) => ({ slug: node.id, title: node.name }))]
   let epic: string | null = subject?.scope === 'project' ? null : (subject?.epic ?? null)
   /* A space at any depth (2.89.0): it names the epic and the parts too, and wins over them. */
   let deep: string[] | undefined
   let spaceParts: string[] | undefined
   if (askedSpace) {
-    const found = spaceNamed(spaceTree(project.path), askedSpace)
-    if (!found.ok) return refuse(`${found.why} The spaces of ${project.name}:\n${spacesText(spaceTree(project.path))}`)
+    const found = spaceNamed(tree, askedSpace)
+    if (!found.ok) return refuse(`${found.why} The spaces of ${project.name}:\n${spacesText(tree)}`)
     const ids = found.ids
     /* Root ([] or "/") is a space like any other: no epic, no parts, the whole project. */
     epic = ids[0] ?? null
@@ -247,7 +253,9 @@ function resolveTarget(
 
   let parts: string[] | undefined
   if (askedParts !== undefined && epic !== null) {
-    const found = partsNamed((dir ? readParts(dir, epic) : null) ?? [], epic, askedParts)
+    const listed = (dir ? readParts(dir, epic) : null) ?? []
+    const children = (nodeAt(tree, [epic])?.children ?? []).filter((node) => !listed.some((part) => part.id === node.id)).map((node) => ({ id: node.id, heading: node.name }))
+    const found = partsNamed([...listed, ...children], epic, askedParts)
     if ('why' in found) return refuse(found.why)
     parts = found
   }

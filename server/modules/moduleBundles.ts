@@ -69,6 +69,14 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 const SMALL_TIMEOUT_MS = 20_000
 /** A tag's protocol pin is read at most this often per tag that failed to read. */
 const NEED_RETRY_MS = 10 * 60_000
+/**
+ * How long an installed bundle waits for the bundle of a release that has none yet, before its
+ * update goes the git way (`waitsForBundle`). A release's tag is pushed some minutes before its
+ * bundle is uploaded (the release run builds and tests in between): an update read in that gap
+ * found no bundle and installed a git checkout, which then ran as a process of its own, never
+ * shared (H6). A release that still has none after this is one that publishes none.
+ */
+export const BUNDLE_WAIT_MS = 60 * 60_000
 /** How many of a module's newest releases are asked about, for what it can be pinned to. */
 const PINNABLE = 30
 /** How many of those are asked at once. */
@@ -539,7 +547,22 @@ export function bundleDesk(deps: BundleDeps) {
     return existsSync(dir) && statSync(dir).isDirectory() ? sizeOf(dir) : { files: 0, bytes: 0 }
   }
 
-  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming }
+  /** When each release (repository, tag) was first found with no bundle, for `waitsForBundle`. */
+  const missingSince = new Map<string, number>()
+
+  /**
+   * Whether an update to `tag` should wait for its bundle rather than go the git way: true from the
+   * first time it was found with none, for `BUNDLE_WAIT_MS`. Kept in memory: a host started again
+   * waits again, which only delays a release that publishes no bundle.
+   */
+  function waitsForBundle(source: Source, tag: string): boolean {
+    const key = `${source.repo}\u0000${tag}`
+    const first = missingSince.get(key) ?? now()
+    missingSince.set(key, first)
+    return now() - first < BUNDLE_WAIT_MS
+  }
+
+  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming, waitsForBundle }
 }
 
 export type BundleDesk = ReturnType<typeof bundleDesk>
