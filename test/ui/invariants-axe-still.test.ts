@@ -81,3 +81,36 @@ test('words under something that stays translucent are what a person sees: read 
   expect(await contrast(watched)).toHaveLength(1)
   expect(reads()).toBe(3)
 }, 15_000)
+
+/*
+ * A module's container that is still connecting has its cover up over its header, and axe read the header's text and
+ * the cover's own blended (space-lifecycle-browser, 15 "NEW axe:color-contrast" on a run where every step passed).
+ * Contrast inside a covered container is not judged; once the cover is gone it is, and other rules always are.
+ */
+function covered(withCover: boolean) {
+  const win = new Window({ url: 'http://localhost/' })
+  win.document.body.innerHTML = `<div data-module="kehikot.alpha"><span id="name" data-testid="header-name">Alpha</span>${
+    withCover ? '<div role="status" data-testid="module-cover"><p id="connecting">Connecting…</p></div>' : ''
+  }</div><header><span id="crumb">project-a</span></header>`
+  const at = (id: string) => win.document.getElementById(id)
+  ;(win as unknown as { axe: unknown }).axe = {
+    run: async () => ({
+      violations: [
+        { id: 'color-contrast', impact: 'serious', help: 'contrast', nodes: [at('name'), at('connecting'), at('crumb')].filter(Boolean).map((element) => ({ element, target: ['#x'] })) },
+        { id: 'button-name', impact: 'critical', help: 'name', nodes: [{ element: at('name'), target: ['#name'] }] },
+      ],
+    }),
+  }
+  return watchUi(win as unknown as Parameters<typeof watchUi>[0], () => {})
+}
+
+test('contrast inside a container whose cover is up is not judged; outside it, and every other rule, still is', async () => {
+  const found = await covered(true).flush()
+  expect(found.filter((one) => one.rule === 'axe:color-contrast')).toHaveLength(1)
+  expect(found.filter((one) => one.rule === 'axe:button-name')).toHaveLength(1)
+})
+
+test('once the cover is gone, the container’s contrast is judged again', async () => {
+  const found = await covered(false).flush()
+  expect(found.filter((one) => one.rule === 'axe:color-contrast')).toHaveLength(2)
+})
