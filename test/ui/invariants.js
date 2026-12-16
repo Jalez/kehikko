@@ -36,6 +36,7 @@ export const RULES = [
   'header-one-row',
   'header-not-clipped',
   'header-no-overlap',
+  'folded-least-height',
   'menu-no-layout-shift',
   'focus-not-lost',
   'no-canvas-tint',
@@ -485,6 +486,14 @@ export function checkUi(doc, options = {}) {
       }
     }
   }
+
+  /* folded-least-height: a folded container is at least 24 px a row it keeps, so its header holds its 24 px controls. */
+  for (const box of each('[data-module][data-fold]')) {
+    if (!shown(box)) continue
+    const rows = Number(box.getAttribute('data-fold')) === 2 ? 2 : 1
+    const tall = box.getBoundingClientRect().height
+    if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
+  }
   return out
 }
 
@@ -565,16 +574,33 @@ export function watchUi(win, send) {
       )
     })
 
-  const runAxe = async () => {
+  /* A read of the page by axe takes a while (most of a second in WebKit), and the page does not stop for it: a pointer
+     that moved on starts a fade (focus mode's header revealing or hiding) half way through, and axe reads the text's
+     colour blended with what is behind it — a contrast that no still page has. A read is kept only when nothing began to
+     move while it ran (`transitionrun`, `animationstart`: the events, not a time); one that saw something move is read
+     again once the page is still. Bounded: a page that keeps moving is read at most three times. */
+  const MOTION = ['transitionrun', 'animationstart']
+  const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
     if (!axe || axeRuns >= 12) return
     axeRuns += 1
+    let moved = false
+    const saw = () => {
+      moved = true
+    }
+    for (const kind of MOTION) doc.addEventListener(kind, saw, true)
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
          the focus held inside it) is read when it is not hidden, not as "hidden but focusable". */
       /* `elementRef`: the element itself, described as every other rule describes one — never axe's selector, whose ids
          change from run to run and which no longer finds an element that went away (a picker that closed). */
       const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false, elementRef: true })
+      for (const kind of MOTION) doc.removeEventListener(kind, saw, true)
+      if (moved || moving()) {
+        if (again >= 2) return
+        await settle()
+        return runAxe(again + 1)
+      }
       const found = []
       for (const one of result.violations) {
         if (one.impact !== 'serious' && one.impact !== 'critical') continue
@@ -586,6 +612,8 @@ export function watchUi(win, send) {
       tell(found)
     } catch {
       /* axe could not read this state; the next one is read again. */
+    } finally {
+      for (const kind of MOTION) doc.removeEventListener(kind, saw, true)
     }
   }
 

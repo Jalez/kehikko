@@ -225,7 +225,10 @@ export function relocate(
     })()
     if (found && agrees(found)) return { ids: found, picked: [] }
   }
-  return placeOfHeld(tree, place.epic ?? null, parts)
+  const held = placeOfHeld(tree, place.epic ?? null, parts)
+  /* The epic and parts as positions are a guess the tree can refuse: a space it does not hold (removed) is no place. */
+  if (held && tree.length && (!nodeAt(tree, held.ids) || held.picked.some((id) => !nodeAt(tree, [...held.ids, id])))) return null
+  return held
 }
 
 /**

@@ -1,5 +1,5 @@
 import { CircleHelp, MessageSquare, Newspaper, Play, RotateCcw } from 'lucide-react'
-import { useState, memo } from 'react'
+import { memo, useCallback, useState } from 'react'
 
 import {
   DropdownMenu,
@@ -16,7 +16,7 @@ import { continuable, type Onboarding } from '@/shared/onboarding.ts'
 import { fetchOnboarding, openIntro, openTour } from '@/host/onboardingClient.ts'
 import { TOUR_STEPS } from '@/host/tour.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
-import { FeedbackDialog, FeedbackRows, useFeedback } from './Feedback.tsx'
+import { FeedbackDialog, FeedbackRows, useFeedback, type FeedbackState } from './Feedback.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { IconButton } from './IconButton.tsx'
 
@@ -42,15 +42,12 @@ function HelpMenuNow({
   kehikko?: string | null
   space?: string | null
 }) {
-  const [state, setState] = useState<Onboarding | null>(null)
+  const help = useHelpState(read)
   const feedback = useFeedback('host')
-  const paused = continuable(state)
-  const at = TOUR_STEPS.findIndex((step) => step.id === state?.tour.step)
-  const started = state !== null && (state.tour.step !== null || state.tour.finished || state.tour.paused)
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => (open ? void read(undefined, true).then(setState) : undefined)}>
+      <DropdownMenu onOpenChange={help.opened}>
         <DropdownMenuTrigger asChild>
           <IconButton
             label={HELP_TITLE}
@@ -63,41 +60,63 @@ function HelpMenuNow({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56" data-help-menu="">
           <DropdownMenuLabel>{HELP_TITLE}</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => openIntro()} data-help="intro">
-            <KehikkoMark working={false} className="size-3.5" />
-            {HELP_SAID.intro}
-          </DropdownMenuItem>
-          {paused ? (
-            <DropdownMenuItem onSelect={() => openTour('resume')} data-help="continue">
-              <Play className="size-3.5" />
-              {TOUR_SAID.resume}
-              {at >= 0 ? (
-                <span className="text-muted-foreground ml-auto text-[11px] tabular-nums">
-                  {at + 1}/{TOUR_STEPS.length}
-                </span>
-              ) : null}
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem onSelect={() => openTour('over')} data-help="restart">
-            <RotateCcw className="size-3.5" />
-            {started ? TOUR_SAID.restart : TOUR_SAID.take}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openWhatsNew()} data-help="notes">
-            <Newspaper className="size-3.5" />
-            {HELP_SAID.notes}
-          </DropdownMenuItem>
-          <DropdownMenuSub onOpenChange={feedback.opened}>
-            <DropdownMenuSubTrigger data-help="feedback">
-              <MessageSquare className="size-3.5" />
-              {HELP_SAID.feedback}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-72 max-w-[calc(100vw-1rem)]">
-              <FeedbackRows feedback={feedback} />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+          <HelpItems state={help.state} feedback={feedback} />
         </DropdownMenuContent>
       </DropdownMenu>
       <FeedbackDialog feedback={feedback} module="host" name="Kehikot" kehikko={kehikko} space={space} />
+    </>
+  )
+}
+
+/** Where the person is in the introduction and the tour, read again each time the menu opens. */
+export function useHelpState(read: (signal?: AbortSignal, fresh?: boolean) => Promise<Onboarding | null> = fetchOnboarding) {
+  const [state, setState] = useState<Onboarding | null>(null)
+  const opened = useCallback((open: boolean) => (open ? void read(undefined, true).then(setState) : undefined), [read])
+  return { state, opened }
+}
+
+/**
+ * The Help menu's rows: Introduction…, the tour, What's new…, Feedback. The bar's own "?" holds them, and in a
+ * narrow window the bar's "⋯" holds them as its Help submenu (`host/barFold.ts`), the same rows in the same order.
+ */
+export function HelpItems({ state, feedback }: { state: Onboarding | null; feedback: FeedbackState }) {
+  const paused = continuable(state)
+  const at = TOUR_STEPS.findIndex((step) => step.id === state?.tour.step)
+  const started = state !== null && (state.tour.step !== null || state.tour.finished || state.tour.paused)
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => openIntro()} data-help="intro">
+        <KehikkoMark working={false} className="size-3.5" />
+        {HELP_SAID.intro}
+      </DropdownMenuItem>
+      {paused ? (
+        <DropdownMenuItem onSelect={() => openTour('resume')} data-help="continue">
+          <Play className="size-3.5" />
+          {TOUR_SAID.resume}
+          {at >= 0 ? (
+            <span className="text-muted-foreground ml-auto text-[11px] tabular-nums">
+              {at + 1}/{TOUR_STEPS.length}
+            </span>
+          ) : null}
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem onSelect={() => openTour('over')} data-help="restart">
+        <RotateCcw className="size-3.5" />
+        {started ? TOUR_SAID.restart : TOUR_SAID.take}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => openWhatsNew()} data-help="notes">
+        <Newspaper className="size-3.5" />
+        {HELP_SAID.notes}
+      </DropdownMenuItem>
+      <DropdownMenuSub onOpenChange={feedback.opened}>
+        <DropdownMenuSubTrigger data-help="feedback">
+          <MessageSquare className="size-3.5" />
+          {HELP_SAID.feedback}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-72 max-w-[calc(100vw-1rem)]">
+          <FeedbackRows feedback={feedback} />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
     </>
   )
 }

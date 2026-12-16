@@ -43,8 +43,9 @@ function lookup(records: Map<number, number>, asked: number[] = []) {
   return new PeerLookup({
     run: async (argv) => {
       if (argv[0] === 'lsof') {
-        /* One listing of both ports, the host's private one and the front's public one. */
-        expect(argv).toEqual(['lsof', '-nP', `-iTCP:${INNER}`, `-iTCP:${PUBLIC}`, '-sTCP:ESTABLISHED', '-F', 'pn'])
+        /* One listing of the connections waited on alone: the host's side of each, then the caller's side at the front. */
+        expect(argv.join(' ')).toMatch(/^lsof -nP( -iTCP:\d+)+ -sTCP:ESTABLISHED -F pn$/)
+        expect(argv).not.toContain(`-iTCP:${INNER}`)
         return LSOF
       }
       return argv[0] === 'ps' ? PS : null

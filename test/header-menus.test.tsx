@@ -389,8 +389,16 @@ describe('where the keyboard is after a menu closes, and the tooltip that does n
     act(async () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
-  /* Radix returns focus a task after the menu is gone. */
-  const settled = () => act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+  /*
+   * Radix returns focus a task after the menu is gone (FocusScope's unmount), and the quiet mark that return sets
+   * comes down in the task after that (`returning` in `menuFocus.ts`). So this waits for those two tasks, in order
+   * — a task queued after each — and not for a span of time: under load, 20 ms could pass before either had run.
+   */
+  const task = () => new Promise<void>((done) => setTimeout(done, 0))
+  const settled = () => act(async () => {
+    await task()
+    await task()
+  })
   const tip = () => document.querySelector('[role="tooltip"]')
 
   test('tabbing to a trigger says what it is', async () => {

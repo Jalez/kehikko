@@ -1,4 +1,8 @@
 import { CANVAS_ROWS, COLUMNS } from './fit.ts'
+import { FOLDED_ROWS, foldedHeight, foldedRowsAt, type RowsAt } from './folded.ts'
+
+/* The height of a fold is `folded.ts`'s (gh#847 gave it a floor in pixels); said from here too, as it always was. */
+export { FOLDED_LEAST_PX, FOLDED_ROWS, FOLDED_TWO_ROWS, foldedHeight, foldedRowsAt, type RowsAt } from './folded.ts'
 
 /**
  * A column is a fixed height budget, and growing a container spends it.
@@ -90,46 +94,6 @@ export interface Wished extends Box {
  */
 export const SQUEEZED_ROWS = 6
 
-/**
- * The height of a folded container: a header and nothing under it.
- *
- * Two of the fifty-six — what one row of the old twenty-eight was, to the pixel
- * (`fit.ts`) — and the point of it is that nothing is reserved that is not drawn — see
- * the essay on the folded container in `canvas/Container.tsx`, which is where
- * the two-row version was measured and rejected: the emptiness did not go away,
- * it moved outside the container, and a person folding something to reclaim
- * space got twenty-two pixels of nothing between it and its neighbour.
- *
- * It is a count and not a computed number of rows. A row is `room /
- * CANVAS_ROWS` — 8 pixels on the canvas these arrangements were built for
- * (two of them and the gap between are the 24 one old row was), about 13 on a
- * tall monitor, 2 at the floor — and the header goes dense when folded, which is a change to one CSS
- * rule rather than to the grid. A folded container is TWO of whatever a row
- * is, in the same sense that a full-width container is every column. Making it depend on the drawn row height would put the
- * arrangement back in the business of reading its own scale, which is the
- * loop `fit.ts` exists to keep shut.
- *
- * It lives here, beside `SQUEEZED_ROWS`, because the two are one judgement seen
- * from two sides: two rows are what a container becomes when its owner folds it,
- * and six the least it may be pushed to by anybody else. Nothing is drawn
- * shorter than a folded container, whatever the arithmetic says. And it is what a
- * DRAG is measured against: a corner pulled up to this height is a fold, and a
- * folded container's corner pulled past it is an unfold — see `dragged`.
- */
-export const FOLDED_ROWS = 2
-
-/**
- * The height of a container folded to TWO rows (`foldRows: 2`, `shared/rows.ts`):
- * its header and its footer, each as dense as a one-row fold's header. Twice
- * `FOLDED_ROWS`, and for the same reason a count: two of whatever a row is,
- * and the gap between them.
- */
-export const FOLDED_TWO_ROWS = 4
-
-/** How tall this container is drawn while folded: one row's height, or two. */
-export function foldedHeight(box: Pick<Wished, 'foldRows'>): number {
-  return box.foldRows === 2 ? FOLDED_TWO_ROWS : FOLDED_ROWS
-}
 
 /**
  * A container made a TILE: a small square cell, its module's icon, name and footer readout, or the
@@ -300,12 +264,14 @@ export function granted(
   boxes: readonly Wished[],
   rows = CANVAS_ROWS,
   floor = SQUEEZED_ROWS,
+  /** The row height drawn, where it is known (the page): a fold is then at least 24 pixels (`foldedRowsAt`). */
+  at?: RowsAt,
 ): Map<string, number> {
   /* What each container asks of the column. A wish is bounded here rather than
      trusted: a wish of no rows is a container deleted by a rounding error, and
      a wish past the canvas is simply "as much as there is". */
   const wanted = (box: Wished) =>
-    box.tiled ? Math.min(rows, TILE_ROWS) : box.collapsed ? foldedHeight(box) : Math.max(1, Math.min(rows, Math.round(box.wish)))
+    box.tiled ? Math.min(rows, TILE_ROWS) : box.collapsed ? foldedHeight(box, at) : Math.max(1, Math.min(rows, Math.round(box.wish)))
 
   /* The least a container may be pushed to by anybody ABOVE it wanting more:
      its wish, if that is under the floor — a container that asked for two rows
@@ -425,11 +391,13 @@ export function wishing(
   change: Partial<Pick<Wished, 'wish' | 'collapsed' | 'foldRows' | 'tiled'>>,
   rows = CANVAS_ROWS,
   floor = SQUEEZED_ROWS,
+  at?: RowsAt,
 ): Map<string, number> {
   return granted(
     boxes.map((one) => (one.i === id ? { ...one, ...change } : one)),
     rows,
     floor,
+    at,
   )
 }
 
@@ -445,8 +413,8 @@ export function wishing(
  * object, so an arrangement that was already drawn right is the same as
  * before and nothing is written.
  */
-export function redrawn<T extends Wished>(placements: readonly T[]): T[] {
-  const heights = granted(placements)
+export function redrawn<T extends Wished>(placements: readonly T[], at?: RowsAt): T[] {
+  const heights = granted(placements, CANVAS_ROWS, SQUEEZED_ROWS, at)
   return placements.map((p) => {
     const h = heights.get(p.i)
     return h === undefined || h === p.h ? p : { ...p, h }
@@ -468,8 +436,8 @@ export function redrawn<T extends Wished>(placements: readonly T[]): T[] {
  *
  * A placement already so is returned as the same object.
  */
-export function arranged<T extends Wished>(placements: readonly T[]): T[] {
-  return laid(redrawn(placements))
+export function arranged<T extends Wished>(placements: readonly T[], at?: RowsAt): T[] {
+  return laid(redrawn(placements, at))
 }
 
 /**
@@ -621,10 +589,12 @@ export function dragged(
   before: Pick<Wished, 'h' | 'wish' | 'collapsed'>,
   h: number,
   twoRows = false,
+  /** The row height drawn: the fold's height is then `foldedRowsAt`'s, as it is drawn. */
+  at?: RowsAt,
 ): Pick<Wished, 'wish' | 'collapsed' | 'foldRows'> {
   if (h === before.h) return { wish: before.wish, collapsed: before.collapsed }
-  if (h <= FOLDED_ROWS) return twoRows ? { wish: before.wish, collapsed: true, foldRows: 1 } : { wish: before.wish, collapsed: true }
-  if (twoRows && h <= FOLDED_TWO_ROWS) return { wish: before.wish, collapsed: true, foldRows: 2 }
+  if (h <= foldedRowsAt(at, 1)) return twoRows ? { wish: before.wish, collapsed: true, foldRows: 1 } : { wish: before.wish, collapsed: true }
+  if (twoRows && h <= foldedRowsAt(at, 2)) return { wish: before.wish, collapsed: true, foldRows: 2 }
   return { wish: h, collapsed: false }
 }
 

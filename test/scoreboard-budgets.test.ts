@@ -8,6 +8,8 @@ import { board, judge, loadBudgets, ratchet, withBoard } from '../dev/scoreboard
 import { wall } from '../dev/scoreboard/ciWall.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { loopHolds } from '../dev/perf/stats.mjs'
+// @ts-expect-error a plain .mjs script, no types
+import { usage } from '../dev/perf/procs.mjs'
 import { duplicateLines, largeFiles, measure, significant } from '../dev/scoreboard/static.ts'
 
 /**
@@ -121,6 +123,31 @@ describe('the runner’s readings', () => {
     ].join('\n')
     expect(loopHolds(log)).toEqual({ count: 5, worstMs: 240 })
     expect(loopHolds('')).toEqual({ count: 0, worstMs: 0 })
+  })
+
+  test('idle wakes: a process started again between the two readings counts its wakes, not nothing', () => {
+    const group = (each: { pid: number; wakes: number; startedMs: number }[]) => ({ cpu: 0, rss: 0, wakes: each.reduce((sum, one) => sum + one.wakes, 0), pids: each.map((one) => one.pid), each })
+    const reading = (at: number, bootMs: number, moduleHost: { pid: number; wakes: number; startedMs: number }[]) => ({
+      at, bootMs, host: group([{ pid: 1, wakes: at, startedMs: 0 }]), modules: { 'kehikot.module-host': group(moduleHost) }, browser: group([]),
+    })
+    const before = reading(0, 10_000, [{ pid: 7, wakes: 5_000, startedMs: 1_000 }])
+    const after = reading(60_000, 70_000, [{ pid: 8, wakes: 600, startedMs: 30_000 }])
+    const used = usage(before, after)
+    expect(used.modules['kehikot.module-host']).toMatchObject({ wakesPerMin: 600, startedBetween: 1 })
+    expect(used.host).toMatchObject({ wakesPerMin: 60_000, startedBetween: 0 })
+    const same = usage(before, reading(60_000, 70_000, [{ pid: 7, wakes: 5_650, startedMs: 1_000 }]))
+    expect(same.modules['kehikot.module-host']).toMatchObject({ wakesPerMin: 650, startedBetween: 0 })
+  })
+
+  test('idle wakes: a thread that ended between the readings does not take the others’ wakes with it', () => {
+    const row = (threads: Record<string, number>) => {
+      const total = Object.values(threads).reduce((sum, one) => sum + one, 0)
+      return { cpu: 0, rss: 0, wakes: total, pids: [7], each: [{ pid: 7, wakes: total, threads, startedMs: 0 }] }
+    }
+    const reading = (at: number, threads: Record<string, number>) => ({ at, bootMs: 1_000_000, host: row({ 1: 0 }), modules: { 'kehikot.module-host': row(threads) }, browser: { cpu: 0, rss: 0, wakes: 0, pids: [], each: [] } })
+    /* Thread 9 (a Worker's, with 10,000 wakes) ended; 7 and 8 woke 600 times between, and a new thread 10 woke 50 times. */
+    const used = usage(reading(0, { 7: 1_000, 8: 1_000, 9: 10_000 }), reading(60_000, { 7: 1_300, 8: 1_300, 10: 50 }))
+    expect(used.modules['kehikot.module-host'].wakesPerMin).toBe(650)
   })
 
   test('CI wall time: the median of main’s successful ci runs, and each commit from its first workflow to its last', () => {

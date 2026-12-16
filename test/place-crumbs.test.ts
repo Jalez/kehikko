@@ -64,7 +64,11 @@ describe('the crumbs collapse at each width, the root as any other depth', () =>
     const deeper = [...path, { ids: ['support', 'tools', 'drafting', 'x'], name: 'X' }]
     expect(crumbModeFor(1280, deeper.length)).toBe('folded')
   })
-  test('Back, Forward and Reload fold into one "⋯" at the narrowest only', () => {
-    expect([navModeFor(380), navModeFor(280), navModeFor(200)]).toEqual(['buttons', 'buttons', 'menu'])
+  test('Back, Forward and Reload fold into one "⋯" under 480, with the bar’s other end (gh#847)', () => {
+    expect([navModeFor(640), navModeFor(480), navModeFor(479), navModeFor(380), navModeFor(280), navModeFor(200)]).toEqual(['buttons', 'buttons', 'menu', 'menu', 'menu', 'menu'])
+  })
+  test('under 360 only where you are (gh#847: a folded path at 320 pushed the bar’s last controls out)', () => {
+    expect(crumbModeFor(359, path.length)).toBe('current')
+    expect(crumbModeFor(360, path.length)).toBe('folded')
   })
 })

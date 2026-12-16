@@ -159,6 +159,19 @@ describe('an answer is held to its shape whenever it is a different answer', () 
     expect(nothingToShow('spaces.states', states('idle')).ok).toBe(true)
   })
 
+  test('the answers asked again and again with the same content are shaped once per content: steps.status, spaces.runs, tracker.get', async () => {
+    const { nothingToShow } = await import('../server/answers/answers.ts')
+    const status = (turn: string) => ({ steps: [{ module: 'kehikot.journeys', id: 'one', turn, why: '', runs: [], refs: [{ ref: 'gh#1', state: 'open' }] }] })
+    const first = nothingToShow('steps.status', status('you'))
+    expect(first.ok).toBe(true)
+    /* Worked out afresh, the same content: the same parsed answer, not a second walk of the schema. */
+    expect((nothingToShow('steps.status', status('you')) as { data: unknown }).data).toBe((first as { data: unknown }).data)
+    /* A different content is shaped again, and a step that does not fit is dropped as the protocol drops it. */
+    const other = nothingToShow('steps.status', status('agent'))
+    expect(other.ok && other.data).not.toBe((first as { data: unknown }).data)
+    expect((nothingToShow('steps.status', status('not-a-turn')) as { data: { steps: unknown[] } }).data.steps).toEqual([])
+  })
+
   test('a view kept per version is checked once per version: the next version is checked again', async () => {
     const { nothingToShow } = await import('../server/answers/answers.ts')
     const project = made(2, 4)
