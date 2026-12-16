@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1229,5 +1229,37 @@ describe('live.get from the shared reading alone', () => {
     put(folder, EPIC)
     const trackers = new Trackers({ run: remotes, adapters: { github: fake(() => []) }, now: () => NOW })
     expect(trackers.live(folder, 'one')).toBeNull()
+  })
+})
+
+describe('the schedule reads only while somebody looks', () => {
+  afterEach(() => setSystemTime())
+
+  test("its own read is not somebody looking: half an hour after the last look, it stops", async () => {
+    const T0 = Date.parse('2026-10-05T12:00:00.000Z')
+    const MIN = 60_000
+    setSystemTime(new Date(T0))
+    const adapter = fake(() => [ghRow(1)])
+    const trackers = new Trackers({ run: remotes, adapters: { github: adapter }, now: () => new Date() })
+    await trackers.refresh(folder, { space: [] }, 'press')
+    const looked = adapter.reads
+    /* 20 minutes after the look: due (every 15), and looked at within the half hour. */
+    setSystemTime(new Date(T0 + 20 * MIN))
+    trackers.tick()
+    await settle()
+    expect(adapter.reads).toBeGreaterThan(looked)
+    const scheduled = adapter.reads
+    /* 40 minutes after the look, 20 after the schedule's read: due again, but nobody has looked for 40 minutes. */
+    setSystemTime(new Date(T0 + 40 * MIN))
+    trackers.tick()
+    await settle()
+    expect(adapter.reads).toBe(scheduled)
+    /* Somebody looks again: the schedule takes it up at its next tick. */
+    trackers.signal(folder)
+    setSystemTime(new Date(T0 + 41 * MIN))
+    trackers.tick()
+    await settle()
+    trackers.forget(folder)
+    expect(adapter.reads).toBeGreaterThan(scheduled)
   })
 })
