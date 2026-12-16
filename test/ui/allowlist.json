@@ -2,38 +2,6 @@
   "about": "UI violations that were there when the gate went up (measured on origin/main, PR #841). This list only shrinks (test/ui/allowlist.test.ts): take an entry off with its fix, never add one. Rules: docs/ui-rules.md.",
   "allowed": [
     {
-      "rule": "axe:aria-dialog-name",
-      "who": "dialog*",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:aria-required-children",
-      "who": "listbox*",
-      "within": "div[role=\"dialog\"]*",
-      "why": "The space picker’s listbox holds rows that are not options.",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:aria-required-children",
-      "who": "menu*",
-      "why": "The space picker’s listbox holds rows that are not options.",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:nested-interactive",
-      "who": "option*",
-      "why": "Each space row of the space picker is an option that holds buttons, wherever the picker is drawn (a popover, or the whole window at 200 px).",
-      "ref": "gh#844"
-    },
-    {
-      "rule": "axe:scrollable-region-focusable",
-      "who": "none*",
-      "within": "div[role=\"menu\"][data-menu-content=\"more\"]",
-      "why": "The space picker, Kehikko modules popover and sort menus break ARIA structure.",
-      "ref": "gh#844"
-    },
-    {
       "rule": "focus-not-lost",
       "who": "button \"Close\"",
       "why": "Focus lands on the body after this press.",

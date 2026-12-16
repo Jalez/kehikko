@@ -437,6 +437,8 @@ export function SpacePicker({
     const doing = namingAt(naming, key)
     const summaryBox = (label: string, autoFocus: boolean) => <SummaryBox value={summary} label={label} autoFocus={autoFocus} onChange={setSummary} onEnter={() => void submit()} onEscape={unname} />
     const armedWhy = arming?.key === key ? arming.why : null
+    const listsOpen = moving.actions(key)
+    const under = !!armedWhy || doing === 'add' || doing === 'describe' || listsOpen.move.open || listsOpen.also.open
     return (
       <SpaceRow
         key={key}
@@ -458,6 +460,7 @@ export function SpacePicker({
         actions={actionsOf(row, head)}
         editor={doing === 'rename' ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}
         after={
+          under ? (
           <>
             {armedWhy ? <p className="text-muted-foreground px-6 pb-1 text-[11px]">{armedWhy}</p> : null}
             {moving.targets(row)}
@@ -470,6 +473,7 @@ export function SpacePicker({
             ) : null}
             {doing === 'describe' ? <div className="py-0.5 pl-6">{summaryBox(`what ${row.name} provides`, true)}</div> : null}
           </>
+          ) : null
         }
         /* The tour's "a space inside a space" points at the + of the first space in the list. */
         tourAdd={index === first}
@@ -499,6 +503,7 @@ export function SpacePicker({
       {trigger ? <PopoverTrigger asChild>{trigger}</PopoverTrigger> : <PopoverAnchor asChild><span data-space-anchor="" className="inline-block h-6 w-0" /></PopoverAnchor>}
       <PopoverContent
         align="start"
+        aria-label="Spaces"
         className="max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] overflow-x-hidden overflow-y-auto p-1"
         data-space-picker
         /* Typing is finding a space at any depth, whatever stands above the box. */
@@ -549,7 +554,7 @@ export function SpacePicker({
         ) : null}
         <div
           ref={treeRef}
-          role="listbox"
+          role="grid"
           aria-label={filtering ? 'spaces found' : `${levelName} and the spaces in it`}
           tabIndex={0}
           aria-activedescendant={rows[focus] ? `space-row-${keyOf(rows[focus]!.ids)}` : undefined}
@@ -560,10 +565,8 @@ export function SpacePicker({
           className="max-h-[min(50vh,max(4rem,calc(100vh-15.5rem)))] overflow-auto outline-none"
         >
           {rows.map(drawRow)}
-          {rows.length === first ? (
-            <NoRows unread={unread} filtering={filtering} levelName={levelName} />
-          ) : null}
         </div>
+        {rows.length === first ? <NoRows unread={unread} filtering={filtering} levelName={levelName} /> : null}
         {noOthers && !filter ? <NoOthers>No other spaces.</NoOthers> : null}
         {onEdit ? (
           <button

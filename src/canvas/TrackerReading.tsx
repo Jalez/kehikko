@@ -131,7 +131,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
           </Button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent align="end" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
+      <PopoverContent align="end" aria-label="Trackers" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium" data-tracker-read>
             {empty ? 'Trackers' : `Trackers · ${wholeAt ? `read ${timeSaid(wholeAt)}` : said.since ? 'never read whole' : 'never read'}`}

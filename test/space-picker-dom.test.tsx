@@ -18,7 +18,7 @@ const TREE: SpaceNode[] = [
  * The list itself, opened, in a DOM of its own process (the pattern of `onboarding-dom.test.tsx`).
  */
 const inChild = process.env.SPACE_PICKER_DOM === '1'
-const DOM_TESTS = 21
+const DOM_TESTS = 22
 
 if (!inChild) {
   test('the picker’s list, rendered in a process of its own', () => {
@@ -84,10 +84,10 @@ if (!inChild) {
         },
       }
     }
-    const rowKeys = () => [...document.querySelectorAll('[role="option"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
+    const rowKeys = () => [...document.querySelectorAll('[role="gridcell"][data-space-row]:not([data-space-head])')].map((one) => one.getAttribute('data-space-row'))
     const press = (key: string) =>
       act(() => {
-        document.querySelector('[role="listbox"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+        document.querySelector('[role="grid"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       })
 
     const row = (key: string) => document.querySelector(`[data-space-row="${key}"]`)!
@@ -103,9 +103,22 @@ if (!inChild) {
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
 
+    test('it keeps the structure ARIA asks for: a named dialog, a grid of rows whose cells hold the buttons, with a row open under it', async () => {
+      const { checkUi } = await import('./ui/invariants.js')
+      const view = draw(null, [], { onEdit: async () => ({ outcome: 'changed' }) as never })
+      click(into('auth'))
+      click(head().querySelector('[data-space-move]')!)
+      click(head().querySelector('[data-space-add]')!)
+      expect(document.querySelector('[data-space-move-targets]')!.closest('[role="gridcell"]')).not.toBeNull()
+      expect(document.querySelector('[role="dialog"]')!.getAttribute('aria-label')).toBe('Spaces')
+      const broken = checkUi(document, { layout: false }).filter((one) => ['no-control-in-control', 'dialog-named', 'owned-roles'].includes(one.rule))
+      expect(broken.map((one) => `${one.rule} — ${one.where} — ${one.detail}`)).toEqual([])
+      view.done()
+    })
+
     test('it opens on the root space, called Root, drawn as any space, with the selection inside', () => {
       const view = draw()
-      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Root and the spaces in it')
+      expect(document.querySelector('[role="grid"]')!.getAttribute('aria-label')).toBe('Root and the spaces in it')
       /* The root space is the first row, called Root: no "All spaces", no breadcrumb above it. */
       expect(head().getAttribute('data-space-row')).toBe('')
       expect(head().textContent).toContain('Root')
@@ -121,7 +134,7 @@ if (!inChild) {
       expect(rowKeys()).toEqual(['auth/login', 'auth/signup'])
       expect(head().getAttribute('data-space-row')).toBe('auth')
       expect(crumbs()).toEqual(['Root'])
-      expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
+      expect(document.querySelector('[role="grid"]')!.getAttribute('aria-label')).toBe('Auth and the spaces in it')
       click(into('auth/login'))
       click(into('auth/login/errors'))
       expect(rowKeys()).toEqual(['auth/login/errors/copy'])

@@ -134,6 +134,7 @@ export function VersionPicker({
       </Hint>
       <PopoverContent
         align="start"
+        aria-label={`versions of ${name}`}
         className="w-72 p-1"
         onMouseDown={(event) => event.stopPropagation()}
         /* The notes dialog is outside this popover: the picker stays open

@@ -16,6 +16,11 @@ import { IconButton } from './IconButton.tsx'
  * (`MenuRow`), with the same look as every other row. What differs is data: the head is not gone into and stands
  * above its children; an action that cannot apply to a space is absent from its `actions` (the root space has no
  * rename, Finish or Delete), never a second component.
+ *
+ * The list is a grid (`SpacePicker`): a space is a row, its line one cell — the one the keyboard is on, by
+ * `aria-activedescendant` — that holds its own buttons, and what opens under it (a name box, where to move it) a
+ * second cell. Never an option: an option's contents are its name, and a button in one is a button nobody reaches
+ * (`no-control-in-control`, docs/ui-rules.md).
  */
 
 /** What may be done to a space from its row. Each absent where it does not apply. */
@@ -65,7 +70,7 @@ export interface SpaceRowProps {
   actions: SpaceRowActions | null
   /** A rename box in place of the name, while one is typed. */
   editor: ReactNode
-  /** What stands under the row: the sentence of an armed removal, a new space's name box. */
+  /** What stands under the row: the sentence of an armed removal, a new space's name box. Null for nothing. */
   after: ReactNode
   /** Whether the tour points at its + (the first row). */
   tourAdd: boolean
@@ -82,7 +87,7 @@ export function SpaceRow(props: SpaceRowProps) {
   /* A row stands for its whole subtree: its dot is the worst inside it too. */
   const dot = life?.markBelow ?? null
   return (
-    <div>
+    <div role="row">
       {bucket ? (
         <div id={`space-heading-${index}`} aria-hidden data-space-heading={bucket} className="text-muted-foreground px-2 pt-1.5 pb-0.5 pl-6 text-[10px] font-medium tracking-wide uppercase">
           {BUCKET_WORDS[bucket]}
@@ -142,7 +147,7 @@ export function SpaceRow(props: SpaceRowProps) {
         attrs={{
           id: `space-row-${key}`,
           'aria-describedby': props.describedBy,
-          role: 'option',
+          role: 'gridcell',
           'aria-selected': current || (props.sibling && props.ticked),
           'data-row': index,
           'data-space-row': key,
@@ -153,7 +158,7 @@ export function SpaceRow(props: SpaceRowProps) {
           },
         }}
       />
-      {props.after}
+      {props.after ? <div role="gridcell">{props.after}</div> : null}
     </div>
   )
 }

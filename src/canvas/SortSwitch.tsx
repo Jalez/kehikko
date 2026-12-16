@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 
 import { DropdownMenuRadioGroup } from '@/components/ui/dropdown-menu.tsx'
@@ -13,7 +14,8 @@ import { loadVisits, setSort, usePickerSort } from '@/host/pickerStore.ts'
  * menu's own radio items, because a menu takes the keyboard — Tab never leaves it — and only its items are reached
  * by the arrow keys; each press keeps the menu open, so the list is seen reordering. In a popover (`kind: 'list'`)
  * they are a radio group of two buttons, one tab stop, Left and Right moving between them. The state is announced
- * twice: each part says it is checked, and a status line says the order in words.
+ * twice: each part says it is checked, and a status line says the order in words. In a menu that line is drawn in
+ * the document's body: a menu holds only its items and their groups (`owned-roles`, docs/ui-rules.md).
  */
 export function SortSwitch({
   picker,
@@ -37,6 +39,11 @@ export function SortSwitch({
     if (next !== sort) void setSort(picker, next).catch(() => undefined)
   }
   const says = (one: PickerSort) => (one === 'recent' && recentSays ? recentSays : SORT_WORDS[one].says)
+  const status = (
+    <span role="status" className="sr-only" data-sort-said={picker}>
+      {label} ordered {says(sort)}
+    </span>
+  )
   const part = (one: PickerSort) => `flex min-w-0 flex-1 cursor-default items-center justify-center truncate rounded-sm px-2 py-1 text-[11px] outline-hidden select-none ${one === sort ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'}`
   return (
     <div data-sort-switch={picker} className="px-1 pb-1">
@@ -68,9 +75,7 @@ export function SortSwitch({
           ))}
         </div>
       )}
-      <span role="status" className="sr-only">
-        {label} ordered {says(sort)}
-      </span>
+      {kind === 'menu' && typeof document !== 'undefined' ? createPortal(status, document.body) : status}
     </div>
   )
 }

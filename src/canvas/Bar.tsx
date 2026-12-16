@@ -399,6 +399,7 @@ function ModulesControl({ list, modules, folded }: { list: ModuleListProps; modu
       )}
       <PopoverContent
         align="end"
+        aria-label="Kehikko modules"
         className="w-96 max-w-[calc(100vw-1rem)] min-w-[17.5rem] p-0"
         {...(folded ? { onCloseAutoFocus: backTo(folded) } : {})}
       >
