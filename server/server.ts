@@ -2400,6 +2400,9 @@ const moduleProxy = new ModuleProxy({
     return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
+  /* Agents' listening streams at modules' doors end here, one watch per module process (`doorStreams.ts`). */
+  ownHeaders: () => LAUNCH.doorHeaders(),
+  httpDoor: (id) => lastPresences.get(id)?.module?.mcp?.transport !== 'sse',
 })
 
 /**

@@ -1,9 +1,11 @@
+import { TOOLS_WATCH_HEADER } from 'kehikot-module-protocol/serve'
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
+import { DoorStreams } from './doorStreams.ts'
 import { holdsOpen } from './ownConnection.ts'
 import { ProbeWatch } from './probeWatch.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
@@ -233,6 +235,16 @@ export interface ProxyDeps {
   pollMs?: number
   /** `IDENTIFY_TIMEOUT_MS`, for a test that cannot wait that long. */
   identifyMs?: number
+  /**
+   * Agents' listening streams at modules' MCP doors are served by this host (`doorStreams.ts`), never held at the
+   * module: what this host's own calls to a module carry (its launch secret). Absent: none, and every stream is the
+   * module's to serve, as before.
+   */
+  ownHeaders?: () => Record<string, string>
+  /** `fetch` for this host's own calls to a module (the launch secret added), not a caller's relayed. Absent: `fetch`. */
+  ownFetch?: typeof fetch
+  /** Whether module `id`'s MCP door is over HTTP (a listening stream is a stream to serve here), not SSE. Absent: yes. */
+  httpDoor?(id: string): boolean
 }
 
 /** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
@@ -345,6 +357,8 @@ export class ModuleProxy {
   readonly #found = new Map<string, { origin: string; token: string | null; at: number; identity: Identity; confirmed?: number }>()
   /** How many requests are held per module right now (`HOLD_MOST`). */
   readonly #holding = new Map<string, number>()
+  /** Agents' listening streams at modules' MCP doors, served here (`doorStreams.ts`); null when `ownHeaders` is absent. */
+  readonly streams: DoorStreams | null
 
   constructor(deps: ProxyDeps) {
     this.#deps = deps
@@ -352,6 +366,55 @@ export class ModuleProxy {
     this.#direct = deps.direct ?? ownAsker
     this.#now = deps.now ?? Date.now
     this.#watch = deps.watch ?? new ProbeWatch((line) => (deps.log ?? console.log)(line), this.#now)
+    this.streams = deps.ownHeaders ? new DoorStreams({ list: (id, path, query) => this.#toolsOf(id, path, query), watch: (id, path, signal) => this.#toolsWatch(id, path, signal) }, { log: deps.log ?? console.log }) : null
+  }
+
+  /** The door's own `tools/list` for one query, unfiltered, without waking it (`Upstream.list`). */
+  async #toolsOf(id: string, path: string, query: string): Promise<unknown[] | null | undefined> {
+    const reached = await this.#reach({ kind: 'machine', id, path })
+    if (!reached.ok) return undefined
+    try {
+      const answer = await (this.#deps.ownFetch ?? fetch)(`${reached.real.origin}${path}${query}`, {
+        method: 'POST',
+        headers: { ...this.#deps.ownHeaders?.(), 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 'kehikot-tools-mark', method: 'tools/list', params: {} }),
+        signal: AbortSignal.timeout(10_000),
+      })
+      const text = await answer.text()
+      if (answer.status >= 300) return null
+      const json = (answer.headers.get('content-type') ?? '').includes('text/event-stream')
+        ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).at(-1) ?? ''
+        : text
+      const tools = (JSON.parse(json) as { result?: { tools?: unknown } } | null)?.result?.tools
+      return Array.isArray(tools) ? tools : null
+    } catch {
+      return undefined
+    }
+  }
+
+  /** The module's watch of its tools (protocol 2.186.0, `Upstream.watch`), on a connection of its own. */
+  async #toolsWatch(id: string, path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | 'old' | null> {
+    const reached = await this.#reach({ kind: 'machine', id, path })
+    if (!reached.ok || signal.aborted) return null
+    try {
+      const answer = await this.#direct(`${reached.real.origin}${path}`, {
+        method: 'GET',
+        headers: { ...this.#deps.ownHeaders?.(), accept: 'text/event-stream', [TOOLS_WATCH_HEADER]: '1' },
+        signal,
+        connectMs: SOCKET_OPEN_TIMEOUT_MS,
+      })
+      if (answer.status === 405) {
+        void answer.body?.cancel().catch(() => {})
+        return 'old'
+      }
+      if (answer.status !== 200 || !answer.body) {
+        void answer.body?.cancel().catch(() => {})
+        return null
+      }
+      return answer.body
+    } catch {
+      return null
+    }
   }
 
   /** Forget what was found about one module (all its versions), or all: its process changed. */
@@ -467,6 +530,12 @@ export class ModuleProxy {
 
   /** Forward one HTTP request for a module. Never throws; every refusal is a sentence. A door request is use until its answer ended. */
   async answer(request: Request, route: ModuleRoute): Promise<Response> {
+    /* An agent listening at a module's MCP door: served here, held at no module and counted as no use (`doorStreams.ts`). */
+    if (this.streams && isMcpDoor(route) && holdsOpen(request.method, request.headers) && !fromABrowser(request.headers) && (this.#deps.httpDoor?.(route.id) ?? true)) {
+      const url = new URL(request.url)
+      const served = await this.streams.open(route.id, route.path, url.search, request.headers.get('last-event-id'))
+      if (served) return served
+    }
     const end = wakesModule(route, request.method) ? this.#deps.using?.(route.id) : undefined
     return end ? this.#answer(request, route).then((answer) => whenSent(answer, end), (error: unknown) => (end(), Promise.reject(error))) : this.#answer(request, route)
   }
@@ -493,6 +562,7 @@ export class ModuleProxy {
     if (!reached.ok && work) reached = await this.#ride(request, route, reached)
     if (!reached.ok) return machine ? sandbox(door ? await asRpcError(request, reached.response) : reached.response) : reached.response
     const { target, real } = reached
+    if (route.kind === 'machine' && !route.version) this.streams?.reached(route.id)
     const url = new URL(request.url)
     const method = request.method.toUpperCase()
     const init: RequestInit & { duplex?: 'half'; decompress?: boolean } = {
