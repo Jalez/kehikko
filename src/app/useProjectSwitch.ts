@@ -8,7 +8,7 @@ import { inboxGo } from './inboxGo.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { useInbox } from '@/canvas/useInbox.ts'
-import { JUMP_SIGNED, backGone, goMark, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, walkersOf, type JumpMark as JumpMarkShape, type Origin, type Place as ViewPlace, type PlaceNames, type Told } from '@/shared/jump.ts'
+import { JUMP_SIGNED, backGone, goMark, markAfter, markStands, offerAsk, planJump as planAgentJump, sameView, sameViewIn, walkersOf, type JumpMark as JumpMarkShape, type Origin, type Place as ViewPlace, type PlaceNames, type Told } from '@/shared/jump.ts'
 import { usePlaceHistory, type GoQuietly } from './usePlaceHistory.ts'
 import { placePieces } from '@/shared/activity.ts'
 import { namerOf } from '@/host/inboxNames.ts'
@@ -270,7 +270,8 @@ export function useProjectSwitch({
     const until = Date.now() + ms
     for (;;) {
       const now = placeRef.current
-      if (now && sameView({ ...target, kehikko: target.kehikko ?? now.kehikko }, now)) return now
+      /* By the tree: a space said by its own id (a pin) is there when the screen says it by the epic and part it holds. */
+      if (now && sameViewIn(spaceTree, { ...target, kehikko: target.kehikko ?? now.kehikko }, now)) return now
       if (Date.now() > until) return null
       await new Promise((done) => window.setTimeout(done, 100))
     }
@@ -476,19 +477,30 @@ export function useProjectSwitch({
     const io = { here: later.here(), openId, setOpenId, setShownTo, changeSubject: changeSubjectRef.current, project: projectRef.current, setSelectedBy: setSelectedByRef.current }
     /* Root, the whole project (`space: []`): a space like any other, stood in as the picker's Root does. */
     if (epic === null) return space?.length === 0 ? land({ key, show, from, now, epic }, { scope: 'project', selection: [] }, io) : { outcome: 'no-such-target', epic: now, why: 'That names no space.' }
-    const row = held?.epics.find((one) => one.slug === epic)
     if (held === null) {
       return { outcome: 'declined', epic: now, why: "This project's spaces are still being read. Ask again in a moment." }
     }
-    if (!row) return { outcome: 'no-such-target', epic: now, why: `This project has no space ${epic}.` }
-    const known = new Set((row.parts ?? []).map((part) => part.id))
-    const missing = (parts ?? []).filter((id) => !known.has(id))
-    if (missing.length) {
-      return { outcome: 'no-such-target', epic: now, why: `${epic} holds no space ${missing.join(', ')}.` }
-    }
+    /*
+     * A space is a space of the tree, at any depth: an epic record is not needed. A space moved up from a part to the
+     * top holds no epic of its own, and the picker opens it all the same (#902's cause, here in the move).
+     */
+    const row = held.epics.find((one) => one.slug === epic) ?? null
+    const top = nodeAt(spaceTree, [epic])
     /* A space deeper than a part (protocol 2.89.0): it must be in the tree, and it is where the project stands. */
     const deep = space && space[0] === epic ? space : null
-    const edit: SubjectEdit = deep ? { space: { ids: deep, ...(spacePicked ? { picked: spacePicked } : {}) }, selection: [] } : { epic, selection: [], ...(parts ? { parts: [...new Set(parts)] } : {}) }
+    if (!row && !top && !deep) return { outcome: 'no-such-target', epic: now, why: `This project has no space ${epic}.` }
+    if (!deep) {
+      /* The parts are its children in the tree, and what its epic record lists. */
+      const known = new Set([...(top?.children ?? []).map((child) => child.id), ...(row?.parts ?? []).map((part) => part.id)])
+      const missing = (parts ?? []).filter((id) => !known.has(id))
+      if (missing.length) return { outcome: 'no-such-target', epic: now, why: `${epic} holds no space ${missing.join(', ')}.` }
+    }
+    const picked = parts ? [...new Set(parts)] : []
+    /* With no epic record, the space is stood in by its path, as the picker does: never told as an epic it is not. */
+    const ids = deep ?? (row ? null : [epic])
+    const edit: SubjectEdit = ids
+      ? { space: { ids: [...ids], ...(deep ? (spacePicked ? { picked: spacePicked } : {}) : picked.length ? { picked } : {}) }, selection: [] }
+      : { epic, selection: [], ...(parts ? { parts: picked } : {}) }
     return land({ key, show, from, now, epic }, edit, io, () => (deep && !nodeAt(spaceTree, deep) ? { outcome: 'no-such-target', epic: now, why: `This project has no space ${deep.join('/')}.` } : null))
   }
   gotoHereRef.current = gotoHere

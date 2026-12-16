@@ -195,27 +195,6 @@
       "ref": "gh#847"
     },
     {
-      "rule": "menu-no-layout-shift",
-      "who": "*",
-      "within": "div[data-module=*]",
-      "why": "Opening a menu moves what is behind it.",
-      "ref": "gh#846"
-    },
-    {
-      "rule": "menu-no-layout-shift",
-      "who": "*",
-      "within": "footer[data-testid=\"app-footer\"]",
-      "why": "Opening a menu moves what is behind it.",
-      "ref": "gh#846"
-    },
-    {
-      "rule": "menu-no-layout-shift",
-      "who": "*",
-      "within": "ol[data-slot=\"breadcrumb-list\"]",
-      "why": "Opening a menu moves what is behind it.",
-      "ref": "gh#846"
-    },
-    {
       "rule": "one-progress-per-job",
       "who": "progressbar[data-testid=\"step-bar\"]",
       "within": "li[data-module-row=\"kehikot.updating\"]",

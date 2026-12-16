@@ -152,7 +152,7 @@ describe('made', () => {
 
     const { outcome, checkout, base } = made(await one.make('auth'))
     expect(outcome).toBe('made')
-    expect(checkout).toEqual({ space: ['auth'], repository: '.', folder: join(one.at, 'site-worktrees/auth'), branch: 'space/auth', state: 'ready', why: '', changed: 0, notes: [] })
+    expect(checkout).toEqual({ space: ['auth'], repository: '.', folder: join(one.at, 'site-worktrees.noindex/auth'), branch: 'space/auth', state: 'ready', why: '', changed: 0, notes: [] })
     expect(base).toMatchObject({ branch: 'main', of: 'origin', commit: fetched })
     expect(Math.abs(base!.fetchedAt! - heard.getTime())).toBeLessThan(2_000)
     expect(git(checkout.folder, 'rev-parse', 'HEAD').trim()).toBe(fetched)
@@ -187,7 +187,7 @@ describe('made', () => {
     const one = world()
     const parent = made(await one.make('auth')).checkout
     const deep = made(await one.make('auth/login/errors')).checkout
-    expect(deep).toMatchObject({ folder: join(one.at, 'site-worktrees/auth--login--errors'), branch: 'space/auth--login--errors', space: ['auth', 'login', 'errors'] })
+    expect(deep).toMatchObject({ folder: join(one.at, 'site-worktrees.noindex/auth--login--errors'), branch: 'space/auth--login--errors', space: ['auth', 'login', 'errors'] })
     expect(git(parent.folder, 'status', '--porcelain', '--untracked-files=all')).toBe('')
   })
 
@@ -221,7 +221,7 @@ describe('what it starts from', () => {
     const alone = world(() => undefined)
     writeFileSync(hostPath(alone.dir, 'settings.json')!, JSON.stringify({ version: 1, baseBranch: 'nowhere' }))
     expect(why(await alone.make('auth'))).toContain('The base branch nowhere is not in this repository')
-    expect(existsSync(join(alone.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(alone.at, 'site-worktrees.noindex'))).toBe(false)
   })
 
   test('with no origin: this computer’s main, else what is checked out, and it says so', async () => {
@@ -272,7 +272,7 @@ describe('what it starts from', () => {
     const before = [...files(one.dir), ...readdirSync(one.at)]
     const changes = () => one.db.query<{ n: number }, []>('select total_changes() as n').get()!.n
     const rows = changes()
-    expect(await one.checkouts.find(one.project.id, ['auth'])).toMatchObject({ outcome: 'none', repository: '.', folder: join(one.at, 'site-worktrees/auth'), branch: 'space/auth', base: { branch: 'main' }, offer: null, notes: [] })
+    expect(await one.checkouts.find(one.project.id, ['auth'])).toMatchObject({ outcome: 'none', repository: '.', folder: join(one.at, 'site-worktrees.noindex/auth'), branch: 'space/auth', base: { branch: 'main' }, offer: null, notes: [] })
     expect([...files(one.dir), ...readdirSync(one.at)]).toEqual(before)
     expect(changes()).toBe(rows)
   })
@@ -284,8 +284,8 @@ describe('what it is called', () => {
     expect(createEpic(one.dir, { slug: 'auth--login', title: 'Other' }).ok).toBe(true)
     const first = made(await one.make('auth/login')).checkout
     const second = made(await one.make('auth--login')).checkout
-    expect(first).toMatchObject({ folder: join(one.at, 'site-worktrees/auth--login'), branch: 'space/auth--login' })
-    expect(second).toMatchObject({ folder: join(one.at, 'site-worktrees/auth--login-2'), branch: 'space/auth--login-2' })
+    expect(first).toMatchObject({ folder: join(one.at, 'site-worktrees.noindex/auth--login'), branch: 'space/auth--login' })
+    expect(second).toMatchObject({ folder: join(one.at, 'site-worktrees.noindex/auth--login-2'), branch: 'space/auth--login-2' })
     expect(second.notes).toEqual(['Its branch is space/auth--login-2: space/auth--login is taken.', 'Its folder is called auth--login-2: auth--login is another space’s.'])
     expect(made(await one.make('auth/login')).checkout.folder).toBe(first.folder)
   })
@@ -299,19 +299,19 @@ describe('what it is called', () => {
       (at: string) => symlinkSync(join(one.at, 'nowhere'), at),
       (at: string) => mkdirSync(at),
     ]) {
-      const at = join(one.at, 'site-worktrees/billing')
+      const at = join(one.at, 'site-worktrees.noindex/billing')
       prepare(at)
-      const before = files(join(one.at, 'site-worktrees'))
+      const before = files(join(one.at, 'site-worktrees.noindex'))
       expect(why(await one.make('billing'))).toContain(`There is already something at ${at} that Kehikot did not make`)
-      expect(files(join(one.at, 'site-worktrees'))).toEqual(before)
+      expect(files(join(one.at, 'site-worktrees.noindex'))).toEqual(before)
       rmSync(at, { recursive: true })
     }
     /* Where case does not matter, another spelling of it is it. */
-    mkdirSync(join(one.at, 'site-worktrees/BILLING'))
-    if (existsSync(join(one.at, 'site-worktrees/billing'))) expect(why(await one.make('billing'))).toContain('already something')
-    rmSync(join(one.at, 'site-worktrees/BILLING'), { recursive: true })
-    git(one.dir, 'worktree', 'add', '-q', '-b', 'theirs', join(one.at, 'site-worktrees/billing'))
-    rmSync(join(one.at, 'site-worktrees/billing'), { recursive: true })
+    mkdirSync(join(one.at, 'site-worktrees.noindex/BILLING'))
+    if (existsSync(join(one.at, 'site-worktrees.noindex/billing'))) expect(why(await one.make('billing'))).toContain('already something')
+    rmSync(join(one.at, 'site-worktrees.noindex/BILLING'), { recursive: true })
+    git(one.dir, 'worktree', 'add', '-q', '-b', 'theirs', join(one.at, 'site-worktrees.noindex/billing'))
+    rmSync(join(one.at, 'site-worktrees.noindex/billing'), { recursive: true })
     expect(why(await one.make('billing'))).toContain('git still holds a worktree at')
     expect(one.rows.of(one.project.uid!)).toEqual([])
     expect(git(one.dir, 'branch', '--list', 'space/*')).toBe('')
@@ -333,7 +333,7 @@ describe('what it is called', () => {
       for (const n of ['', '-2', '-3', '-4', '-5', '-6', '-7', '-8', '-9']) git(dir, 'branch', `space/auth${n}`), git(dir, 'branch', `space-auth${n}`)
     })
     expect(why(await full.make('auth'))).toContain('Every branch name it could have is taken')
-    expect(existsSync(join(full.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(full.at, 'site-worktrees.noindex'))).toBe(false)
   })
 })
 
@@ -375,7 +375,7 @@ describe('no program of the repository’s is run', () => {
     git(one.dir, 'config', 'filter.crypt.required', 'true')
     expect(why(await one.make('auth'))).toContain('are put through a program (filter crypt)')
     expect(existsSync(ran)).toBe(false)
-    expect(existsSync(join(one.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(one.at, 'site-worktrees.noindex'))).toBe(false)
     /* Named, and used by no file of it: nothing in the way. */
     git(one.dir, 'config', '--remove-section', 'filter.crypt')
     git(one.dir, 'config', 'filter.un used=x.smudge', script(one.at, ran))
@@ -464,7 +464,7 @@ describe('stopped part way', () => {
       withOrigin(dir)
     })
     const said = await one.other({ git: instead(reset) }).spaceCheckout(one.project.id, ['auth'], { by: 'person' })
-    const folder = join(one.at, 'site-worktrees/auth')
+    const folder = join(one.at, 'site-worktrees.noindex/auth')
     return { one, folder, said }
   }
 
@@ -578,7 +578,7 @@ describe('stopped part way', () => {
     expect(one.rows.of(one.project.uid!)).toEqual([])
     expect(made(await one.make('auth')).checkout.branch).toBe('space/auth-2')
     const two = world()
-    const folder = join(two.at, 'site-worktrees/auth')
+    const folder = join(two.at, 'site-worktrees.noindex/auth')
     const late: OwnGit = async (at, args, options) => {
       if (args[0] === 'ls-tree' && !existsSync(folder)) mkdirSync(folder, { recursive: true })
       return runOwnGit(at, args, options)
@@ -591,7 +591,7 @@ describe('stopped part way', () => {
   test('too little room: said before anything is made', async () => {
     const one = world()
     expect(why(await one.other({ room: () => 1024 }).spaceCheckout(one.project.id, ['auth'], { by: 'person' }))).toMatch(/Its files take 1 MB and there are 1 MB free there/)
-    expect(existsSync(join(one.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(one.at, 'site-worktrees.noindex'))).toBe(false)
     expect(one.rows.of(one.project.uid!)).toEqual([])
   })
 
@@ -599,7 +599,7 @@ describe('stopped part way', () => {
     const one = world()
     const missing: OwnGit = async () => ({ code: null, out: '', bytes: new Uint8Array(), err: '', missing: true })
     expect((await one.other({ git: missing }).spaceCheckout(one.project.id, ['auth'], { by: 'person' })).outcome).toBe('declined')
-    expect(existsSync(join(one.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(one.at, 'site-worktrees.noindex'))).toBe(false)
   })
 })
 
@@ -633,9 +633,9 @@ describe('one that is not as it was made', () => {
       const one = world()
       const { checkout } = made(await one.make('auth'))
       change(checkout.folder)
-      const before = files(join(one.at, 'site-worktrees'))
+      const before = files(join(one.at, 'site-worktrees.noindex'))
       expect(why(await one.make('auth'))).toContain(says)
-      expect(files(join(one.at, 'site-worktrees'))).toEqual(before)
+      expect(files(join(one.at, 'site-worktrees.noindex'))).toEqual(before)
     }
   }, 20_000)
 
@@ -696,7 +696,20 @@ describe('moved', () => {
     expect(git(checkout.folder, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('space/auth')
     expect([other.folder, theirs].map((folder) => readFileSync(join(folder, '.git'), 'utf8'))).toEqual(links)
     /* A new one goes beside where it is now. */
-    expect(made(await one.make('auth/login')).checkout.folder).toBe(join(one.at, 'renamed-worktrees/auth--login'))
+    expect(made(await one.make('auth/login')).checkout.folder).toBe(join(one.at, 'renamed-worktrees.noindex/auth--login'))
+  })
+
+  test('made before .noindex and moved with everything beside it: found in the old folder, not moved', async () => {
+    const one = world()
+    made(await one.make('auth'))
+    const to = fresh()
+    renameSync(one.dir, join(to, 'site'))
+    renameSync(join(one.at, 'site-worktrees.noindex'), join(to, 'site-worktrees'))
+    relinked(one, join(to, 'site'))
+    const folder = join(to, 'site-worktrees/auth')
+    expect(made(await one.make('auth'))).toMatchObject({ outcome: 'kept', checkout: { folder, state: 'ready', changed: 0 } })
+    expect(one.rows.of(one.project.uid!)).toMatchObject([{ folder }])
+    expect(existsSync(join(to, 'site-worktrees.noindex'))).toBe(false)
   })
 
   test('with everything beside it: found at the place it would be made now', async () => {
@@ -704,9 +717,9 @@ describe('moved', () => {
     made(await one.make('auth'))
     const to = fresh()
     renameSync(one.dir, join(to, 'site'))
-    renameSync(join(one.at, 'site-worktrees'), join(to, 'site-worktrees'))
+    renameSync(join(one.at, 'site-worktrees.noindex'), join(to, 'site-worktrees.noindex'))
     relinked(one, join(to, 'site'))
-    const folder = join(to, 'site-worktrees/auth')
+    const folder = join(to, 'site-worktrees.noindex/auth')
     expect(made(await one.make('auth'))).toMatchObject({ outcome: 'kept', checkout: { folder, state: 'ready', changed: 0 } })
     expect(one.rows.of(one.project.uid!)).toMatchObject([{ folder }])
     expect(git(join(to, 'site'), 'worktree', 'list', '--porcelain')).toContain(`worktree ${folder}`)
@@ -765,10 +778,10 @@ describe('which repository', () => {
     expect(why(await one.make('auth', { repository: 'nothing' }))).toContain('no repository called nothing')
     expect(why(await one.make('auth', { repository: '../project/host' }))).toContain('no repository called')
     const host = made(await one.make('auth', { repository: 'host' })).checkout
-    expect(host).toMatchObject({ repository: 'host', folder: join(dir, 'host-worktrees/auth'), branch: 'space/auth' })
-    expect(existsSync(join(dir, 'protocol-worktrees'))).toBe(false)
+    expect(host).toMatchObject({ repository: 'host', folder: join(dir, 'host-worktrees.noindex/auth'), branch: 'space/auth' })
+    expect(existsSync(join(dir, 'protocol-worktrees.noindex'))).toBe(false)
     const protocol = made(await one.make('auth', { repository: 'protocol' })).checkout
-    expect(protocol.folder).toBe(join(dir, 'protocol-worktrees/auth'))
+    expect(protocol.folder).toBe(join(dir, 'protocol-worktrees.noindex/auth'))
     expect(one.checkouts.ownedIn(one.project).map(({ space, repository: name }) => `${space} ${name}`)).toEqual(['auth host', 'auth protocol'])
   })
 
@@ -805,7 +818,7 @@ describe('which repository', () => {
     renameSync(join(linked, '.git'), join(at, 'kept.git'))
     symlinkSync(join(at, 'kept.git'), join(linked, '.git'))
     expect(why(await asked(linked, at))).toContain(says)
-    expect(readdirSync(at).filter((name) => name.endsWith('-worktrees'))).toEqual([])
+    expect(readdirSync(at).filter((name) => name.endsWith('-worktrees.noindex'))).toEqual([])
     /* A bare repository itself as the project: no working tree at all. */
     execFileSync('git', ['clone', '-q', '--bare', source, join(at, 'bare.git')])
     expect((await asked(join(at, 'bare.git'), at)).outcome).toBe('declined')
@@ -817,7 +830,7 @@ describe('which repository', () => {
     const inner = repository(join(outer, 'libs/inner'))
     const one = project(inner, at)
     const { checkout } = made(await one.make('auth'))
-    expect(checkout.folder).toBe(join(at, 'inner-worktrees/auth'))
+    expect(checkout.folder).toBe(join(at, 'inner-worktrees.noindex/auth'))
     expect(git(outer, 'status', '--porcelain')).not.toContain('worktrees')
   })
 
@@ -863,7 +876,7 @@ describe('which repository', () => {
     expect(has()).toBe(false)
     expect(why(await asked(join(at, 'partial'), at))).toContain('partial clone')
     expect(has()).toBe(false)
-    expect(existsSync(join(at, 'partial-worktrees'))).toBe(false)
+    expect(existsSync(join(at, 'partial-worktrees.noindex'))).toBe(false)
   })
 
   test('a project nobody picked, gone, or never met in its folder, and a space that is not there', async () => {
@@ -950,7 +963,7 @@ describe('at once', () => {
     const one = world()
     expect(one.rows.hold(join(one.dir, '.git'), 'somebody')).toBe(true)
     expect(why(await one.other({ waitMs: 60 }).spaceCheckout(one.project.id, ['auth'], { by: 'person' }))).toContain('Another Kehikot is making a worktree')
-    expect(existsSync(join(one.at, 'site-worktrees'))).toBe(false)
+    expect(existsSync(join(one.at, 'site-worktrees.noindex'))).toBe(false)
     one.rows.letGo(join(one.dir, '.git'), 'somebody')
     expect(made(await one.make('auth')).outcome).toBe('made')
   })
@@ -1140,7 +1153,7 @@ describe('what it costs', () => {
       const find = await took(() => one.checkouts.find(one.project.id, ['auth']))
       const list = await took(async () => one.checkouts.ownedIn(one.project))
       console.log(`a space's worktree of 5000 files: planned in ${plan} ms, made in ${first} ms, kept in ${again} ms, found in ${find} ms, its row in ${list} ms`)
-      expect(statSync(join(one.at, 'site-worktrees/auth/f/4999.js')).isFile()).toBe(true)
+      expect(statSync(join(one.at, 'site-worktrees.noindex/auth/f/4999.js')).isFile()).toBe(true)
     } finally {
       rmSync(one.at, { recursive: true, force: true })
     }

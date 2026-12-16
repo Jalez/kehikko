@@ -6,7 +6,8 @@
  * The host talks to it over its stdin and stdout (`KEHIKOT_MODULE_HOST=stdio`):
  * lines of JSON (`wire.ts`), with no hello, since only the host holds the pipe.
  * An idle socket costs a Bun loop ~75 wakes a minute at each end; a pipe costs
- * none (measured, Bun 1.4.4). So its own lines go to stderr, the log. When its
+ * none (measured, Bun 1.4.4; upstream: https://github.com/oven-sh/bun/issues/50825).
+ * So its own lines go to stderr, the log. When its
  * stdin ends — the host is gone — it quits.
  *
  * With `KEHIKOT_MODULE_HOST_SOCKET` and `KEHIKOT_MODULE_HOST_TOKEN` it listens on

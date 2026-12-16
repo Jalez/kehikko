@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, Pin, PinOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
+import { endsGesture } from '@/host/gestures.ts'
 import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
 import { Hint } from './Hint.tsx'
 import { HIT_AREA } from './Menu.tsx'
@@ -31,11 +32,20 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
   const count = view.places.length
   const said = `${PINNED_SAYS.menu} — ${count}`
 
+  /* A reorder drag ends however the hand lets go: released outside the menu or the window, the window left, Escape. */
+  const held = dragging !== null
+  useEffect(() => (held ? endsGesture(window, () => setDragging(null)) : undefined), [held])
+
   /* Nothing pinned: no menu, no trigger, only the Pin button beside it. */
   if (count === 0) return null
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && view.onOpen()}>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        setDragging(null)
+        if (open) view.onOpen()
+      }}
+    >
       <Hint label={said} align="start">
         <DropdownMenuTrigger asChild>
           <Button

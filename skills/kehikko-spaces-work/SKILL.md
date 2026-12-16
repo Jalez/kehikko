@@ -20,7 +20,7 @@ Spaces form a tree, and a conversation works through it the same at Root and at 
 
 ## Your own work — a worktree only to change code
 
-You start in the project folder. Call `my_worktree` only when you are about to change files of the project: it gives your space's worktree (folder and branch), making it the first time, and the same one every time after. Then change to that folder and work only there, never in the project folder. Reading, reviewing, planning, watching and writing through Kehikot's tools need none, so do not ask for one; a space that never asks never gets one.
+You start in the project folder. Call `my_worktree` only when you are about to change files of the project: it gives your space's worktree (folder and branch), making it the first time, and the same one every time after. Then change to that folder and work only there, never in the project folder. A worktree you make yourself (`git worktree add`, in another repository) goes under a folder whose name ends in `.noindex`, e.g. `<repository>-worktrees.noindex/<name>`, so Spotlight never indexes it. Reading, reviewing, planning, watching and writing through Kehikot's tools need none, so do not ask for one; a space that never asks never gets one.
 
 ## Up — report
 
