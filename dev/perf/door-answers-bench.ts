@@ -43,10 +43,11 @@ const reader = { module: 'x.beta', session: 'reader', epic: 'methods', parts: []
 const status = () => ({ steps: Array.from({ length: 50 }, (_, i) => ({ module: 'kehikot.journeys', id: `step-${i}`, turn: 'you', why: '', runs: [], refs: [{ ref: `gh#${i}`, state: 'open' }] })) })
 
 /*
- * The yardstick: what `calibrate` takes on CI's ubuntu-24.04 runner, set from main's gate runs (see the PR that set it).
- * Change it only with the budgets it scales (dev/scoreboard/budgets.json), never to make a number fit.
+ * The yardstick: what `calibrate` takes on a typical CI ubuntu-24.04 runner. Measured 0.26–0.38 ms over three gate runs
+ * of main's code on 2026-12-17 (#981); 0.3 is their middle. Change it only with the budgets it scales
+ * (dev/scoreboard/budgets.json), never to make a number fit.
  */
-const REFERENCE_MS = 0.2
+const REFERENCE_MS = 0.3
 const yard = new Database(':memory:')
 yard.run('create table rows (id integer primary key, project integer, body text, to_json text)')
 const insert = yard.prepare('insert into rows (project, body, to_json) values (?, ?, ?)')

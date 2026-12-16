@@ -216,14 +216,14 @@
         "value": 0,
         "noise": 4,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280): one entry chunk, no lazy chunk yet. 4 KB to start (Root, 2026-12-17); lowered to the real number and its noise once #974's Connected apps page (2.19 KB) is on main"
+        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280, and #981's runs): one entry chunk, no lazy chunk yet. 4 KB is room for #974's Connected apps page (2.19 KB) and the next; lowered to the real number and its noise once #974 is in (Root)"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
         {
           "on": "2026-12-17",
           "max": 4,
-          "why": "the first budget: main has no lazy chunk; 4 KB until #974 lands, then the real number and its noise"
+          "why": "the first budget: main has no lazy chunk; room for #974's 2.19 KB page and the next (Root)"
         }
       ]
     },
@@ -233,12 +233,12 @@
       "unit": "ms",
       "source": "bench",
       "reading": "messageReadMs",
-      "max": 0.319,
+      "max": 0.298,
       "set": {
-        "value": 0.255,
-        "noise": 0.064,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.189–0.255; noise: 25 %, as the door call’s gate"
+        "value": 0.268,
+        "noise": 0.03,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -246,6 +246,11 @@
           "on": "2026-12-16",
           "max": 0.319,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 0.298,
+          "why": "read in the runner's speed: one commit's raw time ranged 0.16–0.39 ms over a day of runs, which 25 % could not hold (main 0.332 against 0.319 with nothing changed)"
         }
       ]
     },
@@ -255,12 +260,12 @@
       "unit": "ms",
       "source": "bench",
       "reading": "messageUnreadMs",
-      "max": 0.171,
+      "max": 0.154,
       "set": {
-        "value": 0.137,
-        "noise": 0.034,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.095–0.137; noise: 25 %, as the door call’s gate"
+        "value": 0.14,
+        "noise": 0.014,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -268,6 +273,11 @@
           "on": "2026-12-16",
           "max": 0.171,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 0.154,
+          "why": "read in the runner's speed: the raw time moved with the runner (main 0.183 against 0.171 with nothing changed)"
         }
       ]
     },
@@ -277,12 +287,12 @@
       "unit": "ms",
       "source": "bench",
       "reading": "statusRepeatMs",
-      "max": 0.021,
+      "max": 0.018,
       "set": {
-        "value": 0.017,
-        "noise": 0.004,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts (median of 7 rounds of 50 warm calls), the slowest of main’s 5 gate runs 2026-12-16 (49810913271..49847056392); range 0.011–0.017; noise: 25 %, as the door call’s gate"
+        "value": 0.015,
+        "noise": 0.003,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -290,6 +300,11 @@
           "on": "2026-12-16",
           "max": 0.021,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 0.018,
+          "why": "read in the runner's speed, as the other answers"
         }
       ]
     },
