@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import type { UnusedFolder } from '../../src/shared/unusedFolders.ts'
 import type { Trashed } from '../../src/shared/unusedFolders.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { CONTAINER_SUFFIX, LEGACY_SUFFIX } from '../git/checkoutPlace.ts'
 
 /**
  * Clearing the folders Kehikot no longer uses (after "Kehikko development" is switched off).
@@ -16,7 +17,7 @@ import { QUIET_ENV } from '../base/quietEnv.ts'
  *  - A candidate is kept, with the reason, when any registration names it, when a module is set to run
  *    from it, when it is a git checkout with changes not committed (`git status --porcelain`) or
  *    commits on no remote (`git log --branches --not --remotes`), or when git cannot be asked.
- *  - Beside a checkout, `<name>-worktrees` goes too only when every worktree in it passes the same
+ *  - Beside a checkout, `<name>-worktrees.noindex` (and the older `<name>-worktrees`) goes too only when every worktree in it passes the same
  *    checks; otherwise it stays, and says so.
  *  - Moved to the Trash, never deleted, and never by this host: the one module that keeps worktrees
  *    (protocol 2.127.0 `checkouts.keeper`, `why: 'unused'`) does it after its own checks, asked as this
@@ -67,17 +68,19 @@ export async function inspect(deps: UnusedDeps): Promise<UnusedFolder[]> {
   for (const dir of await deps.candidates()) {
     const why = await refusal(dir, deps)
     out.push({ dir, bytes: await deps.size(dir), trash: why === null, why, worktrees: false })
-    const beside = `${dir}-worktrees`
-    if (!existsSync(beside)) continue
-    let blocked: string | null = null
-    for (const tree of childFolders(beside)) {
-      const found = await refusal(tree, deps)
-      if (found) {
-        blocked = `${basename(tree)} ${found}`
-        break
+    for (const suffix of [CONTAINER_SUFFIX, LEGACY_SUFFIX]) {
+      const beside = `${dir}${suffix}`
+      if (!existsSync(beside)) continue
+      let blocked: string | null = null
+      for (const tree of childFolders(beside)) {
+        const found = await refusal(tree, deps)
+        if (found) {
+          blocked = `${basename(tree)} ${found}`
+          break
+        }
       }
+      out.push({ dir: beside, bytes: await deps.size(beside), trash: blocked === null, why: blocked, worktrees: true })
     }
-    out.push({ dir: beside, bytes: await deps.size(beside), trash: blocked === null, why: blocked, worktrees: true })
   }
   return out
 }
