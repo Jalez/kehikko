@@ -256,6 +256,28 @@ export function spaceWorktrees(facts: CheckoutFacts, space: readonly string[]): 
   })
 }
 
+/**
+ * The worktrees whose work is merged, to be removed as soon as a tracker reading says so, with no press
+ * (`CheckoutCareDesk.clearMerged`): every change on its branch is merged or closed, at least one merged, and NO live
+ * conversation works in it, whatever space it is filed in. `clearWorktrees` still judges each one from git (clean,
+ * merged at the very commit checked out) and keeps any that is not.
+ */
+export function mergedWorktrees(facts: CheckoutFacts): SpaceWorktree[] {
+  if (facts.sessionsUnread) return []
+  const onBranch = grouped(
+    facts.repositories.flatMap((repository, at) => (repository.worktrees ?? []).flatMap((one) => (one.branch === null ? [] : [{ key: `${at}\n${one.branch}`, folder: trimmed(one.folder) }]))),
+    ({ key }) => [key],
+  )
+  return joinedOf(facts).flatMap(({ checkout, git, main, sessions, repository }) => {
+    if (git.gone || git.branch === null || sessions.length) return []
+    const states = checkout.changes.map((change) => change.state)
+    if (!states.includes('merged') || states.some((state) => state !== 'merged' && state !== 'closed')) return []
+    const folder = trimmed(git.folder)
+    const shared = (onBranch.get(`${repository}\n${git.branch}`) ?? []).some((one) => one.folder !== folder)
+    return [{ folder, branch: git.branch, main, locked: git.locked, gone: false, branchShared: shared, othersInside: false }]
+  })
+}
+
 export function joinCheckouts(facts: CheckoutFacts): Checkouts {
   const filed = grouped(facts.sessions, ({ space }) => (space === null ? [] : [space]))
   const found = joinedOf(facts)

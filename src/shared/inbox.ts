@@ -563,9 +563,9 @@ export interface Present {
 export function placeGone(place: Place | undefined, present: Pick<Present, 'kehikot' | 'epics' | 'tree'>): boolean {
   if (!place) return false
   if (place.kehikko !== undefined && present.kehikot !== null && present.kehikot.size > 0 && !present.kehikot.has(place.kehikko)) return true
-  if (place.epic !== undefined && place.epic !== '' && present.epics !== null && !present.epics.has(place.epic)) return true
   const tree = present.tree
-  if (!tree || !tree.length) return false
+  /* With the tree read, the tree alone says what is gone (a space moved to the top has no epic file); else the files. */
+  if (!tree || !tree.length) return place.epic !== undefined && place.epic !== '' && present.epics !== null && !present.epics.has(place.epic)
   /* A space said by its path is that space, where it is now (`spacePathNow`, as Go to it reads it). */
   if (place.space?.length) return spacePathNow(place.space, place, tree) === null
   if (place.epic) {
