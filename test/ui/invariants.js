@@ -420,7 +420,13 @@ export function checkUi(doc, options = {}) {
 /* ------------------------------------------------------------------ */
 
 const MENUS = '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]'
-const MOVERS = 'button,[role="button"],a[href],[data-menu],header'
+/* A tooltip: the shared one says so (`data-slot`, `src/components/ui/tooltip.tsx`); Radix's own role is there only with an aria-label. */
+const TOOLTIP = '[data-slot="tooltip-content"],[role="tooltip"]'
+/** The menus open now: a tooltip is drawn in a popper's wrapper too, but a tooltip showing is no menu opening. */
+const openMenus = (doc) => [...doc.querySelectorAll(MENUS)].filter((el) => !el.querySelector(TOOLTIP) && !el.closest(TOOLTIP))
+/* Everything a person keeps their eye on behind a menu: every control, every landmark and header, every container,
+   every breadcrumb. Not only buttons: a crumb, a field or a container that slides is as much a shift. */
+const MOVERS = `${CONTROLS},[data-menu],header,footer,nav,main,aside,[data-module],[data-slot="breadcrumb-item"]`
 
 /**
  * Watch a page: check it once it has settled after loading, and again after every pointer or key press,
@@ -518,19 +524,29 @@ export function watchUi(win, send) {
     }
   }
 
-  /** @type {null | { control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect> }} */
+  /** @typedef {{ control: Element | null, controlSaid: string, controlIs: Violation | null, keyboard: boolean, menus: number, rects: Map<Element, DOMRect>, cut?: { rects: Map<Element, DOMRect>, menus: Element[] } }} Press */
+  /** @type {null | Press} */
   let pressed = null
+  /** Presses whose check is still to run: the next press ends what each of them is judged on (`cut`). */
+  /** @type {Set<Press>} */
+  const pending = new Set()
   let queue = Promise.resolve()
 
   const before = (event, keyboard) => {
     if (!event.isTrusted) return
+    /* What an earlier press is judged on ends here: what this press does (a row opened, a module added and scrolled to)
+       is this press's, not the earlier menu's. */
+    for (const one of pending) {
+      if (one.cut) continue
+      one.cut = { rects: new Map([...one.rects.keys()].filter((el) => el.isConnected).map((el) => [el, el.getBoundingClientRect()])), menus: openMenus(doc) }
+    }
     const target = /** @type {Element | null} */ (event.target instanceof win.Element ? event.target : null)
     const control = target?.closest(CONTROLS) ?? null
     const measure = () => {
       const rects = new Map()
       let n = 0
       for (const el of doc.querySelectorAll(MOVERS)) {
-        if (n > 400) break
+        if (n > 800) break
         if (el.closest(MENUS)) continue
         const r = el.getBoundingClientRect()
         if (r.width === 0 && r.height === 0) continue
@@ -539,7 +555,7 @@ export function watchUi(win, send) {
       }
       return rects
     }
-    const menus = doc.querySelectorAll(MENUS).length
+    const menus = openMenus(doc).length
     const press = { control, controlSaid: control ? where(control) : '', controlIs: control ? violation('focus-not-lost', control, '') : null, keyboard, menus, rects: measure() }
     pressed = press
     /* "Before" is the last frame before the menu appeared, not the moment of the press: what moved between the press and
@@ -547,7 +563,7 @@ export function watchUi(win, send) {
        until a menu is there, for at most 2 s. */
     const until = Date.now() + 2000
     const again = () => {
-      if (doc.querySelectorAll(MENUS).length > menus || Date.now() > until) return
+      if (openMenus(doc).length > menus || Date.now() > until) return
       press.rects = measure()
       win.requestAnimationFrame(again)
     }
@@ -558,6 +574,7 @@ export function watchUi(win, send) {
     if (!event.isTrusted || !pressed) return
     const was = pressed
     pressed = null
+    pending.add(was)
     queue = queue.then(async () => {
       await settle()
       check()
@@ -577,11 +594,13 @@ export function watchUi(win, send) {
         found.push({ ...(/** @type {Violation} */ (was.controlIs)), detail: was.control.isConnected ? 'focus went to the body after a key press' : 'the pressed control went away and focus went to the body' })
       }
       /* menu-no-layout-shift: a menu that opened moved nothing behind it. */
-      const menus = doc.querySelectorAll(MENUS)
+      pending.delete(was)
+      const menus = was.cut?.menus ?? openMenus(doc)
       if (menus.length > was.menus) {
         for (const [el, r] of was.rects) {
-          if (!el.isConnected || el.closest(MENUS)) continue
-          const now = el.getBoundingClientRect()
+          if (was.cut ? !was.cut.rects.has(el) : !el.isConnected) continue
+          if (el.closest(MENUS)) continue
+          const now = was.cut?.rects.get(el) ?? el.getBoundingClientRect()
           if (now.width === 0 && now.height === 0) continue
           const moved = Math.max(Math.abs(now.left - r.left), Math.abs(now.top - r.top), Math.abs(now.width - r.width), Math.abs(now.height - r.height))
           if (moved > 1) {
