@@ -37,6 +37,7 @@ export const RULES = [
   'header-not-clipped',
   'header-no-overlap',
   'folded-least-height',
+  'kehikko-fits',
   'menu-no-layout-shift',
   'focus-not-lost',
   'no-control-in-control',
@@ -391,6 +392,44 @@ function tints(doc, scope, layout) {
   return out
 }
 
+/* The kehikko's canvas (`<main data-canvas>`, `src/app/CanvasSurface.tsx`) and the grid it draws (`.react-grid-layout`). */
+const KEHIKKO = '[data-canvas]'
+
+/* What `kehikkoFits` reads, as numbers: from a real element, or from a test. */
+/** @typedef {{ left: number, top: number, right: number, bottom: number }} Box */
+/** @typedef {{ scrollWidth: number, scrollHeight: number, width: number, height: number }} Page */
+
+/**
+ * kehikko-fits, on numbers: every container drawn inside the canvas's own area (1 px allowed), and a document
+ * that does not scroll. A kehikko is the app's own size, and everything on it is seen at once: a container past
+ * an edge is one that has to be scrolled to (0.20.0 stacked a kehikko into one column and the canvas scrolled).
+ * `at` is the index of the container in `boxes`, or -1 for the document.
+ *
+ * @param {Box} canvas
+ * @param {Box[]} boxes
+ * @param {Page} page
+ * @returns {{ at: number, detail: string }[]}
+ */
+export function kehikkoFits(canvas, boxes, page) {
+  const out = []
+  const px = (n) => Math.round(n)
+  boxes.forEach((r, at) => {
+    const over = [
+      ['left', canvas.left - r.left],
+      ['top', canvas.top - r.top],
+      ['right', r.right - canvas.right],
+      ['bottom', r.bottom - canvas.bottom],
+    ].filter(([, by]) => Number(by) > 1)
+    if (!over.length) return
+    const said = over.map(([side, by]) => `${px(Number(by))}px past its ${side}`).join(', ')
+    out.push({ at, detail: `drawn ${px(r.right - r.left)}×${px(r.bottom - r.top)} at ${px(r.left - canvas.left)},${px(r.top - canvas.top)} in a canvas of ${px(canvas.right - canvas.left)}×${px(canvas.bottom - canvas.top)}: ${said}` })
+  })
+  const across = page.scrollWidth > page.width + 1
+  const down = page.scrollHeight > page.height + 1
+  if (across || down) out.push({ at: -1, detail: `the document scrolls: ${px(page.scrollWidth)}×${px(page.scrollHeight)} in a ${px(page.width)}×${px(page.height)} window` })
+  return out
+}
+
 /**
  * Every rule that can be read from the DOM as it stands. With `layout` (a real browser), the layout rules
  * too. Never throws: a rule that cannot read the page says nothing.
@@ -569,6 +608,33 @@ export function checkUi(doc, options = {}) {
     const rows = Number(box.getAttribute('data-fold')) === 2 ? 2 : 1
     const tall = box.getBoundingClientRect().height
     if (tall > 0 && tall < 24 * rows - 1) said('folded-least-height', box, `folded to ${rows} row(s) and drawn ${Math.round(tall)}px tall, under ${24 * rows}px`)
+  }
+
+  /* kehikko-fits: every container of the kehikko lies inside the canvas, and the document does not scroll. Only on
+     the host's page, where there is a kehikko: a module's own page opened in a window is that module's document.
+     The area is the canvas's client box, so a scrollbar the canvas grew is not counted as room. Not judged: a
+     container that is not shown (the still copy of a kehikko being left, `aria-hidden`; one being prepared,
+     `inert`), and a grid `in-motion` — a container in the person's hand follows the pointer, and a fold glides;
+     each is judged where it comes to rest, on the next check. */
+  for (const canvas of each(KEHIKKO)) {
+    if (!shown(canvas)) continue
+    const grid = canvas.querySelector('.react-grid-layout')
+    if (grid?.classList.contains('in-motion')) continue
+    const c = canvas.getBoundingClientRect()
+    const left = c.left + canvas.clientLeft
+    const top = c.top + canvas.clientTop
+    const area = { left, top, right: left + canvas.clientWidth, bottom: top + canvas.clientHeight }
+    /* The containers: a `[data-module]` with none above it inside the canvas (a job's bar inside one is not one). */
+    const boxes = [...canvas.querySelectorAll('[data-module]')].filter((el) => shown(el) && el.parentElement?.closest('[data-module]')?.closest(KEHIKKO) !== canvas)
+    const root = doc.documentElement
+    const body = doc.body
+    const page = {
+      scrollWidth: Math.max(root.scrollWidth, body?.scrollWidth ?? 0),
+      scrollHeight: Math.max(root.scrollHeight, body?.scrollHeight ?? 0),
+      width: win.innerWidth,
+      height: win.innerHeight,
+    }
+    for (const one of kehikkoFits(area, boxes.map((el) => el.getBoundingClientRect()), page)) said('kehikko-fits', one.at < 0 ? 'document' : boxes[one.at], one.detail)
   }
   return out
 }

@@ -116,10 +116,10 @@ export function CanvasSurface({
        * `min-h-0` is the load-bearing class and it looks redundant. A flex item
        * defaults to `min-height: auto`, which means "never shrink below your
        * content" — so `flex-1` alone would let a tall arrangement push this
-       * row past the bottom of the window, and the `overflow-hidden` on the
-       * shell would then CLIP the containers at the bottom rather than letting
-       * anybody scroll to them, which is worse than the scrolling page it was
-       * meant to prevent. `overflow-auto` happens to force the same `0` today,
+       * row past the bottom of the window. The shell clipped then (an
+       * `overflow-hidden`, gone with `lint:no-clip-on-canvas`): the containers
+       * at the bottom were cut off rather than scrolled to, which is worse than
+       * the scrolling page it was meant to prevent. `overflow-auto` happens to force the same `0` today,
        * so this is belt and braces; it is written down because the day
        * somebody changes the overflow the failure is silent and the missing
        * pixels are at the bottom of the screen where nobody is looking.
@@ -137,7 +137,9 @@ export function CanvasSurface({
        * `dev/viewport.mjs` scrolls the canvas to the middle of its travel and
        * asserts every page is within zero pixels of its container's body.
        */}
-      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto">
+      {/* `data-canvas`: the kehikko's area, which every container lies inside and which never clips one
+          (`kehikko-fits` and `lint:no-clip-on-canvas`, docs/ui-rules.md). */}
+      <main ref={surface} className="relative min-h-0 flex-1 overflow-auto" data-canvas="">
         {/* A project whose folder is gone opens on the sentence, not on a canvas
             whose modules would be pointed at a path that is not there. */}
         {project?.missing ? (

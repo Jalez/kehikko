@@ -1284,7 +1284,10 @@ export function App() {
   })
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    /* The shell: the window's height, and nothing clipped. A kehikko fits the canvas by its rows and columns
+       (`kehikko-fits`); were anything taller, the window scrolls where a person sees it, never cut off unseen
+       (`lint:no-clip-on-canvas`, docs/ui-rules.md). */
+    <div className="flex h-screen flex-col" data-shell="">
       <Bar
         registry={registry}
         open={open}
