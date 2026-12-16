@@ -211,19 +211,19 @@
       "unit": "KB",
       "source": "bench",
       "reading": "lazyGzipKb",
-      "max": 16,
+      "max": 4,
       "set": {
         "value": 0,
-        "noise": 16,
+        "noise": 4,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280): one entry chunk, no lazy chunk yet. The allowance is room for pages split out of the first load; #974's Connected apps page is 2.19 KB"
+        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280): one entry chunk, no lazy chunk yet. 4 KB to start (Root, 2026-12-17); lowered to the real number and its noise once #974's Connected apps page (2.19 KB) is on main"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
         {
           "on": "2026-12-17",
-          "max": 16,
-          "why": "the first budget: main has no lazy chunk; room for settings pages that load when opened"
+          "max": 4,
+          "why": "the first budget: main has no lazy chunk; 4 KB until #974 lands, then the real number and its noise"
         }
       ]
     },
