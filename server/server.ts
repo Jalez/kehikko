@@ -634,38 +634,25 @@ const contentWatch = new ContentWatch({
   log: (line) => console.warn(line),
 })
 
-/** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
-function watchOpenProjects(): void {
-  const open = new Set(openness.every())
+/** The folders of the projects these kehikot are in. */
+function rootsOf(kehikot: readonly number[]): string[] {
+  const open = new Set(kehikot)
   const roots = new Set<string>()
   for (const canvas of listCanvases(db)) {
-    if (!open.has(canvas.id) || canvas.project === null) continue
-    const root = projectById(db, canvas.project)?.path
+    const root = open.has(canvas.id) && canvas.project !== null ? projectById(db, canvas.project)?.path : undefined
     if (root) roots.add(root)
   }
-  contentWatch.watching([...roots])
+  return [...roots]
+}
+/** Watch the projects that have a screen, and stop watching the ones that lost theirs. */
+function watchOpenProjects(): void {
+  contentWatch.watching(rootsOf(openness.every()))
 }
 /* A page that moved to another project without reopening its stream is caught
    here rather than never. */
 setInterval(() => watchOpenProjects(), 60_000).unref?.()
-
-/**
- * While somebody is actually looking at a project (a page's stream is open on one of its kehikot), its trackers are
- * asked once a minute whether anything moved: one conditional request each, in this process, a 304 when nothing did
- * (`Trackers.peek`, `server/trackers/peek.ts`). No page streaming, nothing asked.
- */
-function peekLookedAt(): void {
-  const open = new Set(openness.streaming())
-  if (!open.size) return
-  const roots = new Set<string>()
-  for (const canvas of listCanvases(db)) {
-    if (!open.has(canvas.id) || canvas.project === null) continue
-    const root = projectById(db, canvas.project)?.path
-    if (root) roots.add(root)
-  }
-  for (const root of roots) void because('tracker peek: somebody is looking', () => trackers.peek(root)).catch(() => {})
-}
-setInterval(() => peekLookedAt(), 60_000).unref?.()
+/* While a page's stream is open on a project, its trackers are peeked at once a minute, in-process (`Trackers.peek`). */
+setInterval(() => because('tracker peek: somebody is looking', () => rootsOf(openness.streaming()).forEach((root) => void trackers.peek(root).catch(() => {}))), 60_000).unref?.()
 
 /**
  * A project folder renamed or moved while this host runs is followed by
