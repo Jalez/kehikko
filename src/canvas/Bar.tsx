@@ -1,5 +1,5 @@
 import { LayoutGrid, Settings as Gear } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -27,8 +27,11 @@ import type { StorageViews } from './Storage.tsx'
 import { PinButton, PinnedMenu } from './PinnedPlaces.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
 import { IconButton } from './IconButton.tsx'
-import { BarMore, backTo, FoldAnchor, type FoldedAt } from './BarFold.tsx'
+import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
 import { barTrailFor } from '@/host/barFold.ts'
+
+/* The bar's "⋯", loaded when a bar first folds: a wide window's first load does not carry it (`BarFold.tsx`). */
+const BarMore = lazy(() => import('./BarFold.tsx').then((one) => ({ default: one.BarMore })))
 
 /**
  * The whole of the host's own interface.
@@ -146,8 +149,19 @@ export function Bar({
   const modules = modulesButton(presences)
   const list: ModuleListProps = { registry, onCanvas, onPlace, onUnplace, onLookAgain, ...(onIntro ? { onIntro } : {}) }
   const space = spaceIdsOf(subject.space).join('/') || null
-  /* Which trailing controls fold into "⋯": by the window's width (`host/barFold.ts`). */
-  const trail = barTrailFor(useWindowWidth())
+  /* Which trailing controls fold into "⋯": by the window's width, and by whether they fit (`host/barFold.ts`).
+     `needs` is how wide the bar's content had to be, the last time all of it did not fit as buttons: folded
+     until the bar is that wide again. */
+  const [needs, setNeeds] = useState(0)
+  const windowWidth = useWindowWidth()
+  const trail = barTrailFor(windowWidth, needs === 0 || width >= needs)
+  useLayoutEffect(() => {
+    const bar = strip.current
+    if (!bar || trail.folded.length > 0) return
+    const over = bar.scrollWidth - bar.clientWidth
+    const next = over > 1 ? width + over : 0
+    if (next !== needs) setNeeds(next)
+  })
   const more = useRef<HTMLButtonElement | null>(null)
   const foldedAt = useMemo<FoldedAt>(() => ({ returnTo: more }), [])
 
@@ -176,8 +190,8 @@ export function Bar({
        */}
       <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[480px]:gap-0.5 max-[480px]:px-1">
 
-        {/* Back, Forward and "Reload this kehikko"; one "⋯" at the narrowest. See `PlaceNav.tsx`. */}
-        <PlaceNav view={nav} width={width} />
+        {/* Back, Forward and "Reload this kehikko"; one "⋯" in a window under 480, as the other end folds. See `PlaceNav.tsx`. */}
+        <PlaceNav view={nav} width={windowWidth} />
 
         {/*
          * Where the page stands: the project, then one space of its tree at
@@ -241,6 +255,7 @@ export function Bar({
           <span className="relative flex shrink-0 items-center" data-bar-folded="">
             <Updates folded={foldedAt} />
             <ModulesControl list={list} modules={modules} folded={foldedAt} />
+            <Suspense fallback={null}>
             <BarMore
               folded={trail.folded}
               returnTo={more}
@@ -250,6 +265,7 @@ export function Bar({
               kehikko={open?.name ?? null}
               space={space}
             />
+            </Suspense>
           </span>
         ) : (
           <>

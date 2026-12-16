@@ -11,7 +11,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { PopoverAnchor } from '@/components/ui/popover.tsx'
 import { cn } from '@/lib/utils'
 import { chordSaid } from '@/shared/agentSettings.ts'
 import { BAR_MORE_LABEL, type BarControl } from '@/host/barFold.ts'
@@ -23,7 +22,7 @@ import { ATTENTION } from './InboxCount.tsx'
 import { FeedbackDialog, useFeedback } from './Feedback.tsx'
 import { HelpItems, useHelpState } from './Help.tsx'
 import { IconButton } from './IconButton.tsx'
-import { toolsSaid } from './Tools.tsx'
+import { toolsSaid } from './toolsSaid.ts'
 import { useUpdates } from './useUpdatesEngine.tsx'
 
 /**
@@ -34,30 +33,9 @@ import { useUpdates } from './useUpdatesEngine.tsx'
  * submenu of the same rows, Updates and Kehikko modules open their own panels, placed under the "⋯" (`FoldAnchor`)
  * and giving the keyboard back to it when they close (`backTo`). A row's action runs once the menu has closed and
  * given focus back to the "⋯", so a window or panel it opens returns there too.
+ *
+ * Loaded only when a bar first folds (`Bar.tsx`), so a wide window's first load does not carry it.
  */
-
-/** Where a folded control's panel is placed and where it gives the keyboard back: the bar's "⋯". */
-export interface FoldedAt {
-  returnTo: RefObject<HTMLElement | null>
-}
-
-/** What a panel opened from the "⋯" is placed against, in place of its own button: the "⋯"'s corner. */
-export function FoldAnchor() {
-  return (
-    <PopoverAnchor asChild>
-      <span aria-hidden="true" data-bar-fold-anchor="" className="pointer-events-none absolute top-0 right-0 h-6 w-0" />
-    </PopoverAnchor>
-  )
-}
-
-/** A panel opened from the "⋯" has no button to return to: the "⋯" takes the keyboard back, unless focus went elsewhere. */
-export function backTo(folded: FoldedAt) {
-  return (event: Event) => {
-    event.preventDefault()
-    const at = document.activeElement
-    if (!at || at === document.body) folded.returnTo.current?.focus()
-  }
-}
 
 export function BarMore({
   folded,

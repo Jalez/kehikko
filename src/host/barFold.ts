@@ -6,6 +6,10 @@
  * fold into one "⋯" menu when the WINDOW is under `BAR_FOLD_UNDER` pixels. At 400, 320 and 280 pixels they
  * used to lie outside the bar, cut off by its `overflow-hidden`, where nobody could press them.
  *
+ * And wider, when they do not fit: a bar with a tracker reading, a space's sub-spaces control and pinned places
+ * needs more than 480 pixels (the bar measures itself, `fits`), and a control past its edge is the same
+ * control nobody can press. The Inbox stays out then too.
+ *
  * Pure, so the bar (`canvas/Bar.tsx`) and its test (`test/bar-fold.test.ts`) share it.
  */
 
@@ -29,8 +33,8 @@ export interface BarTrail {
   folded: BarControl[]
 }
 
-export function barTrailFor(windowWidth: number): BarTrail {
-  if (windowWidth >= BAR_FOLD_UNDER) return { out: [...BAR_TRAIL], folded: [] }
+export function barTrailFor(windowWidth: number, fits = true): BarTrail {
+  if (windowWidth >= BAR_FOLD_UNDER && fits) return { out: [...BAR_TRAIL], folded: [] }
   return {
     out: BAR_TRAIL.filter((one) => NEVER_FOLDS.includes(one)),
     folded: BAR_TRAIL.filter((one) => !NEVER_FOLDS.includes(one)),

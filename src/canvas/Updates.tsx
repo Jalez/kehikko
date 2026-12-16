@@ -17,7 +17,7 @@ import { StepList } from './StepProgress.tsx'
 import { IconButton } from './IconButton.tsx'
 import { UpdatesProvider, useUpdates, type UpdatesEngine } from './useUpdatesEngine.tsx'
 import { AppRow, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
-import { backTo, FoldAnchor, type FoldedAt } from './BarFold.tsx'
+import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
 
 /* The engine (`useUpdatesEngine.tsx`), one update row (`UpdateRow.tsx`) and each module's update in the
    module list (`ModuleUpdates.tsx`) are beside this file, and kept importable from here. */

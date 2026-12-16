@@ -452,7 +452,7 @@ describe('what the grid animates', () => {
     const laid = readFileSync(new URL('../src/app/useLaid.ts', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(laid).not.toContain('setGliding')
     expect([...app.matchAll(/\bglide\(\)/g)].length).toBe(0)
-    expect(app).toContain('useLaid({ openId, containers, glide, pulling, rowsAt, width })')
+    expect(app).toContain('useLaid({ openId, containers, glide, pulling, rowHeight, width, onLayoutChange })')
     expect([...laid.matchAll(/\bglide\(\)/g)].length).toBe(1)
     expect(laid).toMatch(/foldsOnlyChanged\(foldsSeen\.placements, placements\)\) glide\(\)/)
   })

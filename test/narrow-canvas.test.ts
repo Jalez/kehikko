@@ -4,16 +4,12 @@ import {
   FOLDED_LEAST_PX,
   FOLDED_ROWS,
   FOLDED_TWO_ROWS,
-  STACK_UNDER_PX,
-  columnsPx,
   dragged,
   foldedRowsAt,
   granted,
-  leastColumns,
-  stackedColumn,
-  stacksAt,
   type Wished,
 } from '../src/shared/columns.ts'
+import { STACK_UNDER_PX, columnsPx, leastColumns, stackedColumn, stacksAt } from '../src/shared/narrowCanvas.ts'
 import { COLUMNS, FLOOR_ROW, NOMINAL_ROW, rowHeightFor } from '../src/shared/fit.ts'
 
 /*

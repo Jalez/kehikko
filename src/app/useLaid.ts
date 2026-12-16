@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import type { Layout } from 'react-grid-layout'
 
 import type { Placement } from '../shared/canvases.ts'
-import { arranged as settledOn, drawnWidth, mostFor, mostUp, leastColumns, stackedColumn, stacksAt, type RowsAt } from '../shared/columns.ts'
+import { arranged as settledOn, drawnWidth, mostFor, mostUp, type RowsAt } from '../shared/columns.ts'
+import { leastColumns, stackedColumn, stacksAt } from '../shared/narrowCanvas.ts'
 import { CANVAS_ROWS, MIN_W } from '../shared/fit.ts'
 import { foldsOnlyChanged } from '../host/switching.ts'
+import { MARGIN } from './CanvasGrid.tsx'
 
 export interface LaidDeps {
   openId: number | null
@@ -15,7 +17,9 @@ export interface LaidDeps {
   /** Which container's top edge a hand is pulling, from `useDragResize`. */
   pulling: string | null
   /** The row height drawn: a fold is at least 24 pixels at it (`foldedRowsAt`). */
-  rowsAt: RowsAt
+  rowHeight: number
+  /** What the grid reports, from `useDragResize`: not called while the canvas is one column, which is only drawn. */
+  onLayoutChange: (next: Layout[]) => void
   /** The canvas's width, once measured: under `STACK_UNDER_PX` a container, the canvas is one column (`stacksAt`). */
   width: number | null
 }
@@ -23,11 +27,15 @@ export interface LaidDeps {
 /** The arrangement as the grid is given it, and whether it is drawn as one column (nothing then is dragged, resized or written). */
 export interface Laid {
   laid: Layout[]
-  stacked: boolean
+  /** `onLayoutChange`, or nothing while the canvas is one column. */
+  onLayout: (next: Layout[]) => void
 }
 
+const drawnOnly = () => {}
+
 /** The arrangement as the grid is given it, and the glide of a fold. */
-export function useLaid({ openId, containers, glide, pulling, rowsAt, width }: LaidDeps): Laid {
+export function useLaid({ openId, containers, glide, pulling, rowHeight, width, onLayoutChange }: LaidDeps): Laid {
+  const rowsAt = useMemo<RowsAt>(() => ({ rowHeight, gap: MARGIN[1] }), [rowHeight])
   const placements = containers
   /*
    * A fold or an unfold glides, whoever asked for it — the person's press, an
@@ -98,7 +106,7 @@ export function useLaid({ openId, containers, glide, pulling, rowsAt, width }: L
      * as it was when the window is wide again.
      */
     const stacked = width !== null && stacksAt(containers, width, rowsAt.gap)
-    if (!stacked) return { laid, stacked }
-    return { laid: stackedColumn(laid).map((one) => ({ ...one, static: true, minW: one.w, maxH: one.h })), stacked }
-  }, [containers, pulling, rowsAt, width])
+    if (!stacked) return { laid, onLayout: onLayoutChange }
+    return { laid: stackedColumn(laid).map((one) => ({ ...one, static: true, minW: one.w, maxH: one.h })), onLayout: drawnOnly }
+  }, [containers, pulling, rowsAt, width, onLayoutChange])
 }

@@ -248,16 +248,16 @@ const MEASURE_BAR = () => {
     const r = rect(one)
     if (r.left < b.left - 1 || r.right > b.right + 1) bad.push(`"${one.getAttribute('aria-label') ?? one.textContent}" lies outside the bar`)
   }
-  /* Under 480 the trailing controls are rows of one "⋯", the Inbox control beside it (`host/barFold.ts`). */
-  const folds = window.innerWidth < 480
+  /* Under 480 the trailing controls are rows of one "⋯", the Inbox control beside it (`host/barFold.ts`); wider,
+     each is its own button, or all are in the "⋯" when they would not fit — never some of each. */
   const more = bar.querySelector('[data-bar-more]')
+  const folds = drawn(more)
   const own = ['[data-testid="updates-indicator"]', '[data-testid="settings-gear"]', '[data-tour="help"]', '[data-tour="modules"]']
-  if (folds) {
-    if (!drawn(more)) bad.push('no "⋯" under 480px')
-    for (const one of own) if (drawn(bar.querySelector(one))) bad.push(`${one} is its own button under 480px`)
-  } else {
-    if (more) bad.push('a "⋯" at 480px or wider')
-    for (const one of own) if (!drawn(bar.querySelector(one))) bad.push(`${one} is not drawn at 480px or wider`)
+  if (window.innerWidth < 480 && !folds) bad.push('no "⋯" under 480px')
+  for (const one of own) {
+    const there = drawn(bar.querySelector(one))
+    if (folds && there) bad.push(`${one} is its own button beside the "⋯"`)
+    if (!folds && !there) bad.push(`${one} is not drawn, and there is no "⋯"`)
   }
   const inbox = bar.querySelector('[data-inbox-count]')
   if (inbox && !drawn(inbox)) bad.push('the Inbox control is not drawn')

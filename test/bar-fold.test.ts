@@ -21,9 +21,17 @@ describe('the bar’s fold', () => {
     }
   })
 
-  test('the Inbox never folds, at any width', () => {
+  test('the Inbox never folds, at any width, fitting or not', () => {
     expect(NEVER_FOLDS).toEqual(['inbox'])
-    for (let width = 0; width <= 2000; width += 20) expect(barTrailFor(width).folded).not.toContain('inbox')
+    for (let width = 0; width <= 2000; width += 20) {
+      expect(barTrailFor(width).folded).not.toContain('inbox')
+      expect(barTrailFor(width, false).folded).not.toContain('inbox')
+    }
+  })
+
+  test('wider than 480, a bar whose controls do not fit folds the same way', () => {
+    expect(barTrailFor(640, false)).toEqual(barTrailFor(320))
+    expect(barTrailFor(640, true)).toEqual({ out: [...BAR_TRAIL], folded: [] })
   })
 
   test('nothing is lost: every control is out or folded, never both', () => {
