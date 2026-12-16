@@ -180,6 +180,8 @@ export function ensureAgentMessages(db: Database): void {
     ['tell', 'integer not null default 0'],
     ['for_module', 'text'],
     ['for_session', 'text'],
+    /* #965: when its sender was told a message to one session was still not shown (`decisionAnswers.ts`, `tellUnshown`). */
+    ['unshown_told', 'integer'],
   ]
   for (const [name, type] of columns) if (!has.has(name)) db.exec(`alter table agent_messages add column ${name} ${type}`)
   db.exec(`
