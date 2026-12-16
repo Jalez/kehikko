@@ -154,7 +154,23 @@ try {
       await item.waitFor({ timeout: 10_000 })
       const said = (await item.textContent())?.trim() ?? ''
       const at = await item.boundingBox()
+      const look = () =>
+        page.evaluate(() => {
+          const li = document.querySelector('[data-inbox-top] li')
+          const s = document.getSelection()
+          const st = li ? getComputedStyle(li) : null
+          return `li user-select ${st?.userSelect || st?.webkitUserSelect}; selection "${s?.toString().slice(0, 40)}" collapsed ${s?.isCollapsed} anchor ${s?.anchorNode?.nodeName} in li ${li?.contains(s?.anchorNode ?? null)}`
+        })
+      if (process.env.DEBUG_TINT) {
+        await page.mouse.move(at.x + 2, at.y + at.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(at.x + 60, at.y + at.height / 2)
+        results.push(`     ${engine}: inside the item: ${await look()}`)
+        await page.mouse.up()
+        results.push(`     ${engine}: released inside: ${await look()}`)
+      }
       await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 200, y: 860 })
+      if (process.env.DEBUG_TINT) results.push(`     ${engine}: dragged out: ${await look()}`)
       await step(engine, page, 'dragging from an Inbox item over the kehikko', { within: '[data-inbox-top] li' })
       await page.mouse.up()
       await step(engine, page, 'released after dragging from an Inbox item', { within: '[data-inbox-top] li' })
