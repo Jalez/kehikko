@@ -6,6 +6,8 @@ import {
   linkKey,
   spaceAt,
   spaceStateOf,
+  STALLED_EVENT,
+  spaceLeftOf,
   type ParentMark,
   type PlanSpaceEdge,
   type PlanStepSpace,
@@ -18,9 +20,10 @@ import {
   type SpaceState,
   type StepsStatusResult,
   type StepTurn,
+  type SpaceLeft,
 } from 'kehikot-module-protocol'
 
-import { isLive, type Entry } from '../../src/shared/inbox.ts'
+import { isDismissed, isLive, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { keyOf, spaceOfPlace } from '../../src/shared/spaces.ts'
 import { epicsIn, readStepsAnswer } from './holdings.ts'
 import { LinkMarks } from './linkMarks.ts'
@@ -53,6 +56,8 @@ export interface StateNode {
   watched?: number
   /** A space that is the parent of its sub-spaces (protocol 2.128.0): whether it runs them. Absent: not a parent. */
   parent?: ParentMark
+  /** How its conversations left it when nobody works on it (protocol 2.188.0, `spaceLeftOf`): paused or stalled. Absent: neither. */
+  left?: SpaceLeft
   children: StateNode[]
 }
 
@@ -167,20 +172,30 @@ export function plansOf(db: Database, project: { path: string; uid: string | nul
   return { edges, steps }
 }
 
-/** What a live Inbox entry says of its conversation, for `spaceStateOf`. */
-const SESSION_OF: Record<Entry['state'], SpaceSessionState> = { attention: 'waits', working: 'working', done: 'finished' }
+/**
+ * What an Inbox entry says of its conversation, for `spaceStateOf`: a turn that stopped without finishing
+ * (`STALLED_EVENT`, protocol 2.188.0) is `stalled`, apart from one that waits for an answer.
+ */
+export function sessionOf(entry: Pick<Entry, 'state' | 'named' | 'question'>): SpaceSessionState {
+  if (entry.state === 'working') return 'working'
+  if (entry.state === 'done') return 'finished'
+  return entry.named?.id === STALLED_EVENT && !entry.question ? 'stalled' : 'waits'
+}
 
 /**
  * The live conversations' states by space key, from the Inbox record's open entries: each in the one space it is
- * placed in (`spaceOfPlace`), never in the parts it picked there (#672).
+ * placed in (`spaceOfPlace`), never in the parts it picked there (#672). `left` (protocol 2.188.0, for `spaceLeftOf`):
+ * also a finished turn the person has seen and not put away — seeing it does not finish the space's work, so it stays
+ * paused rather than going back to ready.
  */
-export function sessionsBySpace(entries: readonly Entry[]): Map<string, SpaceSessionState[]> {
+export function sessionsBySpace(entries: readonly Entry[], left = false): Map<string, SpaceSessionState[]> {
   const out = new Map<string, SpaceSessionState[]>()
   for (const entry of entries) {
-    const ids = isLive(entry) ? spaceOfPlace(entry.place) : null
+    const counts = left ? isOpen(entry) && !isDismissed(entry) : isLive(entry)
+    const ids = counts ? spaceOfPlace(entry.place) : null
     if (!ids) continue
     const key = keyOf(ids)
-    out.set(key, [...(out.get(key) ?? []), SESSION_OF[entry.state]])
+    out.set(key, [...(out.get(key) ?? []), sessionOf(entry)])
   }
   return out
 }
@@ -210,6 +225,7 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
   const stacked = read.ok ? stackedOf(read.file) : new Set<string>()
   const unfolded = unfoldedOf(unfold, tree.map((one) => one.id))
   const sessions = sessionsBySpace(deps.entries)
+  const left = sessionsBySpace(deps.entries, true)
   const marks = project.uid ? new Map(new LinkMarks(db).all(project.uid).map((one) => [one.key, one])) : new Map()
 
   /* The steps of the unfolded epics, where they are, and whose turn each is. */
@@ -254,21 +270,38 @@ export async function readSpaceStates(deps: StateDeps, unfold: readonly string[]
   if (watched) for (const node of all) if (watched.get(node.key)) node.watched = watched.get(node.key)
   const parents = deps.parents?.(project.id)
   if (parents) for (const node of all) if (!node.ghost && parents.get(node.key)) node.parent = parents.get(node.key)
-  /* Each node's own state, first without what it waits for, then with it: what is not done (or not known) holds. */
+  settleStates(all, edges, { sessions, left, turns })
+  /* The spaces the person finished (`checkoutCare.ts`). */
+  const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
+  return { project: project.id, links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
+}
+
+/** What `settleStates` reads per space key: the live conversations, every one not put away (`left`), and the steps' turns. */
+interface StateFacts {
+  sessions: ReadonlyMap<string, SpaceSessionState[]>
+  left: ReadonlyMap<string, SpaceSessionState[]>
+  turns: ReadonlyMap<string, StepTurn>
+}
+
+/**
+ * Each node's own state, first without what it waits for, then with it: what is not done (or not known) holds. And how
+ * its conversations left it (protocol 2.188.0, `spaceLeftOf`): a turn that ended is not the space done, so it is paused
+ * (or stalled) until its work is.
+ */
+function settleStates(all: readonly StateNode[], edges: readonly StateEdge[], facts: StateFacts): void {
+  const { sessions, left, turns } = facts
   const name = new Map(all.map((node) => [node.key, node.name]))
   const base = new Map<string, SpaceState>()
   for (const node of all) base.set(node.key, spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: [] }).state)
-  const blocking = (key: string) => edges.filter((edge) => edge.kind === 'blocks' && edge.to === key)
   for (const node of all) {
-    const into = blocking(node.key)
+    const into = edges.filter((edge) => edge.kind === 'blocks' && edge.to === node.key)
     const open = into.filter((edge) => base.get(edge.from) !== 'done')
     const said = spaceStateOf({ sessions: sessions.get(node.key) ?? [], turn: turns.get(node.key) ?? null, waitsFor: open.map((edge) => name.get(edge.from) ?? edge.from), freed: into.length > 0 && open.length === 0 })
     node.state = said.state
     node.why = node.ghost && said.state !== 'blocked' ? `${said.why} Not started: no space, no folder yet.` : said.why
+    const ended = spaceLeftOf(left.get(node.key) ?? [], said.state)
+    if (ended) node.left = ended
   }
-  /* The spaces the person finished (`checkoutCare.ts`). */
-  const finished = project.uid ? [...new FinishedSpaces(db).of(project.uid)] : []
-  return { project: project.id, links: read.ok ? { ok: true } : { ok: false, why: read.why }, nodes, edges, unfolded, finished }
 }
 
 /** The tree of spaces as nodes not yet worked out, by the protocol's one walk; a top-level space's ghosts stand with its sub-spaces. */

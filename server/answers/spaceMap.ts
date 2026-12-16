@@ -249,7 +249,7 @@ export class SpaceMap {
     /* The children of the space asked about, by their home paths: its own and those listed under it from elsewhere (#675). */
     const kids = asked ? new Set((familyOnce(spaceTreeView(root), asked)?.children ?? []).map((child) => child.ids.join('/'))) : null
     const states: SpaceStateRow[] = nodes.map((node) => {
-      const row: SpaceStateRow = { space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)), turn: null, turnWhy: '' }
+      const row: SpaceStateRow = { space: node.path, state: node.state, why: node.why, watched: node.watched ?? 0, parent: node.parent ?? null, finished: [...finished].some((key) => node.key === key || node.key.startsWith(`${key}/`)), turn: null, turnWhy: '', left: node.left ?? null }
       /*
        * Protocol 2.138.0: whose turn each CHILD of the space asked about is (a step is a child space), at any depth, Root
        * included — the one rule (`spaceTurnOf`) over the child's own facts its planners keep (`own.marked`, `own.aside`),
@@ -263,7 +263,7 @@ export class SpaceMap {
       const turn = spaceTurnOf({
         own: { marked: own.find((one) => one.marked)?.marked, aside: own.find((one) => one.aside)?.aside },
         refs: [],
-        runs: live.map((state) => ({ state, at: now })),
+        runs: live.map((state) => ({ state: state === 'stalled' ? 'waits' : state, at: now })),
         holds,
       })
       /* Its state and why stay the map's (the same rule over the same facts, worked out once in `readSpaceStates`). */
