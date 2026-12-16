@@ -171,8 +171,11 @@ try {
           })
         })
       }
-      /* Out past its end, right and down across the kehikko, as a person selects a line to copy it. */
-      await drag(page, { x: at.x + 2, y: at.y + at.height / 2 }, { x: 1390, y: 860 })
+      /* Along its words and on out past its end, right and down across the kehikko, as a person selects a line to
+         copy it and overshoots. */
+      const line = at.y + at.height / 2
+      await drag(page, { x: at.x + 2, y: line }, { x: at.x + at.width - 4, y: line })
+      for (let i = 1; i <= 12; i += 1) await page.mouse.move(at.x + at.width - 4 + ((1390 - (at.x + at.width - 4)) * i) / 12, line + ((860 - line) * i) / 12)
       if (process.env.DEBUG_TINT) results.push(`     ${engine}: dragged out: ${await look()}; changes: ${(await page.evaluate(() => window.__seen)).slice(0, 14).join(' | ')}`)
       await step(engine, page, 'dragging from an Inbox item over the kehikko', { within: '[data-inbox-top] li' })
       await page.mouse.up()
