@@ -96,19 +96,19 @@
       "unit": "ms",
       "source": "bench",
       "reading": "firstFrameMs",
-      "max": 464,
+      "max": 613,
       "set": {
-        "value": 384,
+        "value": 533,
         "noise": 80,
         "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+        "where": "CI ubuntu-24.04, the slowest of 5 gate runs of unchanged code (main 2026-12-15..16 and #914: 569–909 ms up, 333–533 ms first frame; runners come in two speeds)"
       },
       "owner": "PERFORMANCE",
       "history": [
         {
           "on": "2026-12-16",
-          "max": 464,
-          "why": "the first budget: today’s number and its noise"
+          "max": 613,
+          "why": "the first budget: the slowest runner seen and its noise"
         }
       ]
     },
@@ -118,19 +118,19 @@
       "unit": "ms",
       "source": "bench",
       "reading": "openKehikkoUpMs",
-      "max": 725.65,
+      "max": 1045,
       "set": {
-        "value": 631,
-        "noise": 94.65,
+        "value": 909,
+        "noise": 136,
         "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+        "where": "CI ubuntu-24.04, the slowest of 5 gate runs of unchanged code (main 2026-12-15..16 and #914: 569–909 ms up, 333–533 ms first frame; runners come in two speeds)"
       },
       "owner": "PERFORMANCE",
       "history": [
         {
           "on": "2026-12-16",
-          "max": 725.65,
-          "why": "the first budget: today’s number and its noise"
+          "max": 1045,
+          "why": "the first budget: the slowest runner seen and its noise"
         }
       ]
     },
