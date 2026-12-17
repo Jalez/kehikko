@@ -691,9 +691,27 @@ export function watchUi(win, send) {
 
   /* Settled: two frames, then no change to the DOM for 150 ms (at most 1.5 s), then nothing fading or folding (at most 3 s more):
      a box measured mid-fold, or a colour mid-fade, is not the page anyone reads. */
-  const settle = () => quiet().then(async () => {
-    for (let waited = 0; waited < 3000 && moving(); waited += 100) await new Promise((done) => setTimeout(done, 100))
-  })
+  const settle = () => quiet().then(() => still([], 3000))
+
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  /* Two frames drawn (or a second, in a window that draws none). WebKit's animation clock runs on while the thread is
+     held, its styles do not: after a long task a transition is over for `getAnimations` while every computed style is
+     still the last drawn frame's, and its events wait for the next one. Only a frame brings the three together. */
+  const drawn = () => Promise.race([new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => done(undefined)))), wait(1000)])
+  /** Until nothing moves, none of `els` is under anything translucent, and that has been drawn; every 100 ms, for at
+      most `ceiling` ms. Whether it came to that. */
+  const still = async (els, ceiling) => {
+    const at = () => !moving() && !els.some((el) => el.isConnected && translucent(el))
+    const until = Date.now() + ceiling
+    for (;;) {
+      if (at()) {
+        await drawn()
+        if (at()) return true
+      }
+      if (Date.now() >= until) return false
+      await wait(100)
+    }
+  }
 
   const quiet = () =>
     new Promise((done) => {
@@ -719,15 +737,15 @@ export function watchUi(win, send) {
   /* A read of the page by axe takes a while (most of a second in WebKit), and the page does not stop for it: a pointer
      that moved on starts a fade (focus mode's header revealing or hiding) half way through, and axe reads the text's
      colour blended with what is behind it — a contrast that no still page has. A read is kept only when nothing began to
-     move while it ran (`transitionrun`, `animationstart`: the events, not a time); one that saw something move is read
-     again once the page is still. Bounded: a page that keeps moving is read at most three times.
+     move while it ran (`transitionrun`, `animationstart`: the events, not a time, and waited for until a frame is
+     drawn); one that saw something move is read again once the page is still. Bounded: a page that keeps moving is read
+     at most three times, and what the last read found is said, with "did not settle": never skipped.
      A read also waits, before it starts, until nothing is fading or folding (`moving`, at most 3 s): a fade already
      running when axe began sends no event, and one that ended before axe did was read mid-way. And a contrast found on
      words under something not yet opaque (an ancestor's computed opacity under 1: two containers fading in on
      place-in-gaps were read at 2%, #050505 on black) is read again once that is opaque, waited for at most 2 s; still
      translucent on the last read, it is what a person sees, and is kept. */
   const MOTION = ['transitionrun', 'animationstart']
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
   /** Something between `el` and the page is drawn translucent: its own or an ancestor's computed opacity under 1. */
   const translucent = (el) => {
     for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
@@ -736,24 +754,17 @@ export function watchUi(win, send) {
     }
     return false
   }
-  /** Until nothing moves and none of `els` is under anything translucent, every 100 ms, for at most `ceiling` ms. */
-  const opaque = async (els, ceiling) => {
-    for (let waited = 0; waited < ceiling; waited += 100) {
-      if (!moving() && !els.some((el) => el.isConnected && translucent(el))) return
-      await wait(100)
-    }
-  }
   /** Whether an element is in a module's container while that container's cover is up (`module-cover`). */
   const covered = (/** @type {Element | null} */ el) => Boolean(el?.closest?.('[data-module]')?.querySelector('[data-testid="module-cover"]'))
   const runAxe = async (again = 0) => {
     const axe = /** @type {any} */ (win).axe
-    if (!axe || axeRuns >= 12) return
-    axeRuns += 1
-    let moved = false
+    if (!axe || (again === 0 && axeRuns >= 12)) return
+    if (again === 0) axeRuns += 1
     const saw = () => {
       moved = true
     }
-    await opaque([], 3000)
+    /* Still moving after the wait: what axe reads is in passing, whatever begins or not. */
+    let moved = !(await still([], 3000))
     for (const kind of MOTION) doc.addEventListener(kind, saw, true)
     try {
       /* What a modal menu or dialog hides while it is open (`aria-hidden` and `data-aria-hidden` on everything else,
@@ -761,17 +772,20 @@ export function watchUi(win, send) {
       /* `elementRef`: the element itself, described as every other rule describes one — never axe's selector, whose ids
          change from run to run and which no longer finds an element that went away (a picker that closed). */
       const result = await axe.run({ include: [doc], exclude: [['[data-aria-hidden]']] }, { resultTypes: ['violations'], iframes: false, elementRef: true })
+      /* Which of them were under a module's cover as they were read, not two frames later. */
+      const under = new Set(result.violations.flatMap((one) => one.nodes.map((node) => node.element)).filter(covered))
+      await drawn()
       for (const kind of MOTION) doc.removeEventListener(kind, saw, true)
-      if (moved || moving()) {
-        if (again >= 2) return
+      const unsettled = moved || moving()
+      if (unsettled && again < 2) {
         await settle()
         return runAxe(again + 1)
       }
       const fading = result.violations
         .filter((one) => one.id === 'color-contrast' && (one.impact === 'serious' || one.impact === 'critical'))
-        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && !covered(el) && translucent(el)))
+        .flatMap((one) => one.nodes.map((node) => node.element).filter((el) => el && !under.has(el) && translucent(el)))
       if (fading.length && again < 2) {
-        await opaque(fading, 2000)
+        await still(fading, 2000)
         return runAxe(again + 1)
       }
       const found = []
@@ -781,10 +795,10 @@ export function watchUi(win, send) {
           const el = node.element ?? null
           /* A container whose module cover is up ("Connecting…") is in passing: the cover fades over its header, and a
              contrast read then blends the two, which no settled page shows. Its contrast is read once the cover is gone. */
-          if (one.id === 'color-contrast' && covered(el)) continue
+          if (one.id === 'color-contrast' && under.has(el)) continue
           /* A contrast finding says its colours and ratio (axe's own words), so a run says what to change. */
           const measured = one.id === 'color-contrast' ? (node.any?.[0]?.message ?? '') : ''
-          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}`))
+          found.push(violation(`axe:${one.id}`, el ?? axeSaid(node.target?.[0]), `${one.impact}: ${one.help}${measured ? ` — ${measured}` : ''}${unsettled ? '; the page did not settle in three reads' : ''}`))
         }
       }
       tell(found)

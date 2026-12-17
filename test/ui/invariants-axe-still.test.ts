@@ -26,7 +26,7 @@ function page(fadesDuringRead: number) {
   return { watched, reads: () => reads }
 }
 
-const contrast = async (watched: { flush(): Promise<{ rule: string }[]> }) => (await watched.flush()).filter((one) => one.rule === 'axe:color-contrast')
+const contrast = async (watched: { flush(): Promise<{ rule: string; detail: string }[]> }) => (await watched.flush()).filter((one) => one.rule === 'axe:color-contrast')
 
 test('a still page is read once, and what axe found is kept', async () => {
   const { watched, reads } = page(0)
@@ -40,10 +40,38 @@ test('a read during which a fade began is read again once the page is still, and
   expect(reads()).toBe(2)
 })
 
-test('a page that never stops moving is read at most three times and nothing is made of a moving page', async () => {
+test('a page that never stops moving is read at most three times, and what is found says it did not settle', async () => {
   const { watched, reads } = page(99)
-  expect(await contrast(watched)).toHaveLength(0)
+  const found = await contrast(watched)
+  expect(found).toHaveLength(1)
+  expect(found[0]?.detail).toContain('did not settle')
   expect(reads()).toBe(3)
+})
+
+/*
+ * WebKit after a long task: the transition is over for `getAnimations`, but the styles are the last drawn frame's until
+ * the next one (focus-reveal-browser, "Wide" at 1.41:1, 5% of the way from dark to light). `dev/axe-still.drive.mjs`
+ * does it in the real engine; here the colour lands in a frame.
+ */
+test('a page that stopped moving is read only once that has been drawn', async () => {
+  const win = new Window({ url: 'http://localhost/' })
+  win.document.body.innerHTML = '<footer><span id="words">Wide</span></footer>'
+  let moving = true
+  let drawn = false
+  Object.assign(win.document, {
+    getAnimations: () => {
+      if (!moving) return []
+      return [{ playState: 'running', effect: { getComputedTiming: () => ({ iterations: 1, endTime: 150 }) } }]
+    },
+  })
+  setTimeout(() => {
+    moving = false
+    win.requestAnimationFrame(() => (drawn = true))
+  }, 600)
+  ;(win as unknown as { axe: unknown }).axe = {
+    run: async () => ({ violations: drawn ? [] : [{ id: 'color-contrast', impact: 'serious', help: 'contrast', nodes: [{ element: win.document.getElementById('words'), target: ['#words'] }] }] }),
+  }
+  expect(await contrast(watchUi(win as unknown as Parameters<typeof watchUi>[0], () => {}))).toHaveLength(0)
 })
 
 /*

@@ -39,8 +39,9 @@ export function parseFailures(output: string): Failure[] {
   let file: string | null = null
   for (const raw of output.split('\n')) {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes
-    // GitHub's runner: bun wraps each file in a log group, `##[group]test/x.test.ts:`.
-    const line = raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/^##\[(?:group|endgroup)\]/, '').trimEnd()
+    // GitHub's runner: bun wraps each file in a log group. It writes `::group::test/x.test.ts:`, which is what is read
+    // here; the log page shows that as `##[group]`. Without the file a failed test cannot be run again on its own.
+    const line = raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/^(?:::(?:group|endgroup)::|##\[(?:group|endgroup)\])/, '').trimEnd()
     const header = /^(\.?\/?[\w./@-]+\.(?:test|spec|behaviour)\.[cm]?[jt]sx?):$/.exec(line.trim())
     if (header?.[1]) {
       file = header[1].replace(/^\.\//, '')
