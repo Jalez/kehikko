@@ -5,10 +5,10 @@ import { join } from 'node:path'
 
 import { ordinaryWords } from '../server/projects/ordinaryWords.ts'
 import { finder, spelledIn, type Wanted } from '../server/projects/publicNames.ts'
-import { publicTextDesk, TEXT_MOST } from '../server/projects/publicTextRoutes.ts'
+import { publicTextDesk, TEXT_MOST, type PublicTextDeps } from '../server/projects/publicTextRoutes.ts'
 import type { Runner } from '../server/git/versions.ts'
 import { githubSlug, nearbyProjects, remoteIn, type LocalProject } from '../server/projects/nearbyProjects.ts'
-import { recordingSpawn, TrafficRecord } from '../server/base/traffic.ts'
+import { recordingFetch, recordingSpawn, TrafficRecord } from '../server/base/traffic.ts'
 
 /* Every name here is invented. Never put a real project's name in this file. */
 
@@ -123,14 +123,15 @@ describe('POST /host/public-text', () => {
   const project = (name: string, repo: string | null = null): LocalProject => ({ names: [name], repo })
   const HERE = [project('quill-harbor', 'acme/quill-harbor'), project('MERIDIAN-X'), project('lantern'), project('open-tarn', 'acme/open-tarn'), project('our-app', 'acme/our-app')]
   const PUBLIC = ['acme/open-tarn', 'acme/our-app']
-  const set = (projects: LocalProject[] = HERE, run?: Runner) => {
+  const silent: Runner = async () => ({ ok: false, why: 'gh api took longer than 3s and was stopped' })
+  const set = (projects: LocalProject[] = HERE, run?: Runner, more: Partial<PublicTextDeps> = {}) => {
     const asked: string[] = []
     const gh: Runner = async (argv) => {
       const slug = argv[2]!.replace('repos/', '')
       asked.push(slug)
       return { ok: true, out: PUBLIC.includes(slug) ? 'public' : 'private' }
     }
-    const desk = publicTextDesk({ projects: async () => projects, run: run ?? gh, ordinary: async () => new Set() })
+    const desk = publicTextDesk({ projects: async () => projects, run: run ?? gh, ordinary: async () => new Set(), openPage: async () => false, ...more })
     const ask = async (body: unknown) => {
       const request = new Request('http://127.0.0.1/host/public-text', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
       const answer = (await desk.route(request, new URL(request.url)))!
@@ -169,6 +170,35 @@ describe('POST /host/public-text', () => {
     expect(await named('MERIDIAN-X', 'acme/closed')).toHaveLength(1)
   })
 
+  test('gh does not answer: a public repository is known by its public page, whatever the text goes to', async () => {
+    const pages: string[] = []
+    const openPage = async (slug: string) => (pages.push(slug), PUBLIC.includes(slug))
+    const { named } = set(HERE, silent, { openPage })
+    for (const target of ['acme/our-app', 'acme/elsewhere', null]) expect(await named('Part of acme/open-tarn#801.', target), String(target)).toEqual([])
+    /* A page nobody can open proves nothing: a private project is still named, and no target is taken as private. */
+    expect(await named('quill-harbor', 'acme/closed')).toHaveLength(1)
+    expect(pages.filter((slug) => slug === 'acme/open-tarn')).toHaveLength(1)
+  })
+
+  test('gh answers: no page is asked for', async () => {
+    const pages: string[] = []
+    const { named } = set(HERE, undefined, { openPage: async (slug) => (pages.push(slug), true) })
+    expect(await named('open-tarn')).toEqual([])
+    expect(await named('quill-harbor')).toHaveLength(1)
+    expect(pages).toEqual([])
+  })
+
+  test('an answer once had is used, however old, while GitHub says nothing', async () => {
+    let at = 0
+    let answers = true
+    const gh: Runner = async (argv, options) => (answers ? { ok: true, out: PUBLIC.includes(argv[2]!.replace('repos/', '')) ? 'public' : 'private' } : silent(argv, options))
+    const { named } = set(HERE, gh, { now: () => at })
+    expect(await named('open-tarn')).toEqual([])
+    at += 60 * 60_000
+    answers = false
+    expect(await named('open-tarn')).toEqual([])
+  })
+
   test('GitHub is asked only about what was named, and once', async () => {
     const { named, asked } = set()
     await named('nothing here')
@@ -190,6 +220,16 @@ describe('POST /host/public-text', () => {
     expect(record.read(0, 10).calls).toHaveLength(1)
     await set(HERE, run).named('open-tarn')
     await Bun.sleep(0)
+    expect(record.read(0, 10).calls).toHaveLength(1)
+  })
+
+  test('nor is a look at the public page', async () => {
+    const record = new TrafficRecord()
+    const recorded = recordingFetch(record, (async () => new Response(null)) as unknown as typeof fetch)
+    const openPage = async (slug: string) => (await recorded(`https://github.com/${slug}`, { method: 'HEAD' })).ok
+    await openPage('acme/elsewhere')
+    expect(record.read(0, 10).calls).toHaveLength(1)
+    expect(await set(HERE, silent, { openPage }).named('open-tarn')).toEqual([])
     expect(record.read(0, 10).calls).toHaveLength(1)
   })
 

@@ -56,7 +56,9 @@ Each quality's `measure` in `scoreboard.json` says it in full. In short:
   (`IDLE_AFTER_MS`, past the start's GC tail), by `IDLE_HTTP_MS` (30 s on CI) left alone with a page's `/host/watch`
   stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
   and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
-  scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
+  scavenger and GC helper threads count too; `dev/perf/procs.mjs`). `results.json` has them by thread
+  (`idleHostThreads`, each module's `wakesByThread`), and `WAKE_TRACE=60` (Linux, `sudo strace`) adds what each thread
+  woke from, traced after the window (`dev/perf/wakeTrace.mjs`).
 - Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
@@ -141,7 +143,7 @@ gate's 1 KB.)
 | Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
-| Idle wakes a minute, every process (Linux) | 1452 /min | 1452 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 513 /min | 1452 → 513 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |

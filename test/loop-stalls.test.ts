@@ -164,6 +164,41 @@ describe('a held event loop', () => {
     expect(stalls.listening).toBe(false)
   })
 
+  /* One quick request a minute was 100 ticks a minute: the timer ran 5 s after each began, whenever it was answered. */
+  test('a request is listened for until it is answered and a second more; one never answered, until armedMs', () => {
+    let now = 0
+    const stalls = new LoopStalls({ everyMs: 50, armedMs: 5_000, now: () => now, log: () => {}, heap: null, cpu: null }).start()
+    const asleepAt = (from: number): number => {
+      for (now = from; stalls.listening; now += 50) stalls.tick()
+      return now - 50
+    }
+    try {
+      asleepAt(0)
+      now = 10_000
+      const quick = stalls.answering()
+      now = 10_010
+      quick()
+      quick()
+      expect(asleepAt(10_050)).toBe(11_050)
+      /* A slow one: a stall while it waits is heard. */
+      now = 20_000
+      const slow = stalls.answering()
+      now = 22_050
+      stalls.tick()
+      expect(stalls.list().at(-1)!.ms).toBe(2_000)
+      now = 23_000
+      stalls.tick()
+      expect(stalls.listening).toBe(true)
+      slow()
+      expect(asleepAt(23_050)).toBe(24_000)
+      now = 30_000
+      stalls.answering()
+      expect(asleepAt(30_050)).toBe(35_000)
+    } finally {
+      stalls.stop()
+    }
+  })
+
   /*
    * The watcher is put to sleep by moving its clock past `armedMs` and ticking it, not by waiting: `whenWorkStarts` is
    * the one hook for the whole process, and in a full run work left over from earlier files (a host still closing, a
@@ -203,8 +238,8 @@ describe('a held event loop', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
     const fetchAt = source.indexOf('  async fetch(request: Request, srv')
     expect(fetchAt).toBeGreaterThan(-1)
-    expect(source.slice(fetchAt, source.indexOf('\n    const at = Date.now()', fetchAt))).toContain('stalls.wake()')
-    expect(source.slice(source.indexOf('  websocket: {'), source.indexOf('  async fetch(request: Request, srv'))).toContain('stalls.wake()')
+    expect(source.slice(fetchAt, source.indexOf('\n    const at = Date.now()', fetchAt))).toContain('stalls.answering()')
+    expect(source.slice(source.indexOf('  websocket: {'), source.indexOf('  async fetch(request: Request, srv'))).toContain('stalls.answering()')
     /* Not every reason: the host's own clocks give reasons too, and woke it most of every idle minute. */
     expect(source).not.toContain('whenWorkStarts(')
   })
