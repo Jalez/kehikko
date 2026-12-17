@@ -215,6 +215,8 @@ export interface InboxItem {
   label: string
   seen: number | null
   dismissed: number | null
+  priority?: string
+  place?: { space?: string[] }
 }
 
 /** The Inbox panel: what modules said, and the person's acts on it. */

@@ -84,6 +84,10 @@ describe('the module’s server reports, and a manifest read late is read again'
         deps.told.push({ module, report })
         return { outcome: 'told', why: '' }
       },
+      messages: async (module, method, params) => {
+        deps.told.push({ module, method, params })
+        return { ok: true, data: { unknown: [] } }
+      },
       fetch: (async (input: string | URL) => {
         const url = new URL(String(input))
         const said = serverPassReply('GET', url.pathname, url.searchParams)!
@@ -100,6 +104,17 @@ describe('the module’s server reports, and a manifest read late is read again'
     expect(await got!.json()).toEqual({ ok: true, data: { outcome: 'told', why: '' } })
     expect(told).toEqual([{ module: MODULE, report: { session: 'h', outcome: 'failed', conversation: null, why: 'no' } }])
     expect(SERVER_PASS_PATH).toBeTruthy()
+  })
+
+  test('sessions.tools reaches it under activity:report too, and not without it', async () => {
+    const told: unknown[] = []
+    const params = { reports: [{ token: 'a'.repeat(24), at: 1, phase: 'pre' }] }
+    const at = new URL(`http://127.0.0.1:4180${SERVER_ASK_PATH}`)
+    const got = await desk({ may: (_m, capability) => capability === 'activity:report', told }).route(asked('sessions.tools', params), at)
+    expect(await got!.json()).toEqual({ ok: true, data: { unknown: [] } })
+    const held = await desk({ may: () => false, told }).route(asked('sessions.tools', params), at)
+    expect(await held!.json()).toMatchObject({ ok: false, refused: 'grant' })
+    expect(told).toEqual([{ module: MODULE, method: 'sessions.tools', params }])
   })
 
   test('a module that asks before its manifest was read is read again, then answered', async () => {
