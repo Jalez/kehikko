@@ -304,13 +304,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 509.1,
+      "max": 495.21,
       "exact": 0.01,
       "set": {
-        "value": 508.1,
+        "value": 494.21,
         "noise": 1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, since the size itself is exact"
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 9a8fbf3f (main dc448863 with it); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -333,6 +333,11 @@
           "on": "2026-12-17",
           "max": 509.1,
           "why": "the settings windows, the introduction, the layout picker and the tour load when first opened (src/canvas/SettingsHost.tsx, OnboardingWindows.ts), and the grid’s propTypes are out of the build"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 495.21,
+          "why": "a module's windows load when first opened (src/app/ModuleDialogs.tsx), and the built index.html has no comments: 509.11 on main to 494.21"
         }
       ]
     },
@@ -342,13 +347,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageTotalGzipKb",
-      "max": 556.73,
+      "max": 555.47,
       "exact": 0.01,
       "set": {
-        "value": 555.73,
+        "value": 554.47,
         "noise": 1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, as for the first load"
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 9a8fbf3f (main dc448863 with it); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "replaces": {
@@ -360,6 +365,11 @@
           "on": "2026-12-17",
           "max": 556.73,
           "why": "a swap for lazy-bundle (2.29 KB), which had no room for what moved out of the first load: the first load and its lazy chunks together. Files apart compress less well than one, which is what the sum rises by (Root)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 555.47,
+          "why": "every window loaded on demand is one file (src/canvas/Windows.ts), and the built index.html has no comments: 556.75 on main to 554.47"
         }
       ]
     },
