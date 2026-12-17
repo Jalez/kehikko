@@ -304,13 +304,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 551.46,
+      "max": 509.1,
       "exact": 0.01,
       "set": {
-        "value": 550.46,
+        "value": 508.1,
         "noise": 1,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #990 on main d854075e; 1 KB is room for what the page grows by, since the size itself is exact"
+        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -328,34 +328,38 @@
           "on": "2026-12-17",
           "max": 551.46,
           "why": "Radix's __name() debug calls out of the build and four schemas the page never read out of it (-5.01 KB, #990)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 509.1,
+          "why": "the settings windows, the introduction, the layout picker and the tour load when first opened (src/canvas/SettingsHost.tsx, OnboardingWindows.ts), and the grid’s propTypes are out of the build"
         }
       ]
     },
     {
-      "id": "lazy-bundle",
-      "name": "The page’s lazy chunks, gzip (fetched when first opened)",
+      "id": "page-total",
+      "name": "The whole page, gzip (its first load and its lazy chunks together)",
       "unit": "KB",
       "source": "bench",
-      "reading": "lazyGzipKb",
-      "max": 2.29,
+      "reading": "pageTotalGzipKb",
+      "max": 556.73,
       "exact": 0.01,
       "set": {
-        "value": 2.19,
-        "noise": 0.1,
+        "value": 555.73,
+        "noise": 1,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, #974's last scoreboard gate before it merged as 552f82a5: one lazy chunk, the Connected apps page. A chunk's size moves only with its code; 0.1 KB is the minifier's names shifting with the code around it"
+        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, as for the first load"
       },
       "owner": "PERFORMANCE › Canvas rendering",
+      "replaces": {
+        "removed": "lazy-bundle",
+        "kept": "page-bundle"
+      },
       "history": [
         {
           "on": "2026-12-17",
-          "max": 4,
-          "why": "the first budget: main has no lazy chunk; room for #974's 2.19 KB page and the next (Root)"
-        },
-        {
-          "on": "2026-12-17",
-          "max": 2.29,
-          "why": "#974 is in: the Connected apps page's 2.19 KB and its noise (Root)"
+          "max": 556.73,
+          "why": "a swap for lazy-bundle (2.29 KB), which had no room for what moved out of the first load: the first load and its lazy chunks together. Files apart compress less well than one, which is what the sum rises by (Root)"
         }
       ]
     },

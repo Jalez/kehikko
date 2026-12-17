@@ -57,8 +57,40 @@ const preloadIsImport: Plugin = {
   load: (id) => (id === PRELOAD_HELPER ? { code: 'export const __vitePreload = (load) => load()', moduleSideEffects: false } : null),
 }
 
+/*
+ * The grid's packages still carry `propTypes`, which React 19 never reads: 1.4 KB gzip of the first load. The two files
+ * that only hold them become an empty module, and a class's own list is cut out of the file it is in. What is not
+ * recognised is left as it is, and the page-bundle budget says it is back.
+ */
+const GRID_PACKAGES = /node_modules\/react-(grid-layout|resizable|draggable)\//
+const NO_PROP_TYPES = '\0kehikot/no-prop-types'
+
+/** `code` without each `_defineProperty(Name, "propTypes", {…})`. */
+export function withoutPropTypes(code: string): string {
+  const start = /_defineProperty\(\w+, "propTypes", /
+  for (let found = start.exec(code); found; found = start.exec(code)) {
+    let at = code.indexOf('(', found.index)
+    for (let depth = 0; at < code.length; at += 1) {
+      if (code[at] === '(') depth += 1
+      else if (code[at] === ')' && --depth === 0) break
+    }
+    code = `${code.slice(0, found.index)}void 0${code.slice(at + 1)}`
+  }
+  return code
+}
+
+const noPropTypes: Plugin = {
+  name: 'kehikot:no-prop-types',
+  enforce: 'pre',
+  apply: 'build',
+  resolveId: (id, from) => (/(^|\/)(ReactGridLayoutPropTypes|propTypes)$/.test(id) && GRID_PACKAGES.test(from ?? '') ? NO_PROP_TYPES : null),
+  load: (id) =>
+    id === NO_PROP_TYPES ? 'export default {}; export const resizableProps = {}, resizeHandleAxesType = undefined, resizeHandleType = undefined' : null,
+  transform: (code, id) => (GRID_PACKAGES.test(id) && code.includes('"propTypes"') ? { code: withoutPropTypes(code), map: null } : null),
+}
+
 export default defineConfig({
-  plugins: [preloadIsImport, react(), tailwindcss()],
+  plugins: [preloadIsImport, noPropTypes, react(), tailwindcss()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
