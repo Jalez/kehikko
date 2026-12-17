@@ -594,6 +594,10 @@ answered to programs on this machine and to this host's page; a module's page
 cannot ask it, and has no need to. A module started by hand has no host to ask
 and keeps whatever rule it had.
 
+### A module's server can ask whether a text names one of your projects
+
+`POST <host>/host/public-text`, before an agent posts. The answer says where a name is, never which: [public-text.md](public-text.md).
+
 ## A project's base branch
 
 A project has a base branch: the branch agents start their work from and

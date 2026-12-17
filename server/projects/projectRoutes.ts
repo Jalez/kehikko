@@ -1,12 +1,15 @@
 import type { Database } from 'bun:sqlite'
 
 import { askOriginDefaults, baseBranchOf, setBaseBranch } from '../git/baseBranch.ts'
+import { run } from '../git/versions.ts'
 import { askGit } from '../base/projectIdentity.ts'
 import { setSubject } from './canvases.ts'
 import { browse, rootsFor } from './folders.ts'
 import { keep, syncProject } from './kehikot.ts'
 import { addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, projectNamedAnswer, locateProject, projectAt, projectById, shareKehikot } from './projects.ts'
-import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
+import { nearbyProjects } from './nearbyProjects.ts'
+import { publicTextDesk } from './publicTextRoutes.ts'
+import { inTurn, json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
  * The projects, and what each is about:
@@ -19,6 +22,7 @@ import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
  *  - `GET | POST /host/base-branch` — one project's base branch. The POST is the page's alone.
  *  - `PATCH /host/subject` — what one project is about.
  *  - `GET  /host/folders` — the folders under one folder, to pick a project from.
+ *  - `POST /host/public-text` — whether a text about to be posted names one of them (`publicTextRoutes.ts`).
  */
 export const PROJECT_ROUTES = {
   projects: { method: 'GET', path: '/host/projects' },
@@ -47,7 +51,8 @@ export interface ProjectRouteDeps {
 
 export function projectDesk(deps: ProjectRouteDeps): Desk {
   const { db, wakes, trackers, followMoved, watchOpenProjects } = deps
-  return routes(PROJECT_ROUTES, {
+  const publicText = publicTextDesk({ projects: () => nearbyProjects(listProjects(db)), run })
+  const desk = routes(PROJECT_ROUTES, {
     /* The projects: what is open, and one more.
      *
      * A project is a name and a folder. Adding one is the only write on this
@@ -265,4 +270,5 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       return json({ listing: browsed.listing, roots })
     },
   })
+  return inTurn(desk, publicText)
 }
