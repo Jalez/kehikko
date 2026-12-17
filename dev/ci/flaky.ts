@@ -47,10 +47,15 @@ export function parseFailures(output: string): Failure[] {
       file = header[1].replace(/^\.\//, '')
       continue
     }
+    // Bun ends a long run with every failure again ("2 tests failed:"), under no file: the last file it ran is not theirs.
+    if (/^\d+ tests? failed:$/.test(line.trim())) {
+      file = null
+      continue
+    }
     const name = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line.trim())?.[1]
     if (!name) continue
     const key = `${file}\0${name}`
-    if (seen.has(key)) continue
+    if (seen.has(key) || (file === null && found.some((one) => one.name === name))) continue
     seen.add(key)
     found.push({ file, name })
   }
