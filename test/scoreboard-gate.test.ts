@@ -14,7 +14,12 @@ const run = (over: Record<string, unknown> = {}) => ({
   idle: { requestsPerMin: 3, allCpu: 0.4, allWakesPerMin: 900, allRssMb: 400 },
   ...over,
 })
-const results = (runs: unknown[], gzip = 552 * 1024) => ({ commit: 'x', runs, hostOnly: [{ healthy: 200 }, { healthy: 220 }, { healthy: 210 }], bundles: { page: { gzip } } })
+const results = (runs: unknown[], gzip = 552 * 1024, lazy = 0) => ({
+  commit: 'x',
+  runs,
+  hostOnly: [{ healthy: 200 }, { healthy: 220 }, { healthy: 210 }],
+  bundles: { page: { gzip: gzip + lazy, firstLoad: { gzip }, lazy: { gzip: lazy } } },
+})
 
 describe('the scoreboard', () => {
   test('every quality says how it is measured, today, its target and who owns it', () => {
@@ -50,6 +55,7 @@ describe('readings', () => {
     expect(got.moduleStartMs).toBe(370)
     expect(got.hostHealthyMs).toBe(200)
     expect(got.pageGzipKb).toBe(552)
+    expect(got.lazyGzipKb).toBe(0)
     expect(got.doorHostShareP95Ms).toBe(0.7)
   })
 
@@ -80,6 +86,17 @@ describe('judge', () => {
     expect(verdict.worse).toBe(0)
     expect(verdict.rows[0].verdict).toBe('unjudged')
     expect(table(verdict)).toContain('not measured')
+  })
+
+  test('a lazy chunk is not the first load: a page that loads only when opened leaves pageGzipKb as it was', () => {
+    const base = readings(results([run()], 552 * 1024))
+    const head = readings(results([run()], 552.5 * 1024, 2.25 * 1024))
+    expect(head.lazyGzipKb).toBe(2.25)
+    expect(judge(base, head, gatesOf(scoreboard)).worse).toBe(0)
+  })
+
+  test('a bench from before the split measured no first load, and says so rather than counting every chunk', () => {
+    expect(readings({ runs: [], bundles: { page: { gzip: 600 * 1024 } } }).pageGzipKb).toBeNull()
   })
 
   test('the real scoreboard fails a PR that makes the page heavier by 2 KB', () => {

@@ -51,6 +51,7 @@ import { join, relative } from 'node:path'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 
 import { fixtureEpic, freePort, HOST, owns, scratch, stopInside } from '../scratch-host.mjs'
+import { split } from './firstLoad.mjs'
 import { sample, usage } from './procs.mjs'
 import { loopHolds, said, summarise, summary } from './stats.mjs'
 
@@ -1054,14 +1055,16 @@ async function anatomy(ids, ports) {
 
 /* ---------- bundles ---------- */
 
+/* `only`: a pattern a file's name matches, or a test of its path relative to `dir`. */
 function sizesOf(dir, only = /\.(js|css|html|wasm|woff2?)$/) {
   const files = []
+  const kept = typeof only === 'function' ? (path) => only(relative(dir, path)) : (path) => only.test(path)
   const walk = (here) => {
     for (const name of readdirSync(here)) {
       const path = join(here, name)
       const stat = statSync(path)
       if (stat.isDirectory()) walk(path)
-      else if (only.test(name)) {
+      else if (kept(path)) {
         const bytes = readFileSync(path)
         files.push({ file: relative(dir, path), raw: bytes.length, gzip: gzipSync(bytes).length, brotli: brotliCompressSync(bytes).length })
       }
@@ -1076,9 +1079,13 @@ function sizesOf(dir, only = /\.(js|css|html|wasm|woff2?)$/) {
 function bundles(results, ids) {
   const page = at('page-dist')
   const began = Date.now()
-  execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build', '--outDir', page, '--emptyOutDir'], { cwd: HOST, stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync(join(HOST, 'node_modules/.bin/vite'), ['build', '--outDir', page, '--emptyOutDir', '--manifest'], { cwd: HOST, stdio: ['ignore', 'ignore', 'inherit'] })
   results.bundles.pageBuildMs = Date.now() - began
   results.bundles.page = sizesOf(page)
+  /* What the first load fetches (the entry and its static imports) and what waits for an import() (firstLoad.mjs). */
+  const { first, lazy } = split(JSON.parse(readFileSync(join(page, '.vite', 'manifest.json'), 'utf8')))
+  results.bundles.page.firstLoad = sizesOf(page, (file) => first.has(file))
+  results.bundles.page.lazy = sizesOf(page, (file) => lazy.has(file))
   results.bundles.modules = Object.fromEntries(ids.map((id) => [id, sizesOf(join(INSTALLS, id, 'dist'))]))
   results.bundles.sidecarBytes = statSync(HOST_BIN).size
 }
@@ -1090,6 +1097,7 @@ function report(results) {
   const lines = [`# Kehikot performance — ${results.commit}`, '', `${results.when} · ${results.machine} · ${RUNS} runs per engine · modules: ${results.modules.join(', ')}`, '']
   const kb = (bytes) => `${Math.round(bytes / 1024)} KB`
   lines.push('## Bundles', '', `- host page: ${kb(results.bundles.page.raw)} raw, ${kb(results.bundles.page.gzip)} gzip, ${kb(results.bundles.page.brotli)} brotli (JS ${kb(results.bundles.page.js)})`)
+  if (results.bundles.page.firstLoad) lines.push(`  - first load: ${kb(results.bundles.page.firstLoad.gzip)} gzip; lazy chunks: ${kb(results.bundles.page.lazy.gzip)} gzip`)
   for (const file of results.bundles.page.files.slice(0, 6)) lines.push(`  - ${file.file}: ${kb(file.raw)} (${kb(file.gzip)} gzip)`)
   lines.push(`- sidecar binary: ${Math.round(results.bundles.sidecarBytes / 1e6)} MB`)
   for (const [id, one] of Object.entries(results.bundles.modules)) lines.push(`- ${id}: ${one.raw ? `${kb(one.raw)} raw, ${kb(one.gzip)} gzip` : 'no dist/ (runs from source)'}`)
