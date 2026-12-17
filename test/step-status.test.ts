@@ -8,14 +8,18 @@ import { writePlan } from 'kehikot-module-protocol/serve'
 import { expectStepsStatusConformance } from 'kehikot-module-protocol/testing'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
+import { DECISIONS_MODULE, PlanDecisions } from '../server/agents/planDecisions.ts'
 import { FACTS_AT_ONCE, FACTS_KEEP_MS, FACTS_MS, NEWS_EVERY_MS, STATUS_RUNS, StepNews, StepStatus, askFacts, hasStepRuns, type FactsSaid } from '../server/agents/stepStatus.ts'
 import { answerCall } from '../server/answers/answers.ts'
 import { turnWords, YOURS_MOST } from '../server/mcp/turnWords.ts'
-import { open } from '../server/projects/canvases.ts'
+import { Inbox } from '../server/inbox/inbox.ts'
+import { readInboxText } from '../server/inbox/inboxText.ts'
+import { createCanvas, open } from '../server/projects/canvases.ts'
 import { Contents } from '../server/projects/content.ts'
 import { epicsIn, readStepsAnswer } from '../server/projects/holdings.ts'
 import { addProject } from '../server/projects/projects.ts'
 import { answeredFor } from '../src/shared/division.ts'
+import { isDismissed } from '../src/shared/inbox.ts'
 
 /**
  * Whose turn a step is (`steps.status`, protocol 2.119.0), the host's half: worked out on every ask from the
@@ -579,3 +583,72 @@ describe('an Inbox turn is step-status news only where a step’s turn moved (PE
 
 /* `SessionFacts` is what a module says; kept here so a change to its shape shows in this file. */
 export type _Facts = SessionFacts
+
+describe('a plan’s open decision is an item of the one Inbox record (`planDecisions.ts`)', () => {
+  const gate = (over: Record<string, unknown> = {}) => ({ id: 'g-legal', title: 'Which fields are personal?', kind: 'decision', ...over })
+  const held = (gates: unknown[], over: Record<string, unknown> = {}) => [{ id: 's1', title: 'Starter rows', gates, ...over }, { id: 's2', title: 'Export', gates }]
+  let inbox: Inbox
+  let said: number
+  let decisions: PlanDecisions
+
+  beforeEach(() => {
+    inbox = new Inbox(db)
+    said = 0
+    const stepsOf = (root: string, space: readonly string[]) => {
+      const got = space.length === 1 ? readStepsAnswer(epicsIn(root)!, space[0]!) : null
+      return (got?.steps as StatusStep[] | undefined) ?? []
+    }
+    decisions = new PlanDecisions(
+      { db, stepsOf, tree: () => [{ id: 'seam', name: 'The seam', children: [] }] as never, refStates: (_root, asked) => new Map(asked.flatMap((ref) => (refs.has(ref) ? [[ref, refs.get(ref)!] as const] : []))) },
+      (root) => (root === folder ? project : null),
+      (id, items) => {
+        said += 1
+        inbox.report(id, DECISIONS_MODULE, 'Kehikot', items, { origin: 'host' })
+      },
+    )
+  })
+  const look = () => decisions.look(folder)
+  const here = () => inbox.open(project).filter((one) => one.module === DECISIONS_MODULE)
+
+  test('one item a gate, however many steps it holds, in its space; read_inbox lists it', () => {
+    plan(held([gate()]))
+    look()
+    expect(here()).toMatchObject([{ state: 'attention', label: 'Which fields are personal?', origin: 'host', place: { epic: 'seam', space: ['seam'] } }])
+    const text = readInboxText(inbox, db, createCanvas(db, 'wide', project), 'test', { scope: 'everywhere', earlier: 0 })
+    expect(text).toContain('Which fields are personal?')
+    expect(text).toContain(`${DECISIONS_MODULE}/${here()[0]!.id}`)
+  })
+
+  test('dismissed, it stays dismissed however often the plan is read again', () => {
+    plan(held([gate()]))
+    look()
+    expect(inbox.dismiss(project, here()).changed).toBe(1)
+    plan([...held([gate()]), { id: 's3', title: 'Another step', gates: [] }])
+    look()
+    /* A host started again says it once more: the same item. */
+    inbox.report(project, DECISIONS_MODULE, 'Kehikot', [{ id: here()[0]!.id, state: 'attention', label: here()[0]!.label, detail: here()[0]!.detail, priority: 'low', place: { epic: 'seam', space: ['seam'] } } as never], { origin: 'host' })
+    expect(here().map(isDismissed)).toEqual([true])
+  })
+
+  test('decided, finished or set aside, the item goes; a plan that says the same writes nothing', () => {
+    plan(held([gate()]))
+    look()
+    look()
+    expect(said).toBe(1)
+    plan(held([gate({ done: true })]))
+    look()
+    expect(here()).toEqual([])
+    plan([{ id: 's1', title: 'Starter rows', gates: [gate()], refs: ['#7'] }])
+    look()
+    expect(here()).toHaveLength(1)
+    refs.set('#7', 'merged')
+    look()
+    expect(here()).toEqual([])
+  })
+
+  test('a decision that is an agent’s, and a gate of another kind, ask nothing of the person', () => {
+    plan(held([gate({ owner: AGENT }), gate({ id: 'g-work', title: 'Work', kind: 'work' })]))
+    look()
+    expect(here()).toEqual([])
+  })
+})
