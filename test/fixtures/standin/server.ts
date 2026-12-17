@@ -150,7 +150,7 @@ Bun.serve({
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */
     if (pathname === '/mcp' && request.method === 'POST')
       return request.json().then((call: { id?: unknown; method?: unknown }) =>
-        Response.json({ jsonrpc: '2.0', id: call.id ?? null, result: call.method === 'tools/list' ? { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] } : { module: id, pid: process.pid } }),
+        Response.json({ jsonrpc: '2.0', id: call.id ?? null, result: { module: id, pid: process.pid, ...(call.method === 'tools/list' ? { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] } : {}) } }),
       )
     if (pathname === '/app') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     return new Response('not here', { status: 404 })

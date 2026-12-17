@@ -1,6 +1,7 @@
 import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
+import { HOLD_MOST, HOLD_MS, HOLD_POLL_MS, SharedLooks, SLOW_MOST } from './holding.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
 import { stillWaitingSaid } from './liveness.ts'
@@ -141,28 +142,6 @@ export const IDENTIFY_TIMEOUT_MS = 1_500
 
 /** How long a module's WebSocket gets to accept before the handshake is refused. */
 export const SOCKET_OPEN_TIMEOUT_MS = 5_000
-
-/**
- * How long a request at a module's MCP door is held while the host brings the module back up
- * (a start, a restart, an update). An agent's client retries a dropped door for about half a
- * minute and then gives up until a person reconnects it by hand, so the door waits past that: a
- * module that restarts inside this never looks gone to an agent. See "Riding out a restart".
- */
-export const HOLD_MS = 45_000
-
-/** How often a held request looks again whether the module answers. */
-export const HOLD_POLL_MS = 250
-
-/**
- * The most requests held for one module at once while the host brings it up. One more is answered at once that it is
- * restarting, which an agent's client counts as a failed connection, and it gives the door up after five: with 32, 69
- * sessions reconnecting after a restart were told so about 400 times (#801). Below 128, the connections macOS lets wait
- * on a listener before it resets the rest: the held ones are all sent at the moment the module answers.
- */
-export const HOLD_MOST = 120
-
-/** The same for a module that is slow: each of those waits on a question of its own to it (`identify`). */
-export const SLOW_MOST = 32
 
 /** Messages held for a socket whose other side has not opened yet. More, and the socket is closed. */
 export const SOCKET_QUEUE_MOST = 256
@@ -362,26 +341,11 @@ export class ModuleProxy {
     return { ok: true, target, real }
   }
 
-  /** The last look at each module being brought up, by its key: when it ended (`Infinity` while it runs), and what it found. */
-  readonly #looks = new Map<string, { at: number; reached: Promise<Reached> }>()
+  /** One look per poll at a module being brought up, for every request held for it (`holding.ts`). */
+  readonly #looks = new SharedLooks<Reached>(() => this.#deps.pollMs ?? HOLD_POLL_MS, () => this.#now())
 
-  /**
-   * `#reach`, asked afresh of a module the host is bringing up, at most once per poll however many requests wait for it:
-   * every agent session's door calls wait at once after a restart, and a question for each of them, every poll, held the
-   * host's event loop (#801).
-   */
   async #lookAgain(route: ModuleRoute): Promise<Reached> {
-    const key = keyOf({ id: route.id, ...(route.version ? { version: route.version } : {}) })
-    const last = this.#looks.get(key)
-    let reached = last?.reached
-    if (!last || this.#now() - last.at >= (this.#deps.pollMs ?? HOLD_POLL_MS)) {
-      this.forget(route.id)
-      reached = this.#reach(route)
-      const look = { at: Infinity, reached }
-      this.#looks.set(key, look)
-      void reached.finally(() => (look.at = this.#now())).catch(() => {})
-    }
-    const found = await reached!
+    const found = await this.#looks.look(keyOf({ id: route.id, ...(route.version ? { version: route.version } : {}) }), () => (this.forget(route.id), this.#reach(route)))
     /* A refusal's body is read once: each request has its own. */
     return found.ok ? found : { ...found, response: found.response.clone() }
   }
