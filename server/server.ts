@@ -1357,7 +1357,6 @@ let going = false
  */
 const {
   states,
-  starting,
   sleeping,
   stoppedByPerson,
   failures,
@@ -1624,6 +1623,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   failures,
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
+  recovery: { states, stoppedByPerson, startable, pressMs: ANSWERS_WITHIN_PRESS_MS, nameOf: (id) => spokenName(id), where: () => machineWhere(), startOnce: (id, registration, run, within) => restarts.startOnce(id, registration, run, within) },
   retiredOffers: () => retiredOffers,
   agentUninstalls: () => agentUninstalls,
 })
@@ -1693,8 +1693,7 @@ const uninstalling = uninstallDesk({
      A registration's `keep` does not hold against Uninstall: the person asked for the module to go. */
   stop: async (id) => {
     stoppedByPerson.stop(id)
-    starting.delete(id)
-    failures.delete(id)
+    states.stopped(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
     if (!nursery.holds(id)) return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     halt(id)
@@ -2300,8 +2299,7 @@ const stopModuleDoor = stopModuleDesk({
   reached: async (registration) => (await look(registration)).reached,
   stop: async (id, registration) => {
     stoppedByPerson.stop(id)
-    starting.delete(id)
-    failures.delete(id)
+    states.stopped(id)
     const was = halt(id)
     if (was === 'stopped') {
       console.log(`kehikko: stopped ${id} — a person pressed Stop; it stays stopped until they press Start`)
@@ -2386,7 +2384,8 @@ const moduleProxy = new ModuleProxy({
     registered,
     registrationOf,
     personStopped: (id) => stoppedByPerson.has(id),
-    failure: (id) => failures.get(id),
+    /* Only while its next try is not due: a due one is started for the request (`Recovery`). */
+    failure: (id) => (states.held(id, Date.now()) ? failures.get(id) : undefined),
     startable,
     name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
     begin,

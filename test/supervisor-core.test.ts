@@ -15,6 +15,7 @@ import {
   WATCH_PUSHED_EVERY_MS,
 } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
+import { HUNG_AFTER_MS, RECOVER_BACKOFF_MS, RECOVERY_INBOX_AFTER } from '../server/modules/recovery.ts'
 import type { Waited } from '../server/modules/manifests.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 import { Processes } from '../server/supervisor/processes.ts'
@@ -42,6 +43,8 @@ function world(options: { keep?: boolean; overrides?: Partial<SupervisorDeps> } 
   const spawned: { exited: (code: number | null) => void; alive: boolean }[] = []
   /* What a sweep finds: the module answering or not. */
   let reached = false
+  /* The connection taken and nothing answered in time: `reached`, `silent` and busy (`answersNow`). */
+  let busy = false
   /* What the open pages want. */
   let needed = new Set<string>([ID])
   let back = false
@@ -49,11 +52,16 @@ function world(options: { keep?: boolean; overrides?: Partial<SupervisorDeps> } 
   /* The modules a person's press of Start is in flight for (`Restarts.pressedStarts`). */
   const pressed = new Set<string>()
 
-  const presence = (): Presence => ({ id: ID, name: 'A', at: URL_A, reached, condition: reached ? 'ready' : 'silent' }) as Presence
+  const presence = (): Presence =>
+    (busy ? { id: ID, name: 'A', at: URL_A, reached: true, condition: 'silent', busy: true } : { id: ID, name: 'A', at: URL_A, reached, condition: reached ? 'ready' : 'silent' }) as Presence
   const registration = { id: ID, url: URL_A, dir: '/m/a', ...(options.keep ? { keep: true } : {}) } as Registration
   const registered = new Map([[ID, registration]])
   const states = new ModuleStates(new ExitRestarts(() => now))
-  const nursery = new Nursery(() => {}, () => {})
+  /* A signal to a process of ours ends it, as a real stop does; its exit is not news (`halt`). */
+  const nursery = new Nursery((pid) => {
+    const one = spawned[Math.abs(pid) - 101]
+    if (one) one.alive = false
+  }, () => {})
   const after = (ms: number, fn: () => void) => void timers.push({ at: now + ms, fn })
 
   let supervisor: Supervisor
@@ -178,6 +186,7 @@ function world(options: { keep?: boolean; overrides?: Partial<SupervisorDeps> } 
     settle,
     now: () => now,
     setReached: (value: boolean) => void (reached = value),
+    setBusy: (value: boolean) => void (busy = value),
     setNeeded: (ids: string[]) => void (needed = new Set(ids)),
     setBack: (value: boolean) => void (back = value),
     pressed,
@@ -297,8 +306,10 @@ describe('the starting window', () => {
     expect(w.wakes).toEqual([])
     await w.advance(1)
     expect(starting()).toBe(false)
-    /* Given up on: decided again, and the pages told with the reading. */
-    expect(w.wakes).toEqual(['page view'])
+    /* Given up on: decided again — it never answered, so it is hung and stopped to be started again
+       (`recover`, the first wake) — and the pages told with the reading. */
+    expect(w.wakes).toEqual([null, 'page view'])
+    expect(w.states.failures.get(ID)?.line).toContain('never answered')
   })
 
   test('the wait says nothing for a run that was replaced meanwhile', async () => {
@@ -319,7 +330,7 @@ describe('the wait after an end', () => {
     w.setReached(false)
   }
 
-  test('started again at once, then after the backoff, then not again on its own', async () => {
+  test('started again at once, then after the backoff, then calmer — never left for a press', async () => {
     const w = world()
     await w.look()
     await running(w)
@@ -353,25 +364,143 @@ describe('the wait after an end', () => {
     await w.advance(EXIT_BACKOFF_MS[2]!)
     expect(w.spawned).toHaveLength(4)
 
-    /* One more than EXIT_RESTARTS_MAX: the container says so, and nothing starts it. */
+    /* One more than EXIT_RESTARTS_MAX: the container and the Inbox say so, and it is started again after the calmest wait. */
     await running(w)
     await w.end()
-    expect(w.said).toContain(`kehikko: ${ID} ended ${EXIT_RESTARTS_MAX + 1} times within 10 minutes — not started again until a press`)
+    const calm = EXIT_BACKOFF_MS.at(-1)!
+    expect(w.said).toContain(`kehikko: ${ID} ended ${EXIT_RESTARTS_MAX + 1} times in a row — started again in ${calm / 1000} s`)
     expect(w.states.failures.get(ID)?.detail).toEqual(['last line'])
-    await w.advance(10 * 60_000)
+    expect(w.states.failures.get(ID)?.line).toContain('starts it again by itself at')
+    expect(w.states.troubles.get(ID)?.times).toBe(EXIT_RESTARTS_MAX + 1)
     await w.look()
     expect(w.spawned).toHaveLength(4)
+    await w.advance(calm - 1)
+    expect(w.spawned).toHaveLength(4)
+    await w.advance(100)
+    expect(w.spawned).toHaveLength(5)
+    /* It answers: the Inbox item goes. */
+    w.setReached(true)
+    await w.look()
+    w.supervisor.told({ presences: [{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence] })
+    expect(w.states.troubles.has(ID)).toBe(false)
   })
 
-  test('an end before it ever answered is a failed start, not started again', async () => {
+  test('an end before it ever answered is a failed start: tried again later, calmer each time, never given up on', async () => {
     const w = world()
     await w.look()
     await w.end(1)
-    expect(w.said).toContain(`kehikko: ${ID} stopped again (exit code 1) without answering — see /logs/${ID}.log`)
+    expect(w.said).toContain(`kehikko: ${ID} stopped again (exit code 1) without answering — see /logs/${ID}.log; tried again in 1 s`)
     expect(w.states.failures.has(ID)).toBe(true)
     expect(w.states.starting.has(ID)).toBe(false)
+    /* Not started by a look before its try is due. */
     await w.look()
     expect(w.spawned).toHaveLength(1)
+    /* Each try later: 1 s, 5 s, 30 s, then every 5 minutes — and on. */
+    for (const [i, wait] of RECOVER_BACKOFF_MS.concat(RECOVER_BACKOFF_MS.at(-1)!).entries()) {
+      await w.advance(wait - 100)
+      expect(w.spawned).toHaveLength(i + 1)
+      await w.advance(200)
+      expect(w.spawned).toHaveLength(i + 2)
+      await w.end(1)
+    }
+    /* Said once in the Inbox from the third failure in a row. */
+    expect(w.states.troubles.get(ID)?.times).toBeGreaterThanOrEqual(RECOVERY_INBOX_AFTER)
+    /* The page sees when the next try is, over "start now". */
+    const told = w.supervisor.told({ presences: [{ id: ID, name: 'A', at: URL_A, reached: false, condition: 'silent' } as Presence] })
+    expect(told.presences[0]!.again).toBe(w.states.failures.get(ID)!.retryAt)
+  })
+
+  test('nothing is armed while nothing is down: the cost at rest is no timer', async () => {
+    const w = world()
+    await w.look()
+    w.setReached(true)
+    /* The start's own wait is the one timer in flight while it starts; once it answers, none is left. */
+    await w.advance(STARTING_FOR_MS)
+    await w.look()
+    w.timers.length = 0
+    await w.look()
+    await w.supervisor.tick()
+    expect(w.timers).toEqual([])
+  })
+
+  test('a failed module no kehikko needs is not tried, and nothing is armed after its try came due', async () => {
+    const w = world()
+    await w.look()
+    await w.end(1)
+    w.setNeeded([])
+    await w.advance(60_000)
+    expect(w.spawned).toHaveLength(1)
+    expect(w.timers).toEqual([])
+    /* Opened again: its try is due, so the next look starts it. */
+    w.setNeeded([ID])
+    await w.look()
+    expect(w.spawned).toHaveLength(2)
+  })
+})
+
+describe('a hung process of ours', () => {
+  test('one that never answered is stopped once its start is over, and started again — no press', async () => {
+    const w = world()
+    await w.look()
+    expect(w.spawned).toHaveLength(1)
+    /* Alive, taking no answer: the start waits `STARTING_FOR_MS`, then the sweep finds it hung. */
+    await w.advance(STARTING_FOR_MS + 50)
+    expect(w.said.some((line) => line.startsWith(`kehikko: ${ID} was running but never answered — stopped it; started again in 1 s`))).toBe(true)
+    expect(w.spawned[0]!.alive).toBe(false)
+    expect(w.states.failures.get(ID)?.line).toContain('never answered')
+    await w.advance(RECOVER_BACKOFF_MS[0]! + 100)
+    expect(w.spawned).toHaveLength(2)
+    /* It answers this time: back, and its tries begin again. */
+    w.setReached(true)
+    await w.look()
+    w.supervisor.told({ presences: [{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence] })
+    expect(w.states.failures.has(ID)).toBe(false)
+    expect(w.states.recovery.times(ID)).toBe(0)
+  })
+
+  test('one that answered and then went quiet (or busy) is looked at again after HUNG_AFTER_MS and restarted', async () => {
+    const w = world()
+    await w.look()
+    w.setReached(true)
+    await w.advance(STARTING_FOR_MS)
+    await w.look()
+    w.supervisor.told({ presences: [{ id: ID, name: 'A', at: URL_A, reached: true, condition: 'ready' } as Presence] })
+    /* It hangs: the connection is taken and nothing answers (`busy`), as measured. */
+    w.setBusy(true)
+    await w.look()
+    expect(w.spawned).toHaveLength(1)
+    await w.advance(HUNG_AFTER_MS - 1_000)
+    expect(w.spawned[0]!.alive).toBe(true)
+    await w.advance(1_100)
+    expect(w.spawned[0]!.alive).toBe(false)
+    expect(w.said.some((line) => line.startsWith(`kehikko: ${ID} was running but stopped answering`))).toBe(true)
+    w.setBusy(false)
+    w.setReached(false)
+    await w.advance(RECOVER_BACKOFF_MS[0]! + 100)
+    expect(w.spawned).toHaveLength(2)
+  })
+
+  test('busy for less than HUNG_AFTER_MS is left alone', async () => {
+    const w = world()
+    await w.look()
+    w.setReached(true)
+    await w.advance(STARTING_FOR_MS)
+    await w.look()
+    w.setBusy(true)
+    await w.look()
+    await w.advance(HUNG_AFTER_MS / 2)
+    w.setBusy(false)
+    await w.advance(HUNG_AFTER_MS)
+    expect(w.spawned).toHaveLength(1)
+    expect(w.spawned[0]!.alive).toBe(true)
+  })
+
+  test('a module its owner keeps is never restarted for hanging', async () => {
+    const kept = world({ keep: true })
+    await kept.look()
+    await kept.advance(STARTING_FOR_MS + HUNG_AFTER_MS + 5_000)
+    expect(kept.spawned).toHaveLength(1)
+    expect(kept.spawned[0]!.alive).toBe(true)
   })
 })
 

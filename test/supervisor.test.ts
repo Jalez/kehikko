@@ -217,18 +217,22 @@ describe('the supervisor, from outside', () => {
     expect(await until(async () => (await modules()).find((one) => one.id === 'kehikot.alpha')?.condition === 'ready', 10000)).toBe(true)
   }, 30000)
 
-  test('a module whose script ends without answering is said to have failed, and is not started again', async () => {
+  test('a module whose script ends without answering is said to have failed, and is tried again later by itself, calmer each time', async () => {
     expect(await until(() => log.includes('kehikko: kehikot.broken stopped again (exit code 3) without answering'), 15000)).toBe(true)
-    expect(runs('kehikot.broken')).toHaveLength(1)
-    /* More looks, more reports of the open kehikko: still one run. */
+    const first = runs('kehikot.broken').length
+    /* Looks before its try is due start nothing; the try a second later does, with no press. */
     await open()
     await modules()
-    await Bun.sleep(1500)
+    expect(await until(() => runs('kehikot.broken').length === first + 1, 10000)).toBe(true)
+    /* The next try waits longer: five seconds. */
+    expect(await until(() => log.includes('kehikko: kehikot.broken stopped again (exit code 3) without answering') && log.includes('tried again in 5 s'), 10000)).toBe(true)
     await open()
-    expect(runs('kehikot.broken')).toHaveLength(1)
+    await Bun.sleep(1500)
+    expect(runs('kehikot.broken')).toHaveLength(first + 1)
     const broken = (await modules()).find((one) => one.id === 'kehikot.broken')
     expect(broken?.condition).toBe('silent')
     expect(broken?.line ?? '').toContain('exit code 3')
+    expect(broken?.line ?? '').toContain('starts it again by itself at')
   }, 30000)
 
   test('somebody else’s module that goes is theirs to bring back first; after that the host starts it', async () => {

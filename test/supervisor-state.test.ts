@@ -42,7 +42,7 @@ describe('ModuleStates', () => {
     states.pressed('a')
     expect(states.heldAfterEnd('a', 0)).toBe(false)
     now = 1
-    expect(states.exitRestarts.ended('a')).toEqual({ wait: 0, times: 1 })
+    expect(states.exitRestarts.ended('a')).toEqual({ wait: 0, times: 1, often: false })
   })
 
   test('a module whose registration is gone is forgotten: starting, asleep, failed, stopped by the person, its scope', () => {

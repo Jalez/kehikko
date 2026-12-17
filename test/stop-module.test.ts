@@ -168,7 +168,7 @@ describe('what a person stopped stays stopped', () => {
     const source = readFileSync(join(import.meta.dir, '../server/server.ts'), 'utf8')
     /* The supervisor's own rules — its standings and its start — are `supervisor/supervisor.ts`. */
     const supervisor = readFileSync(join(import.meta.dir, '../server/supervisor/supervisor.ts'), 'utf8')
-    expect(supervisor).toContain('failed: failures.has(presence.id) || stoppedByPerson.has(presence.id)')
+    expect(supervisor).toContain('failed: states.held(presence.id, now) || stoppedByPerson.has(presence.id)')
     expect(supervisor).toMatch(/\n  begin\(id: string(?:, why = [^)]*)?\): void \{[\s\S]*?if \(stoppedByPerson\.has\(id\)\) return/)
     /* Start is `POST /host/start` in the modules desk, handed this host's own record. */
     const modules = readFileSync(join(import.meta.dir, '../server/modules/moduleRoutes.ts'), 'utf8')

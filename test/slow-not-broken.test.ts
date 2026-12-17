@@ -290,16 +290,31 @@ describe('a reading taken after the module answered, not before', () => {
   })
 })
 
-describe('a process that keeps ending is not started forever', () => {
-  test('each start after an end waits longer, and after the cap it is not started again', () => {
+describe('a process that keeps ending is started again calmer, never given up on', () => {
+  test('each start after an end waits longer, up to the last wait, and is never refused', () => {
     let now = 0
     const ends = new ExitRestarts(() => now)
-    const waits: (number | null)[] = []
-    for (let i = 0; i <= EXIT_RESTARTS_MAX; i++) {
-      waits.push(ends.ended(ID).wait)
+    const waits: number[] = []
+    const often: boolean[] = []
+    for (let i = 0; i <= EXIT_RESTARTS_MAX + 2; i++) {
+      const end = ends.ended(ID)
+      waits.push(end.wait)
+      often.push(end.often)
       now += 1000
     }
-    expect(waits).toEqual([...EXIT_BACKOFF_MS.slice(0, EXIT_RESTARTS_MAX), null])
+    expect(waits).toEqual([...EXIT_BACKOFF_MS, EXIT_BACKOFF_MS.at(-1)!, EXIT_BACKOFF_MS.at(-1)!].slice(0, EXIT_RESTARTS_MAX + 3))
+    expect(waits.every((wait) => wait <= 5 * 60_000)).toBe(true)
+    expect(often).toEqual([false, false, false, true, true, true])
+  })
+
+  test('a streak goes on while each end comes within the window of the one before, however long it runs', () => {
+    let now = 0
+    const ends = new ExitRestarts(() => now)
+    for (let i = 0; i < 6; i++) {
+      ends.ended(ID)
+      now += 5 * 60_000 + 20_000
+    }
+    expect(ends.ended(ID)).toMatchObject({ times: 7, wait: EXIT_BACKOFF_MS.at(-1)!, often: true })
   })
 
   test('ends outside the window are forgotten, and a press starts the count again', () => {
@@ -307,7 +322,7 @@ describe('a process that keeps ending is not started forever', () => {
     const ends = new ExitRestarts(() => now)
     for (let i = 0; i < EXIT_RESTARTS_MAX; i++) ends.ended(ID)
     now += EXIT_RESTARTS_WINDOW_MS
-    expect(ends.ended(ID)).toEqual({ wait: 0, times: 1 })
+    expect(ends.ended(ID)).toEqual({ wait: 0, times: 1, often: false })
     for (let i = 0; i < EXIT_RESTARTS_MAX; i++) ends.ended(ID)
     ends.forget(ID)
     expect(ends.ended(ID).wait).toBe(0)

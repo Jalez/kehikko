@@ -205,7 +205,7 @@ describe('a request at the MCP door of a stopped module', () => {
     })
     const body = (await (await proxy.answer(rpc('tools/list', 3), route())).json()) as { error: { message: string } }
     expect(body.error.message).toContain('exit code 1')
-    expect(body.error.message).toContain('presses Start or Restart')
+    expect(body.error.message).toContain('tries again by itself')
     expect(body.error.message).not.toContain('nothing answers')
   })
 

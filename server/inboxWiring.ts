@@ -2,6 +2,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 
 import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
+import { RECOVERY_MODULE } from '../src/shared/moduleRecovery.ts'
 import { CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
@@ -17,6 +18,7 @@ import type { AgentMessages } from './messages/agentMessages.ts'
 import type { AgentRestarts } from './modules/agentRestarts.ts'
 import { UNINSTALLS_MODULE, type AgentUninstalls } from './modules/agentUninstalls.ts'
 import type { ModuleBook } from './modules/moduleBook.ts'
+import { recoveryInboxFor, type RecoveryWiring } from './modules/recoveryInbox.ts'
 import { RETIRED_INBOX_MODULE, RETIRED_ITEM, type retiredOffer } from './modules/retired.ts'
 import type { versionRunsFor } from './modules/versionHosting.ts'
 import type { Wakes } from './page/wake.ts'
@@ -43,6 +45,8 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   /** The host's own Inbox questions answered by what `server.ts` makes further down: reached when answered, never before. */
   checkoutCare: () => CheckoutCareDesk
   agentRestarts: () => AgentRestarts
+  /** A module that keeps failing to come back: Try now / Open the log, the press's own start (`recoveryInbox.ts`). */
+  recovery: Omit<RecoveryWiring, 'db' | 'inbox' | 'changed'>
   retiredOffers: () => ReturnType<typeof retiredOffer>
   agentUninstalls: () => Pick<AgentUninstalls, 'answer'>
   /** A module reported its Inbox items: what it says of its conversations may have moved (`FactsCache.reported`). */
@@ -89,6 +93,9 @@ export function inboxWiring(deps: InboxWiringDeps) {
     if ('registry' in news || 'restart' in news) moduleQuiet.soon()
   })
 
+  /* A module that keeps failing to come back by itself: ONE item, while the host keeps trying. */
+  const recoveryInbox = recoveryInboxFor({ ...deps.recovery, db, inbox, changed: (project, rev) => wakes.inboxChanged(project, rev) })
+
   const inboxRoutes = inboxDesk({
     inbox,
     pathOf: (project) => projectById(db, project)?.path,
@@ -117,29 +124,25 @@ export function inboxWiring(deps: InboxWiringDeps) {
     reported: (module, items) => deps.reported?.(module, items),
     /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
     linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
-    /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
-    /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
-    hostAnswer: (project, entry, text) =>
-      isHostQuestion(entry, 'answer') && entry.module === CLEARING_MODULE
-        ? clearing.answer(project, entry, text)
-        : isHostQuestion(entry, 'answer') && entry.module === RETIRED_INBOX_MODULE && entry.id === RETIRED_ITEM
-          ? deps.retiredOffers().answer(text)
-          : /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
-            isHostQuestion(entry, 'answer') && entry.module === QUIET_MODULE
-            ? deps.checkoutCare().answer(project, entry.id, text)
-            : /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
-              isHostQuestion(entry, 'answer') && entry.module === SPACES_INBOX_MODULE
-              ? deps.checkoutCare().answerFinished(project, entry.id, text)
-              : /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
-                isHostQuestion(entry, 'answer') && entry.module === TREE_INBOX_MODULE
-                ? treeOffer.answer(project, entry.id, text)
-              : /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
-                isHostQuestion(entry, 'answer') && entry.module === RESTARTS_MODULE
-                ? deps.agentRestarts().answer(project, entry, text)
-                : /* An agent's uninstall: Reinstall or keep it uninstalled. `agentUninstalls.ts` (#693). */
-                  isHostQuestion(entry, 'answer') && entry.module === UNINSTALLS_MODULE
-                  ? deps.agentUninstalls().answer(entry, text)
-                  : null,
+    /* The host's own questions, each answered by the desk that asked it (`hostAnswers`). */
+    hostAnswer: hostAnswers({
+      /* An agent's proposal to clear items: Clear them / Keep them, the host's own act. `clearing.ts`. */
+      [CLEARING_MODULE]: (project, entry, text) => clearing.answer(project, entry, text),
+      /* The retired modules' "Uninstall them?": the host does it itself. `retired.ts`. */
+      [RETIRED_INBOX_MODULE]: (_project, entry, text) => (entry.id === RETIRED_ITEM ? deps.retiredOffers().answer(text) : null),
+      /* A quiet worktree's line: Keep, Finish or Remove folder, the person's press. `checkoutCare.ts`. */
+      [QUIET_MODULE]: (project, entry, text) => deps.checkoutCare().answer(project, entry.id, text),
+      /* A space an agent finished: Reopen or Keep it finished. `checkoutCare.ts`. */
+      [SPACES_INBOX_MODULE]: (project, entry, text) => deps.checkoutCare().answerFinished(project, entry.id, text),
+      /* The move to the tree for a project whose `.kehikot` git tracks: Move it or Not now. `treeOffer.ts`. */
+      [TREE_INBOX_MODULE]: (project, entry, text) => treeOffer.answer(project, entry.id, text),
+      /* An agent's ask to restart a module, or one agents' restarts did not bring back. `agentRestarts.ts`. */
+      [RESTARTS_MODULE]: (project, entry, text) => deps.agentRestarts().answer(project, entry, text),
+      /* A module that keeps failing to come back by itself: Try now / Open the log. `recoveryInbox.ts`. */
+      [RECOVERY_MODULE]: (project, entry, text) => recoveryInbox.answer(project, entry, text),
+      /* An agent's uninstall: Reinstall or keep it uninstalled. `agentUninstalls.ts` (#693). */
+      [UNINSTALLS_MODULE]: (_project, entry, text) => deps.agentUninstalls().answer(entry, text),
+    }),
   })
 
   /*
@@ -160,4 +163,11 @@ export function inboxWiring(deps: InboxWiringDeps) {
   setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
   return { moduleQuiet, inboxRoutes, clearing }
+}
+
+type HostAnswer = NonNullable<Parameters<typeof inboxDesk>[0]['hostAnswer']>
+
+/** One of the host's own questions, answered by the desk of its list; anything else is no host question. */
+function hostAnswers(by: Readonly<Record<string, HostAnswer>>): HostAnswer {
+  return (project, entry, text) => (isHostQuestion(entry, 'answer') && Object.hasOwn(by, entry.module) ? by[entry.module]!(project, entry, text) : null)
 }
