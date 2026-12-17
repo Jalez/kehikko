@@ -1,9 +1,9 @@
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { untraced } from '../base/trafficContext.ts'
-import type { LocalProject } from '../projects/nearbyProjects.ts'
+import type { LocalProject } from './nearbyProjects.ts'
 import { ordinaryWords } from './ordinaryWords.ts'
 import { capitalised, finder, spelledIn } from './publicNames.ts'
-import type { Runner } from './versions.ts'
+import type { Runner } from '../git/versions.ts'
 
 /**
  * `POST /host/public-text`: whether a text about to be posted names another of the person's projects.
