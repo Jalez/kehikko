@@ -1969,9 +1969,8 @@
 - Their text names no origin, so a development host and the app keep one
   install between them. A new one is a folder under `skills/` and an entry in
   `OWN_SKILLS`; `test/own-skills.test.ts` holds what each must say.
-- `/kehikot-connector` connects an app of the project (`docs/kehikot-connector.md` §1). The senders an agent copies
-  are code blocks at its end, each named by its first line; `behaviour/connector.behaviour.ts` runs those very blocks.
-  A change to what an app may send (`eventSchema`) is a change to the skill's table too.
+- `/kehikot-connector` connects an app (`docs/kehikot-connector.md` §1). Its senders are code blocks at its end,
+  which `behaviour/connector.behaviour.ts` runs. A change to `eventSchema` is a change to its table too.
 - `/kehikko-spaces` is the ONE skill for getting spaces in shape: split, make a
   roadmap of existing sub-spaces (restructure, order, link — host tools only, no
   module needed), move/rename/nest, adopt items no space holds. It replaced
