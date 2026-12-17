@@ -1261,10 +1261,9 @@
 
 ## A kehikko's own skills (protocol 2.53.0)
 
-- The person writes skills for one kehikko; every agent session placed on it
-  loads them, whatever module runs it. They are kept in the project, at
-  `.kehikot/host/skills/<key>/<name>/SKILL.md`, through `server/projects/kehikkoSkills.ts`
-  only.
+- The person writes skills for one kehikko; every agent session on it loads
+  them. Kept in `.kehikot/host/skills/<key>/<name>/SKILL.md`, through
+  `server/projects/kehikkoSkills.ts` only.
 - Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from the kehikko menu.
   Agents read them with `kehikko_skills`. Never add a write tool.
 - Delivery is the answer to `POST /host/place` (`kehikkoSkills`), read on every
