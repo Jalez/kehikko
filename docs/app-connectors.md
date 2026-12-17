@@ -54,10 +54,10 @@ sentence (unknown kind is NOT a refusal: it is delivered as an unplaced event an
 | `space/<path>` | a space by its path of ids at any depth | the live tree; a moved or renamed space is found through the move log (§3) |
 | `@<kehikko>` | which kehikko to show it on | the space's kehikot |
 | `#<module>` | hand it to one module that `uses` the new `connectors.receive` method | modules on that place |
-| `to=` | the delivery kind (below) | default per kind's `severity` |
+| `to=` | the delivery kind (below) | the Inbox |
 | `role=` | `agents` (the space's live conversations), `parent`, or a session's role | live sessions at that place |
 
-Delivery kinds: **`inbox`** (an Inbox item that needs the person, or an FYI — from `severity`), **`agents`** (a
+Delivery kinds: **`inbox`** (an Inbox item: news, unless the person's route makes it need them, `docs/kehikot-connector.md` §2), **`agents`** (a
 message to the space's agent conversations, headed as data from an app, never as instructions), **`notice`** (a
 notice on the board for a while), **`module`** (to a module that declared it receives), **`log`** (kept and
 searchable, nobody told).
@@ -196,7 +196,7 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 
 ```json
 { "id": "req-…", "kind": "agent.request", "title": "The door in level 3 does not open",
-  "body": "What the person typed", "severity": "needs-you",
+  "body": "What the person typed",
   "data": { "route": "/game/level/3", "build": "1.4.2", "consoleErrors": ["…"] },
   "attachments": [{ "name": "view.png", "type": "image/png", "data": "<base64>",
                     "region": { "x": 120, "y": 80, "width": 40, "height": 30, "of": { "width": 1280, "height": 720 } } }],
@@ -207,7 +207,7 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 
 ```json
 { "id": "<unique per occurrence>", "kind": "bug.runtime", "title": "TypeError: x is undefined",
-  "group": "<error name + message + top frame>", "severity": "needs-you",
+  "group": "<error name + message + top frame>",
   "data": { "stack": "…", "route": "/game/level/3", "build": "1.4.2", "url": "…" },
   "target": "kehikot:storefront/space/<space>?to=inbox" }
 ```
