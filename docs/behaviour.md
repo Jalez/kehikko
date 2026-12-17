@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-35 behaviours, 75 tests. `bun run verify` runs them (with the type check, the unit tests and the
+37 behaviours, 77 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
