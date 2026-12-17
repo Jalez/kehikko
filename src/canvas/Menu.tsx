@@ -1,4 +1,4 @@
-import { Pencil, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu.tsx'
@@ -136,45 +136,6 @@ export function renameKey(start: () => void) {
     event.preventDefault()
     start()
   }
-}
-
-/**
- * The pencil on a row, revealed when the row is hovered or focused rather than
- * drawn on every one of them.
- *
- * A span and not a button: this is inside a menu item, whose own click is what
- * picks the row, and a nested button would be a button inside a control that
- * already means something. The CLICK is stopped so that renaming does not also
- * switch.
- *
- * ## The pointerdown must NOT be stopped, and stopping it was a bug
- *
- * Radix's menu item keeps a ref saying whether the press STARTED on it, set
- * from its own `onPointerDown`, and on `pointerup` does
- * `if (!isPointerDownRef.current) event.currentTarget?.click()` — so a press
- * begun on one item and released over another activates the one released
- * over. Stopping `pointerdown` here kept the ref false, so the release
- * synthesised a click ON THE ITEM, which never passes through this span: the
- * row was picked and the menu closed. Letting pointerdown through is what lets
- * the real click land here, where stopping it keeps it off the item.
- */
-export function RowPencil({ label, onStart }: { label: string; onStart(): void }) {
-  return (
-    <IconButton asChild label={label} shortcut="F2">
-      <span
-        role="button"
-        tabIndex={-1}
-        className={`text-muted-foreground hover:text-foreground pointer-events-auto ${HIT} shrink-0 opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100`}
-        onClick={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          onStart()
-        }}
-      >
-        <Pencil className="size-3" />
-      </span>
-    </IconButton>
-  )
 }
 
 /**

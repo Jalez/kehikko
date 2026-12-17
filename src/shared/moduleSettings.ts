@@ -58,19 +58,6 @@ export function controlFor(field: Pick<SettingField, 'type'>): SettingControl {
   }
 }
 
-/** A list setting as the text a person edits: one line each. */
-export function linesOf(value: unknown): string {
-  return Array.isArray(value) ? value.filter((one) => typeof one === 'string').join('\n') : ''
-}
-
-/** The text a person typed into a list setting, as its value: one entry a non-empty line, trimmed. */
-export function listOf(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
 /** A number field's text as its value, or null when it is not a number. */
 export function numberOf(text: string): number | null {
   if (!text.trim()) return null

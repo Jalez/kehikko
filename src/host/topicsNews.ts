@@ -60,9 +60,3 @@ export function onTopicsReopened(then: () => void): () => void {
 export function topicsGeneration(): number {
   return generation
 }
-
-/** For tests: forget every revision. */
-export function forgetTopics(): void {
-  revisions.clear()
-  generation++
-}

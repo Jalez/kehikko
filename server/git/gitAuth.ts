@@ -65,12 +65,6 @@ export function hostOfRemote(remote: string | null | undefined): string | null {
   return full ? full[1]! : null
 }
 
-export function isSshRemote(remote: string | null | undefined): boolean {
-  if (!remote) return false
-  const url = remote.trim()
-  return /^ssh:\/\//i.test(url) || (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && /^(?:[^@/\s]+@)?[^:/\s]+:/.test(url))
-}
-
 /* What `ssh -G` said per host. A person's ssh configuration does not change from one failed fetch to the next, so it is asked once. */
 const identities = new Map<string, Promise<string | null>>()
 const identitiesRead = new Map<string, string | null>()
@@ -97,12 +91,6 @@ export function identityFor(host: string, read: (host: string) => string | null 
 /** What `identityFor` already found for a host, without asking anything. */
 function identityKnown(host: string): string | null {
   return identitiesRead.get(host) ?? null
-}
-
-/** For tests: forget what `ssh -G` said. */
-export function forgetIdentities(): void {
-  identities.clear()
-  identitiesRead.clear()
 }
 
 /**

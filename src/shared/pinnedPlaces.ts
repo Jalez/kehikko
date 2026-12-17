@@ -342,17 +342,6 @@ export function followPin(stored: StoredPin, facts: PinFacts): { place: PinnedPl
   return out(target, null, PINNED_SAYS.somePartsGone(goneNames))
 }
 
-/**
- * What a stored pin is now. A project, kehikko or space that is gone makes it
- * stale, said with the reason and the nearest place that stands; a space that
- * moved is followed by its id; a part that is gone is left out, and when every
- * part is, it is stale too. Names come from what is there now, and from what
- * was kept for what is gone.
- */
-export function resolvePin(stored: StoredPin, facts: PinFacts): PinnedPlace {
-  return followPin(stored, facts).place
-}
-
 /* ---- The wire ---- */
 
 export const targetSchema = z
