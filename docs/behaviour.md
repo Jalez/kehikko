@@ -34,6 +34,16 @@ Feature: Agents and modules
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
 
+  @UC-AGENT-3
+  Scenario: A conversation at Root gets the orchestrator’s skill by itself, and one in a space does not
+    Given the project has a space Auth, and the agent module Alpha
+    When Alpha starts a conversation at Root, and one in Auth
+    Then the one at Root is handed the skill, which says the spaces do the work
+    And the one in Auth is not
+    When the context of the one at Root is cleared, and Alpha asks again what it should know
+    Then it is handed the skill again
+    And it can read the skill at the door too
+
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
     Given the module Alpha is installed

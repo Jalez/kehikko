@@ -1259,19 +1259,15 @@
 
 ## A kehikko's own skills (protocol 2.53.0)
 
-- The person writes skills for one kehikko; every agent session placed on it
-  loads them, whichever module runs it and whatever epic it is on. A kehikko is
-  `(project, key)` — nothing else is shared between kehikot (a layout leaves no
-  trace) — so they are kept in the project beside it:
-  `.kehikot/host/skills/<key>/<name>/SKILL.md`, through `server/projects/kehikkoSkills.ts`
-  only. The file is the SKILL.md a session loads (`kehikkoSkillText`).
-- Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from "skills for this
-  kehikko…" in the kehikko menu (`src/canvas/KehikkoSkills.tsx`). Agents read
-  them with `kehikko_skills` and nothing writes them over MCP. Never add a write
-  tool.
+- The person writes skills for one kehikko; every agent session on it loads
+  them. Kept in `.kehikot/host/skills/<key>/<name>/SKILL.md`, through
+  `server/projects/kehikkoSkills.ts` only.
+- Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from the kehikko menu.
+  Agents read them with `kehikko_skills`. Never add a write tool.
 - Delivery is the answer to `POST /host/place` (`kehikkoSkills`), read on every
-  ask, so an edit reaches a module's next ask. The modules load them; the notes
-  say them.
+  ask. A conversation at Root also gets Kehikot's own `kehikko-root`
+  (`server/projects/rootSkill.ts`, #938): never in `OWN_SKILLS`, where every
+  conversation would pay for it, and generic, naming no project, person or vendor.
 
 ## A module's scope
 
