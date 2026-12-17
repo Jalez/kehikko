@@ -1,6 +1,7 @@
 import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
+import { lazyPage } from './lazyPage.tsx'
 
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
@@ -181,7 +182,10 @@ export type ModuleRef = {
 }
 
 /* Connected apps is loaded when its page is opened: the page's first load does not carry it. */
-const ConnectedAppsPage = lazy(() => import('./ConnectedApps.tsx').then((module) => ({ default: module.ConnectedAppsPage })))
+const ConnectedAppsPage = lazyPage(() => import('./ConnectedApps.tsx').then((module) => module.ConnectedAppsPage), {
+  failed: 'Connected apps could not be loaded: Kehikot may have been updated since this window opened.',
+  reload: 'Reload',
+})
 
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
   tools: { title: 'Module tools', icon: Plug },
@@ -507,9 +511,7 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return <ModulesPage answer={answer} onChange={onChange} />
     case 'apps':
       return shown === 'apps' ? (
-        <Suspense fallback={null}>
-          <ConnectedAppsPage />
-        </Suspense>
+        <ConnectedAppsPage />
       ) : null
     case 'computer':
       /* Only while it is shown: it reads the app's shell while it is on screen. */
