@@ -253,10 +253,8 @@
 - A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
   says so. Never signal it, sample it or list its programs for one module; it is
   stopped by `child.stop` through the module host.
-- The watchdog (H4): a preload in each Worker answers a beat with its heap. A round every 10 s beats only when the
-  process has run since the last, somebody reads `status`, or 60 s have passed (`roundAsks`, `watchdog.ts`), and a Worker collects
-  its garbage only when its own thread has run (`ranSince`): never make an idle round beat, it was ~500 wakes a minute.
-  A loop that blocks without using CPU is found within 80 s, one that spins within 30 s. A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
+- The watchdog (H4): a preload in each Worker answers a beat with its heap. Never make an idle round beat
+  (`roundAsks`, `watchdog.ts`). A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
   or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
   within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
   crash and says it once in the Inbox. Samples are in `status()`.
