@@ -48,6 +48,9 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   Settings = await import('../src/canvas/Settings.tsx')
   Host = await import('../src/canvas/SettingsHost.tsx')
+  /* The windows loaded on demand, as the page has them once one was opened (`canvas/Windows.ts`): the test's own
+     one tick after opening is then enough, and no run waits on how fast this machine reads that file. */
+  await import('../src/canvas/Windows.ts')
   Tools = await import('../src/canvas/Tools.tsx')
   Bar = await import('../src/canvas/Bar.tsx')
   AgentSettings = await import('../src/shared/agentSettings.ts')
@@ -373,8 +376,7 @@ test('a choice shows at once, before the save is answered, and goes back with th
     />,
   )
   await act(async () => OpenSettings.openSettings('hook'))
-  /* The window's file is fetched when it is first opened (`canvas/Windows.ts`): wait for it, not for a tick. */
-  for (let tries = 0; tries < 100 && !document.querySelector('[data-agent-starts]'); tries += 1) await act(async () => new Promise((done) => setTimeout(done, 10)))
+  await act(async () => {})
   const radio = (value: string) => document.querySelector<HTMLInputElement>(`[data-agent-starts] input[value="${value}"]`)!
   expect(radio('limits').checked).toBe(true)
   await act(async () => radio('never').click())

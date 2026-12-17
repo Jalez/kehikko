@@ -74,6 +74,9 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Onboarding = await import('../src/canvas/Onboarding.tsx')
+  /* The windows loaded on demand, as the page has them once one was opened (`canvas/Windows.ts`): the test's own
+     one tick after opening is then enough, and no run waits on how fast this machine reads that file. */
+  await import('../src/canvas/Windows.ts')
   Look = await import('../src/host/appearanceStore.ts')
   Intro = await import('../src/canvas/Intro.tsx')
   Layouts = await import('../src/canvas/Layouts.tsx')

@@ -50,6 +50,9 @@ beforeAll(async () => {
   opening = await import('../src/host/kehikkoSettingsClient.ts')
   Settings = await import('../src/canvas/Settings.tsx')
   Host = await import('../src/canvas/SettingsHost.tsx')
+  /* The windows loaded on demand, as the page has them once one was opened (`canvas/Windows.ts`): the test's own
+     one tick after opening is then enough, and no run waits on how fast this machine reads that file. */
+  await import('../src/canvas/Windows.ts')
 })
 
 afterAll(async () => {
