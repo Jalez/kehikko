@@ -10,6 +10,7 @@ import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases
 import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
 import type { Tags } from '../git/versions.ts'
 import type { FeedRelease } from './updateFeed.ts'
+import { BUNDLE_ASK_EVERY_MS } from '../../src/shared/autoUpdates.ts'
 import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../../src/shared/moduleReleases.ts'
 import type { AppProtocol } from '../../src/shared/worksWith.ts'
 
@@ -249,6 +250,36 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
   }
 
   return { needOf, releases, known, knows }
+}
+
+/** The releases found with no bundle (repository, tag): when each was first and last asked for one. */
+function missingBundles(now: () => number) {
+  const missing = new Map<string, { first: number; asked: number }>()
+
+  /**
+   * Whether an update to `tag` should wait for its bundle rather than go the git way: true from the
+   * first time it was found with none, for `BUNDLE_WAIT_MS`. Kept in memory: a host started again
+   * waits again, which only delays a release that publishes no bundle.
+   */
+  function waitsForBundle(source: Source, tag: string): boolean {
+    const key = `${source.repo}\u0000${tag}`
+    const first = missing.get(key)?.first ?? now()
+    missing.set(key, { first, asked: now() })
+    return now() - first < BUNDLE_WAIT_MS
+  }
+
+  /**
+   * Until when a release last found with no bundle is left alone: `BUNDLE_ASK_EVERY_MS` after it was
+   * asked, or the end of its wait (`BUNDLE_WAIT_MS`) when that is sooner. Null: ask now.
+   */
+  function quietUntil(source: Source, tag: string): number | null {
+    const one = missing.get(`${source.repo}\u0000${tag}`)
+    if (!one) return null
+    const until = Math.min(one.asked + BUNDLE_ASK_EVERY_MS, one.first + BUNDLE_WAIT_MS)
+    return now() < until ? until : null
+  }
+
+  return { waitsForBundle, quietUntil }
 }
 
 export function bundleDesk(deps: BundleDeps) {
@@ -547,22 +578,7 @@ export function bundleDesk(deps: BundleDeps) {
     return existsSync(dir) && statSync(dir).isDirectory() ? sizeOf(dir) : { files: 0, bytes: 0 }
   }
 
-  /** When each release (repository, tag) was first found with no bundle, for `waitsForBundle`. */
-  const missingSince = new Map<string, number>()
-
-  /**
-   * Whether an update to `tag` should wait for its bundle rather than go the git way: true from the
-   * first time it was found with none, for `BUNDLE_WAIT_MS`. Kept in memory: a host started again
-   * waits again, which only delays a release that publishes no bundle.
-   */
-  function waitsForBundle(source: Source, tag: string): boolean {
-    const key = `${source.repo}\u0000${tag}`
-    const first = missingSince.get(key) ?? now()
-    missingSince.set(key, first)
-    return now() - first < BUNDLE_WAIT_MS
-  }
-
-  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming, waitsForBundle }
+  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming, ...missingBundles(now) }
 }
 
 export type BundleDesk = ReturnType<typeof bundleDesk>

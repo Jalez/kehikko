@@ -5,6 +5,7 @@ import { settingsRoute } from '../server/settings/agentSettings.ts'
 import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/modules/autoUpdates.ts'
 import type { Checkout } from '../server/modules/updatePlaces.ts'
 import {
+  BUNDLE_ASK_EVERY_MS,
   decide,
   holdsShells,
   isMajor,
@@ -127,6 +128,13 @@ describe('the decision table', () => {
     expect(decide(candidate({ failed: { ...failed, target: 'v1.5.5' }, checking: true, now: NOW + 1 }))).toMatchObject({ do: 'now' })
   })
 
+  test('a release whose bundle is not up yet waits until it is due again, and what is on screen is said first', () => {
+    const paused = { target: 'v1.6.0', until: 'bundle' as const, again: NOW + 1 }
+    expect(decide(candidate({ paused }))).toMatchObject({ do: 'wait', until: 'bundle', target: 'v1.6.0' })
+    expect(decide(candidate({ paused, checking: false, now: NOW + 1 }))).toMatchObject({ do: 'now' })
+    expect(decide(candidate({ paused, running: true, onScreen: true }))).toMatchObject({ do: 'wait', until: 'off-screen' })
+  })
+
   test('a major version jump is taken, and marked', () => {
     expect(decide(candidate({ reading: { release: release({ target: 'v2.0.0' }), blocked: null } }))).toEqual({ do: 'now', target: 'v2.0.0', major: true })
     expect(isMajor('v1.9.0', 'v2.0.0')).toBe(true)
@@ -142,6 +150,7 @@ describe('the decision table', () => {
     expect(waitSaid('Notes', { until: 'retry', target: 'v1.6.0', detail: 'bun install failed.' })).toBe(
       'Notes could not be updated to 1.6.0: bun install failed. It will try again at the next check.',
     )
+    expect(waitSaid('Notes', { until: 'bundle', target: 'v1.6.0', detail: null })).toBe('Notes updates to 1.6.0 once its download is ready')
   })
 
   test('which modules hold live work: whatever says holds live-sessions (protocol 2.33.0), by any id', () => {
@@ -218,6 +227,7 @@ function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: strin
       now += ms
     },
     changes: () => changes,
+    now: () => now,
   }
 }
 
@@ -329,6 +339,77 @@ describe('AutoUpdates: what a check found is taken, or waits', () => {
     expect(h.applied).toEqual(['a', 'a'])
     expect(h.auto.waiting('a')).toBeNull()
     expect(h.auto.said().updated).toHaveLength(1)
+  })
+
+  /* Screenplay's update was said four times before it had happened once: each look at a release whose
+     bundle was not up yet counted as an update made. */
+  test('an update that waits twice for its bundle and then lands is said once, when it lands', async () => {
+    let looks = 0
+    const h: ReturnType<typeof harness> = harness({ a: {} }, () => {
+      looks += 1
+      return looks < 3 ? { ok: 'waits', until: 'bundle', again: h.now() + BUNDLE_ASK_EVERY_MS } : { ok: true, checkout: reading('a', { installed: 'v1.6.0', target: null }) }
+    })
+    await h.auto.found([reading('a')])
+    expect(h.auto.said().updated).toEqual([])
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'bundle', target: 'v1.6.0' })
+    h.later(BUNDLE_ASK_EVERY_MS)
+    await h.auto.moved()
+    expect(looks).toBe(2)
+    expect(h.auto.said().updated).toEqual([])
+    h.later(BUNDLE_ASK_EVERY_MS)
+    await h.auto.moved()
+    expect(looks).toBe(3)
+    expect(h.auto.said().updated).toMatchObject([{ id: 'a', from: '1.5.0', to: '1.6.0' }])
+    expect(h.auto.waiting('a')).toBeNull()
+    /* And nothing that comes after says it again. */
+    await h.auto.moved()
+    await h.auto.found([reading('a', { installed: 'v1.6.0', target: null })])
+    expect(looks).toBe(3)
+    expect(h.auto.said().updated).toHaveLength(1)
+  })
+
+  test('while its bundle is not up, neither checks nor the host deciding again tries before it is due', async () => {
+    const h: ReturnType<typeof harness> = harness({ a: {} }, () => ({ ok: 'waits', until: 'bundle', again: h.now() + BUNDLE_ASK_EVERY_MS }))
+    await h.auto.found([reading('a')])
+    for (let i = 0; i < 5; i += 1) {
+      h.later(60_000)
+      await h.auto.moved()
+      await h.auto.found([reading('a')])
+    }
+    expect(h.applied).toEqual(['a'])
+    expect(h.auto.pending('a')).toBe(false)
+    /* A newer release is not the one that was waited for. */
+    await h.auto.found([reading('a', { target: 'v1.7.0', newest: 'v1.7.0' })])
+    expect(h.applied).toEqual(['a', 'a'])
+  })
+
+  test('one held because its module could not be stopped is not said as updated, and is said once when it goes in', async () => {
+    const h = harness({ a: { running: true } }, () => ({ ok: 'waits', until: 'stopped' }))
+    await h.auto.found([reading('a')])
+    await h.auto.found([reading('a')])
+    await h.auto.moved()
+    expect(h.applied).toEqual(['a'])
+    expect(h.auto.said().updated).toEqual([])
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'stopped' })
+    /* It stopped, and the release went in there (`level`). */
+    h.auto.landed('a', 'a', 'v1.5.0', 'v1.6.0')
+    expect(h.auto.said().updated).toMatchObject([{ id: 'a', from: '1.5.0', to: '1.6.0' }])
+    expect(h.auto.waiting('a')).toBeNull()
+  })
+
+  test('the same module and version is listed once, whichever way it landed', async () => {
+    const h = harness({ a: {} })
+    await h.auto.found([reading('a')])
+    h.auto.landed('a', 'a', 'v1.5.0', 'v1.6.0')
+    await h.auto.found([reading('a')])
+    expect(h.auto.said().updated.map((one) => one.to)).toEqual(['1.6.0'])
+  })
+
+  test('a release put in place with the switch off is not said as an automatic one', async () => {
+    const h = harness({ a: {} })
+    await h.turn(false)
+    h.auto.landed('a', 'a', 'v1.5.0', 'v1.6.0')
+    expect(h.auto.said().updated).toEqual([])
   })
 
   test('a check that read it in the middle of its update takes nothing away of how that ended', async () => {
