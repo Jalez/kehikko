@@ -168,6 +168,11 @@ export class Host {
     await this.start()
   }
 
+  /** The app quits, and stays closed. */
+  quit(): Promise<void> {
+    return this.halt()
+  }
+
   private async halt(): Promise<void> {
     const child = this.child
     this.child = null
