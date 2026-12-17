@@ -15,6 +15,7 @@ import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
 import { blockedOf, withBlocked } from './runBlocked.ts'
+import { toldParent } from './silentRuns.ts'
 import { heardOf } from './quietRuns.ts'
 import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
@@ -318,6 +319,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
         to ? (id) => w.shown(project, to.self, id) : undefined,
         runsAgents(),
       ),
+    toldParent: (project, row, to) => toldParent(w.messages(project), row, parentReader(to.self, to.space, w.entries(project))),
     /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */
     say: (project, to, body) => {
       const row = (start: string) => w.starts.get(Number(start))
