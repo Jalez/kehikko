@@ -2,6 +2,7 @@ import { concernsOf, type DigestFact, type OrchestrationEvent, type Orchestrator
 
 import type { StartRow } from '../agentStarts.ts'
 import { ridesAlong } from './repeatTurns.ts'
+import { SILENT_KEY, type SilentFact } from './silentRuns.ts'
 import { isNews } from './wakeNews.ts'
 
 /**
@@ -16,7 +17,8 @@ import { isNews } from './wakeNews.ts'
  *    is not its business any more; a run deeper in its tree is the business of the conversation that started it.
  * 2. A turn's end alone is not news (`wakesAlone`). A wake needs something FOR it: a report or question sent to it,
  *    someone needed, a stall, a merge, a failed start, a watch's condition, a role fact. A finished turn, and a
- *    plain note in its thread, ride along with the next wake and wake nobody.
+ *    plain note in its thread, ride along with the next wake and wake nobody. A run that ended and never told its
+ *    parent anything is said as that, and wakes it once (`silentRuns.ts`).
  * 3. Folded (`folded`, `WakeFold`): one line per happening in a wake (a report is not said again as its thread's
  *    message); the same line is not said again within `SAME_NEWS_MS`; and news waits for `QUIET_MS` with nothing new
  *    (at most `HOLD_MOST_MS` from the first) so a report and the turn's end that follows it go as one wake.
@@ -42,13 +44,13 @@ export const ofItsBudget = (row: Pick<StartRow, 'id' | 'depth'>, closed: Readonl
 export type MessageKind = 'report' | 'question' | 'note'
 
 /**
- * Rule 2: whether one fact may wake the parent by itself. A turn's end (`run-finished`, a `child-finished` that is
+ * Rule 2: whether one fact may wake the parent by itself. A turn's end (`run-finished` of a run that told its parent something, a `child-finished` that is
  * not a streak of `REPEAT_WAKES` turns, which says the conversation may be blocked) never; a thread's message only
  * when it is a report or a question; an echo never (`isNews`). Everything else the protocol says is its business.
  */
 export function wakesAlone(fact: DigestFact, key: string, kind?: MessageKind): boolean {
   if (!isNews(fact) || ridesAlong(key)) return false
-  if (fact.kind === 'run-finished') return false
+  if (fact.kind === 'run-finished') return key.startsWith(SILENT_KEY)
   if (fact.kind === 'child-finished') return key.startsWith('child-stuck:')
   if (fact.kind === 'thread-reply') return kind === 'report' || kind === 'question'
   return true
@@ -56,7 +58,7 @@ export function wakesAlone(fact: DigestFact, key: string, kind?: MessageKind): b
 
 /** What makes two facts the same line: everything the digest says of it, never when it was seen. */
 export const lineOf = (fact: DigestFact): string =>
-  JSON.stringify([fact.kind, fact.start ?? null, fact.space?.map((one) => one.id) ?? null, fact.step?.id ?? null, fact.waits ?? null, fact.session ?? null, fact.message ?? null, fact.thread ?? null, fact.watch ?? null, fact.act ?? null, fact.turns ?? null])
+  JSON.stringify([fact.kind, fact.start ?? null, fact.space?.map((one) => one.id) ?? null, fact.step?.id ?? null, fact.waits ?? null, fact.session ?? null, fact.message ?? null, fact.thread ?? null, fact.watch ?? null, fact.act ?? null, fact.turns ?? null, (fact as SilentFact).silent ?? null])
 
 /**
  * Rule 3, inside one wake: each happening once. A thread's message that is also a sub-space's report (the same

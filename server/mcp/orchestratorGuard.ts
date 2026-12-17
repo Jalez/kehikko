@@ -79,6 +79,7 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   set_tracker_source: { kind: 'refused', acts: true, why: neverSaid('set_tracker_source', NEVER.settings) },
   read_connections: { kind: 'allowed', acts: false },
   set_connection_route: { kind: 'refused', acts: true, why: neverSaid('set_connection_route', NEVER.settings) },
+  connect_app: { kind: 'refused', acts: true, why: neverSaid('connect_app', NEVER.settings) },
   module_versions: { kind: 'pinned', acts: false },
   pin_version: { kind: 'refused', acts: true, why: neverSaid('pin_version', NEVER.settings) },
   fold_modules: { kind: 'pinned', acts: true },

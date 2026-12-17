@@ -119,7 +119,10 @@ export const eventSchema = z
       .optional(),
     /** A repeat of the same thing (a bug that happens again) carries the same group: one item counting up, not a flood. */
     group: z.string().min(1).max(128).optional(),
+    /** 'fyi' says this one needs no answer, whatever its kind; nothing an event says makes it need the person. */
     severity: z.enum(SEVERITIES).optional(),
+    /** The app is being tried out: it lands where its route says, quietly, tells no agent and clears itself. */
+    test: z.boolean().optional(),
     link: z
       .string()
       .url()
@@ -233,6 +236,9 @@ export const CONNECT_SAYS = {
   startedLately: 'one was started for it within the hour.',
   overHour: (count: number, of: number) => `${count} of ${of} starts this hour are used (this project’s limits for space runs).`,
   overAtWork: (count: number, of: number) => `${count} of ${of} started conversations are at work (this project’s limits for space runs).`,
+  made: (app: string) => `${app} was connected by an agent`,
+  madeDetail: (by: string, file: string) => `${by} connected it; its key is in ${file}.`,
+  madeAsk: (app: string, by: string, file: string) => `${by} connected ${app} to Kehikot and wrote its key to ${file}. Keep it? Revoke stops its key at once.`,
   tokenOnce: 'Copy it now: Kehikot keeps only its fingerprint and will not show it again.',
 } as const
 
