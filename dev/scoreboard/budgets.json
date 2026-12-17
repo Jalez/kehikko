@@ -476,14 +476,9 @@
       "owner": "1000x CONTEXT DIET",
       "history": [
         {
-          "on": "2026-12-16",
-          "max": 2323,
-          "why": "the same hour under the rules before: 20 wakes, at the hour’s cap"
-        },
-        {
           "on": "2026-12-17",
           "max": 256,
-          "why": "only what no message says: 2 wakes"
+          "why": "the first budget: 2 wakes; the rules before sent 20 in the same hour, 2323 tokens"
         }
       ]
     },
