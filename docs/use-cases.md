@@ -49,6 +49,7 @@ covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.
 - **UC-WT-1** A space has a worktree of its own.
 - **UC-DEV-1** I run a module from my own folder.
 - **UC-WEB-1** An agent shows me a web page on the kehikko.
+- **UC-APP-1** I connect an app of mine, and what it sends reaches the space I chose.
 - **UC-FEED-1** I send feedback as an issue.
 - **UC-PERF-1** I record performance, and an idle app stays quiet.
 

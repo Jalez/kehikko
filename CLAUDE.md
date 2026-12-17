@@ -931,13 +931,14 @@
 
 - An app sends what happened; the host decides where it goes (`docs/kehikot-connector.md`). Resolution is `placing` in
   `server/connect/deliver.ts`: the kind's route, then `*`, then the event's own target, then Arrived.
-- `editRoutes` (`server/connect/routing.ts`) is the ONE writer of `connect_routes`, for the page and the door. A key
-  or its fingerprint is in no answer; a new key and a revoke are the person's, never a tool's.
+- `editRoutes` (`server/connect/routing.ts`) is the ONE writer of `connect_routes`, for the page and the door. A new
+  key and a revoke are the person's.
 - An event for agents goes to ONE conversation, the space's own (`Orchestration.spokesOf`), never to a place.
 - Whether an event needs the person is `severityAt` (`deliver.ts`): their route says, never the app's event. A test
   event (`kehikot.test`, `test: true`) tells no agent, starts nothing and clears itself.
-- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file and says it nowhere: no answer,
-  log line or error may carry it. Check what can refuse before the key is made.
+- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file; no answer, log or error
+  may carry a key or its fingerprint. Check what can refuse before it is made.
+- `/kehikot-connector`'s table is `eventSchema`; `behaviour/` runs its senders.
 
 ## Where a new container lands
 
@@ -1969,8 +1970,6 @@
 - Their text names no origin, so a development host and the app keep one
   install between them. A new one is a folder under `skills/` and an entry in
   `OWN_SKILLS`; `test/own-skills.test.ts` holds what each must say.
-- `/kehikot-connector` connects an app (`docs/kehikot-connector.md` §1). Its senders are code blocks at its end,
-  which `behaviour/connector.behaviour.ts` runs. A change to `eventSchema` is a change to its table too.
 - `/kehikko-spaces` is the ONE skill for getting spaces in shape: split, make a
   roadmap of existing sub-spaces (restructure, order, link — host tools only, no
   module needed), move/rename/nest, adopt items no space holds. It replaced
