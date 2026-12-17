@@ -1,0 +1,47 @@
+# Throwaway: where idle wakes come from. Never merged.
+name: wake probe
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+concurrency:
+  group: wake-probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: fixed-a, trace: '60', env: 'X=1' }
+          - { name: fixed-b, trace: '', env: 'X=1' }
+          - { name: fixed-c, trace: '', env: 'X=1' }
+          - { name: scavenger-off, trace: '', env: 'MIMALLOC_SCAVENGER=0' }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ENGINES: http
+      RUNS: '3'
+      ANATOMY: '0'
+      IDLE_HTTP_MS: '30000'
+      IDLE_AFTER_MS: '60000'
+      WAKE_TRACE: ${{ matrix.trace }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: sudo apt-get install -y strace >/dev/null && bun install --frozen-lockfile
+      - run: env ${{ matrix.env }} node dev/perf/bench.mjs
+        env: { OUT: '${{ runner.temp }}/out' }
+      - run: |
+          node -e '
+          const r=require(process.argv[1]+"/results.json")
+          for(const x of r.runs){console.log("RUN all",Math.round(x.idle?.allWakesPerMin),"host",Math.round(x.idle?.hostWakesPerMin),JSON.stringify(x.idleHostThreads));for(const[k,v]of Object.entries(x.idleModules??{}))console.log("  ",k,Math.round(v.wakesPerMin),JSON.stringify(v.wakesByThread));if(x.failed)console.log(x.failed)}
+          for(const h of r.hostOnly??[])console.log("ALONE",Math.round(h.idleWakesPerMin),JSON.stringify(h.idleWakesByThread))' "$RUNNER_TEMP/out"
+          for f in "$RUNNER_TEMP"/out/wakes-*/wakes.md; do echo "== $f"; head -120 "$f"; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'probe-${{ matrix.name }}', path: '${{ runner.temp }}/out' }
