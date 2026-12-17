@@ -22,7 +22,9 @@ import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '.
  * ## Batched
  *
  * Lines wait in `buffer` and go together: every `FLUSH_MS`, at `BATCH_LINES`,
- * and on `pagehide` (with `keepalive`, so they outlive the page). The buffer
+ * and on `pagehide`. Every batch outlives the page (`keepalive`), not only the
+ * one sent as it goes: a batch already out when the page reloaded was dropped,
+ * and WebKit said so as an error in the console (gh#1034). The buffer
  * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A post
  * that fails is not retried and logs nothing: a log about the log would loop.
  */
@@ -40,17 +42,32 @@ export interface PageLine {
   message: string
 }
 
-type Post = (lines: PageLine[], keepalive: boolean) => void
+type Post = (lines: PageLine[]) => void
 
-const postToHost: Post = (lines, keepalive) => {
+/** What a browser lets a page have out with `keepalive` at once is 64 KiB; a post past it is refused outright. */
+export const KEEPALIVE_MAX = 60 * 1024
+
+/** Posts batches with `request`, each outliving the page while what is out fits in `KEEPALIVE_MAX`. */
+export function logPoster(request: (url: string, init: RequestInit) => Promise<unknown>): Post {
+  let out = 0
+  return (lines) => {
+    const body = JSON.stringify({ lines })
+    const size = new TextEncoder().encode(body).length
+    const keepalive = out + size <= KEEPALIVE_MAX
+    if (keepalive) out += size
+    void request('/host/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive })
+      .catch(() => null)
+      .finally(() => {
+        if (keepalive) out -= size
+      })
+  }
+}
+
+const toHost = logPoster((url, init) => fetch(url, init))
+const postToHost: Post = (lines) => {
   /* Only a page has a host to tell; outside one (a test) the lines are dropped. */
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return
-  void fetch('/host/log', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ lines }),
-    keepalive,
-  }).catch(() => null)
+  toHost(lines)
 }
 
 let buffer: PageLine[] = []
@@ -81,8 +98,8 @@ export function decide(area: string, message: string): void {
   pageLog('info', area, message)
 }
 
-/** Send what waits. `keepalive` when the page is going. */
-export function flushPageLog(keepalive = false): void {
+/** Send what waits. */
+export function flushPageLog(): void {
   if (timer) {
     clearTimeout(timer)
     timer = null
@@ -94,7 +111,7 @@ export function flushPageLog(keepalive = false): void {
   while (buffer.length > 0) {
     const batch = buffer.slice(0, BATCH_LINES)
     buffer = buffer.slice(BATCH_LINES)
-    post(batch, keepalive)
+    post(batch)
   }
 }
 
@@ -134,7 +151,7 @@ export function capturePage(target: Target | undefined = typeof window === 'unde
   target.addEventListener('unhandledrejection', ((event: PromiseRejectionEvent) => {
     pageLog('error', 'unhandled rejection', errorText(event.reason))
   }) as never)
-  target.addEventListener('pagehide', (() => flushPageLog(true)) as never)
+  target.addEventListener('pagehide', (() => flushPageLog()) as never)
 }
 
 /** For tests: where lines go and what time it is, and a clean start. */
