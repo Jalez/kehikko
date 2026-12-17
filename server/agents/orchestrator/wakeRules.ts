@@ -1,102 +1,83 @@
 import { concernsOf, type DigestFact, type OrchestrationEvent, type OrchestratorBusiness, type OrchestratorWatch } from 'kehikot-module-protocol'
 
 import type { StartRow } from '../agentStarts.ts'
-import { ridesAlong } from './repeatTurns.ts'
-import { SILENT_KEY, type SilentFact } from './silentRuns.ts'
+import { ENDED_KEY, type SilentFact } from './silentRuns.ts'
 import { isNews } from './wakeNews.ts'
 
 /**
- * What wakes a parent space's conversation, and what only rides along (the context diet, 1000x CONTEXT DIET).
+ * What wakes a parent space's conversation, and what is never said to it (the context diet, 1000x CONTEXT DIET).
  *
- * A wake starts a whole turn of the parent's: it reads its whole context again. Root's log on 2026-12-14 had 72 wakes
- * that told it nothing it could act on — "the run 35 finished its turn" for a run it had closed five hours before,
- * twice; "the run 36 finished its turn" four times in four minutes, each after it answered one of Root's own messages;
- * a report, and a minute later the same run's turn ending, as two wakes. The rules:
+ * A wake starts a whole turn of the parent's: it reads its whole context again. On 2026-12-17 Root was woken about 30
+ * times an hour, nearly always to hear "X reported (message #N)" beside message #N itself, and "the run 216 finished
+ * its turn" beside that run's report. The rules:
  *
  * 1. Never a run it closed, or one it did not start (`ofItsBudget`): a closed run does not count toward its limit and
  *    is not its business any more; a run deeper in its tree is the business of the conversation that started it.
- * 2. A turn's end alone is not news (`wakesAlone`). A wake needs something FOR it: a report or question sent to it,
- *    someone needed, a stall, a merge, a failed start, a watch's condition, a role fact. A finished turn, and a
- *    plain note in its thread, ride along with the next wake and wake nobody. A run that ended and never told its
- *    parent anything is said as that, and wakes it once (`silentRuns.ts`).
- * 3. Folded (`folded`, `WakeFold`): one line per happening in a wake (a report is not said again as its thread's
- *    message); the same line is not said again within `SAME_NEWS_MS`; and news waits for `QUIET_MS` with nothing new
- *    (at most `HOLD_MOST_MS` from the first) so a report and the turn's end that follows it go as one wake.
+ * 2. Never what it learns otherwise (`learnsOtherwise`): a message is shown to it by the message delivery, which also
+ *    wakes it at its prompt, and a turn that ended with a report is said by that report. What is left is what no
+ *    message says: someone needed, a stall, a run that ended with no word, a merge, a failed start, a watch's
+ *    condition, a role fact. A later wordless turn of a run that reported before rides along (`silentRuns.ts`).
+ * 3. Folded (`folded`, `WakeFold`): one line per happening in a wake; the same line is not said again within
+ *    `SAME_NEWS_MS`; and news waits for `QUIET_MS` with nothing new (at most `HOLD_MOST_MS` from the first), so what
+ *    comes close together goes as one wake, and a prompt answered meanwhile wakes nobody.
  * 4. Each line says what changed (the protocol's `parentDigest`, one line a fact): nothing here adds a line that
  *    sends it to read_orchestration for what happened.
+ *
+ * What a reference hour of sub-space events costs a parent is the scoreboard's (`dev/scoreboard/wakeLoad.ts`), with a
+ * budget that only goes down.
  *
  * Pure but for `WakeFold`, which keeps in memory what it held and said: a restart says the next wake whole.
  */
 
-/** How long news waits with nothing new before it is sent: a report and its turn's end arrive seconds apart. */
-export const QUIET_MS = 20_000
+/** How long news waits with nothing new before it is sent. */
+export const QUIET_MS = 60_000
 /** The longest news waits for quiet, from the first of it. */
-export const HOLD_MOST_MS = 60_000
+export const HOLD_MOST_MS = 2 * 60_000
 /** The same line said within this is said once. */
 export const SAME_NEWS_MS = 10 * 60_000
-/** A heartbeat says only a line no wake said in this long (in memory: a restart may say one again). */
-export const HEARD_MS = 24 * 60 * 60_000
 
 /** Rule 1: a run the parent started itself (depth 1) and has not closed. */
 export const ofItsBudget = (row: Pick<StartRow, 'id' | 'depth'>, closed: ReadonlySet<number>): boolean => row.depth <= 1 && !closed.has(row.id)
 
-/** A message's kind, as a thread's news carries it. */
-export type MessageKind = 'report' | 'question' | 'note'
-
 /**
- * Rule 2: whether one fact may wake the parent by itself. A turn's end (`run-finished` of a run that told its parent something, a `child-finished` that is
- * not a streak of `REPEAT_WAKES` turns, which says the conversation may be blocked) never; a thread's message only
- * when it is a report or a question; an echo never (`isNews`). Everything else the protocol says is its business.
+ * Rule 2: whether the parent learns this without a wake. A message (`child-report`, `thread-reply`) is delivered to it.
+ * A turn's end is said only as a run's wordless one (`silent`) or a streak with nothing new (`turns`): a turn that
+ * reported is said by its report.
  */
-export function wakesAlone(fact: DigestFact, key: string, kind?: MessageKind): boolean {
-  if (!isNews(fact) || ridesAlong(key)) return false
-  if (fact.kind === 'run-finished') return key.startsWith(SILENT_KEY)
-  if (fact.kind === 'child-finished') return key.startsWith('child-stuck:')
-  if (fact.kind === 'thread-reply') return kind === 'report' || kind === 'question'
-  return true
+export function learnsOtherwise(fact: SilentFact): boolean {
+  if (fact.kind === 'child-report' || fact.kind === 'thread-reply') return true
+  if (fact.kind === 'run-finished') return fact.silent === undefined
+  return fact.kind === 'child-finished' && fact.turns === undefined
 }
+
+/** Whether one fact wakes the parent by itself: any it does not learn otherwise, but a wordless turn's end that only rides along; an echo never (`isNews`). */
+export const wakesAlone = (fact: DigestFact, key: string): boolean => isNews(fact) && !learnsOtherwise(fact) && !key.startsWith(ENDED_KEY)
 
 /** What makes two facts the same line: everything the digest says of it, never when it was seen. */
 export const lineOf = (fact: DigestFact): string =>
   JSON.stringify([fact.kind, fact.start ?? null, fact.space?.map((one) => one.id) ?? null, fact.step?.id ?? null, fact.waits ?? null, fact.session ?? null, fact.message ?? null, fact.thread ?? null, fact.watch ?? null, fact.act ?? null, fact.turns ?? null, (fact as SilentFact).silent ?? null])
 
-/**
- * Rule 3, inside one wake: each happening once. A thread's message that is also a sub-space's report (the same
- * message) is said once, as the report; two facts that would be the same line are one.
- */
-export function folded<T extends { fact: DigestFact }>(items: readonly T[]): { kept: T[]; dropped: T[] } {
-  const reported = new Set(items.filter(({ fact }) => fact.kind === 'child-report' && fact.message !== undefined).map(({ fact }) => fact.message))
+/** Rule 3, inside one wake: two facts that would be the same line are one. */
+export function folded<T extends { fact: DigestFact }>(items: readonly T[]): T[] {
   const seen = new Set<string>()
-  const kept: T[] = []
-  const dropped: T[] = []
-  for (const item of items) {
-    const line = lineOf(item.fact)
-    if ((item.fact.kind === 'thread-reply' && reported.has(item.fact.message)) || seen.has(line)) dropped.push(item)
-    else {
-      seen.add(line)
-      kept.push(item)
-    }
-  }
-  return { kept, dropped }
+  return items.filter(({ fact }) => !seen.has(lineOf(fact)) && seen.add(lineOf(fact)))
 }
 
-/** One fact to weigh: its event's key, its message's kind for a thread's message, and whether a watch of its matched it. */
+/** One fact to weigh: its event's key, and whether a watch of its matched it. */
 export interface Weighed {
   fact: DigestFact
   key: string
-  kind?: MessageKind
   watch?: boolean
 }
 
 /**
- * Rules 2 and 3 over one look's facts: what was said lately left out, each happening once, and how many of them wake
- * the parent by themselves (a watch's condition always does). The watcher's `judged` and the replay of a real log
- * (test/wake-diet.test.ts) both weigh with this.
+ * Rules 2 and 3 over one look's facts: what it learns otherwise and what was said lately left out, each happening once,
+ * and how many of them wake the parent by themselves (a watch's condition always does). The watcher's `judged` and the
+ * replay of a real log (test/wake-diet.test.ts) both weigh with this.
  */
 export function weigh(items: readonly Weighed[], saidLately: (fact: DigestFact) => boolean = () => false): { facts: DigestFact[]; wakes: number } {
-  const marked = items.filter((one) => !saidLately(one.fact)).map((one) => ({ ...one, wakes: one.watch === true || wakesAlone(one.fact, one.key, one.kind) }))
-  const { kept } = folded(marked)
-  return { facts: kept.map((one) => one.fact), wakes: kept.filter((one) => one.wakes).length }
+  const kept = folded(items.filter((one) => (one.watch === true || !learnsOtherwise(one.fact)) && !saidLately(one.fact)))
+  return { facts: kept.map((one) => one.fact), wakes: kept.filter((one) => one.watch === true || wakesAlone(one.fact, one.key)).length }
 }
 
 /** What `WakeFold.gate` says: send now, or look again at `at`. */
@@ -130,23 +111,11 @@ export class WakeFold {
     return at !== undefined && now - at < SAME_NEWS_MS
   }
 
-  /**
-   * What a heartbeat may say: the facts no wake said in the last `HEARD_MS`. A finished turn stays standing while its
-   * session sits idle, so without this every heartbeat said it again, one every 30 minutes.
-   */
-  unheard(parent: number, facts: readonly DigestFact[], now: number): DigestFact[] {
-    const said = this.#said.get(parent)
-    return facts.filter((fact) => {
-      const at = said?.get(lineOf(fact))
-      return at === undefined || now - at >= HEARD_MS
-    })
-  }
-
   /** A wake was sent with these facts: what waited is let go, and its lines are kept as said. */
   sent(parent: number, facts: readonly DigestFact[], now: number): void {
     this.#pending.delete(parent)
     const said = this.#said.get(parent) ?? new Map<string, number>()
-    for (const [line, at] of said) if (now - at >= HEARD_MS) said.delete(line)
+    for (const [line, at] of said) if (now - at >= SAME_NEWS_MS) said.delete(line)
     for (const fact of facts) said.set(lineOf(fact), now)
     this.#said.set(parent, said)
   }
@@ -159,11 +128,10 @@ export class WakeFold {
 
 /**
  * Each event held up to THE rule (`concernsOf`): what concerns it becomes a fact of the next digest (a watch's with
- * its id and condition), what does not is kept as seen (`quiet`) — an echo, or not its business. A thread reply is a
- * fact, but never a wake by itself.
+ * its id and condition), what does not is kept as seen (`quiet`) — an echo, or not its business.
  */
 export function judged(
-  events: readonly { event: OrchestrationEvent; fact: DigestFact; kind?: MessageKind }[],
+  events: readonly { event: OrchestrationEvent; fact: DigestFact }[],
   business: OrchestratorBusiness,
   watches: readonly { id: string; when: OrchestratorWatch['when'] }[],
   saidLately: (fact: DigestFact) => boolean = () => false,
@@ -173,7 +141,7 @@ export function judged(
   const wakeKeys: string[] = []
   const quiet: string[] = []
   const firing: string[] = []
-  for (const { event, fact, kind } of events) {
+  for (const { event, fact } of events) {
     const one = concernsOf(event, business)
     said.push({ key: event.key, kind: event.kind, concerns: one.concerns, why: one.why })
     if (!one.concerns) {
@@ -183,9 +151,9 @@ export function judged(
     if (one.because === 'watch' && one.watch) firing.push(one.watch)
     const told = one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact
     wakeKeys.push(event.key)
-    items.push({ fact: told, key: event.key, ...(kind ? { kind } : {}), watch: one.because === 'watch' })
+    items.push({ fact: told, key: event.key, watch: one.because === 'watch' })
   }
-  /* Rules 2 and 3 (`wakeRules.ts`): only what is FOR it wakes; a line said lately is told but not said again; one line per happening. */
+  /* Rules 2 and 3 (`wakeRules.ts`): only what it does not learn otherwise; a line said lately is told but not said again; one line per happening. */
   const { facts, wakes } = weigh(items, saidLately)
   return { said, facts, wakeKeys, quiet, firing, wakes }
 }

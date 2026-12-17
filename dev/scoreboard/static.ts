@@ -13,8 +13,11 @@
  * - **Tokens sent to agents**: the host door's tool list and instructions every agent session is given
  *   (`test/fixtures/mcp-tool-list.json`, byte for byte what `tools/list` answers) at four bytes a token
  *   (`doorTokens`); and Root's context an hour the host's wakes cost, the recorded day of 2026-12-14 replayed through
- *   today's rules (`wakeReplay.ts`), at the 100x baseline's tokens a wake (`wakeTokensPerHour`); and the GitHub GraphQL
- *   points an idle hour with three projects costs the person (`githubReplay.ts`, `githubPointsPerHour`).
+ *   today's rules (`wakeReplay.ts`), at the 100x baseline's tokens a wake (`wakeTokensPerHour`); and the text those
+ *   wakes put into a parent's conversation in a reference hour of sub-space events, sent by the watcher itself
+ *   (`wakeLoad.ts`, `wakeLoadTokensPerHour`).
+ * - **GitHub**: the GraphQL points an idle hour with three projects costs the person (`githubReplay.ts`,
+ *   `githubPointsPerHour`).
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -23,6 +26,7 @@ import { join } from 'node:path'
 // @ts-expect-error a plain .mjs script, no types
 import { loadBudgets } from './budgets.mjs'
 import { githubHour } from './githubReplay.ts'
+import { wakeLoad } from './wakeLoad.ts'
 import { AFTER, DAY_LOGS, TOKENS_A_WAKE, logOf, wakesAnHour } from './wakeReplay.ts'
 
 const HOST = join(import.meta.dir, '..', '..')
@@ -114,6 +118,7 @@ export async function measure() {
     wakesPerHour: wakes / hours,
     wakeTokensPerHour: Math.round((wakes / hours) * TOKENS_A_WAKE),
     githubPointsPerHour: (await githubHour()).points,
+    wakeLoadTokensPerHour: (await wakeLoad()).tokens,
   }
 }
 

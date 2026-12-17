@@ -81,8 +81,7 @@ beforeEach(() => {
     step: async () => null,
     links: () => [],
     quietMs: 0,
-    threadNews: () => [],
-    reports: () => [],
+    reported: () => null,
     say: (_p, to, body) => {
       said.push({ to, body })
       return { ok: true, id: said.length }

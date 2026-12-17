@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { ORCHESTRATION, parentDigest, type DigestFact } from 'kehikot-module-protocol'
 
-import { HOLD_MOST_MS, QUIET_MS, SAME_NEWS_MS, WakeFold, folded, ofItsBudget, wakesAlone, weigh, type MessageKind } from '../server/agents/orchestrator/wakeRules.ts'
-import { AFTER, BEFORE, TOKENS_A_WAKE, keyOf, logOf, replay, type Log, type LoggedFact } from '../dev/scoreboard/wakeReplay.ts'
+import { ENDED_KEY, SILENT_KEY, type SilentFact } from '../server/agents/orchestrator/silentRuns.ts'
+import { HOLD_MOST_MS, QUIET_MS, SAME_NEWS_MS, WakeFold, folded, learnsOtherwise, ofItsBudget, wakesAlone, weigh } from '../server/agents/orchestrator/wakeRules.ts'
+import { wakeLoad } from '../dev/scoreboard/wakeLoad.ts'
+import { AFTER, BEFORE, TOKENS_A_WAKE, logOf, replay, type Log, type LoggedFact } from '../dev/scoreboard/wakeReplay.ts'
 
 /**
  * The context diet for parents' wakes (`wakeRules.ts`): each rule on its own, then a replay of Root's real log of
- * 2026-12-14 (wakes #100 to #136, test/fixtures/root-wakes-2026-12-14.json) through the old rules and the new.
+ * 2026-12-14 (wakes #100 to #136, test/fixtures/root-wakes-2026-12-14.json) through the old rules and the new, and the
+ * reference hour the scoreboard measures (`dev/scoreboard/wakeLoad.ts`).
  */
 
 const run = (start: string, space = 'code-health'): DigestFact => ({ kind: 'run-finished', start, space: [{ id: space, name: space }] })
@@ -22,22 +25,31 @@ describe('rule 1: never a run it closed, or one it did not start', () => {
   })
 })
 
-describe('rule 2: a turn’s end alone is not news', () => {
-  test('a run’s or a sub-space’s finished turn rides along; a streak that may be blocked wakes', () => {
-    expect(wakesAlone(run('36'), 'run-finished:36')).toBe(false)
-    expect(wakesAlone({ kind: 'child-finished', session: 's' }, 'child-finished:m:e')).toBe(false)
-    expect(wakesAlone({ kind: 'child-finished', session: 's', turns: 3 }, 'child-repeat:m:s:1')).toBe(false)
+const waits = (start: string): DigestFact => ({ kind: 'run-waits', start, waits: 'answer' })
+const silent = (start: string): SilentFact => ({ ...run(start), silent: 'ended' })
+
+describe('rule 2: never what it learns otherwise', () => {
+  test('a message is delivered to it, and a turn that reported is said by its report: neither is said, whatever it comes with', () => {
+    const echoes: [DigestFact, string][] = [
+      [report(1), 'child-report:1'],
+      [reply(7), 'thread-reply:7'],
+      [run('36'), `${ENDED_KEY}36`],
+      [{ kind: 'child-finished', session: 's' }, 'child-finished:m:e'],
+    ]
+    for (const [fact, key] of echoes) expect([fact.kind, learnsOtherwise(fact), wakesAlone(fact, key)]).toEqual([fact.kind, true, false])
+    const { facts, wakes } = weigh([...echoes.map(([fact, key]) => ({ fact, key })), { fact: waits('9'), key: 'run-waits:9:answer' }])
+    expect([facts, wakes]).toEqual([[waits('9')], 1])
+  })
+
+  test('a run that ended with no word wakes; a later such turn of it rides along; a streak that may be blocked wakes', () => {
+    expect(wakesAlone(silent('36'), `${SILENT_KEY}36`)).toBe(true)
+    expect(wakesAlone(silent('36'), `${ENDED_KEY}36`)).toBe(false)
+    expect(weigh([{ fact: silent('36'), key: `${ENDED_KEY}36` }])).toEqual({ facts: [silent('36')], wakes: 0 })
     expect(wakesAlone({ kind: 'child-finished', session: 's', turns: 5 }, 'child-stuck:m:s:1')).toBe(true)
   })
 
-  test('a message in its thread wakes when it is a report or a question; a note (a plain reply to its own message) rides along', () => {
-    const kinds: (MessageKind | undefined)[] = ['report', 'question', 'note', undefined]
-    expect(kinds.map((kind) => wakesAlone(reply(7), 'thread-reply:7', kind))).toEqual([true, true, false, false])
-  })
-
-  test('what is for it wakes: a report, someone needed, a stall, a merge, a failed start, a freed limit', () => {
+  test('what no message says wakes: someone needed, a stall, a merge, a failed start, a freed limit', () => {
     const facts: [DigestFact, string][] = [
-      [report(1), 'child-report:1'],
       [{ kind: 'run-waits', start: '1', waits: 'permission' }, 'run-waits:1:permission'],
       [{ kind: 'child-waits', space: [{ id: 'a' }] }, 'child-waits:m:e'],
       [{ kind: 'run-stalled', start: '1' }, 'run-stalled:1'],
@@ -51,16 +63,12 @@ describe('rule 2: a turn’s end alone is not news', () => {
 
   test('a watch’s condition wakes whatever its kind', () => {
     expect(weigh([{ fact: run('9'), key: 'watch:w1', watch: true }]).wakes).toBe(1)
-    expect(weigh([{ fact: run('9'), key: 'run-finished:9' }]).wakes).toBe(0)
   })
 })
 
 describe('rule 3: folded', () => {
-  test('a report is said once, not again as its thread’s message; the same line twice is one', () => {
-    const items = [{ fact: report(1723) }, { fact: reply(1723) }, { fact: run('36') }, { fact: run('36') }]
-    const { kept, dropped } = folded(items)
-    expect(kept.map((one) => one.fact.kind)).toEqual(['child-report', 'run-finished'])
-    expect(dropped).toHaveLength(2)
+  test('the same line twice is one', () => {
+    expect(folded([{ fact: waits('36') }, { fact: waits('36') }, { fact: waits('37') }]).map((one) => one.fact.start)).toEqual(['36', '37'])
   })
 
   test('the same line said within SAME_NEWS_MS is not said again; after it, it is', () => {
@@ -70,18 +78,18 @@ describe('rule 3: folded', () => {
     expect(fold.saidLately(2, run('35'), 1)).toBe(false) // another parent
     expect(fold.saidLately(1, run('36'), 1)).toBe(false)
     expect(fold.saidLately(1, run('35'), SAME_NEWS_MS)).toBe(false)
-    expect(weigh([{ fact: report(1), key: 'child-report:1' }, { fact: run('35'), key: 'run-finished:35' }], (fact) => fold.saidLately(1, fact, 1)).facts.map((one) => one.kind)).toEqual(['child-report'])
+    expect(weigh([{ fact: waits('1'), key: 'a' }, { fact: { ...run('35'), silent: 'ended' } as SilentFact, key: 'b' }], (fact) => fold.saidLately(1, fact, 1)).facts.map((one) => one.start)).toEqual(['1', '35'])
   })
 
   test('news waits QUIET_MS with nothing new; what comes meanwhile starts the wait again, never past HOLD_MOST_MS', () => {
     const fold = new WakeFold()
-    expect(fold.gate(1, ['child-report:1'], 0)).toEqual({ act: 'hold', at: QUIET_MS })
-    expect(fold.gate(1, ['child-report:1'], 5_000)).toEqual({ act: 'hold', at: QUIET_MS })
-    expect(fold.gate(1, ['child-report:1', 'run-finished:1'], 10_000)).toEqual({ act: 'hold', at: 10_000 + QUIET_MS })
-    expect(fold.gate(1, ['child-report:1', 'run-finished:1'], 10_000 + QUIET_MS)).toEqual({ act: 'send' })
+    expect(fold.gate(1, ['run-waits:1'], 0)).toEqual({ act: 'hold', at: QUIET_MS })
+    expect(fold.gate(1, ['run-waits:1'], 5_000)).toEqual({ act: 'hold', at: QUIET_MS })
+    expect(fold.gate(1, ['run-waits:1', 'run-stalled:2'], 10_000)).toEqual({ act: 'hold', at: 10_000 + QUIET_MS })
+    expect(fold.gate(1, ['run-waits:1', 'run-stalled:2'], 10_000 + QUIET_MS)).toEqual({ act: 'send' })
     const busy = new WakeFold()
     let at = 0
-    for (; at < HOLD_MOST_MS; at += 10_000) expect(busy.gate(1, [`k${at}`], at).act).toBe('hold')
+    for (; at < HOLD_MOST_MS; at += QUIET_MS / 2) expect(busy.gate(1, [`k${at}`], at).act).toBe('hold')
     expect(busy.gate(1, [`k${at}`], at)).toEqual({ act: 'send' })
   })
 
@@ -97,12 +105,27 @@ describe('rule 3: folded', () => {
 })
 
 describe('rule 4: every wake says what changed, one line per item', () => {
-  test('the digest has a line for each fact weighed, and a report is one line, not two', () => {
-    const { facts } = weigh([{ fact: report(1723), key: 'child-report:1723', kind: 'report' }, { fact: reply(1723), key: 'thread-reply:1723', kind: 'report' }, { fact: run('36'), key: 'run-finished:36' }])
+  test('the digest has a line for each fact weighed', () => {
+    const { facts } = weigh([{ fact: report(1723), key: 'child-report:1723' }, { fact: waits('36'), key: 'run-waits:36:answer' }])
     const body = parentDigest({ wake: 1, facts, budget: { atWork: 1, atWorkLimit: 10, startsLeft: 1, startsLimit: 12 }, open: { watches: 0, queued: 0 } })
-    const lines = body.split('\n').filter((line) => line.startsWith('- '))
-    expect(lines).toEqual(['- Claude s1 in your sub-space code-health reported (message #1723); read_messages to read it.', '- the run 36 in code-health finished its turn.'])
-    expect(body).toStartWith('⟦Sub-spaces · wake #1⟧ 2 things in your sub-spaces.')
+    expect(body.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(1)
+    expect(body).toStartWith('⟦Sub-spaces · wake #1⟧ 1 thing in your sub-spaces.')
+  })
+})
+
+/**
+ * The reference hour (`wakeLoad.ts`), measured on the watcher itself: ten runs reporting three times each, three
+ * questions, two permission prompts, and a conversation of the person's. The rules before 2026-12-17 sent 20
+ * wakes of 2,323 tokens for it, as many as its cap let through.
+ */
+describe('a parent’s reference hour', () => {
+  test('two wakes: the prompt that stayed, and the run that never said anything; no message is named in either', async () => {
+    const { wakes, tokens } = await wakeLoad()
+    console.log(`the reference hour: ${wakes.length} wakes, ${tokens} tokens`)
+    expect(wakes).toHaveLength(2)
+    expect(wakes[0]!.body).toContain('blocked on a permission prompt: “git push origin HEAD”')
+    expect(wakes[1]!.body).toContain('ended its turn without a report')
+    expect(wakes.map((one) => one.body).join('\n')).not.toMatch(/reported \(message|read_messages thread|finished its turn/)
   })
 })
 
@@ -119,13 +142,10 @@ describe('replay: Root’s wakes #100 to #136 of 2026-12-14', () => {
     expect(before).toHaveLength(37)
   })
 
-  test('the new rules: 21 wakes, 18 with something for Root and 3 heartbeats carrying what rode along', () => {
+  test('the new rules: only the freed limits, which no message says', () => {
     const saved = before.length - after.length
-    const hearts = after.filter((one) => one.heart)
-    console.log(`wakes #100–#136: ${before.length} before, ${after.length} after (${hearts.length} of them the heartbeat); ${saved} fewer, about ${((saved * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's at ${Math.round(TOKENS_A_WAKE / 1000)}k a wake`)
-    expect(after).toHaveLength(21)
-    expect(hearts).toHaveLength(3)
-    for (const wake of after.filter((one) => !one.heart)) expect(weigh(wake.facts.map((fact) => ({ fact, key: keyOf(fact), kind: 'report' }))).wakes).toBeGreaterThan(0)
+    console.log(`wakes #100–#136: ${before.length} before, ${after.length} after; ${saved} fewer, about ${((saved * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's at ${Math.round(TOKENS_A_WAKE / 1000)}k a wake`)
+    expect(new Set(after.flatMap((one) => one.facts.map((fact) => fact.kind)))).toEqual(new Set(['limit-freed']))
   })
 
   test('run 35, closed hours before, is never said; and no line is said twice', () => {
@@ -134,10 +154,9 @@ describe('replay: Root’s wakes #100 to #136 of 2026-12-14', () => {
     for (const wake of after) expect(new Set(wake.facts.map((fact) => JSON.stringify(fact))).size).toBe(wake.facts.length)
   })
 
-  test('nothing for Root is lost: every report, question and freed limit of the log is said', () => {
-    const forRoot = LOG.wakes.flatMap((one) => one.facts).filter((fact) => fact.kind === 'child-report' || fact.kind === 'limit-freed' || (fact.kind === 'thread-reply' && (fact.messageKind === 'report' || fact.messageKind === 'question')))
-    const said = new Set(after.flatMap((one) => one.facts.map((fact) => (fact.kind === 'limit-freed' ? 'limit' : fact.message))))
-    for (const fact of forRoot) expect(said.has(fact.kind === 'limit-freed' ? 'limit' : fact.message)).toBe(true)
+  test('nothing for Root is lost: every freed limit is said; every report and question reached it as its message', () => {
+    expect(LOG.wakes.flatMap((one) => one.facts).some((fact) => fact.kind === 'limit-freed')).toBe(true)
+    for (const fact of LOG.wakes.flatMap((one) => one.facts)) expect([fact.kind, fact.kind === 'limit-freed' || learnsOtherwise(fact)]).toEqual([fact.kind, true])
   })
 
   test('one pace for both: no wake comes within a minute of the one before', () => {
@@ -155,24 +174,9 @@ describe('replay: Root’s wakes #137 to #210 of 2026-12-14, the afternoon', () 
     expect(AFTERNOON.wakes.filter(only)).toHaveLength(37)
   })
 
-  test('a run that ends turn after turn with nothing for its parent (run 36, #208 to #210) wakes nobody', () => {
-    const at = (n: number) => AFTERNOON.wakes.find((one) => one.n === n)!.at
-    const then = after.filter((one) => one.at >= at(208) && one.at < at(210) + QUIET_MS + ORCHESTRATION.WAKE_EVERY_MS)
-    expect(then).toEqual([])
-  })
-
-  test('turns’ ends alone come at most with the heartbeat, every half hour or less often, one line each', () => {
-    const hearts = after.filter((one) => one.heart)
-    console.log(`wakes #137–#210: ${before.length} before, ${after.length} after (${hearts.length} of them the heartbeat); ${before.length - after.length} fewer, about ${(((before.length - after.length) * TOKENS_A_WAKE) / 1e6).toFixed(1)}M tokens of Root's`)
-    for (let n = 1; n < hearts.length; n += 1) expect(hearts[n]!.at - hearts[n - 1]!.at).toBeGreaterThanOrEqual(ORCHESTRATION.HEARTBEAT_MS)
-    for (const wake of after) expect(new Set(wake.facts.map((fact) => JSON.stringify(fact))).size).toBe(wake.facts.length)
-    expect(after.filter((one) => !one.heart && weigh(one.facts.map((fact) => ({ fact, key: keyOf(fact), kind: 'report' }))).wakes === 0)).toEqual([])
-  })
-
-  test('nothing for Root is lost: every report, question and freed limit of the log is said', () => {
-    const forRoot = AFTERNOON.wakes.flatMap((one) => one.facts).filter((fact) => fact.kind === 'child-report' || fact.kind === 'limit-freed' || (fact.kind === 'thread-reply' && (fact.messageKind === 'report' || fact.messageKind === 'question')))
-    const said = new Set(after.flatMap((one) => one.facts.map((fact) => (fact.kind === 'limit-freed' ? 'limit' : fact.message))))
-    for (const fact of forRoot) expect(said.has(fact.kind === 'limit-freed' ? 'limit' : fact.message)).toBe(true)
+  test('the new rules: the freed limit, and two conversations that went on and on with nothing said; nothing else', () => {
+    console.log(`wakes #137–#210: ${before.length} before, ${after.length} after`)
+    expect(after.map((one) => one.facts.map((fact) => [fact.kind, fact.turns ?? null]))).toEqual([[['limit-freed', null]], [['child-finished', 5]], [['child-finished', 5]]])
   })
 })
 
@@ -203,8 +207,7 @@ describe('replay: #885, a run told again and again after it was closed', () => {
     expect(replay(log, BEFORE)).toHaveLength(7)
   })
 
-  test('the new rules: one wake, the report; a closed run’s turn is never said', () => {
-    const after = replay(log, AFTER)
-    expect(after.map((one) => one.facts.map((fact) => fact.kind))).toEqual([['child-report']])
+  test('the new rules: none; the report is its own message', () => {
+    expect(replay(log, AFTER)).toEqual([])
   })
 })
