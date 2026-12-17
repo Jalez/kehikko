@@ -365,7 +365,7 @@ function RowAction(props: RowProps & { one: Checkout }) {
     case 'failed':
       return <RowFailed row={row} outcome={outcome} armed={props.armed} presses={rowPresses(row, shows, outcome)} onRetry={props.onRetry} onAnyway={props.onAnyway} />
     case 'update':
-      return <RowUpdate preview={props.preview} disabled={props.disabled} onUpdate={props.onUpdate} />
+      return <RowUpdate row={row} preview={props.preview} disabled={props.disabled} onUpdate={props.onUpdate} />
     case 'blocked':
       /* Behind, but not something this host will touch on its own. */
       return <p className="text-muted-foreground pt-1.5">Not updated automatically: {one.blocked}.</p>
@@ -470,15 +470,16 @@ export function RowPrevious({ row, armed, onAnyway }: Pick<RowProps, 'armed' | '
   )
 }
 
-function RowUpdate({ preview, disabled, onUpdate }: { preview: Preview | undefined; disabled: boolean; onUpdate(): void }) {
+function RowUpdate({ row, preview, disabled, onUpdate }: { row: Pick<UpdateRow, 'state' | 'live'>; preview: Preview | undefined; disabled: boolean; onUpdate(): void }) {
   return (
     <div className="flex items-end gap-2 pt-1.5">
       {/* Said before the press: there is no second button to decline. */}
       <p className={`flex-1 ${preview === 'restart' || preview === 'self' ? 'text-foreground' : 'text-muted-foreground'}`} data-testid="updates-preview">
-        {preview ? previewText(preview) : null}
+        {preview ? previewText(preview, row.live) : null}
       </p>
       <Button size="sm" className="h-6 shrink-0 px-2 text-xs" disabled={disabled} onClick={onUpdate}>
-        Update
+        {/* It goes by itself: the press is for not waiting. */}
+        {row.state === 'scheduled' ? 'Update now' : 'Update'}
       </Button>
     </div>
   )

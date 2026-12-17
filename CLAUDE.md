@@ -667,14 +667,15 @@
   `src/shared/autoUpdates.ts`; test the table there.
 - No check of its own: `AutoUpdates.found` is handed what the existing checks
   read (`GET /host/updates?fetch=1`, quiet or Check now, and the check beside a
-  start in `releaseWait.ts`). Never add a check or a timer for it.
+  start in `releaseWait.ts`). Never add a check for it; its one timer asks a
+  waiting module on this computer (below), never the network.
 - It applies through `updateModule` (the press's path: `update()`, install,
   build, restart rules), one at a time, with `progress` set so the menu and
   What's new show "Preparing…". Not running → now; running off screen → now
   (restarted); running on screen → when off screen (`moved`, from `act`) or at
-  the next start; `holdsShells` (its manifest says `holds: ['live-sessions']`,
-  protocol 2.33.0; `HELD_SESSIONS_BEFORE_2_33` only for copies that say nothing) or `keep` and running
-  → when it stops. Never: pinned containers, only releases needing a newer
+  the next start; `keep` and running → when it stops; `holdsShells` (its manifest
+  says `holds: ['live-sessions']`) and running → when none of its sessions is busy,
+  on screen or not, asked each minute (`liveSessions.ts`); untold is never idle. Never: pinned containers, only releases needing a newer
   Kehikot (`needsNewer`), a checkout somebody edits, a copy following `main`,
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
   No bundle yet, or a module that could not be stopped, is a WAIT (`waits`):

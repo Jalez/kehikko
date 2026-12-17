@@ -27,6 +27,7 @@ import { UnbuiltStarts } from './modules/unbuiltStarts.ts'
 import type { ModuleBook } from './modules/moduleBook.ts'
 import { pinSummary, pinsNeeded, pinUses } from './modules/pins.ts'
 import { readRegistrations, type Registration } from './modules/registrations.ts'
+import { liveSessions } from './modules/liveSessions.ts'
 import { foundIn, ReleaseWaits } from './modules/releaseWait.ts'
 import { HOLD_LOOK_MS, RestartHold, type RestartEnv } from './modules/restartHold.ts'
 import { holderLook } from './modules/restartHolder.ts'
@@ -427,6 +428,8 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
         busy: progress.has(id) || inHand.has(id) || releases.applying(id) || builds.busy(id),
       }
     },
+    /* Only its own process says which programs are its: not one it shares. */
+    live: (id) => liveSessions({ url: registered.get(id)?.url ?? null, pid: nursery.shares(id) ? null : nursery.pidOf(id) }),
     apply: (id) => because('auto-update puts a release in place', () => moduleUpdate.applyAutomatically(id)),
     changed: () => wakes.updatesChanged(),
     steppedBack: (_id, name, to) => tellSteppedBack(name, to),
