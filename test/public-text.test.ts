@@ -8,7 +8,7 @@ import { finder, spelledIn, type Wanted } from '../server/projects/publicNames.t
 import { publicTextDesk, TEXT_MOST, type PublicTextDeps } from '../server/projects/publicTextRoutes.ts'
 import type { Runner } from '../server/git/versions.ts'
 import { githubSlug, nearbyProjects, remoteIn, type LocalProject } from '../server/projects/nearbyProjects.ts'
-import { recordingSpawn, TrafficRecord } from '../server/base/traffic.ts'
+import { recordingFetch, recordingSpawn, TrafficRecord } from '../server/base/traffic.ts'
 
 /* Every name here is invented. Never put a real project's name in this file. */
 
@@ -220,6 +220,16 @@ describe('POST /host/public-text', () => {
     expect(record.read(0, 10).calls).toHaveLength(1)
     await set(HERE, run).named('open-tarn')
     await Bun.sleep(0)
+    expect(record.read(0, 10).calls).toHaveLength(1)
+  })
+
+  test('nor is a look at the public page', async () => {
+    const record = new TrafficRecord()
+    const recorded = recordingFetch(record, (async () => new Response(null)) as unknown as typeof fetch)
+    const openPage = async (slug: string) => (await recorded(`https://github.com/${slug}`, { method: 'HEAD' })).ok
+    await openPage('acme/elsewhere')
+    expect(record.read(0, 10).calls).toHaveLength(1)
+    expect(await set(HERE, silent, { openPage }).named('open-tarn')).toEqual([])
     expect(record.read(0, 10).calls).toHaveLength(1)
   })
 
