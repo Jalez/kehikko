@@ -45,7 +45,7 @@ export const CONNECT_SAYS = {
   testTitle: 'A test event from Kehikot',
   testBody: 'Pressed in Settings › Connected apps. If you can read this, the app’s events arrive here.',
   startsSwitch: 'May start a conversation when nobody is in the space',
-  startsDetail: 'Held to this project’s limits for space runs, and at most one start per item an hour.',
+  startsDetail: 'Within the project’s limits for space runs; one start per item an hour.',
   startTitle: (app: string, title: string) => `${app}: ${title}`,
   starting: (app: string) => `Nobody was in the space, so Kehikot started a conversation for ${app}’s event.`,
   notStarted: (why: string) => `Nobody is in the space, and no conversation was started: ${why}`,
@@ -53,5 +53,5 @@ export const CONNECT_SAYS = {
   startedLately: 'one was started for it within the hour.',
   overHour: (count: number, of: number) => `${count} of ${of} starts this hour are used (this project’s limits for space runs).`,
   overAtWork: (count: number, of: number) => `${count} of ${of} started conversations are at work (this project’s limits for space runs).`,
-  tokenOnce: 'Copy it now: Kehikot keeps only a fingerprint of it, and will not show it again.',
+  tokenOnce: 'Copy it now: Kehikot keeps only its fingerprint and will not show it again.',
 } as const
