@@ -211,12 +211,12 @@
       "unit": "KB",
       "source": "bench",
       "reading": "lazyGzipKb",
-      "max": 4,
+      "max": 2.29,
       "set": {
-        "value": 0,
-        "noise": 4,
+        "value": 2.19,
+        "noise": 0.1,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, main 009c65a0 (scoreboard gate 49897245280, and #981's runs): one entry chunk, no lazy chunk yet. 4 KB is room for #974's Connected apps page (2.19 KB) and the next; lowered to the real number and its noise once #974 is in (Root)"
+        "where": "CI ubuntu-24.04, #974's last scoreboard gate before it merged as 552f82a5: one lazy chunk, the Connected apps page. A chunk's size moves only with its code; 0.1 KB is the minifier's names shifting with the code around it"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -224,6 +224,11 @@
           "on": "2026-12-17",
           "max": 4,
           "why": "the first budget: main has no lazy chunk; room for #974's 2.19 KB page and the next (Root)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 2.29,
+          "why": "#974 is in: the Connected apps page's 2.19 KB and its noise (Root)"
         }
       ]
     },

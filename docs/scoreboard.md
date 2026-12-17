@@ -139,7 +139,7 @@ with the base the same, is merged (Root, 2026-12-16).
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip (the entry and its static imports) | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| The page’s lazy chunks, gzip (fetched when first opened) | 4 KB | 4 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s lazy chunks, gzip (fetched when first opened) | 2.29 KB | 4 → 2.29 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (all kept) | 0.298 ms | 0.319 → 0.298 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.018 ms | 0.021 → 0.018 | scoreboard gate (runner) | PERFORMANCE › Door calls |
