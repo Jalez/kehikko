@@ -25,7 +25,7 @@ export async function openDriver(binary, { width = 1400, height = 900, wheels = 
     }
     if (said.told) {
       if (said.told.what === 'ready') began(said.told)
-      told.push(said.told)
+      told.push({ ...said.told, at: Date.now() })
       return
     }
     const one = asked.get(said.id)
