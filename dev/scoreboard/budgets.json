@@ -593,6 +593,28 @@
       ]
     },
     {
+      "id": "github-points",
+      "name": "GitHub GraphQL points an idle hour costs the person (3 projects, replayed)",
+      "unit": "points/h",
+      "source": "static",
+      "reading": "githubPointsPerHour",
+      "max": 24,
+      "set": {
+        "value": 24,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/githubReplay.ts; the same hour cost 3,580 before"
+      },
+      "owner": "POLLING TO PUSH",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 24,
+          "why": "the first budget: 3,580 before conditional reads, remembered missing refs and one ask per merged branch"
+        }
+      ]
+    },
+    {
       "id": "ci-wall",
       "name": "CI running time (ci, push to main, median of 10; waiting for a runner left out)",
       "unit": "min",

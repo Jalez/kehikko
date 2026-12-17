@@ -13,6 +13,9 @@ import { loopHolds } from '../dev/perf/stats.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { usage } from '../dev/perf/procs.mjs'
 import { duplicateLines, largeFiles, measure, significant } from '../dev/scoreboard/static.ts'
+import { graphqlCost } from '../dev/scoreboard/githubCost.ts'
+import { listQuery, refsQuery } from '../server/trackers/github.ts'
+import type { Source } from '../server/trackers/sources.ts'
 
 /**
  * The scoreboard's budgets (`dev/scoreboard/budgets.json`, docs/scoreboard.md "Budgets: only down"): this checkout is
@@ -24,7 +27,7 @@ const budget = (over: Record<string, unknown> = {}) => ({ id: 'x', name: 'X', un
 const list = (budgets: unknown[], files: Record<string, number> = {}) => ({ fileLimitKb: 64, budgets, files })
 
 describe('this checkout', () => {
-  test('is within every budget it holds itself: file sizes, copies, UI violations allowed, tokens to agents', async () => {
+  test('is within every budget it holds itself: file sizes, copies, UI violations allowed, tokens to agents, GitHub points', async () => {
     const verdict = judge(loadBudgets(), 'static', await measure())
     expect(verdict.rows.filter((row: { verdict: string }) => row.verdict !== 'within').map((row: { id: string; value: number; max: number }) => `${row.id}: ${row.value} > ${row.max}`)).toEqual([])
     expect(verdict.rows.length).toBeGreaterThanOrEqual(5)
@@ -39,7 +42,7 @@ describe('this checkout', () => {
     const budgets = loadBudgets()
     expect(ratchet(budgets, budgets)).toEqual([])
     const readings = new Set(budgets.budgets.map((one: { reading: string }) => one.reading))
-    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'wakeLoadTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
+    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'wakeLoadTokensPerHour', 'githubPointsPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
   })
 })
 
@@ -232,5 +235,18 @@ describe('a start’s time over the runs', () => {
     expect(startTime([900, 910, 905])).toBe(900)
     expect(startTime([null, 700])).toBe(700)
     expect(startTime([])).toBe(null)
+  })
+})
+
+describe('what a GitHub query costs', () => {
+  const source = { tracker: 'github', host: 'github.com', repo: 'a/b' } as Source
+  const refs = (n: number) => graphqlCost(refsQuery(source, Array.from({ length: n }, (_, at) => at + 1)))
+
+  test('is what GitHub said of the host’s own queries on 2026-12-17, never under it and at most an eighth over', () => {
+    const since = graphqlCost(listQuery(source, { issues: null, pulls: null }, true, 10, true, { updatedFrom: '2026-12-17T10:00:00Z' }))
+    for (const [ours, theirs] of [[since, 15], [refs(1), 1], [refs(6), 8], [refs(33), 43], [refs(50), 65]] as const) {
+      expect(ours).toBeGreaterThanOrEqual(theirs)
+      expect(ours).toBeLessThanOrEqual(Math.ceil(theirs * 1.125))
+    }
   })
 })
