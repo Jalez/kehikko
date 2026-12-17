@@ -40,10 +40,11 @@ const TIER_WORDS = {
   screens: 'the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`), never on the Mac',
 } as const
 
-/** The document: Gherkin, one block per feature. */
+/**
+ * The document: Gherkin, one block per feature. It states no total of them all: two changes that each add a scenario
+ * merge without a conflict, and the total of neither is right then. The use-cases check prints the count.
+ */
 export function render(features: readonly DeclaredFeature[]): string {
-  const scenarios = features.flatMap((one) => one.scenarios)
-  const cases = scenarios.reduce((sum, one) => sum + (one.examples?.rows.length ?? 1), 0)
   const out: string[] = [
     '# How Kehikot behaves',
     '',
@@ -54,8 +55,8 @@ export function render(features: readonly DeclaredFeature[]): string {
     'host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three',
     'deep, with the same steps — one rule at every depth.',
     '',
-    `${scenarios.length} behaviours, ${cases} tests. \`bun run verify\` runs them (with the type check, the unit tests and the`,
-    'storage check) and keeps this file up to date.',
+    '`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to',
+    'date.',
     '',
   ]
   for (const feature of features) {
