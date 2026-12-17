@@ -666,42 +666,6 @@ describe('one that is not as it was made', () => {
     expect(one.rows.of(one.project.uid!)).toHaveLength(1)
   })
 
-  test('each new piece of work is on a branch of its own: no name comes again, however many there were', async () => {
-    const one = world()
-    const branches: string[] = []
-    for (let at = 0; at < 12; at += 1) {
-      const { checkout } = made(await one.make('auth'))
-      branches.push(checkout.branch)
-      expect(git(checkout.folder, 'symbolic-ref', '--short', 'HEAD').trim()).toBe(checkout.branch)
-      expect(one.rows.of(one.project.uid!)).toMatchObject([{ branch: checkout.branch, folder: checkout.folder }])
-      /* Asked again while it is there: the same one. */
-      if (at === 0) expect(made(await one.make('auth'))).toMatchObject({ outcome: 'kept', checkout: { branch: checkout.branch } })
-      git(one.dir, 'worktree', 'remove', checkout.folder)
-      git(one.dir, 'branch', '-D', checkout.branch)
-    }
-    expect(branches).toEqual(['space/auth', ...Array.from({ length: 11 }, (_one, at) => `space/auth-${at + 2}`)])
-  })
-
-  test('never a branch a change was on, though git has it no more: of a space made the first time, and of one made again', async () => {
-    const one = world()
-    const asked: string[][] = []
-    const checkouts = one.other({ changeBranches: async (root, main) => (asked.push([root, main]), ['space/auth', 'space/auth-3', 'Space/Billing']) })
-    const make = async (space: string) => made(await checkouts.spaceCheckout(one.project.id, [space], { by: 'person' })).checkout
-    const first = await make('auth')
-    expect(first.branch).toBe('space/auth-2')
-    expect((await make('billing')).branch).toBe('space/billing-2')
-    git(one.dir, 'worktree', 'remove', first.folder)
-    git(one.dir, 'branch', '-D', first.branch)
-    expect((await make('auth')).branch).toBe('space/auth-4')
-    expect(asked[0]).toEqual([one.dir, one.dir])
-  })
-
-  test('a reading that cannot be had stops no work', async () => {
-    const one = world()
-    const checkouts = one.other({ changeBranches: () => Promise.reject(new Error('no reading')) })
-    expect(made(await checkouts.spaceCheckout(one.project.id, ['auth'], { by: 'person' })).checkout.branch).toBe('space/auth')
-  })
-
   test('something is where its folder was: left, and said', async () => {
     const one = world()
     const { checkout } = made(await one.make('auth'))

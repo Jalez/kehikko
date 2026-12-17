@@ -405,7 +405,7 @@ const spaceCheckouts = new SpaceCheckouts({
   projectById: (id) => projectById(db, id),
   home: homedir(),
   log: (line) => console.log(line),
-  changeBranches: (root, main) => branchesOfChanges(trackers.rowsHeld(root), main, spawnRunner),
+  changeBranches: async (root, main) => (await trackers.ready(root), branchesOfChanges(trackers.rowsHeld(root), main, spawnRunner)),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
   /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */

@@ -93,10 +93,15 @@ const hold = (slug, change) => {
 hold('methods', (epic) => ({ ...epic, refs: ['gh#14'], partRefs: { [login[1]]: ['gh#12', 'gh#13'] } }))
 hold('results', (epic) => ({ ...epic, refs: ['gh#15'] }))
 /* Their own, as the page has them made: one each, beside the repository. */
+const remote = (url) => git(join(scratch.root, 'project-a'), 'remote', 'set-url', 'origin', url)
 for (const space of [['methods'], login, ['results']]) {
+  /* gh#15 is opened from this worktree, so it is not there while the worktree is made: a branch that already has a
+     change is not taken. The reading is loaded once, so till then the repository is another one's. */
+  if (space[0] === 'results') remote('git@github.com:a/not-yet.git')
   const { result } = await send('POST', '/host/spaces/checkout', { project: project.id, space })
   expect(result.outcome === 'made' && result.checkout.folder === join(scratch.root, 'project-a-worktrees.noindex', space.join('--')), `a worktree of ${space.join('/')} is made beside the repository (${JSON.stringify(result)})`)
 }
+remote('git@github.com:a/b.git')
 /* Reads by itself: a git write by the host would show as a changed file of the repository. */
 const stamp = () => git(join(scratch.root, 'project-a'), 'worktree', 'list', '--porcelain') + git(join(scratch.root, 'project-a'), 'for-each-ref')
 const before = stamp()
