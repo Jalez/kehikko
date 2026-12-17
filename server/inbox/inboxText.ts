@@ -4,6 +4,7 @@ import { nodeAt } from 'kehikot-module-protocol'
 import type { ActivityRow, Namer } from '../../src/shared/activity.ts'
 import { placeWords } from '../../src/shared/activity.ts'
 import { clearedWords, keyText } from '../../src/shared/clearing.ts'
+import { answeredBySaid } from '../../src/shared/conversationPrompt.ts'
 import { isMuted, moduleSaid } from '../../src/shared/hostIds.ts'
 import {
   STATE_WORDS,
@@ -91,7 +92,7 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number, now
     ...(entry.named ? { event: { ...entry.named } } : {}),
     /* Protocol 2.120.0: the question's words only; it is answered in its conversation, and no choices are offered anywhere. */
     ...(entry.question && entry.state === 'attention' ? { question: entry.question.text } : {}),
-    ...(entry.answered && isAnswered(entry) ? { answered: true } : {}),
+    ...(entry.answered && isAnswered(entry) ? { answered: answeredBySaid(entry.answered) } : {}),
     entered: entry.entered,
     ...(entry.quiet ? { quiet: quietWords(entry, now)! } : {}),
     ...(isMuted(entry, muted) ? { muted: true } : {}),
@@ -165,7 +166,7 @@ function entryLine(entry: Entry, names: Namer, now: number, here: string | null,
 /** An item's question (protocol 2.55.0), in words: the person answers it, never an agent — since 2.120.0 in its conversation. No choices. */
 function questionWords(entry: Entry): string {
   if (!entry.question || entry.state !== 'attention') return ''
-  return ` — asks the person ${quoted(entry.question.text)}` + (isAnswered(entry) ? ' — the person answered it' : '')
+  return ` — asks the person ${quoted(entry.question.text)}` + (entry.answered && isAnswered(entry) ? ` — ${answeredBySaid(entry.answered)}` : '')
 }
 
 /** `read_inbox`: the whole inbox as a person sees it, in words. */

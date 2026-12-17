@@ -262,7 +262,7 @@ export interface FrameOrder {
   page: string
   kehikko: number
   module: string
-  do: 'look' | 'reload'
+  do: 'look' | 'reload' | 'spare'
   /** Who the container says reloaded it, and why. */
   by: string
   reason: string

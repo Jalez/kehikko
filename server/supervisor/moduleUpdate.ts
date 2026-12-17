@@ -70,7 +70,7 @@ export interface ModuleUpdateDeps {
   /** The last sweep, or null when nothing was swept yet. */
   sweeper: { readonly seen: Promise<Viewed> | null }
   wakes: { registryChanged(): void; updatesChanged(): void }
-  readonly auto: Pick<AutoUpdates, 'pending' | 'landed'>
+  readonly auto: Pick<AutoUpdates, 'pending' | 'landed' | 'mayRestart'>
   readonly releases: Pick<ReleaseWaits, 'waiting' | 'applying' | 'apply' | 'hold'>
   readonly builds: Pick<ModuleBuilds, 'owes' | 'stopped'>
   sweep(): Promise<Viewed>
@@ -104,10 +104,20 @@ async function isRunning(deps: Pick<ModuleUpdateDeps, 'nursery' | 'startable'>, 
 /** What an automatic update came to, from what the update itself says. */
 function appliedFrom(done: { checkout: Reading; module: ModuleOutcome; waits?: Updated['waits'] }): Applied {
   /* Nothing moved: a wait, never an update made. */
-  if (done.waits) return done.waits.for === 'bundle' ? { ok: 'waits', until: 'bundle', again: done.waits.again } : { ok: 'waits', until: 'stopped' }
+  if (done.waits) return done.waits.for === 'bundle' ? { ok: 'waits', until: 'bundle', again: done.waits.again } : { ok: 'waits', until: done.waits.for === 'use' ? 'use' : 'stopped' }
   /* Moved, but it did not come back on the new code: said on its container; the next check finds nothing to retry. */
   if (done.module.ran === 'failed') return { ok: false, why: done.module.why }
   return { ok: true, checkout: done.checkout }
+}
+
+/** Whether nothing answers at a module's address any more, asked for a few seconds. */
+async function wentAway(registration: Registration): Promise<boolean> {
+  const until = Date.now() + ENDS_ITSELF_WITHIN_MS
+  while (Date.now() < until) {
+    if (!(await look(registration)).reached) return true
+    await new Promise((wake) => setTimeout(wake, 300))
+  }
+  return false
 }
 
 /** How an update's job ends, from what it came to. */
@@ -191,6 +201,8 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
             outcome = running ? { ran: 'stale', why: can.why } : { ran: 'idle' }
             return
           }
+          /* Its download can take a minute, and the person may have begun a turn or typed in its page since. */
+          if (!pressed && how?.swap && !(await deps.auto.mayRestart(id))) return 'later'
           /* Said BEFORE the module is stopped, so the cover is up when its page
              loses its server and not a moment after. A registration that says
              `keep` is refused without anything being stopped, so it is not said. */
@@ -282,7 +294,6 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     }
   }
 
-  /** Whether nothing answers at a module's address any more, asked for a few seconds. */
   /** A refused stop of a module that went away by itself after all, its folder changed under it. */
   async function endedByItself(outcome: ModuleOutcome, held: boolean, can: { ok: boolean }, registration: Registration | null): Promise<boolean> {
     return !held && outcome.ran === 'stale' && can.ok && registration !== null && (await wentAway(registration))
@@ -298,15 +309,6 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     if (!how?.swap) return undefined
     deps.releases.hold(id, 'the update that was pressed')
     return 'hold'
-  }
-
-  async function wentAway(registration: Registration): Promise<boolean> {
-    const until = Date.now() + ENDS_ITSELF_WITHIN_MS
-    while (Date.now() < until) {
-      if (!(await look(registration)).reached) return true
-      await new Promise((wake) => setTimeout(wake, 300))
-    }
-    return false
   }
 
   /**

@@ -1,5 +1,6 @@
-import { LIMITS, oneLine } from 'kehikot-module-protocol'
+import { LIMITS } from 'kehikot-module-protocol'
 
+import { permissionAsked, type Blocked } from '../../../src/shared/conversationPrompt.ts'
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import type { StartRow } from '../agentStarts.ts'
 
@@ -14,26 +15,7 @@ import type { StartRow } from '../agentStarts.ts'
  * Pure, so the watcher, the door and the tests read it the same way.
  */
 
-/** What a run is blocked on: the tool its program asked to use, and the command or path when the module said it. */
-export interface Blocked {
-  tool: string | null
-  command: string | null
-}
-
-/** The most of a command said back: one line, so a long one does not crowd out the rest of a wake. */
-export const BLOCKED_COMMAND_MOST = 160
-
-/* The kit's words ("waiting for your permission to use <tool>[: <command>]"), and the older "permission" ones a module may say. */
-const PERMISSION = /waiting for (?:your |the person[’']s )?permission(?: to (?:use|run) ([^:·]+?))?(?::\s*([^·]+?))?\s*(?:·|$)/i
-
-/** What a run's words say it is blocked on, or null when they name no permission prompt. */
-export function permissionAsked(text: string | null | undefined): Blocked | null {
-  const found = PERMISSION.exec(oneLine(text ?? '', 2_000))
-  if (!found) return null
-  const tool = oneLine(found[1] ?? '', 60) || null
-  const command = oneLine(found[2] ?? '', BLOCKED_COMMAND_MOST) || null
-  return { tool, command }
-}
+export { BLOCKED_COMMAND_MOST, permissionAsked, type Blocked } from '../../../src/shared/conversationPrompt.ts'
 
 /** Whether an Inbox entry is the run's own: its module, and its conversation by the id its module reported. */
 export const isRunEntry = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): boolean => {
@@ -61,6 +43,10 @@ export function blockedSaid(blocked: Blocked): string {
 /** What a parent can do about a blocked run: nothing itself. */
 export const BLOCKED_TODO =
   'Only the person can answer it: they answer the prompt in that conversation (Go to it, in their Inbox), or change the permission mode for runs that spaces start in that agent module’s settings. Starting it again stalls the same way.'
+
+/** Beside it in `read_orchestration`, which is asked for; a wake stays short. */
+export const BLOCKED_GO =
+  'No message answers it. If they ask to be taken there: jump with inbox: { module, id } of its line in read_inbox, not to its space, which may open on another conversation.'
 
 /* The protocol's digest line for a run that waits for the person's permission (`parentDigest`, `WAITS_WORDS.permission`). */
 const DIGEST_PERMISSION = /^(- the run (\S+) in .*?) waits for the person’s permission, which you cannot give; said once\.$/

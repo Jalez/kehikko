@@ -19,8 +19,8 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type HereA
 import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
-import { fetchLink, fetchLog, postWent } from '@/host/inboxClient.ts'
-import { captured, focusWhenReleased, goesToConversation, waitForLanding } from '@/host/goToIt.ts'
+import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
+import { entriesIn, goToQuestion, tellArrived } from './goArrived.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
@@ -59,34 +59,6 @@ import { useAfters, useAftersElsewhere } from '@/app/useAfters.ts'
  *
  * Moved as it was; every effect keeps its place among the page's.
  */
-
-/**
- * What telling a module its item was gone to is, once the host is there. Go to it on a module's question
- * (protocol 2.120.0, `host/goToIt.ts`): what of its conversation is open is captured NOW, at the press; the
- * page is asked to land on the question, and the container gets the keyboard once the key that pressed is
- * let go. The captured entries are cleared only when the page landed (or, a module before 2.120.0, said
- * nothing); a go that did not reach it clears none. Any other item: the module is told, as before.
- */
-/** The page's open entries of a project: the open project's, or another's it holds. */
-function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: { id: number }; entries: readonly Entry[] }[] }, project: number, open: number | null): readonly Entry[] {
-  if (project === open) return inbox.open
-  return inbox.others.find((one) => one.project.id === project)?.entries ?? []
-}
-
-function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null): () => void {
-  if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
-  const keys = captured(entries, entry)
-  /* How long to wait, and what silence means, follows the page's protocol (`waitForLanding`). */
-  const protocol = registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol
-  return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went), undefined, undefined, undefined, protocol)
-    if (!presses.opened(entry.module, entry.id, landing)) {
-      landing.cancel()
-      return
-    }
-    focusWhenReleased(() => void presses.focus(entry.module))
-  }
-}
 
 export interface InboxRecordInputs {
   registry: RegistryView | null
@@ -288,6 +260,7 @@ export function useInboxRecord({
    * short, or the item named no place (its place is unknown, and nothing is
    * opened), a line says so (`WentTo`).
    */
+  const sayRef = useRef<(text: string) => void>(() => undefined)
   const placeGo = useGoToPlace({
     here: goHere(projectId, about, open?.key ?? null),
     targetOf: (project) => goTarget(project, canvases, projectId === project ? held : null),
@@ -305,7 +278,7 @@ export function useInboxRecord({
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
     arrived: (entry, later, project) => {
-      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, registry)
+      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, registry, (text) => sayRef.current(text))
       if (later) window.setTimeout(() => whenShownRef.current(tell), 300)
       else tell()
     },
@@ -329,6 +302,7 @@ export function useInboxRecord({
       })
     },
   })
+  sayRef.current = placeGo.say
   const goToEntry = useCallback(
     (entry: Entry, project: number | null = projectId, _how: { place?: boolean } = {}) => {
       if (project === null) return
@@ -543,7 +517,7 @@ export function useInboxWiring({
     focusInbox()
     presses.inbox(inboxModule.id, { kind: 'next', rev: inbox.rev, next })
   }
-  useInboxGo({ inboxModule, placedHere: inboxPlacedHere, projectId, rev: inbox.rev, presses, focusInbox, setInboxOpen, nextToldRef })
+  useInboxGo({ inboxModule, placedHere: inboxPlacedHere, projectId, rev: inbox.rev, presses, focusInbox, setInboxOpen, nextToldRef, toConversation: (line) => goToQuestion(entriesIn(inbox, line.project, projectId), line, (entry) => goToEntry(entry, line.project)) })
   /* Alt+Shift+N. By `code`, so the Option key's dead keys on a Mac do not
      matter; not in a text field. The host keeps the chord; the Inbox module
      goes to the item (`chordGoes`). The desktop app's menu item does the same
