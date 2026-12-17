@@ -22,6 +22,7 @@ import { OUTSIDE, OUTSIDE_BODY, OUTSIDE_LIMIT_SAID } from '../../src/shared/outs
 
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
+import { writersTo } from './endedSessions.ts'
 import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
@@ -536,7 +537,9 @@ export function messageDesk(given: MessageDeps) {
       const asked = messageMineParams.safeParse(params ?? {})
       if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.mine: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
       const read = messages.mine(project, module, { limit: asked.data.limit, ...(asked.data.since !== undefined ? { since: asked.data.since } : {}) })
-      return { ok: true, data: messageMineResult.parse({ ...read, ended: deps.ended?.(project, messages.writersTo(project, module)) ?? [] }) }
+      /* Every message was just read: not read again for who wrote them. */
+      const whole = asked.data.since === undefined && read.messages.length < asked.data.limit
+      return { ok: true, data: messageMineResult.parse({ ...read, ended: deps.ended?.(project, writersTo(module, whole ? read.messages : messages.mine(project, module, { limit: LIMITS.MESSAGES_KEPT }).messages)) ?? [] }) }
     }
     const asked = messagePostParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.post: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }

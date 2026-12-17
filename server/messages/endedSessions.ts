@@ -1,4 +1,4 @@
-import { LIMITS } from 'kehikot-module-protocol'
+import { LIMITS, type AgentMessage } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../src/shared/inbox.ts'
 
@@ -23,6 +23,12 @@ export function endedOf(entries: readonly Entry[], writers: readonly { module: s
     const at = when.get(keyOf(one.module, one.session))
     return at ? [{ ...one, at: new Date(at).toISOString() }] : []
   })
+}
+
+/** The agent sessions that wrote to a module, once each, from all its messages. */
+export function writersTo(module: string, messages: readonly AgentMessage[]): { module: string; session: string }[] {
+  const wrote = messages.filter((one) => one.to.module === module && one.from.session)
+  return [...new Map(wrote.map((one) => [keyOf(one.from.module, one.from.session!), { module: one.from.module, session: one.from.session! }])).values()]
 }
 
 const keyOf = (module: string, session: string): string => `${module}\u0000${session}`
