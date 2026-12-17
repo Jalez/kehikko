@@ -241,16 +241,16 @@
     },
     {
       "id": "message-read",
-      "name": "A project’s messages read by a module (all kept)",
+      "name": "A project’s messages read by a module (120 of them)",
       "unit": "ms",
       "source": "bench",
       "reading": "messageReadMs",
-      "max": 0.298,
+      "max": 0.285,
       "set": {
-        "value": 0.268,
-        "noise": 0.03,
+        "value": 0.256,
+        "noise": 0.029,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts with a yardstick of each call's own shape: the median of 120 measurements of one commit on 40 runners of seven kinds of CPU (run 49986604312), which ranged 0.243–0.271 ms"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -263,21 +263,26 @@
           "on": "2026-12-17",
           "max": 0.298,
           "why": "read in the runner's speed: one commit's raw time ranged 0.16–0.39 ms over a day of runs, which 25 % could not hold (main 0.332 against 0.319 with nothing changed)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 0.285,
+          "why": "held to a yardstick of its own shape: one commit's worst reading of 120 is 6 % over the middle"
         }
       ]
     },
     {
       "id": "message-unread",
-      "name": "A project’s unread messages, asked by a module",
+      "name": "A project’s unread messages, asked by a module (120 of them)",
       "unit": "ms",
       "source": "bench",
       "reading": "messageUnreadMs",
       "max": 0.154,
       "set": {
-        "value": 0.14,
-        "noise": 0.014,
+        "value": 0.144,
+        "noise": 0.01,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts with a yardstick of each call's own shape: the median of 120 measurements of one commit on 40 runners of seven kinds of CPU (run 49986604312), which ranged 0.139–0.149 ms"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -299,12 +304,12 @@
       "unit": "ms",
       "source": "bench",
       "reading": "statusRepeatMs",
-      "max": 0.018,
+      "max": 0.012,
       "set": {
-        "value": 0.015,
-        "noise": 0.003,
+        "value": 0.0105,
+        "noise": 0.0015,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts in the runner's speed (each round ÷ a host-free SQLite read, × 0.3 ms), main's code in 3 gate runs of #981 (49930200693, 49930205935, 49930203903) whose raw read ranged 0.21–0.34 ms; noise 10 %, the spread left after the yardstick is ±5 %"
+        "where": "CI ubuntu-24.04, dev/perf/door-answers-bench.ts with a yardstick of each call's own shape: the median of 120 measurements of one commit on 40 runners of seven kinds of CPU (run 49986604312), which ranged 0.0103–0.0109 ms"
       },
       "owner": "PERFORMANCE › Door calls",
       "history": [
@@ -317,6 +322,11 @@
           "on": "2026-12-17",
           "max": 0.018,
           "why": "read in the runner's speed, as the other answers"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 0.012,
+          "why": "held to a yardstick of its own shape: one commit's worst reading of 120 is 4 % over the middle"
         }
       ]
     },

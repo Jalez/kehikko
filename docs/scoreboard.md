@@ -109,9 +109,10 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
   imports statically, with their CSS and assets, read from Vite's manifest (`dev/perf/firstLoad.mjs`). A chunk only an
   `import()` reaches, a settings page say, is fetched when first opened: it counts in `lazyGzipKb`, not the first load.
   The answers' times (`messageReadMs`, `messageUnreadMs`, `statusRepeatMs`) are in the runner's speed: each round is
-  timed beside a fixed SQLite read that runs no host code and the ratio is scaled to the reference runner
-  (`dev/perf/door-answers-bench.ts`). Raw, one commit ranged 0.16–0.39 ms over a day of gate runs, more than any
-  budget's noise; the raw numbers are kept beside (`…RawMs`, `calibrationMs`).
+  timed between two rounds of fixed work of the call's own shape that runs no host code, a wide SQLite read or an answer
+  written as text, and the ratio is scaled to the reference runner (`dev/perf/door-answers-bench.ts`). Of its own shape,
+  because GitHub's CPUs differ in kind: beside one SQLite read for all, 15 of 120 measurements of one commit were over
+  a budget; beside these, none. The raw numbers are kept beside (`…RawMs`, `rowsYardMs`, `textYardMs`).
   A start's time is the fastest of the runs: noise on a shared runner only adds time, and now and then the host
   notices one module ~400 ms late, which flipped a median (#940). A change that slows every start still shows.
 - **Held on main** (`scoreboard-gate.yml`, after each push and each night): CI's running time, read from GitHub: the
@@ -146,9 +147,9 @@ gate's 1 KB.)
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | The page’s lazy chunks, gzip (fetched when first opened) | 2.29 KB | 4 → 2.29 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| A project’s messages read by a module (all kept) | 0.298 ms | 0.319 → 0.298 | scoreboard gate (runner) | PERFORMANCE › Door calls |
-| A project’s unread messages, asked by a module | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
-| An answer asked again with nothing new (steps.status, 50 steps) | 0.018 ms | 0.021 → 0.018 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| A project’s messages read by a module (120 of them) | 0.285 ms | 0.319 → 0.298 → 0.285 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| A project’s unread messages, asked by a module (120 of them) | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| An answer asked again with nothing new (steps.status, 50 steps) | 0.012 ms | 0.021 → 0.018 → 0.012 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
