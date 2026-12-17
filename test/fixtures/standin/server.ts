@@ -102,7 +102,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
   html.dark body { background: oklch(0.145 0 0); color: oklch(0.985 0 0) }
   #list { height: 120px; overflow: auto; border: 1px solid GrayText; margin: 6px }
   #list div { height: 24px }
-  ${long === 'list' ? '#list { height: calc(100vh - 90px) }' : long === 'page' ? '#list { height: auto; overflow: visible }' : ''}
+  ${long === 'list' ? '#list { position: fixed; inset: 0; height: auto; margin: 0 }' : long === 'page' ? '#list { height: auto; overflow: visible }' : ''}
 </style></head><body>
 <div style="padding:6px"><input id="field" placeholder="type here" autocomplete="off"> <button id="press">press</button>
 <span id="pressed">0</span> <span id="greeted">not greeted</span>${jump ? ' <button id="jump">jump</button> <span id="jumped"></span>' : ''}${activity ? ' <button id="report">report</button>' : ''}${starts ? ' <button id="start">start</button> <span id="asked"></span>' : ''}${inbox ? ' <span id="inbox"></span>' : ''}${cover ? ' <span id="standing">up</span> <span id="served">0</span> <span id="cover"></span>' : ''}</div>
