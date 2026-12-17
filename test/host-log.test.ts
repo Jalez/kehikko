@@ -226,28 +226,28 @@ describe('the page’s side', () => {
 
   test('every batch outlives the page, and one the browser will not take so is posted all the same', async () => {
     const g = globalThis as Record<string, unknown>
-    const had = { window: g.window, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), fetch: globalThis.fetch }
-    const beacons: string[] = []
+    const had = { window: g.window, fetch: globalThis.fetch }
     const posts: string[] = []
     let takes = true
-    const keep = async (into: string[], url: string, body: Blob) => into.push(`${url} ${body.type} ${await body.text()}`)
     try {
       g.window = {}
-      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { sendBeacon: (url: string, body: Blob) => (takes && void keep(beacons, url, body), takes) } })
-      globalThis.fetch = (async (url: string, init: RequestInit) => (await keep(posts, url, init.body as Blob), new Response('{}'))) as unknown as typeof fetch
+      globalThis.fetch = (async (url: string, init: RequestInit) => {
+        posts.push(`${url} ${init.body} ${init.keepalive ? 'outlives the page' : 'ordinary'}`)
+        if (init.keepalive && !takes) throw new TypeError('too much is out with keepalive')
+        return new Response('{}')
+      }) as unknown as typeof fetch
       const lines: PageLine[] = [{ at: 1, level: 'info', area: 'page', message: 'a decision' }]
-      const said = `/host/log application/json ${JSON.stringify({ lines })}`
+      const said = `/host/log ${JSON.stringify({ lines })}`
       postToHost(lines)
       await Bun.sleep(0)
-      expect([beacons, posts]).toEqual([[said], []])
+      expect(posts.splice(0)).toEqual([`${said} outlives the page`])
       takes = false
       postToHost(lines)
       await Bun.sleep(0)
-      expect([beacons, posts]).toEqual([[said], [said]])
+      expect(posts).toEqual([`${said} outlives the page`, `${said} ordinary`])
     } finally {
       if (had.window === undefined) delete g.window
       else g.window = had.window
-      if (had.navigator) Object.defineProperty(globalThis, 'navigator', had.navigator)
       globalThis.fetch = had.fetch
     }
   })

@@ -22,7 +22,7 @@ import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '.
  * ## Batched
  *
  * Lines wait in `buffer` and go together: every `FLUSH_MS`, at `BATCH_LINES`,
- * and on `pagehide`. Every batch outlives the page (`sendBeacon`), not only the
+ * and on `pagehide`. Every batch outlives the page (`keepalive`), not only the
  * one sent as it goes: a batch already out when the page reloaded was dropped,
  * and WebKit said so as an error in the console (gh#1034). The buffer
  * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A post
@@ -44,12 +44,19 @@ export interface PageLine {
 
 type Post = (lines: PageLine[]) => void
 
-/** Posts a batch so that it outlives the page. A browser takes 64 KiB of those at once, and says no past it: then it goes as a post of this page's. */
+/**
+ * Posts a batch so that it outlives the page. A browser refuses `keepalive` past 64 KiB out at once: what it
+ * refuses goes as an ordinary post. By `fetch`, never `sendBeacon`: the host takes a write only with the
+ * page's nonce, which `launchSession.ts` puts on every `fetch`.
+ */
 export const postToHost: Post = (lines) => {
   /* Only a page has a host to tell; outside one (a test) the lines are dropped. */
   if (typeof window === 'undefined') return
-  const body = new Blob([JSON.stringify({ lines })], { type: 'application/json' })
-  if (!navigator.sendBeacon('/host/log', body)) void fetch('/host/log', { method: 'POST', body }).catch(() => null)
+  const send = (keepalive: boolean) =>
+    fetch('/host/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines }), keepalive })
+  void send(true)
+    .catch(() => send(false))
+    .catch(() => null)
 }
 
 let buffer: PageLine[] = []
