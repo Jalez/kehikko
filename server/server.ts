@@ -29,7 +29,7 @@ import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { existsSync, writeFileSync } from 'node:fs'
-import { AGENT_DELIVERY, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, LIMITS, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, NEWS_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_TASKS, CONTENT_HOST, installsSkills, JOURNEYS_MODULE, moduleFolder, PACKAGE_VERSION, PROTOCOL, SERVER_ASK_PATH, NEWS_PATH, TRAFFIC_HOST_BY, WELL_KNOWN } from 'kehikot-module-protocol'
 import type { PartsEdit } from '../src/shared/parts.ts'
 import { undeclaredLine } from '../src/shared/grants.ts'
 import { answerCall } from './answers/answers.ts'
@@ -152,6 +152,7 @@ import { PersonGrants } from './settings/personGrants.ts'
 import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
 import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
+import { sessionTag, tokenCaller } from './messages/tokenCaller.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
@@ -2373,6 +2374,7 @@ const moduleProxy = new ModuleProxy({
     return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
+  caller: (token) => tokenCaller(db, token, receivedFrom.nameOf!),
   ownHeaders: () => LAUNCH.doorHeaders(), httpDoor: (id) => lastPresences.get(id)?.module?.mcp?.transport !== 'sse', // agents' door streams end here (doorStreams.ts)
 })
 
@@ -2766,8 +2768,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       /* Who is asking, for the record of traffic: a session its place token names is that module's, in that place. */
       const place = here ? placeSaid(here) : null
       if (here?.via === 'token' && here.module) {
-        tag(request, { by: here.module, via: 'process', caller: { kind: 'session', name: `${receivedFrom.nameOf!(here.module)} session${place ? ` on ${place}` : ''}`.slice(0, LIMITS.TRAFFIC_CALLER), how: 'token', ...(place ? { place } : {}) } })
+        tag(request, sessionTag(here.module, place, receivedFrom.nameOf!))
       } else if (place) tag(request, { place })
+      /* A list reads no place: its token names the session all the same (`tokenCaller.ts`). */
+      else if (listing) tag(request, tokenCaller(db, token, receivedFrom.nameOf!) ?? {})
       /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
       const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
       return { here, unrecorded, settled: settled === true, readsOnly, placeToken: token }
