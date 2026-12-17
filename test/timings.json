@@ -514,7 +514,6 @@
     "test/stored-doors.test.ts": 3,
     "test/sub-space-chain.test.ts": 270,
     "test/subspace-report-wake.test.ts": 35,
-    "test/subspace-wake-news.test.ts": 43,
     "test/supervisor-boot.test.ts": 5,
     "test/supervisor-core.test.ts": 15,
     "test/supervisor-plain.test.ts": 771,
