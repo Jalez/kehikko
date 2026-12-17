@@ -25,8 +25,8 @@ import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '.
  * and on `pagehide`. Every batch outlives the page (`keepalive`), not only the
  * one sent as it goes: a batch already out when the page reloaded was dropped,
  * and WebKit said so as an error in the console (gh#1034). The buffer
- * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A post
- * that fails is not retried and logs nothing: a log about the log would loop.
+ * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A batch
+ * no post gets through is gone and logs nothing: a log about the log would loop.
  */
 
 export const FLUSH_MS = 3_000
