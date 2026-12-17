@@ -1,6 +1,16 @@
 import type { Database } from 'bun:sqlite'
+import { LIMITS, messageWithdrawParams, messageWithdrawResult } from 'kehikot-module-protocol'
 
-import type { SessionKey } from './agentMessages.ts'
+import { sessionIdOf, type SessionKey } from './agentMessages.ts'
+import { issuerOf, type Here } from './doorPlaces.ts'
+
+/** What an answer needs of the desk (`MessageDeps` in `messageRoutes.ts`), spelled here so neither file imports the other. */
+interface Desk {
+  db: Database
+  resolve(token: string): Promise<{ here: Here | null }>
+  changed(project: number, whom?: readonly never[]): void
+}
+type Asked = { ok: true; data: unknown } | { ok: false; refused: 'project'; error: string } | { ok: false; reason: 'failed'; error: string }
 
 /**
  * `messages.withdraw` (protocol 2.194.0, Jalez/kehikko#1066): a module takes back its own notices to one session that
@@ -38,4 +48,18 @@ export function withdrawNotices(db: Database, project: number, module: string, t
     }
   })()
   return { withdrawn, gone }
+}
+
+/** `messages.withdraw`, from a module's server whose pass and grant were held already: its notices to the session `token` names. */
+export async function withdrawAnswer(desk: Desk, says: { noSession: string; noPlace: string }, module: string, params: unknown): Promise<Asked> {
+  const asked = messageWithdrawParams.safeParse(params ?? {})
+  if (!asked.success) return { ok: false, reason: 'failed', error: `messages.withdraw: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`.slice(0, LIMITS.REASON) }
+  const { token, ids } = asked.data
+  if (!issuerOf(desk.db, token)) return { ok: false, refused: 'project', error: says.noSession }
+  const { here } = await desk.resolve(token).catch(() => ({ here: null }))
+  if (!here || here.via !== 'token' || !here.module) return { ok: false, reason: 'failed', error: says.noPlace }
+  const { withdrawn, gone } = withdrawNotices(desk.db, here.project.id, module, { module: here.module, session: sessionIdOf(here.conversation, token) }, ids)
+  /* Pages read the list again; there is nothing to deliver, so nobody is knocked on. */
+  if (gone) desk.changed(here.project.id, [])
+  return { ok: true, data: messageWithdrawResult.parse({ withdrawn }) }
 }
