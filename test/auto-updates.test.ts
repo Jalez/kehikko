@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
+import { inUse, LEFT_ALONE_MS, pageSays, together, type PageSays, type SpareFacts } from '../src/shared/pageSpare.ts'
 import { settingsRoute } from '../server/settings/agentSettings.ts'
 import { AutoUpdates, readAutoUpdates, writeAutoUpdates, type Applied, type Facts } from '../server/modules/autoUpdates.ts'
 import type { Checkout } from '../server/modules/updatePlaces.ts'
@@ -204,7 +205,7 @@ const reading = (id: string, over: Partial<ModuleRelease> = {}, more: Partial<Ch
   ...more,
 })
 
-function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: string) => Applied = () => ({ ok: true, checkout: null }), live?: (id: string) => Live | null) {
+function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: string) => Applied = () => ({ ok: true, checkout: null }), live?: (id: string) => Live | null, page?: (id: string) => PageSays | null) {
   let on = true
   let now = NOW
   const facts = new Map<string, Facts>()
@@ -224,6 +225,7 @@ function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: strin
     },
     changed: () => (changes += 1),
     ...(live ? { live: async (id: string) => live(id) } : {}),
+    ...(page ? { page: async (id: string) => page(id) } : {}),
     log: () => {},
     now: () => now,
   })
@@ -716,5 +718,88 @@ describe('what a restart of a module would end (liveSessions)', () => {
 
   test('anything else is no answer', () => {
     for (const wrong of [null, [], 'x', {}, { sessions: 1 }, { sessions: 1, busy: 2 }, { sessions: -1, busy: 0 }, { sessions: '1', busy: 0 }]) expect(heldIn(wrong)).toBeNull()
+  })
+})
+
+describe('a module on screen: whether its page may be loaded again', () => {
+  const idle: SpareFacts = { framed: true, focused: false, used: true, greeted: true, large: false, running: false, sinceMs: LEFT_ALONE_MS, away: false, unsaved: false }
+
+  test('one window’s word', () => {
+    expect(pageSays(idle)).toBe('spare')
+    expect(pageSays({ ...idle, framed: false, focused: true, unsaved: null })).toBe('spare')
+    for (const over of [{ focused: true }, { large: true }, { running: true }]) {
+      expect(pageSays({ ...idle, ...over, away: true })).toBe('in-use')
+    }
+    expect(pageSays({ ...idle, sinceMs: LEFT_ALONE_MS - 1 })).toBe('in-use')
+    expect(inUse({ ...idle, sinceMs: 0, away: true })).toBe(false)
+    /* Used, and it does not say: never taken for nothing. Not used, or never drawn: nothing to lose. */
+    expect(pageSays({ ...idle, unsaved: null })).toBe('unsaved')
+    expect(pageSays({ ...idle, used: false, sinceMs: null, unsaved: null })).toBe('spare')
+    expect(pageSays({ ...idle, greeted: false, unsaved: null })).toBe('spare')
+    expect(pageSays({ ...idle, used: false, sinceMs: null, unsaved: true })).toBe('unsaved')
+  })
+
+  test('every window’s word together: one that does not answer has it in use', () => {
+    expect(together(['spare', 'spare'])).toBe('spare')
+    expect(together(['spare', null])).toBe('in-use')
+    expect(together(['unsaved', 'spare'])).toBe('unsaved')
+    expect(together(['unsaved', 'in-use'])).toBe('in-use')
+  })
+
+  test('a window that fails to answer keeps the update waiting, and it goes off screen as before', async () => {
+    const h = harness({ a: { running: true, onScreen: true } }, undefined, undefined, () => {
+      throw new Error('gone')
+    })
+    await h.auto.found([reading('a')])
+    expect(h.applied).toEqual([])
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'off-screen' })
+    h.set('a', { onScreen: false })
+    await h.auto.moved()
+    expect(h.applied).toEqual(['a'])
+    await h.auto.turned(false)
+  })
+
+  test('what a page waits for reaches the page of the app', () => {
+    const wait = { until: 'off-screen', target: 'v1.6.0', detail: null, page: 'in-use' } as const
+    expect(autoToldSchema.parse({ on: true, waiting: { a: wait }, updated: [] }).waiting.a).toMatchObject(wait)
+  })
+})
+
+describe('asked again once the new version is ready', () => {
+  test('a module may be restarted when it is not running, off screen, spare, or has no busy session', async () => {
+    let page: PageSays = 'spare'
+    let live: Live | null = { sessions: 1, busy: 0 }
+    const h = harness({ a: { running: true, onScreen: true }, s: { running: true, onScreen: true, holdsShells: true } }, undefined, () => live, () => page)
+    expect(await h.auto.mayRestart('a')).toBe(true)
+    expect(await h.auto.mayRestart('s')).toBe(true)
+    page = 'in-use'
+    live = { sessions: 1, busy: 1 }
+    expect(await h.auto.mayRestart('a')).toBe(false)
+    expect(await h.auto.mayRestart('s')).toBe(false)
+    live = null
+    expect(await h.auto.mayRestart('s')).toBe(false)
+    h.set('a', { onScreen: false })
+    h.set('s', { running: false })
+    expect(await h.auto.mayRestart('a')).toBe(true)
+    expect(await h.auto.mayRestart('s')).toBe(true)
+  })
+
+  test('one that came into use meanwhile waits for that, and goes at a later look', async () => {
+    let page: PageSays = 'spare'
+    let first = true
+    const h: ReturnType<typeof harness> = harness({ a: { running: true, onScreen: true } }, () => {
+      if (!first) return { ok: true, checkout: null }
+      first = false
+      page = 'in-use'
+      return { ok: 'waits', until: 'use' }
+    }, undefined, () => page)
+    await h.auto.found([reading('a')])
+    expect(h.auto.said().updated).toEqual([])
+    expect(h.auto.waiting('a')).toMatchObject({ until: 'off-screen' })
+    page = 'spare'
+    await h.auto.look()
+    expect(h.applied).toEqual(['a', 'a'])
+    expect(h.auto.waiting('a')).toBeNull()
+    await h.auto.turned(false)
   })
 })
