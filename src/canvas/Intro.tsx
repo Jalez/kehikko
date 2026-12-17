@@ -8,6 +8,7 @@ import { CANVAS_ROWS, COLUMNS } from '@/shared/fit.ts'
 import { BUILT_IN_LAYOUTS } from '@/shared/layouts.ts'
 import { MODULE_SCOPES } from 'kehikot-module-protocol'
 import { SCOPE_NAMES } from '@/shared/scope.ts'
+import { Art } from './Art.tsx'
 import { KehikkoMark } from './Mark.tsx'
 import { IntroModal, type ModalSlide } from './IntroModal.tsx'
 
@@ -38,21 +39,6 @@ export interface IntroSlide {
   title: string
   body: string
   art: () => ReactNode
-}
-
-/** The picture's frame: a rounded panel in the muted colour, the drawing inside it. A module's picture uses it too (`ModuleArt.tsx`). */
-export function Art({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <svg
-      viewBox="0 0 320 150"
-      className="intro-art bg-muted/40 h-36 w-full rounded-md border sm:h-40"
-      role="img"
-      aria-label={label}
-      data-intro-picture=""
-    >
-      {children}
-    </svg>
-  )
 }
 
 const box = 'fill-card stroke-border'

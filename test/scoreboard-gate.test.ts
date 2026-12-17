@@ -93,6 +93,7 @@ describe('judge', () => {
     const base = readings(results([run()], 552 * 1024))
     const head = readings(results([run()], 552.5 * 1024, 2.25 * 1024))
     expect(head.lazyGzipKb).toBe(2.25)
+    expect(head.pageTotalGzipKb).toBe(554.75)
     expect(judge(base, head, gatesOf(scoreboard)).worse).toBe(0)
   })
 
