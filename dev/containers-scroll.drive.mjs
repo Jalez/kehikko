@@ -153,6 +153,7 @@ const standing = () => {
 
 /** At its end, a page that cannot scroll on leaves the canvas where it is, and the next turn back is its own. */
 async function edges(page, label) {
+  const tookIt = (from, to) => page.told.slice(from, to).filter((one) => one.what === 'scroll').map((one) => `${one.main ? 'the host' : one.origin} ${one.node} to ${Math.round(one.top)}`).join(', ') || 'nothing scrolled'
   say(`  ${label}`)
   for (const one of (await framesOf(page)).filter((two) => two.shown)) {
     const box = await page.within(one.origin, boxOf)
@@ -161,12 +162,15 @@ async function edges(page, label) {
     const canvas = () => page.evaluate(() => document.querySelector('[data-canvas]').scrollTop)
     const was = await canvas()
     await rest(60)
+    const first = page.told.length
     await page.wheel(x, y, 120)
     await rest(400)
     const moved = (await canvas()) - was
+    const second = page.told.length
     await page.wheel(x, y, -120)
     const back = await until(null, async () => (await page.within(one.origin, standsAt)) < end, 800)
-    const wrong = [moved ? `the canvas moved ${moved} px` : null, back ? null : 'the turn back scrolled nothing'].filter(Boolean)
+    const wrong = [moved ? `the canvas moved ${moved} px` : null, back ? null : `the turn back scrolled nothing (down: ${tookIt(first, second)}; back: ${tookIt(second)})`,
+      page.told.slice(first).some((two) => two.what === 'scroll' && two.main && two.node === 'document') ? 'the host document bounced' : null].filter(Boolean)
     say(`    ${wrong.length ? `FAIL ${one.id}: ${wrong.join('; ')}` : `ok   ${one.id}`}`)
     if (wrong.length) failures.push(`${label}: ${one.id}: ${wrong.join('; ')}`)
   }
