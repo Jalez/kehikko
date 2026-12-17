@@ -21,8 +21,7 @@ import { join } from 'node:path'
 
 import { BUNDLE_FORMAT, BUNDLE_FORMAT_VERSION, bundleArchiveName, bundleRunScript, checksumLine, sha256, unpackBundle, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
-import { readProfile } from '../../server/base/cpuProfile.ts'
-import { compactStack } from '../../server/base/perfSummary.ts'
+import type { CpuProfile } from '../../server/base/cpuProfile.ts'
 import { bundleServe } from '../fixtures/bundle-serve.mjs'
 import { freePort, owns, stopInside } from '../scratch-host.mjs'
 import { said, summary } from './stats.mjs'
@@ -67,7 +66,7 @@ function bundleOf(one: { id: string; name: string }, version: string): Uint8Arra
   const manifest = {
     kind: 'kehikot.module', protocol: 2, id: one.id, name: one.name, version, dataVersion: 1, summary: `${one.name}, made for a bench.`, tags: [], guidance: `${one.name} does nothing.`,
     entry: '/app', modes: [{ id: one.id.split('.').pop(), label: one.name, scope: 'epic' }], extensions: { emits: [], consumes: [] }, reacts: [], partless: 'It is made for a bench.',
-    declares: { protocol: '>=2 <3', uses: [], storage: true, prompt: false }, health: '/healthz', mcp: { url: '/mcp' },
+    declares: { protocol: '>=2 <3', uses: [], storage: true, prompt: false }, health: '/healthz',
   }
   const base = { id: one.id, version, commit: sha256(`${one.id}${version}`).slice(0, 40), entry: 'serve.ts' }
   const files: TarFile[] = [{ path: 'serve.ts', data: bytes(bundleServe(manifest, one.name)) }, { path: 'run.sh', data: bytes(bundleRunScript(base)), executable: true }, ...filler]
@@ -246,10 +245,31 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
   }
 }
 
-/** What ran during one hold: the profile's samples in it, by the stack's end in the host's own code. */
-function during(profile: string, heard: Heard, hold: Hold): string[] {
-  const read = readProfile(JSON.parse(readFileSync(profile, 'utf8')), checkouts.after)
-  return read.during ? compactStack(read.during(hold.from - heard.profileFrom, hold.to - heard.profileFrom)) : []
+/** What ran during one hold: the profile's samples in it, by the function that ran and the host's own code that called it. */
+function during(file: string, profileFrom: number, hold: Hold): string[] {
+  const profile = JSON.parse(readFileSync(file, 'utf8')) as CpuProfile
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]))
+  const parent = new Map(profile.nodes.flatMap((node) => (node.children ?? []).map((child) => [child, node.id] as const)))
+  const own = (id: number): string => {
+    for (let one: number | undefined = id; one !== undefined; one = parent.get(one)) {
+      const frame = nodes.get(one)!.callFrame
+      if (frame.url && /\/server\//.test(frame.url)) return `${frame.functionName || '(anonymous)'} ${frame.url.replace(/^.*\/server\//, 'server/')}:${frame.lineNumber + 1}`
+    }
+    return '(no code of the host)'
+  }
+  const count = new Map<string, number>()
+  let clock = 0
+  let samples = 0
+  profile.samples?.forEach((id, n) => {
+    clock += (profile.timeDeltas?.[n] ?? 0) / 1000
+    const when = profileFrom + clock
+    if (when < hold.from || when > hold.to) return
+    const name = nodes.get(id)!.callFrame.functionName || '(anonymous)'
+    samples += 1
+    const key = `${name} ← ${own(id)}`
+    count.set(key, (count.get(key) ?? 0) + 1)
+  })
+  return [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([key, hits]) => `${Math.round((100 * hits) / samples)}% ${key}`)
 }
 
 /* ---------- the runs, one of each in turn ---------- */
@@ -264,6 +284,7 @@ for (let n = 1; n <= RUNS; n += 1)
     for (const hold of worst) {
       const started = one.spawns.filter((each) => each.at >= hold.from && each.at <= hold.to)
       log(`    ${Math.round(hold.ms)} ms: ${started.length} programs started in it, ${Math.round(started.reduce((sum, each) => sum + each.ms, 0))} ms spent starting them`)
+      if (PROFILE) for (const line of during(join(OUT, `${which}-${n}.cpuprofile`), one.profileFrom, hold)) log(`        ${line}`)
     }
   }
 
