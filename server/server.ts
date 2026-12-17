@@ -1625,7 +1625,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
   retiredOffers: () => retiredOffers,
-  agentUninstalls: () => agentUninstalls,
+  agentUninstalls: () => agentUninstalls, connectedApp: (item, text) => connect.answer(item, text),
 })
 
 /*
@@ -1912,7 +1912,7 @@ inbox.onTurnEnded = (project, module, session) => {
   planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
-const connect = connectWiring({ db, inbox, inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { liveIn: (project, space) => orchestration.liveIn(project, space), never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
+const connect = connectWiring({ db, inbox, nameOf: (module) => spokenName(module), inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { liveIn: (project, space) => orchestration.liveIn(project, space), never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
    no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
    does not change after it is sent. Shared: never change what this returns. */

@@ -1,12 +1,13 @@
 import type { RouteRow } from '../../../src/shared/connect.ts'
+import { CONNECT_ENV } from '../../connect/connectApp.ts'
 import { pathSaid, type RouteEdit } from '../../connect/routing.ts'
 import type { Answer, Door } from '../door.ts'
 import { doorTool } from '../tool.ts'
 
 /**
  * Connected apps at the door (`docs/kehikot-connector.md` §3): what each sends and where it goes, and one edit of a
- * route through the writer the page uses (`editRoutes`). No answer here holds a key or its fingerprint; a new key and
- * a revoke are the person's, on the page.
+ * route through the writer the page uses (`editRoutes`), and an app connected with its key written to its env file
+ * (`connectApp`). No answer here holds a key or its fingerprint; a new key and a revoke are the person's.
  */
 
 const none: Answer = { text: 'This host has no connected apps to answer about.', failed: true }
@@ -65,3 +66,42 @@ export const setConnectionRoute = doorTool({
     return { text: `${changed ? 'Set' : 'Nothing to change'}: ${app.name}, ${kind}, in ${project}: ${now}.`, failed: false }
   },
 })
+
+export const connectAppTool = doorTool({
+  name: 'connect_app',
+  schema: {
+    description:
+      'Connect an app of this conversation’s project, when the person asked for it. Its URL and key are written to its env file; the key is never shown: do not read it out. The person’s Inbox says you did, with Revoke.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'What the person calls the app.' },
+        kinds: {
+          type: 'array',
+          description: 'What it sends, as bug.runtime.',
+          items: {
+            type: 'object',
+            properties: { kind: { type: 'string' }, summary: { type: 'string' }, severity: { type: 'string', enum: ['needs-you', 'fyi'] } },
+            required: ['kind', 'summary'],
+          },
+        },
+        envFile: { type: 'string', description: 'In the project, ignored by git, as .env.local.' },
+      },
+      required: ['name', 'kinds', 'envFile'],
+    },
+    annotations: { title: 'Connect an app', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  run: ({ door }, args) => connectAt(door, args),
+})
+
+async function connectAt(door: Door, args: Record<string, unknown>): Promise<Answer> {
+  if (!door.connections) return none
+  const here = door.here
+  if (!here) return { text: 'Kehikot does not know which project this conversation is in: name its place with set_my_place first. Nothing was connected.', failed: true }
+  const done = await door.connections.connect(here.project, args, here.via === 'token' ? here.module : null)
+  if (!done.ok) return { text: done.why, failed: true }
+  return {
+    text: `Connected ${done.app.name} (${done.app.id}) to ${here.project.name}. ${CONNECT_ENV.url} and ${CONNECT_ENV.key} are in ${done.file}: the app reads them there; do not print them. Set where each kind goes with set_connection_route. The person’s Inbox says you connected it, with Revoke.`,
+    failed: false,
+  }
+}

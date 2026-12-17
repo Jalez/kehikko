@@ -153,7 +153,7 @@ gate's 1 KB.)
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
-| Tokens every agent session is given by the host door | 39613 tokens | 39654 → 39613 | test (every PR) | 1000x CONTEXT DIET |
+| Tokens every agent session is given by the host door | 39551 tokens | 39654 → 39613 → 39551 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 2214294 tokens/h | 2214294 | test (every PR) | 1000x CONTEXT DIET |
 | CI running time (ci, push to main, median of 10; waiting for a runner left out) | 11.88 min | 17.05 → 11.88 | CI wall (main) | GREEN MAIN |
 

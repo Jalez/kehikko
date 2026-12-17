@@ -18,6 +18,7 @@ import {
 } from '../../src/shared/connect.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import type { ConnectItem, ConnectStore } from './connectStore.ts'
+import { madeItems } from './madeByAgents.ts'
 import { editRoutes, pathSaid } from './routing.ts'
 import { spaceNow, type TreeNode } from './spaceNow.ts'
 
@@ -220,10 +221,7 @@ export function sayList(deps: DeliverDeps, project: number): void {
   const root = deps.projects().find((one) => one.id === project)?.path
   const tree = root ? deps.tree(root) : null
   const items = deps.store.items(project).map((item) => (item.space && tree ? { ...item, space: spaceNow(tree, item.space) } : item))
-  deps.report(
-    project,
-    inboxItems(items, (id) => names.get(id) ?? id),
-  )
+  deps.report(project, [...madeItems(deps.store, project), ...inboxItems(items, (id) => names.get(id) ?? id)])
 }
 
 /** Where one event goes in its project: a space, or unplaced (null), and what is done there. */

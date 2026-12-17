@@ -1,6 +1,6 @@
 # kehikot-connector — any app connected in one conversation (design)
 
-**Status: approved. §2 (routes) and the two routing tools of §3 are built; `connect_app` and the skill are next (§5).**
+**Status: approved. §2 (routes) and §3 (the door's tools, `connect_app` with them) are built; the skill is next (§5).**
 It replaces hand-built PRs per app. The receiving side (#974) stays as it is.
 
 The idea in one line: **the app sends what happened, Kehikot decides where it goes.** A skill wires the smallest
@@ -66,6 +66,12 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
   the page. Spaces must be in the app's project.
 - `connect_app` (§1.3). The new app lands in the Inbox as *"«name» was connected by an agent: Revoke"*, so the
   person always sees it.
+  - **As built** (`server/connect/connectApp.ts`): it writes `KEHIKOT_CONNECT_URL` and `KEHIKOT_CONNECT_KEY` at the end
+    of the env file, and connects to the conversation's own project only. Everything that can refuse is checked before
+    there is a key, and an app whose key could not be written is taken back. The file must be named like an env file,
+    be a plain file (no link) inside the project by its real path, and be ignored by git. An app of the same name in
+    the project, or a file that already holds a key, is refused: a new key is the person's. The Inbox line has Revoke
+    and Keep it (`server/connect/madeByAgents.ts`).
 - **The same rules as `set_tracker_source`:**
   - work a parent started is refused all three acts (settings are the person's);
   - **rotate and revoke stay the person's**, on the page;

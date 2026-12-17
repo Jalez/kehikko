@@ -8,7 +8,8 @@ import { listProjects } from '../projects/projects.ts'
 import { readSpaces } from '../projects/spacesFile.ts'
 import type { Desk } from '../base/routes.ts'
 import { connectDesk } from './connectRoutes.ts'
-import type { DeliverDeps, Starter } from './deliver.ts'
+import { answerMade, connectApp, type AppConnected, type ConnectAppAsk, type ConnectAppDeps } from './connectApp.ts'
+import type { Starter } from './deliver.ts'
 import { ConnectStore } from './connectStore.ts'
 import { editRoutes, shown, type RouteEdit, type RouteEdited } from './routing.ts'
 
@@ -22,6 +23,8 @@ export interface ConnectWiring {
   address(): string
   /** Starting a conversation in a space nobody is in, for an app the person allowed to. */
   starter: Starter
+  /** A module's name as a person reads it, for who connected an app. */
+  nameOf(module: string): string | null
 }
 
 /** Connected apps as the host's own door answers about them: never a key. */
@@ -30,11 +33,14 @@ export interface ConnectDoor {
   list(): (Omit<ConnectedAppShown, 'projects' | 'spaces'> & { projects: string[] })[]
   /** One route edited for an agent (`editRoutes`); a start turned on is refused while the person's rule is never. */
   route(edit: RouteEdit): (Extract<RouteEdited, { ok: true }> & { project: string }) | { ok: false; why: string }
+  /** An app connected to the caller's project, its key written to its env file and said nowhere. `module`: whose conversation asks. */
+  connect(project: { id: number; name: string; path: string }, ask: ConnectAppAsk, module: string | null): Promise<AppConnected>
 }
 
 /** Connected apps, as this host runs them: its store in `frame.sqlite`, its Inbox list, its news to agents. */
-export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectDoor } {
-  const own: DeliverDeps = {
+export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectDoor; answer(item: string, text: string): Promise<ReturnType<typeof answerMade>> } {
+  const own: ConnectAppDeps = {
+    address: deps.address,
     store: new ConnectStore(deps.db),
     projects: () => listProjects(deps.db),
     tree: (root) => {
@@ -47,11 +53,11 @@ export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectD
     tell: deps.tell,
     starter: deps.starter,
   }
-  return { desk: connectDesk(own, deps.address), door: connectDoor(own) }
+  return { desk: connectDesk(own, deps.address), door: connectDoor(own, deps.nameOf), answer: async (item, text) => answerMade(own, item, text) }
 }
 
 /** What an agent may ask of the connected apps, over the same store and writer as the page. */
-export function connectDoor(deps: DeliverDeps): ConnectDoor {
+export function connectDoor(deps: ConnectAppDeps, called: (module: string) => string | null = () => null): ConnectDoor {
   const nameOf = (id: number | undefined) => deps.projects().find((one) => one.id === id)?.name ?? `project ${id}`
   return {
     list: () =>
@@ -63,6 +69,10 @@ export function connectDoor(deps: DeliverDeps): ConnectDoor {
       if (edit.start === true && deps.starter?.never()) return { ok: false, why: `${CONNECT_SAYS.noStarts} Nothing was changed.` }
       const done = editRoutes(deps, edit)
       return done.ok ? { ...done, project: nameOf(done.app.projects[0]) } : done
+    },
+    connect: (project, ask, module) => {
+      const agent = module ? called(module) : null
+      return connectApp(deps, project, ask, agent ? `${agent}’s conversation` : 'An agent')
     },
   }
 }

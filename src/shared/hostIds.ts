@@ -129,6 +129,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   { list: 'kehikko.restarts', item: /^(?:ask|failed):[1-9]\d{0,14}$/, by: 'answer' },
   /* A module an agent uninstalled on the person's word: Reinstall / Keep it uninstalled (`server/modules/agentUninstalls.ts`). */
   { list: 'kehikko.uninstalls', item: /^uninstalled:[1-9]\d{0,14}$/, by: 'answer' },
+  /* An app an agent connected: Revoke / Keep it (`server/connect/madeByAgents.ts`). */
+  { list: 'kehikko.connect', item: /^connected:[a-z0-9][a-z0-9-]{0,39}$/, by: 'answer' },
   /* Several refs moved to a space, or no longer tracked, in one act (protocol 2.172.0, `server/inbox/batches.ts`): Undo. */
   { list: 'kehikko.batches', item: /^batch:[1-9]\d{0,14}$/, by: 'undo' },
 ]
