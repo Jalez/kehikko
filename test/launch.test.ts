@@ -178,9 +178,11 @@ describe('what a module the host started is given', () => {
      */
     const root = dir()
     const wrote = join(root, 'env.txt')
+    /* Written aside and renamed into place, so `env.txt` exists only once it holds every line: `>` alone
+       creates it empty first, and a poll that lands between the two reads no list. */
     writeFileSync(
       join(root, RUN_SCRIPT),
-      `#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s' "\${KEHIKOT_ORIGIN:-none}" "\${KEHIKOT_ORIGINS:-none}" "\${PORT:-none}" "\${BUN_GC_TIMER_DISABLE:-none}" > "${wrote}"\n`,
+      `#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s' "\${KEHIKOT_ORIGIN:-none}" "\${KEHIKOT_ORIGINS:-none}" "\${PORT:-none}" "\${BUN_GC_TIMER_DISABLE:-none}" > "${wrote}.part" && mv "${wrote}.part" "${wrote}"\n`,
     )
     chmodSync(join(root, RUN_SCRIPT), 0o755)
 
