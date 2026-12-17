@@ -3,6 +3,7 @@ import { ORCHESTRATION, parentDigest, type DigestFact } from 'kehikot-module-pro
 
 import { ENDED_KEY, SILENT_KEY, type SilentFact } from '../server/agents/orchestrator/silentRuns.ts'
 import { HOLD_MOST_MS, QUIET_MS, SAME_NEWS_MS, WakeFold, folded, learnsOtherwise, ofItsBudget, wakesAlone, weigh } from '../server/agents/orchestrator/wakeRules.ts'
+import { reportWakes } from '../dev/scoreboard/reportWakes.ts'
 import { wakeLoad } from '../dev/scoreboard/wakeLoad.ts'
 import { AFTER, BEFORE, TOKENS_A_WAKE, logOf, replay, type Log, type LoggedFact } from '../dev/scoreboard/wakeReplay.ts'
 
@@ -126,6 +127,14 @@ describe('a parent’s reference hour', () => {
     expect(wakes[0]!.body).toContain('blocked on a permission prompt: “git push origin HEAD”')
     expect(wakes[1]!.body).toContain('ended its turn without a report')
     expect(wakes.map((one) => one.body).join('\n')).not.toMatch(/reported \(message|read_messages thread|finished its turn/)
+  })
+})
+
+/** The sequence of Jalez/kehikko#1066 (`reportWakes.ts`), over the real message store and the protocol's own delivery. */
+describe('results a conversation read in its turn', () => {
+  test('start no turn after it; before, each started one', async () => {
+    expect(await reportWakes('before')).toHaveLength(4)
+    expect(await reportWakes('now')).toEqual([])
   })
 })
 

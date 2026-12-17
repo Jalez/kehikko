@@ -115,6 +115,8 @@ export const ANSWERED_BY_THE_SERVER = [
      it how that came out (`notify` in `server/messages/messageRoutes.ts`). A page has no
      asker's token: `answer` declines it there. */
   'messages.notify',
+  /* Protocol 2.194.0: the same SERVER takes such a notice back while the session was not handed it (`server/messages/withdraw.ts`). */
+  'messages.withdraw',
   /* Protocol 2.75.0: a module's SERVER tells every session at a place its own
      news (`tell` in `server/messages/messageRoutes.ts`), at most one a minute to each
      session, the rest merged. A page has no project to name: `answer`

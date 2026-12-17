@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { bundleArchiveName, bundleRunScript, checksumLine, sha256, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
 import { bundleDesk } from '../server/modules/moduleBundles.ts'
-import type { Place } from '../server/modules/updatePlaces.ts'
+import type { Place, Reading } from '../server/modules/updatePlaces.ts'
 import { readCheckout, update, type Updating } from '../server/modules/updates.ts'
 import { and, feature, given, then, when, type World } from './dsl.ts'
 
@@ -35,8 +35,11 @@ function downloadOf(version: string): Uint8Array {
 class PrivateModule implements World {
   readonly root = realpathSync(mkdtempSync(join(tmpdir(), 'kehikot-private-')))
   readonly releases = new Map<string, Uint8Array>()
+  /** The protocol a release asks of Kehikot, by tag; 2.102.0, which this one has, where nothing is said. */
+  readonly needs = new Map<string, string>()
   loggedIn = true
   readonly fromSource: string[] = []
+  found: Reading | null = null
   done: Updating | null = null
   #leaked: string[] = []
   #log = console.log
@@ -62,6 +65,8 @@ class PrivateModule implements World {
     if (path === '') return Response.json({ private: true })
     const asset = /^\/releases\/assets\/(v[\d.]+)-(.+)$/.exec(path)
     if (asset) return new Response(null, { status: 302, headers: { location: `https://files.example.test/${asset[1]}/${asset[2]}` } })
+    const pkg = path.replace('/contents/package.json?ref=', '')
+    if (this.releases.has(pkg)) return Response.json({ dependencies: { 'kehikot-module-protocol': `git+https://example.test/protocol#v${this.needs.get(pkg) ?? '2.102.0'}` } })
     const tag = path.replace('/releases/tags/', '')
     if (!this.releases.has(tag)) return none
     const name = bundleArchiveName(ID, tag.slice(1))
@@ -98,7 +103,7 @@ class PrivateModule implements World {
 
   async look(): Promise<void> {
     const place = this.place()
-    await readCheckout(place, true)
+    this.found = await readCheckout(place, true)
     this.done = await update(place)
   }
 
@@ -139,6 +144,19 @@ feature(
       then<PrivateModule>('Sample is 1.1.0', (w) => {
         expect(w.done).toMatchObject({ ok: true, swapped: { to: 'v1.1.0' } })
         expect(w.running()).toContain('1.1.0')
+      }),
+    ])
+
+    scenario('A private module’s release that needs a newer Kehikot is held back', { covers: ['UC-MOD-4'] }, [
+      installed,
+      published,
+      and<PrivateModule>('Sample 1.1.0 needs a newer Kehikot than mine', (w) => void w.needs.set('v1.1.0', '2.900.0')),
+      when<PrivateModule>('Kehikot looks for updates', (w) => w.look()),
+      then<PrivateModule>('Sample is still 1.0.0', (w) => {
+        expect(w.running()).toContain('1.0.0')
+      }),
+      and<PrivateModule>('I am told 1.1.0 needs a newer Kehikot', (w) => {
+        expect(w.found).toMatchObject({ release: { target: null, needsNewer: { tag: 'v1.1.0', protocol: '2.900.0' } } })
       }),
     ])
 
