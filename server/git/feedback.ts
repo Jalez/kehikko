@@ -73,7 +73,7 @@ export interface Ran {
 }
 
 /** Runs one program by argv. Injectable so tests never reach the real `gh`. */
-export type Runner = (argv: string[], options?: { stdin?: string; timeout?: number }) => Promise<Ran>
+export type Runner = (argv: string[], options?: { stdin?: string; timeout?: number; cwd?: string }) => Promise<Ran>
 
 export const TIMEOUT_MS = 15_000
 export const TITLE_MAX = 200
@@ -84,10 +84,11 @@ const CACHE_MS = 60_000
 /** gh must not ask anything either: a server has no terminal to answer from. */
 const GH_ENV = { ...QUIET_ENV, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' }
 
-export const spawnRunner: Runner = async (argv, { stdin, timeout = TIMEOUT_MS } = {}) => {
+export const spawnRunner: Runner = async (argv, { stdin, timeout = TIMEOUT_MS, cwd } = {}) => {
   let child
   try {
     child = Bun.spawn(argv, {
+      ...(cwd ? { cwd } : {}),
       env: GH_ENV,
       stdout: 'pipe',
       stderr: 'pipe',

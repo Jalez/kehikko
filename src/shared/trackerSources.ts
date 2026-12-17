@@ -111,6 +111,8 @@ export const trackerListingSchema = z.object({
    * who reviews (an older GitLab). Null or absent when nothing stops them.
    */
   peopleNote: z.string().nullable().optional(),
+  /** Why background reads of GitHub wait, while Kehikot's share of the person's limit is used; nothing failed. Null or absent otherwise. */
+  paused: z.string().nullable().optional(),
 })
 export type TrackerListing = z.infer<typeof trackerListingSchema>
 

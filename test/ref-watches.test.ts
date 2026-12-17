@@ -14,6 +14,9 @@ import { open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { AGENT_REFRESH_REFUSED } from '../server/trackers/reading.ts'
 import { judgeChecks, REF_WATCH, RefWatches, type RefWatchDeps } from '../server/answers/refWatches.ts'
+import { ANYWAY_MS, CiMoved } from '../server/trackers/ciMoved.ts'
+import type { HttpGet } from '../server/trackers/common.ts'
+import type { Source } from '../server/trackers/sources.ts'
 
 /** Jalez/kehikko#567: any conversation waits for a change's CI with one `watch`, and is woken once with the outcome. */
 
@@ -202,5 +205,56 @@ describe('RefWatches: any conversation, Root or any depth, is woken once', () =>
     expect((await watchTool.run({ door }, { remove: id })).text).toBe(`Watch ${id} was removed.`)
     expect((await watchTool.run({ door }, { remove: 'wNotMine' })).text).toBe('parent path')
     expect(parent).toBe(2)
+  })
+})
+
+describe('waiting for CI', () => {
+  const START = Date.parse('2026-12-17T10:00:00.000Z')
+  const MIN = 60_000
+  const own = [{ tracker: 'github', host: 'github.com', repo: 'acme/widgets', listed: true, default: true }] as unknown as Source[]
+
+  test('is free while nothing moved: read first, then after news, a minute after that, and every 20 minutes', async () => {
+    let checks = 'queued'
+    let clock = START
+    const asked: string[] = []
+    const get: HttpGet = async (_tool, _host, path, etag) => {
+      asked.push(path)
+      const body = path.includes('/pulls/') ? JSON.stringify({ head: { sha: 'a'.repeat(40) } }) : checks
+      return etag === body ? { status: 304, etag, body: '' } : { status: 200, etag: body, body }
+    }
+    const ci = new CiMoved(get, () => clock)
+    const tick = async (read = true) => {
+      clock += MIN
+      const news = await ci.of(own, ['gh#5'])
+      if (read) news.landed()
+      return news.refs.length
+    }
+    expect([await tick(), await tick(), await tick()]).toEqual([1, 0, 0])
+    checks = 'done'
+    /* A read that did not land is asked for again. */
+    expect([await tick(false), await tick(), await tick(), await tick()]).toEqual([1, 1, 1, 0])
+    clock += ANYWAY_MS
+    expect(await tick()).toBe(1)
+    expect(asked.every((path) => path.startsWith('repos/acme/widgets/'))).toBe(true)
+  })
+
+  test('with no way to ask, or no answer, the ref is read as before', async () => {
+    expect((await new CiMoved(undefined, () => START).of(own, ['gh#5'])).refs).toEqual(['gh#5'])
+    const silent = new CiMoved(async () => null, () => START)
+    for (let n = 0; n < 3; n += 1) {
+      const news = await silent.of(own, ['gh#5'])
+      news.landed()
+      expect(news.refs).toEqual(['gh#5'])
+    }
+  })
+
+  test('a change that has shown no CI for half an hour ends its watch, but only on a reading that could ask', () => {
+    const watch = { id: 'w', ref: 'gh#5', at: START, until: START + REF_WATCH.LASTS_MS, saw: false, last: null }
+    const row = { kind: 'change', state: 'open', ref: 'gh#5', title: 'T', pipeline: null } as never
+    const late = START + REF_WATCH.NO_CI_MS
+    expect(judgeChecks(watch, row, late - 1)).toMatchObject({ wait: true })
+    expect(judgeChecks(watch, row, late, false)).toMatchObject({ wait: true })
+    expect(judgeChecks({ ...watch, saw: true }, row, late)).toMatchObject({ wait: true })
+    expect(judgeChecks(watch, row, late)).toMatchObject({ fire: expect.stringContaining('has shown no CI in 30 minutes') })
   })
 })
