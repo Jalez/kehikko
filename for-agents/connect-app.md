@@ -1,0 +1,2 @@
+- `connect_app { name, kinds, envFile }` connects an app of your own conversation's project when the person asked for it. Its URL and key go straight into that env file, which must be inside the project and ignored by git; the key is in no answer, so do not print it.
+- The person's Inbox says you connected it, with Revoke. A new key or a revoke is theirs, and work a parent space started cannot connect an app.

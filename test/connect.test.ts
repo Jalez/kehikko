@@ -662,7 +662,7 @@ describe('where a kind goes', () => {
     const r = rig()
     let never = true
     r.deps.starter = { liveIn: () => [], never: () => never, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
-    const door = connectDoor(r.deps)
+    const door = connectDoor({ ...r.deps, address: () => '' })
     const ask = { app: r.app.id, kind: 'bug.runtime', spaces: ['game'], to: ['agents'], start: true }
     expect(door.route(ask)).toMatchObject({ ok: false })
     expect(r.store.routes.of(r.app.id)).toEqual([])
