@@ -70,9 +70,9 @@ const IDLE_HTTP_MS = Number(process.env.IDLE_HTTP_MS ?? 20_000)
  * wakes is mostly the start's garbage-collection tail (a module wakes ~186 times a minute 7–27 s after its start, ~12
  * at 60–100 s), not what it costs at rest.
  */
+const IDLE_AFTER_MS = Number(process.env.IDLE_AFTER_MS ?? 60_000)
 /** How long after the bench's own last request the host is left before a window begins: past `STALL_ARMED_MS` (5 s). */
 const OWN_READ_MS = 6_000
-const IDLE_AFTER_MS = Number(process.env.IDLE_AFTER_MS ?? 60_000)
 /** Sleep until `IDLE_AFTER_MS` after `t0`, and at least `SETTLE_MS`. */
 const untilRest = (t0) => sleep(Math.max(SETTLE_MS, t0 + IDLE_AFTER_MS - Date.now()))
 const ANATOMY = process.env.ANATOMY !== '0'

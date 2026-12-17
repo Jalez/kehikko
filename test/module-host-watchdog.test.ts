@@ -201,7 +201,8 @@ describe('a beat (H5)', () => {
       })
       return new Date()
     }
-    host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 }, now: stamp })
+    /* `restMs` under a round: every round beats, however quiet, so the idle Worker's beats are there to compare. */
+    host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150, restMs: 1 }, now: stamp })
     opened.push(host)
     const client = await connectModuleHost(host.socket!, TOKEN)
     clients.push(client)
