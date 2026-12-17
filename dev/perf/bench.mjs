@@ -945,6 +945,20 @@ async function idleHttp(t0) {
     const pids = { host: after.host.pids[0], ...Object.fromEntries(Object.entries(after.modules).flatMap(([id, one]) => one.pids.map((pid, at) => [at ? `${id}-${at}` : id, pid]))) }
     await trace(pids, Number(process.env.WAKE_TRACE), join(OUT, `wakes-${hostRuns}`)).catch((error) => log(`no wake trace: ${error?.message ?? error}`))
   }
+  if (process.env.SOAK) {
+    const out = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }) } catch (error) { return String(error.stdout ?? '') } }
+    await sleep(60_000)
+    const pids = out('ps', ['-axo', 'pid=,command=']).split('\n').filter((line) => /serve\.ts|kehikko-host/.test(line)).map((line) => parseInt(line))
+    for (const pid of pids) console.log('WHO', pid, out('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']).split('\n').find((line) => line.startsWith('n')))
+    const top = out('top', ['-l', '2', '-s', '60', '-stats', 'pid,idlew,csw,th', ...pids.flatMap((pid) => ['-pid', String(pid)])]).split('\n').filter((line) => /^\d/.test(line) && !line.includes('/'))
+    console.log(top.map((line) => 'WHOTOP ' + line).join('\n'))
+    const first = {}, last = {}
+    for (const line of top) { const [pid, idle] = line.trim().split(/\s+/).map((one) => parseInt(one)); first[pid] ??= idle; last[pid] = idle }
+    const worst = Object.keys(last).sort((x, y) => last[y] - first[y] - (last[x] - first[x]))[0]
+    console.log('WORST', worst, last[worst] - first[worst], 'a minute')
+    console.log(out('sample', [worst, '20', '1', '-mayDie']).split('\n').slice(0, 260).map((line) => 'STACK ' + line.slice(0, 200)).join('\n'))
+    console.log(out('lsof', ['-p', worst]).split('\n').map((line) => 'FILES ' + line.slice(0, 180)).join('\n'))
+  }
   const calls = {}
   for (const row of rows) {
     const key = `${row.side} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
