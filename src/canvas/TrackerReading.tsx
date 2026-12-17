@@ -1,5 +1,5 @@
 import { Github, Gitlab, Plus, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
@@ -14,6 +14,9 @@ import { Hint } from './Hint.tsx'
 
 export { ago }
 
+/** What a person can press after a sentence from a read. */
+const NoticeLink = (props: ComponentProps<typeof Button>) => <Button type="button" size="sm" variant="link" className="ml-1 h-5 px-1 text-[11px]" {...props} />
+
 /**
  * A sentence from a read, and — when it says Kehikot's share of the GitHub limit is used up —
  * "Change limit", which opens Settings at the control that sets it. When it says the read timed
@@ -24,21 +27,14 @@ export function WithLimitLink({ text, className, onRetry }: { text: string; clas
     <div className={className}>
       {text}
       {onRetry && isTimedOutSaid(text) ? (
-        <Button type="button" size="sm" variant="link" data-try-again className="ml-1 h-5 px-1 text-[11px]" onClick={onRetry}>
+        <NoticeLink data-try-again onClick={onRetry}>
           Try again
-        </Button>
+        </NoticeLink>
       ) : null}
       {isShareNotice(text) ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="link"
-          data-change-limit
-          className="ml-1 h-5 px-1 text-[11px]"
-          onClick={() => openSettings(SETTINGS_TARGETS.githubShare.section, SETTINGS_TARGETS.githubShare.target)}
-        >
+        <NoticeLink data-change-limit onClick={() => openSettings(SETTINGS_TARGETS.githubShare.section, SETTINGS_TARGETS.githubShare.target)}>
           Change limit
-        </Button>
+        </NoticeLink>
       ) : null}
     </div>
   )
@@ -193,25 +189,25 @@ function stripWords(tracker: TrackerState, now: number) {
   const listing = tracker.listing ?? null
   const empty = listing !== null && listing.sources.length === 0 && !listing.broken
   const broken = listing?.broken ?? null
-  const label = stateLabel(tracker, { failed: failed.length, broken: broken !== null, empty, age: said.age, since: said.since !== null })
+  const words = { refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length }
+  const label = stateLabel(words)
   /* Only beside an age or "not read whole": the other words already say what matters more. */
   const since = said.since && !tracker.refreshing && !broken && !empty && !failed.length ? said.since : null
   const sinceNames = `${said.lines.map((line) => line.replace(' · ', ' read ')).join(', ')}${said.more ? `, and ${said.more} more` : ''}`
   const tooltip = empty
     ? 'no trackers — this project has no GitHub or GitLab remote; press to add one in Settings'
     : `the GitHub and GitLab reading every module on this project shows${since ? `; read since the whole read: ${sinceNames}` : ''} — press for what was read and Refresh all`
-  const words = { refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length }
   return { failed, wholeAt, said, empty, broken, label, short: shortLabel(words), room: shortRoom(words), since, tooltip }
 }
 
-function stateLabel(tracker: TrackerState, is: { failed: number; broken: boolean; empty: boolean; age: string | null; since: boolean }): string {
-  if (tracker.refreshing) return 'reading the trackers…'
+function stateLabel(is: { refreshing: boolean; failed: number; broken: boolean; empty: boolean; age: string | null; since: boolean; sources: number }): string {
+  if (is.refreshing) return 'reading the trackers…'
   if (is.broken) return 'tracker file will not read'
   if (is.empty) return 'add a tracker'
-  if (is.failed) return `${is.failed === tracker.sources.length ? 'trackers' : `${is.failed} tracker${is.failed === 1 ? '' : 's'}`} not read`
+  if (is.failed) return `${is.failed === is.sources ? 'trackers' : `${is.failed} tracker${is.failed === 1 ? '' : 's'}`} not read`
   if (is.age) return `trackers read ${is.age}`
   if (is.since) return 'trackers not read whole yet'
-  return tracker.sources.length ? 'trackers not read yet' : 'no trackers'
+  return is.sources ? 'trackers not read yet' : 'no trackers'
 }
 
 /**
