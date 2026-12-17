@@ -13,6 +13,8 @@ import {
   MIN_RUN_MS,
   silentSaid,
   STARTING_FOR_MS,
+  AWAY_ASKED_FOR_MS,
+  AWAY_ASK_EVERY_MS,
   THEIRS_TO_RESTART_MS,
   toStart,
   toStop, GRACE_MS,
@@ -200,8 +202,28 @@ export class Supervisor<V extends Seen = Seen> {
         /* Nothing found out; the watch asks within half a minute. */
       }
       this.#deps.wakes.registryChanged()
+      if (!back) this.#stillAway(id, this.#now() + AWAY_ASKED_FOR_MS)
     }
     this.#after(1_000, () => void because('is the module back', again))
+  }
+
+  /**
+   * A module that did not come back in its time and that the host did not start either (it may not):
+   * the watch, asked of that one module every `AWAY_ASK_EVERY_MS`, until it answers, the host runs it,
+   * nothing needs it, it goes again (`#theirReturn` has it then), or `until`.
+   */
+  #stillAway(id: string, until: number): void {
+    const again = async () => {
+      const seen = await this.#deps.seen()?.catch(() => null)
+      const now = this.#now()
+      if (!seen || now > until || this.#deps.states.theirs.has(id)) return
+      const standing = this.standings(seen.presences, now)
+      const one = standing.find((each) => each.id === id)
+      if (!one || !one.needed || one.answering || one.starting || one.ours) return
+      await this.watch([one], new Set([id]))
+      this.#stillAway(id, until)
+    }
+    this.#after(AWAY_ASK_EVERY_MS, () => void because('is the module back', again))
   }
 
   /** What the host is doing to one module, for `lifecycleOf`. */

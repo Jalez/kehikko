@@ -44,8 +44,8 @@ async function look(page) {
   /* What the host shows in Alpha's container when Alpha's page is not there to say anything. */
   const host = await page
     .evaluate(() => {
-      const items = [...document.querySelectorAll('.react-grid-item')]
-      const alpha = items.find((one) => one.querySelector('[data-frame="kehikot.alpha"]') || /\bAlpha\b/.test(one.textContent ?? ''))
+      /* By the module's id: the words in the container, its name among them, change while the module is away. */
+      const alpha = document.querySelector('[data-body="kehikot.alpha"]')?.closest('.react-grid-item')
       return (alpha?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
     })
     .catch(() => '')
@@ -91,7 +91,7 @@ const SAID_WITHIN_MS = 13_000
 const BACK_WITHIN_MS = 5_000
 
 /** Whether what a person sees says the module is away: the page's own sentence, or the host's notice. */
-const saysAway = (now) => now.cover === SERVER_DOWN || /not (running|answering)/i.test(now.host)
+const saysAway = (now) => now.cover === SERVER_DOWN || /not (running|answering)|stopped answering/i.test(now.host)
 
 /** Look every 200 ms for `ms`, or until `done`; each change in what a person sees, with when it came. The last look is always there. */
 async function watch(page, ms, done = () => false) {
