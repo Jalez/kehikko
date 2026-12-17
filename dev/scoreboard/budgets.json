@@ -223,6 +223,28 @@
       ]
     },
     {
+      "id": "door-call",
+      "name": "Door call: the host's share of its p95",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "doorHostShareP95Ms",
+      "max": 0.51,
+      "set": {
+        "value": 0.36,
+        "noise": 0.15,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, 4 runs of the gate on the fix, the fastest of 5 rounds: 0.32–0.36 ms; noise: the range of the 8 rounds read warm (the 4th and 5th of each run), 0.32–0.47 ms"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 0.51,
+          "why": "the first budget: only the gate held it, each change against its own base; a call waited for an lsof from 14 December until its caller was named by its place token"
+        }
+      ]
+    },
+    {
       "id": "loop-holds",
       "name": "Event-loop holds over 100 ms (cold start and idle)",
       "unit": "holds",
