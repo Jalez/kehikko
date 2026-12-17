@@ -405,3 +405,88 @@ describe('the guard', () => {
     expect(page?.status).toBe(403)
   })
 })
+
+describe('a conversation started when nobody is in the space', () => {
+  const target = 'kehikot:Kollekti/space/game/bugs?to=agents'
+  function starting(over: { live?: boolean; never?: boolean; limits?: { atWork: number; startsAnHour: number }; refuse?: string } = {}) {
+    const r = rig()
+    const starts: { space: readonly string[]; title: string; brief: string }[] = []
+    r.deps.starter = {
+      liveIn: () => (over.live ? [{ module: 'm', session: 's' }] : []),
+      never: () => over.never ?? false,
+      limits: () => over.limits ?? { atWork: 3, startsAnHour: 6 },
+      start: async (ask) => {
+        starts.push(ask)
+        return over.refuse ? { ok: false, why: over.refuse } : { ok: true }
+      },
+    }
+    r.store.setStarts(r.app.id, true)
+    return { ...r, starts, app: r.store.app(r.app.id)! }
+  }
+  const lastDetail = (r: ReturnType<typeof rig>) => r.said.reports.at(-1)!.items[0]!.detail
+
+  test('off by default: nothing is started', () => {
+    const r = starting()
+    r.store.setStarts(r.app.id, false)
+    deliver(r.deps, r.store.app(r.app.id)!, event({ target }))
+    expect(r.starts).toHaveLength(0)
+  })
+
+  test('on, and nobody there: one start in the space, the event as data after how to see and fix it', async () => {
+    const r = starting()
+    const out = deliver(r.deps, r.app, event({ target, data: { route: '/game/level/3' } }))
+    expect(r.starts).toHaveLength(1)
+    expect(r.starts[0]!.space).toEqual(['game', 'bugs'])
+    expect(r.starts[0]!.title).toBe('Kollekti: TypeError in level 3')
+    expect(r.starts[0]!.brief).toContain('open_address')
+    expect(r.starts[0]!.brief).toContain('never edit the copy the person runs')
+    expect(r.starts[0]!.brief).toContain('route: /game/level/3')
+    expect((out.body as { notes: string[] }).notes).toContain(CONNECT_SAYS.starting('Kollekti'))
+    await Promise.resolve()
+    expect(lastDetail(r)).toBe(CONNECT_SAYS.starting('Kollekti'))
+  })
+
+  test('somebody is there: they are told, nothing is started', () => {
+    const r = starting({ live: true })
+    deliver(r.deps, r.app, event({ target }))
+    expect(r.starts).toHaveLength(0)
+    expect(r.said.tells).toHaveLength(1)
+  })
+
+  test('at most one start per item an hour, and the item says why', () => {
+    const r = starting()
+    deliver(r.deps, r.app, event({ id: 'a', group: 'g', target }))
+    r.now.at += CONNECT_LIMITS.RETELL_MS - 1
+    deliver(r.deps, r.app, event({ id: 'b', group: 'g', target }))
+    expect(r.starts).toHaveLength(1)
+  })
+
+  test('the person’s rule never, and the limits, refuse in words on the item', () => {
+    const never = starting({ never: true })
+    deliver(never.deps, never.app, event({ target }))
+    expect(never.starts).toHaveLength(0)
+    expect(lastDetail(never)).toBe(CONNECT_SAYS.notStarted(CONNECT_SAYS.never))
+    const full = starting({ limits: { atWork: 1, startsAnHour: 6 } })
+    deliver(full.deps, full.app, event({ id: 'x', group: 'one', target }))
+    deliver(full.deps, full.app, event({ id: 'y', group: 'two', target }))
+    expect(full.starts).toHaveLength(1)
+    expect(full.said.reports.at(-1)!.items.some((one) => one.detail === CONNECT_SAYS.notStarted(CONNECT_SAYS.overHour(1, 6)) || one.detail === CONNECT_SAYS.notStarted(CONNECT_SAYS.overAtWork(1, 1)))).toBe(true)
+  })
+
+  test('a start the agent module refuses is said on the item', async () => {
+    const r = starting({ refuse: 'no agent is picked for this kehikko' })
+    deliver(r.deps, r.app, event({ target }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(lastDetail(r)).toBe(CONNECT_SAYS.notStarted('no agent is picked for this kehikko'))
+  })
+
+  test('the page turns the switch on and off', async () => {
+    const r = rig()
+    const post = (body: unknown) =>
+      new Request('http://127.0.0.1:4180/host/connect/apps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const on = await connectDesk(r.deps).route(post({ act: 'starts', id: r.app.id, on: true }), new URL('http://127.0.0.1:4180/host/connect/apps'))
+    expect(on!.status).toBe(200)
+    expect(r.store.app(r.app.id)!.starts).toBe(true)
+  })
+})

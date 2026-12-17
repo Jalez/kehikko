@@ -40,6 +40,7 @@ interface AppRow {
   created: number
   last_at: number | null
   events: number
+  starts: number
 }
 
 interface ItemRow {
@@ -72,6 +73,7 @@ const appOf = (row: AppRow): ConnectedApp => ({
   created: row.created,
   lastAt: row.last_at,
   events: row.events,
+  starts: row.starts === 1,
 })
 
 const itemOf = (row: ItemRow): ConnectItem => ({
@@ -156,7 +158,16 @@ export class ConnectStore {
         told_at  integer,
         primary key (project, app, item)
       );
+      create table if not exists connect_starts (
+        project integer not null references projects(id) on delete cascade,
+        app     text not null references connect_apps(id) on delete cascade,
+        item    text not null,
+        at      integer not null
+      );
     `)
+    /* The person's switch, off until they turn it on (added after the table: an older table gets the column). */
+    const columns = db.query<{ name: string }, []>('pragma table_info(connect_apps)').all()
+    if (!columns.some((one) => one.name === 'starts')) db.exec('alter table connect_apps add column starts integer not null default 0')
   }
 
   /** A new app, allowed the projects given (the first is its home). Its token, said once. */
@@ -177,10 +188,32 @@ export class ConnectStore {
     return changed ? token : null
   }
 
+  /** The person's switch: whether this app may have a conversation started when nobody is in the space. */
+  setStarts(id: string, on: boolean): boolean {
+    return this.#db.query('update connect_apps set starts = ? where id = ?').run(on ? 1 : 0, id).changes > 0
+  }
+
+  /** A start this app's event asked for, kept to hold the limits. */
+  started(project: number, app: string, item: string): void {
+    this.#db.query('insert into connect_starts (project, app, item, at) values (?, ?, ?, ?)').run(project, app, item, this.#clock())
+    this.#db.query('delete from connect_starts where at < ?').run(this.#clock() - 24 * 3_600_000)
+  }
+
+  /** Every app's starts in a project since `since`, newest first. */
+  startsSince(project: number, since: number): { app: string; item: string; at: number }[] {
+    return this.#db.query<{ app: string; item: string; at: number }, [number, number]>('select app, item, at from connect_starts where project = ? and at >= ? order by at desc').all(project, since)
+  }
+
+  /** An item's line says something new (why no conversation was started), without counting it again. */
+  say(project: number, app: string, item: string, detail: string): void {
+    this.#db.query('update connect_items set detail = ? where project = ? and app = ? and item = ?').run(detail, project, app, item)
+  }
+
   /** The app gone, with its events and its items; its token stops working at once. */
   revoke(id: string): boolean {
     this.#db.query('delete from connect_items where app = ?').run(id)
     this.#db.query('delete from connect_events where app = ?').run(id)
+    this.#db.query('delete from connect_starts where app = ?').run(id)
     return this.#db.query('delete from connect_apps where id = ?').run(id).changes > 0
   }
 

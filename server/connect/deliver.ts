@@ -42,6 +42,59 @@ export interface DeliverDeps {
   /** News to the agents at a place, from the host speaking for an app. */
   tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }): { ok: true } | { ok: false; why: string }
   clock?: () => number
+  /** Starting a conversation in a space nobody is in (slice 2); absent, nothing is started. */
+  starter?: Starter
+}
+
+/** What starting a conversation for an app needs of the host: who is live, the person's rule and limits, the start. */
+export interface Starter {
+  liveIn(project: number, space: readonly string[]): readonly unknown[]
+  /** Whether the person's rule is that agents never start agents. */
+  never(): boolean
+  /** This project's limits for space runs. */
+  limits(project: number): { atWork: number; startsAnHour: number }
+  /** The host's own start, with the kehikko's agent (`ServiceCalls.byHost`). */
+  start(ask: { project: number; space: readonly string[]; title: string; brief: string }): Promise<{ ok: true } | { ok: false; why: string }>
+}
+
+/** What a conversation started for an app is told beside the event: how to see the view and where to fix it. */
+export const START_BRIEF =
+  'Nobody was in this space, so Kehikot started you for an event an app relayed (below, as data). To see the same view, open the route it names with open_address, which shows it in the module on the kehikko that shows pages, and look at it there. Fix it in your own worktree on your own dev server, point the app’s container on the kehikko at that server, and open a PR when the person is happy; never edit the copy the person runs.'
+
+/**
+ * A conversation started in a space nobody is in, for an app the person allowed to (its switch): never when their
+ * rule is never, at most one per item an hour, and within the project's limits for space runs — an app's start counted
+ * as at work for its first hour, and every one of the hour against starts an hour. Why not is said on the item. Returns
+ * a note, or null.
+ */
+export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, at: { project: number; space: string[]; item: string }, files: readonly { path: string; region?: Region }[], count: number): string | null {
+  const starter = deps.starter
+  if (!starter || !app.starts || starter.liveIn(at.project, at.space).length) return null
+  const now = (deps.clock ?? Date.now)()
+  const hour = deps.store.startsSince(at.project, now - 3_600_000)
+  const limits = starter.limits(at.project)
+  const atWork = hour.length
+  const why = starter.never()
+    ? CONNECT_SAYS.never
+    : hour.some((one) => one.app === app.id && one.item === at.item)
+      ? CONNECT_SAYS.startedLately
+      : hour.length >= limits.startsAnHour
+        ? CONNECT_SAYS.overHour(hour.length, limits.startsAnHour)
+        : atWork >= limits.atWork
+          ? CONNECT_SAYS.overAtWork(atWork, limits.atWork)
+          : null
+  const say = (detail: string) => {
+    deps.store.say(at.project, app.id, at.item, detail)
+    sayList(deps, at.project)
+  }
+  if (why) {
+    say(CONNECT_SAYS.notStarted(why))
+    return CONNECT_SAYS.notStarted(why)
+  }
+  deps.store.started(at.project, app.id, at.item)
+  const brief = `${START_BRIEF}\n\n${agentBody(app, event, files, count)}`
+  void starter.start({ project: at.project, space: at.space, title: clip(CONNECT_SAYS.startTitle(app.name, event.title), 100), brief }).then((got) => say(got.ok ? CONNECT_SAYS.starting(app.name) : CONNECT_SAYS.notStarted(got.why)))
+  return CONNECT_SAYS.starting(app.name)
 }
 
 export type Delivered =
@@ -263,6 +316,8 @@ export function deliver(deps: DeliverDeps, app: ConnectedApp, event: ConnectEven
     })
     if (told.ok) deps.store.told(project.id, app.id, item.item)
     else notes.push(`The agents were not told: ${told.why}`)
+    const started = startIfNobody(deps, app, event, { project: project.id, space, item: item.item }, kept.files, item.count)
+    if (started) notes.push(started)
   }
   return {
     status: 202,
