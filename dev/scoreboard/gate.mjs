@@ -45,8 +45,8 @@ export function readings(results, door = null, answers = null) {
   return {
     idleRequestsPerMin: each((run) => run.idle?.requestsPerMin),
     idleCpu: each((run) => run.idle?.allCpu),
-    /* The quietest run: one commit's three runs on one runner spread by up to 283, and noise only adds wakes. Of 31 gates
-       (16-17 Dec) the median called 2 worse that changed nothing a wake could come from (#1028); the quietest, none. */
+    /* The quietest run: one commit's three runs on one runner spread by up to 283, and noise only adds wakes. Replayed
+       over 163 gates (16-17 Dec) the median calls 2 worse and the quietest 1, and it finds a 20 % rise more often (80 % to 73 %). */
     idleWakesPerMin: startTime(runs.map((run) => run.idle?.allWakesPerMin)),
     idleRssMb: each((run) => run.idle?.allRssMb),
     openKehikkoUpMs: start((run) => run.cold?.openKehikkoUp),
