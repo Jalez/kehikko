@@ -12,7 +12,8 @@
 # it starts is looked for.
 #
 # Then, with no token and no schedule needed, `behind` checks whether merges
-# with a release note have waited over an hour since the newest app release,
+# with a release note, or a newer protocol pin, have waited over an hour since
+# the newest app release,
 # and if so opens ONE issue, "The app is behind main" (label `app-stale`),
 # with what waits and the command that releases it. It closes itself once the
 # app caught up (dev/ci/app-stale.ts). With no token it does not wait the
