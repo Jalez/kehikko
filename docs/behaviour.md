@@ -34,13 +34,6 @@ Feature: Agents and modules
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
 
-  @UC-AGENT-3
-  Scenario: A restart of Kehikot costs no agent conversation its tools
-    Given the module Alpha, which Kehikot starts when an agent uses it and which takes its time to start
-    And fifty agent conversations with the tools of Kehikot and of Alpha
-    When the app restarts, and every conversation reconnects at once
-    Then every conversation has the tools it had, and none waits for me to reconnect it
-
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
     Given the module Alpha is installed
@@ -279,6 +272,22 @@ Feature: One space, one kehikko
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## Restarting Kehikot
+
+`behaviour/restart.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: Restarting Kehikot
+  Many agent conversations may be open when Kehikot restarts, for an update or by itself. They all reconnect at once, and none of them should need me for it.
+
+  @UC-AGENT-3
+  Scenario: A restart of Kehikot costs no agent conversation its tools
+    Given the module Alpha, which Kehikot starts when an agent uses it and which takes its time to start
+    And fifty agent conversations with the tools of Kehikot and of Alpha
+    When the app restarts, and every conversation reconnects at once
+    Then every conversation has the tools it had, and none waits for me to reconnect it
 ```
 
 ## Going from space to space
