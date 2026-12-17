@@ -389,16 +389,8 @@ export function messageDesk(given: MessageDeps) {
    * hourly cap, the wake — stamped `TRACKER_NEWS_FROM`. Muted with the
    * "Messages to agents" switch under that id: then nothing is kept or woken.
    */
-  /** News from the host to a place: the trackers' by default, or a connected app's (`connect/deliver.ts`). */
-  function hostTell(project: number, place: MessagePlace, body: string, from: { module: string; name: string } = TRACKER_NEWS_FROM): { ok: true; id: number } | { ok: false; why: string } {
-    if (mutes.has(project, from.module)) return { ok: false, why: MUTED_SAYS }
-    const sent = messages.tell(project, { ...from }, place, body, { kind: 'report' })
-    if (sent.ok) {
-      deps.changed(project)
-      wakeWhenDue(project, from.module)
-    }
-    return sent
-  }
+  const hostTell = (project: number, place: MessagePlace, body: string, from: { module: string; name: string } = TRACKER_NEWS_FROM, session?: { module: string; session: string }): HostTold =>
+    mutes.has(project, from.module) ? { ok: false, why: MUTED_SAYS } : toldByHost(deps, wakeWhenDue, project, place, body, from, session)
 
   /** `messages.send`, `messages.read`, `messages.notify` or `messages.tell`, from a module's server whose pass and grant were held already. */
   async function serverAnswer(module: string, method: string, params: unknown, root: string | null = null, into: Project | null = null): Promise<MessageAsked> {
@@ -665,23 +657,29 @@ function hostSay(deps: Pick<MessageDeps, 'messages' | 'changed'>, project: numbe
   return sent
 }
 
+type HostTold = { ok: true; id: number } | { ok: false; why: string }
+
+/** What the host says itself, kept once and folded by the minute: to a place, or to one `session` there, and then only it is knocked for. */
+function toldByHost(
+  deps: Pick<MessageDeps, 'messages' | 'changed'>,
+  wakeWhenDue: (project: number, from: string) => void,
+  project: number,
+  place: MessagePlace,
+  body: string,
+  from: { module: string; name: string },
+  session?: { module: string; session: string },
+): HostTold {
+  const sent = deps.messages.tell(project, { ...from }, place, body, { kind: 'report', ...(session ? { session: { module: session.module, session: session.session } } : {}) })
+  if (!sent.ok) return sent
+  deps.changed(project, session ? [session] : undefined)
+  wakeWhenDue(project, from.module)
+  return sent
+}
+
 /**
  * The host's own note to ONE session that may come in a burst (the spaces' notes of a reorganization, `reorganize.ts`):
  * through the same record and fold as `messages.tell` — one copy a minute per session, the rest merged and the same
  * line said once — stamped `ORCHESTRATION_FROM`. No timer of its own: the minute's wake (`wakeWhenDue`).
  */
-function hostNote(
-  deps: Pick<MessageDeps, 'messages' | 'changed'>,
-  wakeWhenDue: (project: number, from: string) => void,
-  project: number,
-  to: { module: string; session: string },
-  body: string,
-): { ok: true; id: number } | { ok: false; why: string } {
-  const sent = deps.messages.tell(project, { ...ORCHESTRATION_FROM }, {}, body, { kind: 'report', session: { module: to.module, session: to.session } })
-  if (sent.ok) {
-    /* For one session: only it is knocked for. */
-    deps.changed(project, [to])
-    wakeWhenDue(project, ORCHESTRATION_FROM.module)
-  }
-  return sent
-}
+const hostNote = (deps: Pick<MessageDeps, 'messages' | 'changed'>, wakeWhenDue: (project: number, from: string) => void, project: number, to: { module: string; session: string }, body: string): HostTold =>
+  toldByHost(deps, wakeWhenDue, project, {}, body, ORCHESTRATION_FROM, to)

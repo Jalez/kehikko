@@ -24,6 +24,8 @@ export interface ConnectItem {
   /** The space it was delivered to (a path of ids), or null when it arrived unplaced. */
   space: string[] | null
   severity: 'needs-you' | 'fyi'
+  /** A test event's: it clears itself (`dropTests`). */
+  test: boolean
   count: number
   firstAt: number
   lastAt: number
@@ -32,7 +34,7 @@ export interface ConnectItem {
 }
 
 /** What an event says of one item it opens or counts up. */
-export type NewItem = Pick<ConnectItem, 'item' | 'kind' | 'label' | 'detail' | 'space' | 'severity'>
+export type NewItem = Pick<ConnectItem, 'item' | 'kind' | 'label' | 'detail' | 'space' | 'severity' | 'test'>
 
 interface AppRow {
   id: string
@@ -55,6 +57,7 @@ interface ItemRow {
   detail: string
   space: string | null
   severity: string
+  test: number
   count: number
   first_at: number
   last_at: number
@@ -87,6 +90,7 @@ const itemOf = (row: ItemRow): ConnectItem => ({
   detail: row.detail,
   space: row.space === null ? null : parsed<string[]>(row.space, []),
   severity: row.severity === 'needs-you' ? 'needs-you' : 'fyi',
+  test: row.test === 1,
   count: row.count,
   firstAt: row.first_at,
   lastAt: row.last_at,
@@ -183,6 +187,7 @@ export class ConnectStore {
         at   integer not null
       );
     `)
+    if (!this.#has('connect_items', 'test')) db.exec('alter table connect_items add column test integer not null default 0')
     this.routes = new RouteRows(db)
     this.#carrySwitch()
   }
@@ -205,13 +210,16 @@ export class ConnectStore {
     return changed ? token : null
   }
 
+  #has(table: 'connect_apps' | 'connect_items', column: string): boolean {
+    return this.#db.query<{ name: string }, []>(`pragma table_info(${table})`).all().some((one) => one.name === column)
+  }
+
   /**
    * An app had one start switch (`connect_apps.starts`) before routes: one that was on is a `*` route that says only
    * start, so each event still goes where its own target says. Done once, as the database is opened.
    */
   #carrySwitch(): void {
-    const had = this.#db.query<{ name: string }, []>('pragma table_info(connect_apps)').all().some((one) => one.name === 'starts')
-    if (!had) return
+    if (!this.#has('connect_apps', 'starts')) return
     this.#db.transaction(() => {
       for (const { id, projects } of this.#db.query<{ id: string; projects: string }, []>('select id, projects from connect_apps where starts = 1').all()) {
         if (!this.routes.of(id).some((one) => one.kind === ANY_KIND)) this.routes.put(id, { kind: ANY_KIND, project: parsed<number[]>(projects, [])[0] ?? 0, spaces: [], to: ['inbox'], start: true })
@@ -246,9 +254,15 @@ export class ConnectStore {
     return this.#db.query<{ app: string; item: string; at: number }, [number, number]>('select app, item, at from connect_starts where project = ? and at >= ? order by at desc').all(project, since)
   }
 
-  /** An item's line says something new (why no conversation was started), without counting it again. */
-  say(project: number, app: string, item: string, detail: string): void {
-    this.#db.query('update connect_items set detail = ? where project = ? and app = ? and item = ?').run(detail, project, app, item)
+  /** An item's line says something new (why no conversation was started), and that it needs the person now, without counting it again. */
+  say(project: number, app: string, item: string, detail: string, severity: 'needs-you' | null = null): void {
+    this.#db.query('update connect_items set detail = ?, severity = coalesce(?, severity) where project = ? and app = ? and item = ?').run(detail, severity, project, app, item)
+  }
+
+  /** The test events last sent at or before `until` taken away; the projects they were in. */
+  dropTests(until: number): number[] {
+    const gone = this.#db.query<{ project: number }, [number]>('delete from connect_items where test = 1 and last_at <= ? returning project').all(until)
+    return [...new Set(gone.map((row) => row.project))]
   }
 
   /** The app gone, with its events and its items; its token stops working at once. */
@@ -337,12 +351,12 @@ export class ConnectStore {
     const space = item.space ? JSON.stringify(item.space) : null
     const row = this.#db
       .query<ItemRow, (string | number | null)[]>(
-        `insert into connect_items (project, app, item, kind, label, detail, space, severity, count, first_at, last_at) values (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        `insert into connect_items (project, app, item, kind, label, detail, space, severity, test, count, first_at, last_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
          on conflict (project, app, item) do update set count = count + 1, last_at = excluded.last_at, label = excluded.label, detail = excluded.detail, space = excluded.space, severity = excluded.severity,
            told_at = case when space is excluded.space then told_at end
          returning *`,
       )
-      .get(project, app, item.item, item.kind, item.label, item.detail, space, item.severity, now, now)!
+      .get(project, app, item.item, item.kind, item.label, item.detail, space, item.severity, Number(item.test), now, now)!
     return { ...itemOf(row), fresh: row.count === 1 }
   }
 
