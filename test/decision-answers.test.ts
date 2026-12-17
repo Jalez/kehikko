@@ -13,6 +13,7 @@ import { ORCHESTRATION_FROM } from '../server/messages/messageRoutes.ts'
 import { whomFor } from '../server/messages/knockWhom.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
+import { answeredBySaid } from '../src/shared/conversationPrompt.ts'
 import { askedOf, needsPerson, type Entry } from '../src/shared/inbox.ts'
 import { OUTSIDE } from '../src/shared/outside.ts'
 
@@ -132,6 +133,46 @@ describe('a message to a conversation waiting at the person’s decision', () =>
     store.send(project.id, placed, 'Yes.', toAsker, null)
     expect(decisions.decision(project.id, { module: ASKER, session: 'c-asker' })).toBe(QUESTION)
     expect(decisions.decision(project.id, { module: ASKER, session: 'c-other' })).toBeNull()
+  })
+})
+
+describe('a message to a conversation stopped at its program’s permission prompt', () => {
+  const PROMPT = 'waiting for your permission to use EnterWorktree: /w/behaviour-features'
+  const prompted = () => inbox.report(project.id, ASKER, 'Asker', [asking('c-asker', 'c-asker', PROMPT)])
+
+  test('answers nothing: the prompt still needs the person, and the sender is told only they can answer it', () => {
+    prompted()
+    const { store, decisions } = desk()
+    expect(store.send(project.id, placed, 'Use another folder.', toAsker, null).ok).toBe(true)
+    expect(entry().answered).toBeUndefined()
+    expect(needsPerson(entry())).toBe(true)
+    expect(revs).toHaveLength(0)
+    const decides = decisions.decision(project.id, { module: ASKER, session: 'c-asker' })
+    expect(decides).toBe(PROMPT)
+    for (const waited of [0, DECISION_WAKE_MS * 3]) {
+      const said = decisionSaid({ shown: false, decides }, waited)!
+      expect(said).toContain('which no message answers. Only the person can')
+      expect(said).not.toContain('so this is its answer')
+    }
+  })
+
+  test('nor does a parent space’s answer', () => {
+    prompted()
+    expect(inbox.answerBySpace(project.id, ASKER, 'c-asker', entry().entered, 'Yes.', 'Auth')).toBeNull()
+    expect(needsPerson(entry())).toBe(true)
+  })
+
+  test('a question of the agent’s own that speaks of a permission is answered as any other', () => {
+    inbox.report(project.id, ASKER, 'Asker', [asking('decision', 'c-asker', 'I am waiting for your permission to merge #12: shall I?')])
+    desk().store.send(project.id, placed, 'Yes.', toAsker, null)
+    expect(entry().answered).toMatchObject({ by: 'session' })
+  })
+
+  test('an answer is said to be whose it is, never the person’s when another conversation sent it', () => {
+    desk().store.send(project.id, placed, 'Yes.', toAsker, null)
+    expect(answeredBySaid(entry().answered!)).toBe('a Root session sent it an answer; the person has not answered it')
+    expect(answeredBySaid({})).toBe('the person answered it')
+    expect(answeredBySaid({ by: 'space', space: 'Auth' })).toBe('Auth’s conversation answered it for the person')
   })
 })
 
