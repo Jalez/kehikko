@@ -6,7 +6,7 @@ import type { AgentTrackers } from './answers.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
-import { AGENT_REFRESH_REFUSED } from '../trackers/reading.ts'
+import { AGENT_REFRESH_REFUSED, type Trackers } from '../trackers/reading.ts'
 
 /**
  * A conversation waiting for a change's CI (Jalez/kehikko#567): `watch` with `about: { ref }` and `when: 'checks'`.
@@ -20,8 +20,9 @@ import { AGENT_REFRESH_REFUSED } from '../trackers/reading.ts'
  * is woken once. The host already reads the trackers and already delivers its own word to one session
  * (`hostSay`: kept, then the delivering module is knocked on, and it types it in, resumes the session, or hands
  * it over between two tool calls, as it does every message). Nothing here is a second reading or a second
- * delivery: the watch asks the reading for its one ref once a minute (`refresh` with the agent's named refs,
- * out of the same budget as `read_tracker`'s refresh) and judges what it holds.
+ * delivery: once a minute the watch asks GitHub's free conditional requests whether its ref moved (`ciMoved.ts`),
+ * reads it when it did (`refresh` with the agent's named refs, out of the same budget as `read_tracker`'s refresh),
+ * and judges what the reading holds.
  *
  * ## When it fires
  *
@@ -33,6 +34,7 @@ import { AGENT_REFRESH_REFUSED } from '../trackers/reading.ts'
  *    already finished when the agent asked is the previous push's, and does not fire it;
  *  - the change was merged or closed first;
  *  - the ref is an issue, which has no checks;
+ *  - no CI has shown on it in `REF_WATCH.NO_CI_MS`, in a reading that could ask;
  *  - it ran out (`REF_WATCH.LASTS_MS`) with nothing finished: said, so the agent is never left waiting in silence.
  *
  * ## Where it lives
@@ -52,6 +54,8 @@ export const REF_WATCH = {
   LASTS_MS: 3 * 60 * 60_000,
   /** Open watches per conversation. */
   MOST: 5,
+  /** A change that has shown no CI at all for this long has none: said, rather than waited on for hours. */
+  NO_CI_MS: 30 * 60_000,
   /** How often the open watches are judged; the reading's own limit holds each ref to one read a minute. */
   EVERY_MS: 60_000,
 } as const
@@ -92,7 +96,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 const titled = (row: TrackerRow) => (row.title.trim() ? ` — ${clip(row.title.replace(/\s+/g, ' ').trim(), 100)}` : '')
 
 /** What the watch does with the row the reading holds for its ref now. Pure. */
-export function judgeChecks(watch: Pick<RefWatch, 'id' | 'ref' | 'at' | 'until' | 'saw' | 'last'>, row: TrackerRow | undefined, now: number): Judged {
+export function judgeChecks(watch: Pick<RefWatch, 'id' | 'ref' | 'at' | 'until' | 'saw' | 'last'>, row: TrackerRow | undefined, now: number, asked = true): Judged {
   const head = `Your watch ${watch.id} on ${watch.ref} ended:`
   if (row && row.kind !== 'change') return { fire: `${head} it is an issue, which has no CI. Watch a merge request or pull request.` }
   const pipeline = row?.pipeline ?? null
@@ -102,6 +106,9 @@ export function judgeChecks(watch: Pick<RefWatch, 'id' | 'ref' | 'at' | 'until' 
     return { fire: `${head} ${PIPELINE_SAID[pipeline]} on ${watch.ref}${titled(row)}.${row.pipelineUrl ? ` ${row.pipelineUrl}` : ''}` }
   }
   if (row && (row.state === 'merged' || row.state === 'closed')) return { fire: `${head} ${watch.ref} was ${row.state} before a pipeline finished${titled(row)}.` }
+  if (row && asked && !pipeline && !saw && !watch.last && now - watch.at >= REF_WATCH.NO_CI_MS) {
+    return { fire: `${head} ${watch.ref} has shown no CI in ${Math.round((now - watch.at) / 60_000)} minutes${titled(row)}. Watch it again after the push that starts some.` }
+  }
   if (now >= watch.until) {
     const last = pipeline ?? watch.last
     return { fire: `${head} no pipeline finished in ${Math.round((watch.until - watch.at) / 60_000)} minutes since you asked${last ? ` (last read: ${PIPELINE_SAID[last].replace(/^CI /, '')})` : ''}. Watch it again if you still wait.` }
@@ -127,7 +134,7 @@ export function ensureRefWatches(db: Database): void {
 
 export interface RefWatchDeps {
   db: Database
-  trackers: () => Pick<AgentTrackers, 'get' | 'own' | 'refresh'> | null | undefined
+  trackers: () => (Pick<AgentTrackers, 'get' | 'own' | 'refresh'> & { ciMoved?: Trackers['ciMoved'] }) | null | undefined
   projectById: (id: number) => Project | null
   /** The host's word to one session (`hostSay`): kept, and its module knocked on. */
   say: (project: number, to: { module: string; session: string }, body: string) => unknown
@@ -233,20 +240,28 @@ export class RefWatches {
         const project = this.deps.projectById(id)
         if (!project) continue
         let own: Awaited<ReturnType<AgentTrackers['own']>> = []
+        /* Refs whose reading is not known to be of now: a read held back or failed. */
+        let unasked: readonly string[] = []
         if (trackers) {
           const refs = [...new Set(watches.map((one) => one.ref))].slice(0, LIMITS.TRACKER_ASK)
-          await trackers.refresh(project.path, { refs, agent: true }, 'asked').catch(() => null)
           own = await trackers.own(project.path).catch(() => [])
+          /* Only those whose checks may have moved: the question is a 304, the read a GraphQL point each (`ciMoved.ts`). */
+          const news = (await trackers.ciMoved?.(own, refs).catch(() => null)) ?? { refs, landed: () => {} }
+          if (news.refs.length) {
+            const read = await trackers.refresh(project.path, { refs: news.refs, agent: true }, 'asked').catch(() => null)
+            if (read?.outcome === 'read') news.landed()
+            else unasked = news.refs
+          }
         }
-        for (const watch of watches) this.#judge(project, watch, trackers ? this.#row(project, watch.ref, own, trackers) : undefined)
+        for (const watch of watches) this.#judge(project, watch, trackers ? this.#row(project, watch.ref, own, trackers) : undefined, !unasked.includes(watch.ref))
       }
     } finally {
       this.#ticking = false
     }
   }
 
-  #judge(project: Project, watch: RefWatch, row: TrackerRow | undefined): void {
-    const judged = judgeChecks(watch, row, this.#now())
+  #judge(project: Project, watch: RefWatch, row: TrackerRow | undefined, asked: boolean): void {
+    const judged = judgeChecks(watch, row, this.#now(), asked)
     if ('fire' in judged) {
       this.deps.db.query('delete from ref_watches where id = ?').run(watch.id)
       this.deps.say(project.id, { module: watch.module, session: watch.session }, judged.fire)

@@ -24,8 +24,8 @@ const budget = (over: Record<string, unknown> = {}) => ({ id: 'x', name: 'X', un
 const list = (budgets: unknown[], files: Record<string, number> = {}) => ({ fileLimitKb: 64, budgets, files })
 
 describe('this checkout', () => {
-  test('is within every budget it holds itself: file sizes, copies, UI violations allowed, tokens to agents', () => {
-    const verdict = judge(loadBudgets(), 'static', measure())
+  test('is within every budget it holds itself: file sizes, copies, UI violations allowed, tokens to agents, GitHub points', async () => {
+    const verdict = judge(loadBudgets(), 'static', await measure())
     expect(verdict.rows.filter((row: { verdict: string }) => row.verdict !== 'within').map((row: { id: string; value: number; max: number }) => `${row.id}: ${row.value} > ${row.max}`)).toEqual([])
     expect(verdict.rows.length).toBeGreaterThanOrEqual(5)
   })
@@ -39,7 +39,7 @@ describe('this checkout', () => {
     const budgets = loadBudgets()
     expect(ratchet(budgets, budgets)).toEqual([])
     const readings = new Set(budgets.budgets.map((one: { reading: string }) => one.reading))
-    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
+    for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'githubPointsPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
   })
 })
 

@@ -153,6 +153,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
         <ReadSinceList said={said} whole={wholeAt !== null} />
         {broken ? <p className="text-destructive">This project&apos;s tracker file will not read, so nothing is read from it.</p> : null}
         {empty ? <p className="text-muted-foreground">No sources yet.</p> : null}
+        {listing?.paused ? <WithLimitLink text={listing.paused} className="text-muted-foreground" /> : null}
         {lines.length ? (
           <ul className="space-y-1.5">
             {lines.map((one) => (

@@ -49,6 +49,8 @@ import { closedSince } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
 import { changedWide, listWide, refsWide, SEARCH_MOST, type WideTools } from './githubWide.ts'
 import { isOwnerWide } from '../../src/shared/trackerSources.ts'
+import { movedOf, ReadItems, sincePath, type Moved } from './githubSince.ts'
+import type { ProbeStore } from './keptProbes.ts'
 import { githubBot, githubItemFacts, githubItemQuery } from './itemDetail.ts'
 import type { Source } from './sources.ts'
 
@@ -637,16 +639,17 @@ const ISSUE_GRAPH = (boards: boolean, branches = true) => `number state stateRea
     closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number merged state isDraft } }
     ${ISSUE_ACTIVITY}${branches ? `\n    ${LINKED_BRANCHES}` : ''}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 /** A pull request's people: see "People" above. Users, bots and mannequins; never a team (`read:org`). */
-const PEOPLE = `reviewRequests(first: 32) { nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
+const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
     latestReviews(first: 32) { nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
-    reviewThreads(first: 100) { totalCount nodes { isResolved comments(first: 1) { nodes { author ${ACTOR} } } } }`
+    reviewThreads(first: 100) { totalCount nodes { isResolved${openers ? ` comments(first: 1) { nodes { author ${ACTOR} } }` : ''} } }`
 /* `body` for the issues a pull request says it is part of (protocol 2.26.0): a field of the node, at no cost in GitHub's points. */
-const PULL_GRAPH = (boards: boolean) => `number state title url body createdAt updatedAt closedAt mergedAt isDraft reviewDecision
+/* Who opened each thread is most of what GitHub charges for a page of changes (a point a change): asked of every change but a listing's closed ones. */
+const PULL_GRAPH = (boards: boolean, openers = true) => `number state title url body createdAt updatedAt closedAt mergedAt isDraft reviewDecision
     baseRefName headRefName isCrossRepository ${PULL_ACTIVITY}
     author ${AUTHOR} labels(first: 32) { nodes { name } } assignees(first: 16) { nodes { login name ${AVATAR} } }
     closingIssuesReferences(first: 10) { nodes { number } }
     commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
-    ${PEOPLE}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
+    ${peopleGraph(openers)}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 
 const repository = (source: Source) => {
   const [owner, name] = source.repo.split('/')
@@ -665,6 +668,14 @@ export function refsQuery(source: Source, numbers: readonly number[], boards = t
   ... on PullRequest { ${PULL_GRAPH(boards)} } }`)
     .join('\n')
   return `query { ${repository(source)} {\n${asked}\n} }`
+}
+
+/** The GraphQL for items whose kind is known: each is asked only its own kind's fields, so an issue costs next to nothing. */
+export function movedQuery(source: Source, moved: readonly Moved[], boards = true, branches = true): string {
+  const asked = moved.map((one) =>
+    one.pull ? `n${one.number}: pullRequest(number: ${one.number}) { __typename ${PULL_GRAPH(boards)} }` : `n${one.number}: issue(number: ${one.number}) { __typename ${ISSUE_GRAPH(boards, branches)} }`,
+  )
+  return `query { ${repository(source)} {\n${asked.join('\n')}\n} }`
 }
 
 /** A cursor GitHub handed back, checked before it goes into a query: base64 and nothing else. */
@@ -723,7 +734,7 @@ export function listQuery(
     parts.push(`issues(${page(after.issues, 'issues')}) { pageInfo { hasNextPage endCursor } nodes { ${ISSUE_GRAPH(boards, branches)} } }`)
   }
   if (after.pulls !== false) {
-    parts.push(`pullRequests(${page(after.pulls, 'pulls')}) { pageInfo { hasNextPage endCursor } nodes { ${PULL_GRAPH(boards)} } }`)
+    parts.push(`pullRequests(${page(after.pulls, 'pulls')}) { pageInfo { hasNextPage endCursor } nodes { ${PULL_GRAPH(boards, pass.states !== 'closed')} } }`)
   }
   return `query { ${repository(source)} {\n${parts.join('\n')}\n} }`
 }
@@ -752,10 +763,13 @@ interface GithubClient {
   noBranches: Map<string, number>
   /** What an owner-wide source's probe last found, by host and search (`changedWide`). */
   wide: Map<string, string>
+  http: HttpGet | undefined
+  /** The items read lately, each at its version (`githubSince.ts`): the same one is not asked again for another project. */
+  items: ReadItems
 }
 
-function githubClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet): GithubClient {
-  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http), noScope: new Map(), noBranches: new Map(), wide: new Map() }
+function githubClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet, store?: ProbeStore): GithubClient {
+  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http, store), noScope: new Map(), noBranches: new Map(), wide: new Map(), http, items: new ReadItems() }
 }
 
 const gh = (hub: GithubClient, args: string[], source: Source) => hub.timed(['gh', ...args], source.host).then((ran) => ({ ran, source }))
@@ -908,9 +922,52 @@ function passesFor(now: string, how?: ListHow): ListPass[] {
         : [{ states: 'open' }, { states: 'closed', updatedFrom: closedSince(reads, Date.parse(now))! }]
 }
 
+const whereOf = (source: Source) => `${source.host}|${source.repo.toLowerCase()}`
+
+/** What changed since an instant, by REST's list of it and the items by number (`githubSince.ts`); null when a listing is to say it instead. */
+async function readSince(hub: GithubClient, source: Source, now: string, how: ListHow): Promise<Read | null> {
+  const path = sincePath(source.repo, how.since!)
+  const got = hub.http ? await hub.http('gh', source.host, path, undefined).catch(() => null) : null
+  const body = got?.status === 200 ? got.body : await hub.timed(['gh', 'api', path, ...(source.host !== 'github.com' ? ['--hostname', source.host] : [])], source.host).then((ran) => (ran.code === 0 ? ran.out : ''))
+  const listed = movedOf(body)
+  if (!listed) return null
+  const kinds = how.reads?.kinds
+  const moved = listed.filter((one) => !kinds || kinds.includes(one.pull ? 'changes' : 'issues'))
+  const where = whereOf(source)
+  const items: unknown[] = []
+  const ask: Moved[] = []
+  let boards = true
+  for (const one of moved) {
+    const held = hub.items.at(where, one, hub.clock())
+    if (!held) ask.push(one)
+    else {
+      items.push(held.node)
+      boards &&= held.boards
+    }
+  }
+  for (const group of chunks(ask, PAGE)) {
+    const answered = await graph(hub, source, (b, branches) => movedQuery(source, group, b, branches))
+    const data = obj(obj(obj(answered.answer).data).repository)
+    if (!Object.keys(data).length) return { ok: false, why: trouble(answered.ran, 'gh', source.host) }
+    boards &&= answered.boards
+    for (const one of group) {
+      const node = data[`n${one.number}`]
+      if (node === null || node === undefined) continue
+      items.push(node)
+      hub.items.keep(where, node, answered.boards, hub.clock())
+    }
+  }
+  const rows = items.map((node) => (str(obj(node).__typename) === 'PullRequest' ? pullRow(source, node, now) : issueRow(source, node, now))).filter((one): one is TrackerRow => one !== null)
+  return { ok: true, rows: linkClosers(rows), notFound: [], boards: boardsRead(boards, items) }
+}
+
 async function listSource(hub: GithubClient, source: Source, limit: number, now: string, how?: ListHow): Promise<Read> {
   if (notOwnerRepo(source)) {
     return { ok: false, why: `${source.repo} is not an owner/repo name GitHub can have.` }
+  }
+  if (how?.since) {
+    const moved = await readSince(hub, source, now, how)
+    if (moved) return moved
   }
   const reads = how?.reads
   const want = { issues: !reads || reads.kinds.includes('issues'), pulls: !reads || reads.kinds.includes('changes') }
@@ -952,6 +1009,7 @@ async function refs(hub: GithubClient, source: Source, wanted: readonly Wanted[]
         continue
       }
       items.push(node)
+      hub.items.keep(whereOf(source), node, got.boards, hub.clock())
       const made = str(obj(node).__typename) === 'PullRequest' ? pullRow(source, node, now) : issueRow(source, node, now)
       if (made) rows.push(made)
     }
@@ -1017,8 +1075,8 @@ async function detail(hub: GithubClient, source: Source, rows: readonly TrackerR
 }
 
 /** The GitHub adapter: the parts above, over one client. */
-export function githubAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet): Adapter {
-  const hub = githubClient(run, clock, pace, http)
+export function githubAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet, store?: ProbeStore): Adapter {
+  const hub = githubClient(run, clock, pace, http, store)
   /* An owner's every repository is read by search (`githubWide.ts`), with these. */
   const wide: WideTools = {
     graph: (source, build) => graph(hub, source, build),

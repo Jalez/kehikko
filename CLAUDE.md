@@ -1736,7 +1736,7 @@
 - A scheduled read costs what changed, not the size of the project. Each source
   is probed first (`Adapter.changed`: a conditional request for its newest
   updated item, 304 when nothing moved, free of GitHub's limit); its ETag is kept
-  (`Probe.keep`) only once the read after it landed cleanly. Nothing moved: no
+  (`Probe.keep`, `frame.sqlite`) only once the read after it landed cleanly. Nothing moved: no
   listing. Otherwise a listing of only what changed since the last clean one
   (the default `reads`: open and `CLOSED_DEFAULT` days of closed, `since` on).
   A held ref is not read again by name on the schedule unless it is an open
@@ -2149,6 +2149,9 @@
   and the headers are taken off before the caller sees the output; a GraphQL
   query asks its own `rateLimit { cost }` (`withCost`), taken out of the answer.
   Never read an answer's data for limit words — only a failure's.
+- GraphQL points are paced over the hour (`githubPace.ts`); a background read that must wait is no error (`readGate.ts`).
+  A ref GitHub said does not exist is not asked again on the schedule (`goneAgain`). What an idle hour costs is a budget
+  (`githubPointsPerHour`); prices and why: `docs/connectors.md`.
 - What the share spent and any wait are kept in `github-account.json`
   (`githubAccountFile`). `traffic.read` says it in `limits` (protocol 2.24.0)
   and, for older readers, as rows in `budgets` (`budgetRows`: the anonymous

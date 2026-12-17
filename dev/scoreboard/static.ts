@@ -13,7 +13,8 @@
  * - **Tokens sent to agents**: the host door's tool list and instructions every agent session is given
  *   (`test/fixtures/mcp-tool-list.json`, byte for byte what `tools/list` answers) at four bytes a token
  *   (`doorTokens`); and Root's context an hour the host's wakes cost, the recorded day of 2026-12-14 replayed through
- *   today's rules (`wakeReplay.ts`), at the 100x baseline's tokens a wake (`wakeTokensPerHour`).
+ *   today's rules (`wakeReplay.ts`), at the 100x baseline's tokens a wake (`wakeTokensPerHour`); and the GitHub GraphQL
+ *   points an idle hour with three projects costs the person (`githubReplay.ts`, `githubPointsPerHour`).
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -21,6 +22,7 @@ import { join } from 'node:path'
 
 // @ts-expect-error a plain .mjs script, no types
 import { loadBudgets } from './budgets.mjs'
+import { githubHour } from './githubReplay.ts'
 import { AFTER, DAY_LOGS, TOKENS_A_WAKE, logOf, wakesAnHour } from './wakeReplay.ts'
 
 const HOST = join(import.meta.dir, '..', '..')
@@ -79,7 +81,7 @@ export function duplicateLines(files: ReadonlyMap<string, string>, window = WIND
 }
 
 /** Every static reading of this checkout. */
-export function measure() {
+export async function measure() {
   const budgets = loadBudgets()
   const paths = tracked()
   const files = largeFiles(paths, budgets.fileLimitKb * 1024, (path) => {
@@ -111,12 +113,13 @@ export function measure() {
     doorTokens: Math.ceil(door.byteLength / 4),
     wakesPerHour: wakes / hours,
     wakeTokensPerHour: Math.round((wakes / hours) * TOKENS_A_WAKE),
+    githubPointsPerHour: (await githubHour()).points,
   }
 }
 
 if (import.meta.main) {
   const at = process.argv.indexOf('--out')
-  const measured = measure()
+  const measured = await measure()
   const text = `${JSON.stringify(measured, null, 2)}\n`
   if (at >= 0) writeFileSync(process.argv[at + 1]!, text)
   else process.stdout.write(text)

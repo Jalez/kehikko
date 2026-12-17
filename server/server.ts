@@ -15,7 +15,8 @@ import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, readCare } from './projects/checkoutCare.ts'
 import { MergedWorktrees } from './projects/clearMerged.ts'
-import { pullOf } from './projects/finishWorktrees.ts'
+import { clearingWith } from './projects/pullOnce.ts'
+import { probeStore } from './trackers/keptProbes.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
 import { Reorganizations } from './agents/orchestrator/reorganize.ts'
 import { Steer } from './agents/orchestrator/steer.ts'
@@ -24,7 +25,6 @@ import { LinkMarks } from './projects/linkMarks.ts'
 import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
-import { runOwnGit } from './git/ownGit.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
@@ -479,7 +479,9 @@ let noticesOnRead: (project: number) => void = () => {}
 let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
-  /* Each probe one request in this process, not a `gh` or `glab` process (`peek.ts`); the CLI when that cannot be. */
+  room: account.room,
+  probes: probeStore(db),
+  /* Each probe one request in this process, not a CLI's (`peek.ts`), when that can be. */
   inProcess: true,
   told: (root, signal) => {
     /* A project read once is heard from then on: its own push or fetch reads it at once (`nudge.ts`). */
@@ -2627,6 +2629,7 @@ const keeperDeps = {
   originOf: async (module: string) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
 }
 /* Finish and Reopen on a space, the worktrees this host made (`checkouts.list`), and the Inbox line of quiet work. `checkoutCare.ts`. */
+const clearing = clearingWith(account.run, (root) => trackers.rowsHeld(root))
 const checkoutCare = checkoutCareDesk({
   db,
   finished: finishedSpaces,
@@ -2640,7 +2643,7 @@ const checkoutCare = checkoutCareDesk({
   trackers,
   /* What finishing reads a space's worktrees from, and removes the safe ones with (issue #611). `finishWorktrees.ts`. */
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
-  clearing: (root) => ({ git: runOwnGit, pull: pullOf(runQuietly, () => trackers.rowsHeld(root)) }),
+  clearing: clearing.pressed,
   keeper: keeperDeps,
   remake: async (project, space, repository) => {
     const made = await spaceCheckouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
@@ -2651,11 +2654,10 @@ const checkoutCare = checkoutCareDesk({
   news: (project) => wakes.epicsChanged(project),
   log: (line) => console.log(line),
 })
-/* A worktree whose pull request merged goes when the reading that says so lands (`clearMerged.ts`). */
 const mergedWorktrees = new MergedWorktrees({
   projectById: (id) => projectById(db, id),
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
-  clearing: (root) => ({ git: runOwnGit, pull: pullOf(runQuietly, () => trackers.rowsHeld(root)) }),
+  clearing: clearing.onRead,
   removed: (project) => checkoutCare.sweepProject(project),
   log: (line) => console.log(line),
 })

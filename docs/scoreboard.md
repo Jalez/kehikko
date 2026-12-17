@@ -97,8 +97,8 @@ improve has a ceiling, CI holds it, and the ceiling only goes down. When PERFORM
 The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `dev/scoreboard/budgets.mjs` judges it.
 
 - **Held on every pull request** (`test`, part of `ci / result`): files over 64 KB and each one's size, lines in a copy,
-  UI invariant violations allowed, the tokens the host door gives every agent session and the tokens an hour its wakes
-  cost a parent (`dev/scoreboard/static.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
+  UI invariant violations allowed, the tokens the host door gives every agent session, the tokens an hour its wakes
+  cost a parent and the GitHub GraphQL points of an idle hour (`dev/scoreboard/static.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
   or raised fails the pull request (`budgets.mjs ratchet` against the base).
 - **Held by the scoreboard gate's runner** (`scoreboard-gate.yml`, pull requests and main): memory of every process
   together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
@@ -155,6 +155,7 @@ gate's 1 KB.)
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
 | Tokens every agent session is given by the host door | 39550 tokens | 39654 → 39611 → 39550 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 2214294 tokens/h | 2214294 | test (every PR) | 1000x CONTEXT DIET |
+| GitHub GraphQL points an idle hour costs the person (3 projects, replayed) | 24 points/h | 24 | test (every PR) | POLLING TO PUSH |
 | CI running time (ci, push to main, median of 10; waiting for a runner left out) | 11.88 min | 17.05 → 11.88 | CI wall (main) | GREEN MAIN |
 
 Files over 64 KB, each held at its size (no other file may pass 64 KB, and none is added):
