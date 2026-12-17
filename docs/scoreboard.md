@@ -81,7 +81,7 @@ when any number is worse than the base by more than its noise — over both the 
 | host start to healthy | 30 ms or 15 % |
 | module start, median | 50 ms or 15 % |
 | the page's first load, gzip | 1 KB or 0.2 % |
-| the host's share of a door call's p95 | 2 ms or 25 % |
+| the host's share of a door call's p95 | 0.15 ms or 25 % |
 
 Each side is read three times. A start, idle wakes and the door call are judged by the side's best reading, since
 noise on a shared runner only adds; the rest by the median. Every number here has a budget too (below): the gate alone
