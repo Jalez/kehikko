@@ -355,6 +355,15 @@ Feature: Updating a module from a private repository
     Then Sample is 1.1.0
 
   @UC-MOD-4
+  Scenario: A private module’s release that needs a newer Kehikot is held back
+    Given the module Sample 1.0.0 is installed from a private repository
+    And Sample 1.1.0 is published there, with its download
+    And Sample 1.1.0 needs a newer Kehikot than mine
+    When Kehikot looks for updates
+    Then Sample is still 1.0.0
+    And I am told 1.1.0 needs a newer Kehikot
+
+  @UC-MOD-4
   Scenario: With no login it does not wait for a download it cannot see
     Given the module Sample 1.0.0 is installed from a private repository
     And Sample 1.1.0 is published there, with its download
