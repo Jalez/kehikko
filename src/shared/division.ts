@@ -63,6 +63,11 @@ export const ANSWERED_BY_THE_SERVER = [
   'tracker.refresh',
   'tracker.columns',
   'tracker.image',
+  /* The pictures a change's CI took (protocol 2.191.0): downloaded with the person's sign-in, on their press. See
+     `server/trackers/shots.ts`. */
+  'tracker.shots',
+  'tracker.shotsOpen',
+  'tracker.shot',
   /* A module saying its own material changed. The server keeps who changed
      what per project and tells every page standing in it — the asking page
      included, which hears it the way it hears an agent's write. See
