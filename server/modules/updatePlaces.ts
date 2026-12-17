@@ -113,7 +113,7 @@ export interface Source {
   repo: string
 }
 
-export type Staged = { ok: true; dir: string; info: BundleInfo; bytes: number } | { ok: false; why: string; none?: boolean }
+export type Staged = { ok: true; dir: string; info: BundleInfo; bytes: number } | { ok: false; why: string; none?: boolean; /** Its repository is private and no login here reads it: waiting for a bundle would tell nothing. */ unreadable?: true }
 
 /** What a swap left behind, to settle or roll back. */
 export interface Swapped {
@@ -133,4 +133,6 @@ export interface PlaceBundles {
   sweepIncoming(id: string): void
   /** Whether an update to `tag` waits for its bundle, not yet uploaded, rather than going the git way (`BUNDLE_WAIT_MS`). */
   waitsForBundle(source: Source, tag: string): boolean
+  /** When to ask next for the bundle of a release found with none; null when it may be asked now. */
+  quietUntil(source: Source, tag: string): number | null
 }

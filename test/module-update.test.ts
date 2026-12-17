@@ -135,7 +135,7 @@ function world(over: Partial<ModuleUpdateDeps> = {}) {
       },
     },
     wakes: { registryChanged: () => void did.push('wake'), updatesChanged: () => void did.push('updates') },
-    auto: { pending: () => control.pending, movedBack: (id, name, from, to) => void did.push(`back ${id} ${name} ${from} ${to}`) },
+    auto: { pending: () => control.pending, landed: (id, name, from, to) => void did.push(`landed ${id} ${name} ${from} ${to}`) },
     releases: {
       waiting: () => control.waiting,
       applying: () => control.applying,
@@ -195,6 +195,7 @@ function world(over: Partial<ModuleUpdateDeps> = {}) {
         return swapped
       },
       sweepIncoming: () => {},
+      quietUntil: () => null,
     } as unknown as PlaceBundles
     return swapped
   }
@@ -421,14 +422,25 @@ describe('a waiting release put in place', () => {
     await w.updates.level(w.place)
     expect([...w.unsettled]).toEqual([[ID, { ...swapped, from: 'v1.0.0', bytes: 7 }]] as any)
     expect(said).toEqual([`kehikko: brought ${ID} to v1.1.0 while it was stopped (3 files changed)`])
-    expect(w.did).toEqual(['stage', 'swap'])
+    expect(w.did).toEqual(['stage', 'swap', `landed ${ID} A v1.0.0 v1.1.0`])
+  })
+
+  test('one still waiting for its bundle is not said as brought anywhere', async () => {
+    const w = world()
+    w.bundled()
+    w.place.bundles!.stage = async () => ({ ok: false, none: true, why: 'no bundle' })
+    w.place.bundles!.waitsForBundle = () => true
+    w.place.bundles!.quietUntil = () => null
+    await w.updates.level(w.place)
+    expect(said.filter((one) => one.includes('brought'))).toEqual([])
+    expect(w.did.filter((one) => one.startsWith('landed'))).toEqual([])
   })
 
   test('a step back is told; along its branch there is none', async () => {
     const back = world()
     back.bundled({ installed: 'v1.2.0', target: 'v1.1.0', back: { to: 'v1.1.0', ask: null } })
     await back.updates.level(back.place)
-    expect(back.did).toContain(`back ${ID} A v1.2.0 v1.1.0`)
+    expect(back.did).toContain(`landed ${ID} A v1.2.0 v1.1.0`)
 
     const along = world()
     await along.updates.level(along.place)
@@ -469,6 +481,23 @@ describe('a waiting release put in place', () => {
 })
 
 describe('an automatic update', () => {
+  test('that waits for its bundle, or for its module to stop, is a wait and not an update', async () => {
+    const w = world()
+    w.bundled()
+    w.place.bundles!.stage = async () => ({ ok: false, none: true, why: 'no bundle' })
+    w.place.bundles!.waitsForBundle = () => true
+    w.place.bundles!.quietUntil = () => 42
+    expect(await w.updates.applyAutomatically(ID)).toEqual({ ok: 'waits', until: 'bundle', again: 42 })
+    expect(w.did.filter((one) => one.startsWith('halt') || one === 'swap')).toEqual([])
+
+    const kept = world()
+    kept.bundled()
+    kept.control.halted = { ok: false, why: 'it is kept' } as typeof kept.control.halted
+    expect(await kept.updates.applyAutomatically(ID)).toEqual({ ok: 'waits', until: 'stopped' })
+    expect(kept.did).toContain('hold')
+    expect(kept.did).not.toContain('swap')
+  })
+
   test('is a press’s, with its step kept for a page that was not there', async () => {
     const w = world()
     const steps: (UpdateStep | undefined)[] = []

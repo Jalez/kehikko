@@ -3,7 +3,7 @@ import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 import type { JobSteps } from '../base/jobSteps.ts'
 import type { UpdatePreview } from './restart.ts'
 import { json, moduleIn, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { readCheckout, topLevels } from './updates.ts'
+import { readCheckout, topLevels, type Updated } from './updates.ts'
 import type { Place, Reading } from './updatePlaces.ts'
 import { withFeedLines, type FeedRelease } from './updateFeed.ts'
 
@@ -85,6 +85,11 @@ function withLines(reading: Reading, feed: UpdateDeps['feed']): Reading {
   return 'release' in reading && reading.release ? { ...reading, release: withFeedLines(reading.release, feed) } : reading
 }
 
+/** A press took a module's release: whatever the switch had read or was waiting for is out of date. Not when nothing moved: it still waits. */
+function tookIt(id: string, came: unknown): boolean {
+  return id !== 'host' && !(came as { done?: Updated }).done?.waits
+}
+
 export function updateDesk(deps: UpdateDeps): Desk {
   const { updatePlaces, official, feed, appProtocols, auto, judgeStaleness, progress, staleness, updatePreviews, keptAndRunning, builds, registrationOf, buildOf, placeOf, jobSteps, updateCancels, patient, updateHost, updateModule } = deps
 
@@ -136,9 +141,9 @@ export function updateDesk(deps: UpdateDeps): Desk {
           }
           try {
             phase('updating')
-            say(place.id === 'host' ? await updateHost(place, own.signal, phase) : await updateModule(place, own.signal, phase))
-            /* A press took it: whatever the switch had read or was waiting for is out of date. */
-            if (place.id !== 'host') auto.settled(place.id)
+            const came = place.id === 'host' ? await updateHost(place, own.signal, phase) : await updateModule(place, own.signal, phase)
+            say(came)
+            if (tookIt(place.id, came)) auto.settled(place.id)
           } catch (error) {
             say({ error: (error as Error).message })
           } finally {

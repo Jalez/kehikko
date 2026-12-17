@@ -7,7 +7,9 @@ import { bundleArchiveName, bundleRunScript, checksumLine, sha256, writeTarGz, t
 
 import { installDesk } from '../server/modules/installs.ts'
 import { Job } from '../server/base/jobSteps.ts'
-import { BUNDLE_WAIT_MS, bundleDesk, INCOMING, isBundle, PREVIOUS, type BundleDeps } from '../server/modules/moduleBundles.ts'
+import { BUNDLE_ASK_EVERY_MS } from '../src/shared/autoUpdates.ts'
+import { BUNDLE_WAIT_MS } from '../server/modules/missingBundles.ts'
+import { bundleDesk, INCOMING, isBundle, PREVIOUS, type BundleDeps } from '../server/modules/moduleBundles.ts'
 import type { Official } from '../server/modules/official.ts'
 import { readCheckout, update } from '../server/modules/updates.ts'
 import type { Place } from '../server/modules/updatePlaces.ts'
@@ -372,6 +374,44 @@ describe('reading and updating an installed bundle', () => {
     expect(readFileSync(join(root, ID, 'serve.ts'), 'utf8')).toBe('console.log("1.1.0")')
   })
 
+  test('while a release has no bundle it is asked for one now and then, however often something looks; a press asks', async () => {
+    const root = fresh()
+    const releases: Record<string, { archive?: Uint8Array }> = { 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': {} }
+    const gh = github(releases)
+    await installed(root, gh, 'v1.0.0')
+    let at = 1_000_000
+    let asked = 0
+    const place: Place = {
+      id: ID,
+      name: 'Sample',
+      dir: join(root, ID),
+      bundles: bundleDesk({ root, repoOf: () => REPO, tags: gh.tags, have: '2.102.0', now: () => at, fetch: async (url, init) => {
+        if (url.includes('/v1.1.0/')) asked += 1
+        return gh.get(url, init)
+      } }),
+    }
+    await readCheckout(place, true)
+    const first = await update(place)
+    expect(first).toMatchObject({ ok: true, waits: { for: 'bundle', again: at + BUNDLE_ASK_EVERY_MS }, changed: [] })
+    const once = asked
+    expect(once).toBeGreaterThan(0)
+    /* Stops, starts and checks in between: nothing asked, and the answer is the same wait. */
+    for (let i = 0; i < 4; i += 1) {
+      at += 60_000
+      expect(await update(place)).toMatchObject({ ok: true, waits: { for: 'bundle' } })
+    }
+    expect(asked).toBe(once)
+    /* A person's press is worth asking for. */
+    expect(await update(place, undefined, { pressed: true })).toMatchObject({ waits: { for: 'bundle' } })
+    expect(asked).toBeGreaterThan(once)
+    /* Uploaded: the next look that is due swaps it in, and says no wait. */
+    releases['v1.1.0']!.archive = archiveOf('1.1.0')
+    at += BUNDLE_ASK_EVERY_MS
+    const done = await update(place)
+    expect(done).toMatchObject({ ok: true, swapped: { to: 'v1.1.0' } })
+    expect(done.ok && done.waits).toBeUndefined()
+  })
+
   test('a release that still has no bundle after the wait goes the git way, as before', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': {} })
@@ -408,6 +448,37 @@ describe('reading and updating an installed bundle', () => {
     at = BUNDLE_WAIT_MS
     expect(d.waitsForBundle(source, 'v1.1.0')).toBe(false)
     expect(d.waitsForBundle(source, 'v1.2.0')).toBe(true)
+  })
+
+  test('a host that starts again goes on with the wait it was in, and does not ask anew', () => {
+    const root = fresh()
+    let at = 1_000_000
+    const source = { id: ID, repo: REPO }
+    const start = () => desk(root, github({}), { now: () => at })
+    expect(start().waitsForBundle(source, 'v1.1.0')).toBe(true)
+    at += 60_000
+    expect(start().quietUntil(source, 'v1.1.0')).toBe(1_000_000 + BUNDLE_ASK_EVERY_MS)
+    at = 1_000_000 + BUNDLE_WAIT_MS
+    expect(start().quietUntil(source, 'v1.1.0')).toBeNull()
+    expect(start().waitsForBundle(source, 'v1.1.0')).toBe(false)
+  })
+
+  test('the login is never read for a public repository, and GitHub’s rate limit is a failure, not a private repository nobody reads', async () => {
+    const source = { id: ID, repo: REPO }
+    let reads = 0
+    const answering = (status: number, api: () => Response) =>
+      bundleDesk({
+        root: fresh(),
+        repoOf: () => REPO,
+        login: async () => ((reads += 1), 'a-login'),
+        fetch: async (url) => (url.startsWith('https://api.github.com/') ? api() : new Response(null, { status: url === `https://github.com/${REPO}` ? status : 404 })),
+      })
+    expect(await answering(200, () => new Response()).find(source, 'v1.1.0')).toMatchObject({ ok: false, none: true })
+    expect(reads).toBe(0)
+    const limited = await answering(404, () => new Response(null, { status: 403, headers: { 'x-ratelimit-remaining': '0' } })).find(source, 'v1.1.0')
+    expect(limited).toMatchObject({ ok: false, none: false })
+    expect(reads).toBe(1)
+    expect(await answering(404, () => new Response(null, { status: 401 })).find(source, 'v1.1.0')).toMatchObject({ none: true, unreadable: true })
   })
 
   test('a bundle that fails its checks is not swapped in, and the running version is untouched', async () => {
