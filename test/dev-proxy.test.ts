@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, test } from 'bun:test'
-import { endWithUpstream, withoutPropTypes } from '../vite.config.ts'
+import { endWithUpstream, withoutComments, withoutPropTypes } from '../vite.config.ts'
 
 /**
  * The dev page's proxy passes on an API that went away mid-answer.
@@ -55,4 +55,11 @@ test('a class’s propTypes are cut out of a file, brackets inside them and all,
   const code = `class Grid {}\n_defineProperty(Grid, "propTypes", {\n  e: _p.default.shape({ left: _p.default.number }),\n  f: (a(b))\n});\n${kept}\n_defineProperty(Item, "propTypes", _all.default);\n`
   expect(withoutPropTypes(code)).toBe(`class Grid {}\nvoid 0;\n${kept}\nvoid 0;\n`)
   expect(withoutPropTypes(kept)).toBe(kept)
+})
+
+test('the built page leaves out the HTML comments and nothing else, scripts included', () => {
+  const script = "<script>\n  var a = '<b>' // a line\n</script>"
+  const html = `<html>\n  <!--\n    Why this script is here.\n  -->\n  ${script}\n  <!-- one more --><div></div>\n</html>`
+  expect(withoutComments(html)).toBe(`<html>\n    ${script}\n  <div></div>\n</html>`)
+  expect(withoutComments(script)).toBe(script)
 })
