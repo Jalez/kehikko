@@ -3,6 +3,9 @@ import { expect } from 'bun:test'
 import { and, feature, given, then, when } from './dsl.ts'
 import { kehikot, type Kehikot } from './harness/world.ts'
 
+/** The key a conversation is given with its place. */
+const KEY = `key-${'1'.repeat(28)}`
+
 feature(
   'Agents and modules',
   {
@@ -32,6 +35,26 @@ feature(
       }),
       and<Kehikot>('it can read the message back', async (w) => {
         expect(await w.agent.must('read_messages')).toContain('"Who owns the login page?"')
+      }),
+    ])
+
+    scenario('Kehikot knows which conversation used a module’s tools', { covers: ['UC-AGENT-1'] }, [
+      given<Kehikot>('a conversation that the agent module Alpha placed in the project', async (w) => {
+        await w.host.addModule('kehikot.alpha', 'Alpha')
+        await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
+      }),
+      and<Kehikot>('a module that shows who calls whom', (w) => w.host.addModule('kehikot.watcher', 'Watcher', true)),
+      when<Kehikot>('the conversation uses that module’s tools', (w) => w.agent.usesModule('kehikot.watcher', KEY)),
+      then<Kehikot>('the call is said to be from Alpha’s conversation', async (w) => {
+        const [call] = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+        expect(call?.caller).toMatchObject({ kind: 'session' })
+        expect(call?.caller?.name).toContain('session')
+      }),
+      when<Kehikot>('someone uses them with a key Kehikot never gave', (w) => w.agent.usesModule('kehikot.watcher', KEY.replaceAll('1', '2'))),
+      then<Kehikot>('that call is said to be from no conversation', async (w) => {
+        const calls = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+        expect(calls).toHaveLength(2)
+        expect(calls[1]?.caller?.kind).not.toBe('session')
       }),
     ])
 
