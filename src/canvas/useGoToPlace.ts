@@ -105,5 +105,5 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
   )
 
   const clearNote = useCallback(() => say(null), [say])
-  return { go, note, clearNote }
+  return { go, note, say, clearNote }
 }

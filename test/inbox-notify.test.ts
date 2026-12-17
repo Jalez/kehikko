@@ -13,7 +13,7 @@ import { addProject } from '../server/projects/projects.ts'
 import { needing, needsPerson, tally, threadOf, type Entry } from '../src/shared/inbox.ts'
 import { answerInbox, itemOf, readOf, type InboxDoor } from '../src/host/inboxDoor.ts'
 import { needingCount } from '../src/host/inboxBar.ts'
-import { captured, focusWhenReleased, goToken, goesToConversation, releaseAll, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
+import { captured, focusWhenReleased, goToken, goesToConversation, missedSaid, releaseAll, waitForLanding, type GoneTo } from '../src/host/goToIt.ts'
 import { NOTICES_MODULE, NOTICES_BY, proposalItem } from '../src/shared/noticeBoard.ts'
 import { readFileSync } from 'node:fs'
 
@@ -311,6 +311,16 @@ describe('Go to it', () => {
     expect(found).toEqual([])
     const wiring = readFileSync(join(import.meta.dir, '..', 'src/host/goToIt.ts'), 'utf8')
     expect(wiring.match(/landedWaitFor\(/g)).toHaveLength(1)
+  })
+
+  test('a go that missed its question is said, with the module’s own reason; one that landed, or may have, is not', () => {
+    const missed = (landed: 'question' | 'conversation' | 'none' | 'silent', why = '', cleared = false) => missedSaid({ landed, why, cleared }, 'Alpha')
+    expect(missed('none', 'The conversation could not be opened here.')).toBe('The conversation could not be opened here. What it asks still waits for you.')
+    expect(missed('none')).toBe('Alpha could not open the conversation. What it asks still waits for you.')
+    expect(missed('silent')).toBe('Alpha did not say whether it opened the conversation. What it asks still waits for you.')
+    expect(missed('silent', '', true)).toBeNull()
+    expect(missed('question', '', true)).toBeNull()
+    expect(missed('conversation', 'The question is further up.', true)).toBeNull()
   })
 
   test('a token is fresh, and of the characters the protocol takes', () => {

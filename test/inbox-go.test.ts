@@ -27,7 +27,7 @@ describe('an Inbox line in a jump order', () => {
 })
 
 describe('the page going to the line', () => {
-  const wire = (placedHere: boolean, answers = true) => {
+  const wire = (placedHere: boolean, answers = true, toConversation?: (line: { module: string; id: string; project: number }) => boolean) => {
     const told: { id: string; signal: InboxSignal }[] = []
     const focused: number[] = []
     const opened: boolean[] = []
@@ -41,6 +41,7 @@ describe('the page going to the line', () => {
       focusInbox: () => focused.push(1),
       setInboxOpen: (open) => opened.push(open),
       nextToldRef,
+      toConversation,
     })
     return { told, focused, opened, nextToldRef }
   }
@@ -51,6 +52,19 @@ describe('the page going to the line', () => {
     expect(one.focused).toEqual([1])
     expect(one.told).toEqual([{ id: 'kehikot.inbox', signal: { kind: 'next', rev: 7, next: { module: 'kehikko.tree', id: 'move-to-tree' } } }])
     expect(one.nextToldRef.current?.key).toBe(foundKey({ project: 3, entry: { module: 'kehikko.tree', id: 'move-to-tree' } }))
+  })
+
+  test('a conversation’s question is gone to itself, and the Inbox is neither opened nor told', () => {
+    const asked: unknown[] = []
+    const one = wire(true, true, (line) => (asked.push(line), true))
+    const line = { module: 'kehikot.alpha', id: 'c9', project: 3 }
+    expect(inboxGo.current!(line)).toBeNull()
+    expect(asked).toEqual([line])
+    expect([one.told, one.focused, one.opened, one.nextToldRef.current]).toEqual([[], [], [], null])
+    /* Any other line is opened in the Inbox, as before. */
+    const other = wire(true, true, () => false)
+    inboxGo.current!(line)
+    expect(other.told).toHaveLength(1)
   })
 
   test('another project’s line names it; none placed opens the bar’s Inbox; no answer is said', async () => {

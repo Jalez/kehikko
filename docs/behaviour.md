@@ -36,6 +36,15 @@ Feature: Agents and modules
     When someone uses them with a key Kehikot never gave
     Then that call is said to be from no conversation
 
+  @UC-AGENT-2 @UC-INBOX-1
+  Scenario: A message does not answer a permission prompt: only I do
+    Given a conversation of the agent module Alpha is stopped at a permission prompt
+    When another conversation sends it a message
+    Then the sender is told that only I can answer the prompt
+    And the prompt still needs me
+    When I answer the prompt, and the conversation works on
+    Then nothing is said to wait for me any more
+
   @UC-AGENT-3
   Scenario: Adopting is a skill any agent conversation can use
     When an agent module installs Kehikot’s adopt skill

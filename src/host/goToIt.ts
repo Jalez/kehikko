@@ -1,7 +1,6 @@
 import { landedWaitFor, type Landing as Landed } from 'kehikot-module-protocol'
 
-import { conversationOf, threadOf, type Entry } from '../shared/inbox.ts'
-import { isHostEntry } from '../shared/hostIds.ts'
+import { conversationOf, type Entry } from '../shared/inbox.ts'
 import type { Landing } from './presses.ts'
 
 /**
@@ -16,9 +15,7 @@ import type { Landing } from './presses.ts'
  * Pure but for the clock and the random token, which are passed in for the tests.
  */
 
-/** Whether an entry is a module's question that Go to it takes the person to: asked, in a conversation, not the host's. */
-export const goesToConversation = (entry: Entry): boolean =>
-  entry.state === 'attention' && entry.question !== undefined && threadOf(entry) !== null && !isHostEntry(entry)
+export { goesToConversation } from '../shared/conversationPrompt.ts'
 
 /** What the press captured: every open entry of the conversation, with the `entered` each had then. */
 export interface Captured {
@@ -87,6 +84,17 @@ export function waitForLanding(
       timers.cancel(timer)
     },
   }
+}
+
+/**
+ * What the person is told of a go that did not reach its question, or null when it did, or when its page is from before
+ * it could say. Their question still waits for them, so the line says so: without it they read whichever
+ * conversation is on screen as the one they went to.
+ */
+export function missedSaid(gone: GoneTo, who: string): string | null {
+  if (gone.cleared || gone.landed === 'question' || gone.landed === 'conversation') return null
+  const why = gone.landed === 'silent' ? `${who} did not say whether it opened the conversation.` : gone.why || `${who} could not open the conversation.`
+  return `${why} What it asks still waits for you.`
 }
 
 /* ---- the keyboard: focus only once the key that pressed Go is let go ---- */

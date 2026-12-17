@@ -64,6 +64,32 @@ const callerSteps = [
   }),
 ]
 
+const PROMPT = 'waiting for your permission to use EnterWorktree: /w/features'
+const STOPPED = { id: 'conversation-1', state: 'attention' as const, label: 'Write the features', session: 'conversation-1', question: { text: PROMPT, to: { module: 'kehikot.alpha', session: 'conversation-1' } } }
+
+const permissionSteps = [
+  given<Kehikot>('a conversation of the agent module Alpha is stopped at a permission prompt', async (w) => {
+    await w.host.addModule('kehikot.alpha', 'Alpha')
+    await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
+    await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [STOPPED])
+  }),
+  when<Kehikot>('another conversation sends it a message', async (w) => {
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+    w.kept.set('sent', await w.agent.must('send_message', { body: 'Use another folder.', to: { session: { module: 'kehikot.alpha', session: 'conversation-1' } } }))
+  }),
+  then<Kehikot>('the sender is told that only I can answer the prompt', (w) => {
+    expect(w.kept.get('sent')).toContain('which no message answers. Only the person can')
+  }),
+  and<Kehikot>('the prompt still needs me', async (w) => {
+    expect((await w.person.inbox().item('Write the features')) as object).not.toHaveProperty('answered')
+  }),
+  when<Kehikot>('I answer the prompt, and the conversation works on', (w) =>
+    w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [{ id: 'conversation-1', state: 'working', label: 'Write the features', session: 'conversation-1' }])),
+  then<Kehikot>('nothing is said to wait for me any more', async (w) => {
+    expect((await w.person.inbox().item('Write the features')).state).toBe('working')
+  }),
+]
+
 feature(
   'Agents and modules',
   {
@@ -97,6 +123,8 @@ feature(
     ])
 
     scenario('Kehikot knows which conversation used a module’s tools', { covers: ['UC-AGENT-1'] }, callerSteps)
+
+    scenario('A message does not answer a permission prompt: only I do', { covers: ['UC-AGENT-2', 'UC-INBOX-1'] }, permissionSteps)
 
     scenario('Adopting is a skill any agent conversation can use', { covers: ['UC-AGENT-3'] }, [
       when<Kehikot>('an agent module installs Kehikot’s adopt skill', async (w) => {
