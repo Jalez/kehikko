@@ -91,6 +91,7 @@ describe('Kehikot’s own skills', () => {
       { name: 'kehikko-spaces', state: 'installed' },
       { name: 'kehikko-spaces-work', state: 'installed' },
       { name: 'kehikko-performance', state: 'installed' },
+      { name: 'kehikot-connector', state: 'installed' },
       { name: 'kehikko-structure-spaces', state: 'installed' },
       { name: 'kehikko-reorganize-spaces', state: 'installed' },
       { name: 'kehikko-adopt', state: 'installed' },
@@ -99,7 +100,7 @@ describe('Kehikot’s own skills', () => {
     expect(readFileSync(join(root, 'kehikko-jump', 'SKILL.md'), 'utf8')).toBe(text('kehikko-jump'))
     expect(readFileSync(join(root, 'kehikko-spaces', 'SKILL.md'), 'utf8')).toBe(text('kehikko-spaces'))
     expect(readFileSync(join(root, 'kehikko-adopt', 'SKILL.md'), 'utf8')).toBe(text('kehikko-adopt'))
-    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-spaces skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-performance skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
+    expect(told).toEqual(['Installed the /kehikot-module skill for your agent', 'Installed the /kehikko-jump skill for your agent', 'Installed the /kehikko-spaces skill for your agent', 'Installed the /kehikko-spaces-work skill for your agent', 'Installed the /kehikko-performance skill for your agent', 'Installed the /kehikot-connector skill for your agent', 'Installed the /kehikko-structure-spaces skill for your agent', 'Installed the /kehikko-reorganize-spaces skill for your agent', 'Installed the /kehikko-adopt skill for your agent'])
   })
 
   test('/kehikko-spaces: read first, then split, roadmap, reorganize or adopt; restructure and order by named practice; link in one pass with host tools; ask before structure, removal the person\'s; pre-approves only reads', () => {

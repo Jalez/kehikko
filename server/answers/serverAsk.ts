@@ -209,7 +209,8 @@ export function serverAskDesk(deps: ServerAskDeps) {
     const control = new AbortController()
     const timer = setTimeout(() => control.abort(), VOUCH_MS)
     try {
-      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal })
+      /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
+      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
       if (!response.ok) return false
       const said = serverPassResult.safeParse(await response.json())
       return said.success && said.data.minted
@@ -254,7 +255,7 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if ('undeclared' in held) deps.undeclared?.(module, method, held.undeclared)
     /* Messages (protocol 2.41.0): the session, and so the project, is the one the token names. A
        token this host does not hold is refused as a project it does not hold: another host may. */
-    if (method === 'messages.send' || method === 'messages.read' || method === 'messages.peek' || method === 'messages.notify' || method === 'messages.notifySession') {
+    if (method === 'messages.send' || method === 'messages.read' || method === 'messages.peek' || method === 'sessions.tools' || method === 'messages.notify' || method === 'messages.notifySession') {
       if (!deps.messages) return reply({ ok: false, reason: 'failed', error: 'This host keeps no messages.' })
       const said = await deps.messages(module, method, params)
       if (said.ok) return reply({ ok: true, data: said.data })

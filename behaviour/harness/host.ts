@@ -42,6 +42,13 @@ function freePair(): number {
   throw new Error('no two free ports in a row')
 }
 
+/** A skill as the host hands it for a conversation. */
+export interface HandedSkill {
+  name: string
+  description: string
+  text: string
+}
+
 export class Host {
   readonly root: string
   readonly project: string
@@ -168,6 +175,11 @@ export class Host {
     await this.start()
   }
 
+  /** The app quits, and stays closed. */
+  quit(): Promise<void> {
+    return this.halt()
+  }
+
   private async halt(): Promise<void> {
     const child = this.child
     this.child = null
@@ -193,19 +205,34 @@ export class Host {
   }
 
   /**
+   * A module this host starts itself, when a program first uses its tools, as it starts an installed one after the app
+   * restarts. `startMs`: how long it takes to come up.
+   */
+  addStartedModule(id: string, name: string, startMs: number): void {
+    const port = freePort()
+    const dir = join(this.root, 'installed', name)
+    mkdirSync(dir, { recursive: true })
+    const words = ['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), this.origins()].map((word) => `'${word}'`)
+    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
+    writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir }))
+  }
+
+  /**
    * A conversation a stand-in module placed, as an agent module places the conversations it starts: the module keeps
    * its record (the place) and issues the token to the host (`POST /host/place`). The token is what the conversation's
-   * door is handed (`Agent` with a token).
+   * door is handed (`Agent` with a token). Answers the skills the host handed for it, which the module loads. `kehikko`: the
+   * key of the one it is on.
    */
-  async placeConversation(module: string, token: string, conversation: string, space: readonly string[]): Promise<void> {
+  async placeConversation(module: string, token: string, conversation: string, space: readonly string[], kehikko: string | null = null): Promise<HandedSkill[]> {
     const origin = this.origins_.get(module)
     if (!origin) throw new Error(`no stand-in ${module}`)
-    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko: null, space: space.length ? [...space] : null }
+    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko, space: space.length ? [...space] : null }
     const kept = await fetch(`${origin}/standin/record`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, place }) })
     if (!kept.ok) throw new Error(`${module} kept no record`)
-    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko: null }) })
-    const said = (await issued.json()) as { ok?: boolean; error?: string }
+    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko }) })
+    const said = (await issued.json()) as { ok?: boolean; error?: string; kehikkoSkills?: HandedSkill[] }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
+    return said.kehikkoSkills ?? []
   }
 
   /** A module's own server stops, where it runs (its registration stays). */

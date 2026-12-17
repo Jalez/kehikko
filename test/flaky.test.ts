@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { checkQuarantine, judge, namePattern, parseFailures, passes, type Quarantine } from '../dev/ci/flaky'
+import { checkQuarantine, judge, namePattern, parseFailures, passes, ranNothing, retryCommand, type Quarantine } from '../dev/ci/flaky'
 
 // What `bun test` 1.4.4 prints, colour codes and all.
 const OUTPUT = [
@@ -62,6 +62,20 @@ describe('the failed tests of a run', () => {
 })
 
 describe('a failed test, tried again', () => {
+  test('a test is run again by its name, and a hook, which has none, with its whole file', () => {
+    expect(retryCommand({ file: 'test/b.test.ts', name: 'b fails' })).toEqual(['bun', 'test', './test/b.test.ts', '-t', '^b fails$'])
+    const [hook] = parseFailures('test/b.test.ts:\n(pass) b ok [0.01ms]\nkilled 2 dangling processes\n(fail) (unnamed) [5004.54ms]\n  ^ a beforeEach/afterEach hook timed out for this test.')
+    expect(retryCommand(hook!)).toEqual(['bun', 'test', './test/b.test.ts'])
+    expect(retryCommand({ file: null, name: 'b fails' })).toBeNull()
+  })
+
+  test('a retry that ran nothing is no evidence, however bun says it', () => {
+    expect(ranNothing('error: regex "^x$" matched 0 tests. Searched 1 file (skipping 11 tests) [73.00ms]')).toBe(true)
+    expect(ranNothing(' 0 pass\n 11 filtered out\n 0 fail')).toBe(true)
+    expect(ranNothing(' 10 pass\n 0 fail')).toBe(false)
+    expect(ranNothing(' 0 pass\n 1 fail')).toBe(false)
+  })
+
   const failure = { file: 'test/b.test.ts', name: 'b fails' }
   const quarantined: Quarantine = { cap: 1, tests: [{ file: 'test/b.test.ts', name: 'b fails', owner: 'someone', issue: '#900', since: '2026-12-14' }] }
 

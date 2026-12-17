@@ -7,8 +7,8 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-34 behaviours, 74 tests. `bun run verify` runs them (with the type check, the unit tests and the
-storage check) and keeps this file up to date.
+`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to
+date.
 
 ## Agents and modules
 
@@ -33,6 +33,16 @@ Feature: Agents and modules
     Then the skill says how to read what no space holds and how to place each item
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
+
+  @UC-AGENT-3
+  Scenario: A conversation at Root gets the orchestrator’s skill by itself, and one in a space does not
+    Given the project has a space Auth, and the agent module Alpha
+    When Alpha starts a conversation at Root, and one in Auth
+    Then the one at Root is handed the skill, which says the spaces do the work
+    And the one in Auth is not
+    When the context of the one at Root is cleared, and Alpha asks again what it should know
+    Then it is handed the skill again
+    And it can read the skill at the door too
 
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
@@ -87,6 +97,60 @@ Feature: A space’s sub-spaces are an ordered chain to done
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## My app’s errors reach the space I chose
+
+`behaviour/connector.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: My app’s errors reach the space I chose
+  One conversation connects an app of mine: the connector skill adds a small sender to it, and a route in Kehikot says where each kind goes. The app never says where, and never shows its key.
+
+  @UC-APP-1
+  Scenario Outline: An agent connects my app, and an error it meets is in the Inbox of the space I chose
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, written in <language>, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And somebody meets an error in my app
+    Then my app answers them as it did before
+    And the error is news in the Inbox of Auth, without what was in the address after its “?”
+    And the agent was never shown my app’s key
+
+    Examples:
+      | language |
+      | Bun      |
+      | Python   |
+
+  @UC-APP-1
+  Scenario Outline: Trying the connection out is quiet, and lands where the real errors will
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, written in <language>, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And the agent tries it out
+    Then the try is in the Inbox of Auth, and does not need me
+
+    Examples:
+      | language |
+      | Bun      |
+      | Python   |
+
+  @UC-APP-1
+  Scenario: An error in my app’s page, and one in a frame inside it, arrive through my app’s own server
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, with a page, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And its page meets an error, and so does a game in a frame on it
+    Then both are in the Inbox of Auth
+
+  @UC-APP-1
+  Scenario: My app works as before while Kehikot is closed
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    When I close Kehikot, and somebody meets an error in my app
+    Then my app answers them as it did before
+    And it is still running, and answers the next one
 ```
 
 ## Deleting a space can be undone
@@ -299,6 +363,22 @@ Feature: Updating a module from a private repository
     Then it goes on to install 1.1.0 from its source, with no wait
 ```
 
+## Restarting Kehikot
+
+`behaviour/restart.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: Restarting Kehikot
+  Many agent conversations may be open when Kehikot restarts, for an update or by itself. They all reconnect at once, and none of them should need me for it.
+
+  @UC-AGENT-3
+  Scenario: A restart of Kehikot costs no agent conversation its tools
+    Given the module Alpha, which Kehikot starts when an agent uses it and which takes its time to start
+    And fifty agent conversations with the tools of Kehikot and of Alpha
+    When the app restarts, and every conversation reconnects at once
+    Then every conversation has the tools it had, and none waits for me to reconnect it
+```
+
 ## Going from space to space
 
 `behaviour/screens.behaviour.ts` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`), never on the Mac.
@@ -497,4 +577,32 @@ Feature: I start and stop a space running its sub-spaces from its header
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## My issues stay current without using up my GitHub limit
+
+`behaviour/tracker.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: My issues stay current without using up my GitHub limit
+  GitHub gives me one hourly limit for everything I and my agents do. Kehikot spends its part of it on what changed, never to read the same thing again, and when its part is used it waits without calling that an error.
+
+  @UC-TRACK-1
+  Scenario: Only what changed is read, after a restart too
+    Given a project whose GitHub issues were read
+    When the app restarts and reads again, with nothing new on GitHub
+    Then none of my limit is spent
+    When somebody closes an issue and the app reads again
+    Then the issue shows as closed
+    And that one issue is all that was asked for
+
+  @UC-TRACK-1
+  Scenario: When Kehikot’s part of the limit is used, it waits and says so once
+    Given a project whose GitHub issues were read
+    When its part of the limit is used, an issue is closed, and the app would read three times
+    Then nothing is spent
+    And no source is called failed, and the Trackers menu says why it waits
+    And the log says it once
+    When the limit starts again
+    Then the issue shows as closed, and the menu says nothing
 ```

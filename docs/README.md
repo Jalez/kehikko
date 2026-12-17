@@ -728,6 +728,12 @@ protocol's notes say it to every conversation, `my_place` lists the sub-spaces
 with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 (`$kehikko-spaces-work` where an agent spells skills with `$`) says how.
 
+A conversation at Root also gets the `kehikko-root` skill (#938): it orchestrates
+and the spaces do the work. Kehikot hands it with the kehikko's skills, at a start
+and again after a compaction or a clear, to conversations at Root only, so no
+other one pays for it. To use your own rules instead, add a skill named
+`kehikko-root` to the kehikko; to add to it, give the kehikko any other skill.
+
 Sub-space-driven work (#579): a space's own conversation plans, splits, hands
 out, reviews and integrates; the work goes to its sub-spaces. `my_place` and the
 door's instructions say that rule in one sentence (`SUB_SPACE_DRIVEN`) and point
@@ -806,8 +812,8 @@ An agent that has to wait for a change's CI asks `watch` with `about: { ref }`
 (`when: checks`), whatever space it is in, Root included, and whichever agent
 program runs it. It gets one message when the change's pipeline or checks
 finish (passed, failed, canceled), when the change is merged or closed first,
-or after three hours with nothing finished. The host reads that one ref each
-minute, from the same budget as `read_tracker`'s refresh, and its word goes
+after half an hour with no CI on it, or after three hours with nothing finished.
+The host asks each minute whether that ref moved, which is free, and its word goes
 through the same delivery as every message: typed in at the prompt, handed
 over between tool calls, or used to resume a conversation that was put away.
 A pipeline that had already finished when the watch was opened belongs to the

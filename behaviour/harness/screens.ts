@@ -28,7 +28,7 @@ export interface TreeNode {
   children: TreeNode[]
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json' }
+export const JSON_HEADERS = { 'content-type': 'application/json' }
 
 /** A host answer's JSON, whose fields each read names; a body that is not JSON comes as `{ text }`. */
 async function body(response: Response): Promise<Record<string, unknown>> {
@@ -215,6 +215,8 @@ export interface InboxItem {
   label: string
   seen: number | null
   dismissed: number | null
+  priority?: string
+  place?: { space?: string[] }
 }
 
 /** The Inbox panel: what modules said, and the person's acts on it. */

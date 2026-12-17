@@ -21,6 +21,7 @@ import {
 import { call, type Door } from '../server/mcp/mcp.ts'
 import { Openness } from '../server/page/open.ts'
 import { placeDesk } from '../server/agents/placeRoutes.ts'
+import { ROOT_SKILL, withRootSkill } from '../server/projects/rootSkill.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { draftIssue, previewOf, slugOf } from '../src/host/kehikkoSkills.ts'
 
@@ -111,6 +112,17 @@ describe('the store', () => {
     expect(all[0]!.description).toBe('Bare words: fine')
     expect(all[0]!.text).toContain('description: "Bare words: fine"')
     expect(readSkillText('nothing')).toBeNull()
+  })
+})
+
+describe('the Root skill (#938)', () => {
+  test('is a skill the protocol takes, first before the person’s, and theirs by its name stands in for it', () => {
+    expect(skillTextIssue(ROOT_SKILL.text, ROOT_SKILL.name)).toBeNull()
+    expect(ROOT_SKILL.description.length).toBeLessThanOrEqual(KEHIKKO_SKILL_LIMITS.DESCRIPTION)
+    saveKehikkoSkill(folder, writing.key, good)
+    expect(withRootSkill(listKehikkoSkills(folder, writing.key)).map((one) => one.name)).toEqual([ROOT_SKILL.name, 'review-checklist'])
+    saveKehikkoSkill(folder, writing.key, { ...good, name: ROOT_SKILL.name })
+    expect(withRootSkill(listKehikkoSkills(folder, writing.key))).toEqual(listKehikkoSkills(folder, writing.key))
   })
 })
 
