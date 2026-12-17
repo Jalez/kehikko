@@ -50,6 +50,7 @@ import {
   type Wanted,
 } from './common.ts'
 import { closedSince, kindOf, type Reads } from '../../src/shared/trackerReads.ts'
+import type { ProbeStore } from './keptProbes.ts'
 import { Pace } from './pace.ts'
 import { gitlabApprovals, gitlabBot, gitlabChecks, gitlabCommits, gitlabComments, gitlabNotesPath, milestoneOf } from './itemDetail.ts'
 import type { Source } from './sources.ts'
@@ -653,8 +654,8 @@ interface GitlabClient {
   noPeople: Map<string, number>
 }
 
-function gitlabClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet): GitlabClient {
-  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http), noPeople: new Map() }
+function gitlabClient(run: Runner, clock: () => number, pace: Pace, http?: HttpGet, store?: ProbeStore): GitlabClient {
+  return { clock, pace, timed: pace.runner(run, clock), probes: etags(http, store), noPeople: new Map() }
 }
 
 const glab = (gl: GitlabClient, args: string[], source: Source) => gl.timed(['glab', 'api', '--hostname', source.host, ...args], source.host)
@@ -840,7 +841,7 @@ async function changed(gl: GitlabClient, source: Source, reader?: string): Promi
     (['issues', 'merge_requests'] as const).map((what) => probe(gl, source, `${project(source)}/${what}?state=all&order_by=updated_at&sort=desc&per_page=1`, reader)),
   )
   if (got.some((one) => one.changed === null)) return UNKNOWN
-  return { changed: got.some((one) => one.changed), keep: () => got.forEach((one) => one.keep()) }
+  return { changed: got.some((one) => one.changed), keep: (readAt) => got.forEach((one) => one.keep(readAt)) }
 }
 
 async function me(gl: GitlabClient, host: string): Promise<Me> {
@@ -1050,8 +1051,8 @@ async function itemExtras(gl: GitlabClient, source: Source, one: TrackerRow): Pr
 }
 
 /** The GitLab adapter: the parts above, over one client. */
-export function gitlabAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet): Adapter {
-  const gl = gitlabClient(run, clock, pace, http)
+export function gitlabAdapter(run: Runner, clock: () => number = Date.now, pace: Pace = new Pace(), http?: HttpGet, store?: ProbeStore): Adapter {
+  const gl = gitlabClient(run, clock, pace, http, store)
   return {
     changed: (source, reader) => changed(gl, source, reader),
     me: (host) => me(gl, host),

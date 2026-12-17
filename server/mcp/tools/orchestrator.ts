@@ -67,11 +67,10 @@ export const watchTool = doorTool({
   name: 'watch',
   schema: {
     description:
-      'Wait for something without polling: it wakes you once, with one message, whether your turn still runs, you are at your prompt '
-      + 'or put away. '
+      'Wait for something without polling: it wakes you once, mid-turn, at your prompt or put away. '
       + `Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when ${REF_WATCH_WHEN} — when its CI `
       + `pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts ${REF_WATCH.LASTS_MS / 3_600_000} hours; at most ${REF_WATCH.MOST} `
-      + 'open. Use it after a push instead of a shell loop that reads the pipeline, and end your turn. '
+      + 'open. Use it after a push and end your turn, never gh pr checks --watch: it spends the person’s GraphQL limit (gh api …/check-runs not). '
       + 'The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition '
       + `(${WATCH_WHEN_NAMES.join(', ')}). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); `
       + `at most ${ORCHESTRATION.WATCHES} are open. why: one line the person reads in their Inbox, where they may take it back. `

@@ -28,6 +28,8 @@ import {
   type Spend,
 } from '../server/git/githubAccount.ts'
 import { noteHeld, TrafficRecord, trafficDoor } from '../server/base/traffic.ts'
+import { allowedBy, BURST, freeAgainAt, leastLeft } from '../server/git/githubPace.ts'
+import { roomOf } from '../server/git/githubRoom.ts'
 
 /**
  * Kehikot's own budget for the person's signed-in GitHub calls (`server/git/githubAccount.ts`). Every
@@ -443,5 +445,39 @@ describe('in the record of traffic, and on traffic.read', () => {
     /* Used this hour, or no account: it is listed. */
     expect(budgetRows(account.account(), { ...anonymous, used: 3 }).at(-1)?.name).toBe('GitHub without an account')
     expect(budgetRows(null, anonymous).map((one) => one.name)).toEqual(['GitHub without an account'])
+  })
+})
+
+describe('the share lasts the hour', () => {
+  const START = Date.parse('2026-12-17T10:00:00.000Z')
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const window = { reset: START + HOUR, started: START }
+
+  test('a quarter at once, the rest evenly until the reset', () => {
+    expect(allowedBy(2000, window, START)).toBe(2000 * BURST)
+    expect(allowedBy(2000, window, START + 30 * MIN)).toBe(1250)
+    expect(allowedBy(2000, window, START + 2 * HOUR)).toBe(2000)
+    const again = freeAgainAt(1250, 2000, window)
+    expect(again).toBeGreaterThan(START + 30 * MIN)
+    expect(allowedBy(2000, window, again)).toBeGreaterThan(1250)
+    expect(freeAgainAt(5000, 2000, window)).toBe(START + HOUR)
+  })
+
+  test('a background read keeps to the pace and off the floor; the item somebody has open goes until the share is used', () => {
+    const at = (used: number, remaining: number) => roomOf({ graphql: () => ({ signedIn: true, limit: { limit: 5000, used: 5000 - remaining, remaining, reset: START + HOUR }, spend: { used, ...window }, backoff: null, share: 0.4, now: START }) })
+    expect([at(100, 4000)('background').ok, at(600, 4000)('background').ok, at(600, 4000)('looking').ok]).toEqual([true, false, true])
+    expect([at(100, 900)('background').ok, at(100, 900)('looking').ok]).toEqual([false, true])
+    expect([at(2000, 3000)('background').ok, at(2000, 3000)('looking').ok]).toEqual([false, false])
+  })
+
+  test('of GitHub’s two counters for one login the one with the least left counts, until its window ends', () => {
+    const limit = (remaining: number, reset: number) => ({ limit: 5000, used: 5000 - remaining, remaining, reset })
+    const low = limit(400, START + 10 * MIN)
+    const high = limit(4300, START + 40 * MIN)
+    expect(leastLeft(low, high, START)).toBe(low)
+    expect(leastLeft(high, low, START)).toBe(low)
+    expect(leastLeft(low, high, START + 11 * MIN)).toBe(high)
+    expect(leastLeft(low, limit(390, START + 10 * MIN), START)).toEqual(limit(390, START + 10 * MIN))
   })
 })

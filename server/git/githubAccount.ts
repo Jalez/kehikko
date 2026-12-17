@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-
 import { LIMITS, trafficCommand, type TrafficAccount, type TrafficAllowance, type TrafficBudget } from 'kehikot-module-protocol'
 
 import type { Ran, Runner } from './feedback.ts'
@@ -10,6 +9,7 @@ import type { Stats } from './github.ts'
 import { afterBurst } from '../base/atOnce.ts'
 import { LastWritten } from '../base/quietWrites.ts'
 import { because } from '../base/traffic.ts'
+import { leastLeft } from './githubPace.ts'
 
 /**
  * Kehikot's own budget for the calls it makes to GitHub AS THE PERSON, through their signed-in `gh`.
@@ -133,8 +133,8 @@ export const floorOf = (limit: number): number => Math.ceil(limit * FLOOR)
 /** A time of day, as the person reads it: "11:00". */
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const LIMIT_SAID: Record<Resource, string> = { core: 'your GitHub limit', graphql: 'your GitHub GraphQL limit' }
-const number = (n: number): string => n.toLocaleString('en-US')
+export const LIMIT_SAID: Record<Resource, string> = { core: 'your GitHub limit', graphql: 'your GitHub GraphQL limit' }
+export const number = (n: number): string => n.toLocaleString('en-US')
 
 /** The window `spend` counts in, moved on when it ended and given GitHub's reset once known. */
 export function rolled(spend: Spend, limit: Limit | null, now: number): Spend {
@@ -190,7 +190,7 @@ export function decide(input: {
   return { go: true }
 }
 
-const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 /* ------------------------------------------------------------------------ *
  * Reading what GitHub says.
@@ -500,7 +500,7 @@ export function githubAccount(deps: AccountDeps) {
 
   function learned(resource: string, limit: Limit): void {
     if (resource !== 'core' && resource !== 'graphql') return
-    known[resource] = limit
+    known[resource] = leastLeft(known[resource], limit, now())
     known.at = now()
     known.signedIn = true
     spendOf(resource)
@@ -737,7 +737,7 @@ export function githubAccount(deps: AccountDeps) {
     }
   }
 
-  return { run, watch, watched, read, refreshIfDue, account, gitlabAccount, written }
+  return { run, graphql: () => ({ signedIn: known.signedIn, limit: current(known.graphql, now()), spend: spendOf('graphql'), backoff: kept.backoff, share: shareNow(), now: now() }), watch, watched, read, refreshIfDue, account, gitlabAccount, written }
 }
 
 export type GitHubAccount = ReturnType<typeof githubAccount>
