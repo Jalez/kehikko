@@ -49,6 +49,12 @@ const revealOver = process.env.STANDIN_REVEAL === 'over'
    agent started (protocol 2.116.0), and one that asks with no press; `GET /ask-start?token=…&title=…` has its
    server ask for a conversation (`dev/service-calls.drive.mjs`). */
 const starts = process.env.STANDIN_STARTS ? (JSON.parse(process.env.STANDIN_STARTS) as Record<string, unknown>) : null
+/* `STANDIN_COVER=1`: this one's page reads its own server through the protocol's `ask` every second and says what the
+   protocol says of its server's standing, the cover's own sentence when it is down (`dev/server-blip.drive.mjs`). */
+const cover = process.env.STANDIN_COVER === '1'
+let served = 0
+/* When this process started: a page's reads answered by a server started again are told apart by it. */
+const born = Date.now()
 const events = process.env.STANDIN_EVENTS ? (JSON.parse(process.env.STANDIN_EVENTS) as unknown[]) : null
 
 const manifest = manifestSchema.parse({
@@ -95,12 +101,12 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
   #list div { height: 24px }
 </style></head><body>
 <div style="padding:6px"><input id="field" placeholder="type here" autocomplete="off"> <button id="press">press</button>
-<span id="pressed">0</span> <span id="greeted">not greeted</span>${jump ? ' <button id="jump">jump</button> <span id="jumped"></span>' : ''}${activity ? ' <button id="report">report</button>' : ''}${starts ? ' <button id="start">start</button> <span id="asked"></span>' : ''}${inbox ? ' <span id="inbox"></span>' : ''}</div>
+<span id="pressed">0</span> <span id="greeted">not greeted</span>${jump ? ' <button id="jump">jump</button> <span id="jumped"></span>' : ''}${activity ? ' <button id="report">report</button>' : ''}${starts ? ' <button id="start">start</button> <span id="asked"></span>' : ''}${inbox ? ' <span id="inbox"></span>' : ''}${cover ? ' <span id="standing">up</span> <span id="served">0</span> <span id="cover"></span>' : ''}</div>
 <div id="told" style="font:600 22px system-ui;padding:2px 6px">…</div>
 ${revealOver
   ? `<div id="screen" style="position:fixed;inset:0;overflow:hidden;font:12px ui-monospace,monospace;line-height:16px"><div id="lines" style="position:absolute;left:0;right:0;bottom:0;padding:0 6px">${Array.from({ length: 80 }, (_, i) => `<div>$ line ${i}</div>`).join('')}<div id="last">$ the prompt line_</div></div></div>`
   : `<div id="list">${Array.from({ length: 60 }, (_, i) => `<div>row ${i}</div>`).join('')}</div>`}
-<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)}, agentAfter: ${json(agentAfter)} }</script>
+<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)}, agentAfter: ${json(agentAfter)}, cover: ${json(cover)} }</script>
 <script type="module">${script}</script></body></html>`
 
 /*
@@ -136,6 +142,7 @@ Bun.serve({
         return Response.json({ ok: true })
       })
     if (pathname === '/healthz') return new Response('ok')
+    if (cover && pathname === '/api/served') return Response.json({ served: (served += 1), born })
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */
     if (pathname === '/mcp' && request.method === 'POST')
       return request.json().then((call: { id?: unknown }) => Response.json({ jsonrpc: '2.0', id: call.id ?? null, result: { module: id, pid: process.pid } }))

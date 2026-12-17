@@ -204,6 +204,33 @@ export async function relaunchHost() {
   throw new Error(`the relaunched host did not answer in 90 s; logs in ${ROOT}`)
 }
 
+/**
+ * Stop one stand-in's server (by its name: Alpha, Beta, Gamma), as a module's process stops under its page when it
+ * restarts or crashes. Returns `start`, which runs the same process again and resolves once it answers `/healthz`.
+ */
+export async function stopModule(name) {
+  const at = children.findIndex((child) => child.log === `${name}.log`)
+  if (at < 0) throw new Error(`stopModule: no stand-in named ${name}`)
+  const [child] = children.splice(at, 1)
+  const ended = new Promise((done) => (child.exitCode !== null || child.signalCode !== null ? done() : child.once('exit', done)))
+  try {
+    process.kill(child.pid, 'SIGKILL')
+  } catch {}
+  await ended
+  const port = scratch.modules.find((one) => one.name === name)?.port
+  return async () => {
+    child.again()
+    const until = Date.now() + 30_000
+    while (Date.now() < until) {
+      try {
+        if ((await fetch(`http://127.0.0.1:${port}/healthz`)).ok) return
+      } catch {}
+      await new Promise((done) => setTimeout(done, 100))
+    }
+    throw new Error(`${name} did not answer again in 30 s; logs in ${ROOT}`)
+  }
+}
+
 /* What the last `bootHost` started, for a drive that needs more than the page's URL. */
 /**
  * A top-level space (an epic) in a project of the scratch host, made through the host's own door
@@ -296,6 +323,8 @@ export async function bootHost(name = 'kehikko-drive', { traffic = false, env: m
     const out = openSync(at(log), 'a')
     const child = spawn(cmd, args, { cwd, env: { ...env, ...extra }, stdio: ['ignore', out, out] })
     child.log = log
+    /* The same process started again, for `stopModule`. */
+    child.again = () => run(cmd, args, log, extra, cwd)
     children.push(child)
     return child
   }
