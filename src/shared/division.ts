@@ -139,6 +139,8 @@ export const ANSWERED_BY_THE_SERVER = [
      SERVER (`/host/server-ask`, `taskReported` in `server/server.ts`); `answer`
      declines it from a page. */
   'tasks.report',
+  /* Protocol 2.192.0: when an agent module's sessions last made a tool call, from its SERVER (`server/messages/toolReports.ts`). */
+  'sessions.tools',
   /* 2.110.0: a restart this host asked a work queue to hold may go, or was cancelled: the queue's server asks, through `/host/server-ask`. */
   'restart.release',
   /* Protocol 2.114.0: a module's own notice on a project's board, ended, and the board for one of its sessions, from its

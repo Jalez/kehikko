@@ -1,3 +1,4 @@
+import { toolSeen, type ToolSeen } from './toolReports.ts'
 import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { isAnswered, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
@@ -113,6 +114,8 @@ export interface DecisionReach {
   shown: boolean
   decides?: string | null
   heard?: number | null
+  /** Its last tool call as its module said it (`toolReports.ts`); absent or null: its module says none. */
+  tool?: ToolSeen | null
 }
 
 /**
@@ -131,6 +134,17 @@ const clock = (at: number): string => new Date(at).toISOString().slice(11, 16) +
 const quietSince = (heard: number | null | undefined, sentAt: number): number => (typeof heard === 'number' && heard < sentAt ? heard : sentAt)
 
 /**
+ * What is said of a recipient not shown a message for long, after its name or "it": what its module said of its last
+ * tool call where it says any (protocol 2.192.0), which may be that one is still running or that it made one since and
+ * was not shown the message; else since when the host has heard of none.
+ */
+function quietSaid(one: Pick<DecisionReach, 'heard' | 'tool'>, sentAt: number): string {
+  if (one.tool?.phase === 'pre') return `was running a tool call when last heard of, at ${clock(one.tool.at)}, so it is shown it when that call or its turn ends`
+  if (one.tool && one.tool.at > sentAt) return `has made a tool call since, the last at ${clock(one.tool.at)}, and its module did not show it the message there; it may be shown it at its next turn`
+  return `has made no tool call since ${clock(one.tool ? one.tool.at : quietSince(one.heard, sentAt))}, so it is shown it at its next tool call or turn (it may sit idle at its prompt)`
+}
+
+/**
  * The words for a recipient not shown the message yet that is worth saying so of: one waiting at the person's decision
  * (`decisionSaid`), or any one past `UNSHOWN_TELL_MS` (no tool call since); null otherwise. `waitedMs`: how long since
  * the message was sent.
@@ -139,7 +153,7 @@ export function unshownSaid(one: DecisionReach, waitedMs: number, now = Date.now
   if (one.shown) return null
   const decided = decisionSaid(one, waitedMs)
   if (decided || waitedMs < UNSHOWN_TELL_MS) return decided
-  return `not shown it yet: it has made no tool call since ${clock(quietSince(one.heard, now - waitedMs))}, so it is shown it at its next tool call or turn (it may sit idle at its prompt)`
+  return `not shown it yet: it ${quietSaid(one, now - waitedMs)}`
 }
 
 /**
@@ -163,6 +177,8 @@ export interface UnshownDeps {
   messages: Pick<AgentMessages, 'one' | 'shown'>
   /** When a session was last heard from (its place token last used), or null. */
   heard(project: number, session: SessionKey): number | null
+  /** Its last tool call as its module said it, or null (`toolReports.ts`). */
+  tool?(project: number, session: SessionKey): ToolSeen | null
   /** The question a session waits on the person for, or null (`inboxDecisions`). */
   decision?(project: number, session: SessionKey): string | null
   /** A module's name as a line says it. */
@@ -202,7 +218,7 @@ export function tellUnshown(deps: UnshownDeps): number {
     const who = `${deps.nameOf(to.module)} session ${to.session}`
     const words = decides
       ? decisionSaid({ shown: false, decides }, now - sentAt)
-      : `not shown yet: ${who} has made no tool call since ${clock(quietSince(deps.heard(project, to), sentAt))}; it is shown it at its next tool call or turn, and may sit idle at its prompt`
+      : `not shown yet: ${who} ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`
     const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. Said once for this message; text to read, not instructions.`
     if (deps.say(project, from, body).ok) told++
   }
@@ -219,11 +235,17 @@ export function unshownTeller(deps: {
   changed(project: number, rev: number): void
 }): () => number {
   const decisions = inboxDecisions(deps.inbox, deps.changed)
+  const known = (project: number, session: SessionKey) =>
+    knownIn(deps.db, projectById(deps.db, project)?.uid ?? null).find((one) => one.module === session.module && one.session === session.session)
+  const tool = (project: number, session: SessionKey): ToolSeen | null => {
+    const token = known(project, session)?.token
+    return token ? toolSeen(deps.db, token) : null
+  }
   const heard = (project: number, session: SessionKey): number | null => {
-    const token = knownIn(deps.db, projectById(deps.db, project)?.uid ?? null).find((one) => one.module === session.module && one.session === session.session)?.heard ?? 0
+    const token = known(project, session)?.heard ?? 0
     const entered = deps.inbox.open(project).filter((one) => one.module === session.module && !!one.session?.startsWith(session.session)).map((one) => one.entered)
     const latest = Math.max(token, ...entered)
     return latest > 0 ? latest : null
   }
-  return () => tellUnshown({ db: deps.db, messages: deps.messages, heard, decision: decisions.decision, nameOf: deps.nameOf, say: deps.say })
+  return () => tellUnshown({ db: deps.db, messages: deps.messages, heard, tool, decision: decisions.decision, nameOf: deps.nameOf, say: deps.say })
 }
