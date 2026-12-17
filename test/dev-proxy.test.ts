@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, test } from 'bun:test'
-import { endWithUpstream, withoutPropTypes } from '../vite.config.ts'
+import { endWithUpstream, pathsByIndex, withoutIconKeys, withoutPropTypes } from '../vite.config.ts'
 
 /**
  * The dev page's proxy passes on an API that went away mid-answer.
@@ -55,4 +55,12 @@ test('a class’s propTypes are cut out of a file, brackets inside them and all,
   const code = `class Grid {}\n_defineProperty(Grid, "propTypes", {\n  e: _p.default.shape({ left: _p.default.number }),\n  f: (a(b))\n});\n${kept}\n_defineProperty(Item, "propTypes", _all.default);\n`
   expect(withoutPropTypes(code)).toBe(`class Grid {}\nvoid 0;\n${kept}\nvoid 0;\n`)
   expect(withoutPropTypes(kept)).toBe(kept)
+})
+
+test('a lucide icon loses the hash key of each path, and Icon keys each path by its index instead', () => {
+  const icon = 'const __iconNode = [\n  [\n    "path",\n    {\n      d: "M22 12h-2",\n      key: "169zse"\n    }\n  ],\n  ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]\n];'
+  expect(withoutIconKeys(icon)).toBe('const __iconNode = [\n  [\n    "path",\n    {\n      d: "M22 12h-2"\n    }\n  ],\n  ["circle", { cx: "12", cy: "12", r: "3" }]\n];')
+  const drawn = '[\n      ...iconNode.map(([tag, attrs]) => createElement(tag, attrs)),\n      ...children]'
+  expect(pathsByIndex(drawn)).toBe('[\n      ...iconNode.map(([tag, attrs], key) => createElement(tag, { key, ...attrs })),\n      ...children]')
+  expect(pathsByIndex('createElement(tag, other)')).toBe('createElement(tag, other)')
 })

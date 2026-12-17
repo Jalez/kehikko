@@ -7,7 +7,7 @@ import { and, feature, given, then, when, type World } from './dsl.ts'
 /**
  * A module's signal (protocol 2.197.0) is drawn where the header decides what goes where (`layoutOf`), the
  * rule the container's header is drawn from at every width and fold. No host or page is needed to say
- * where it is; the drawing is `canvas/SignalRun.tsx`.
+ * where it is; the drawing is `canvas/PinnedRun.tsx` (with `form`).
  */
 class Header implements World {
   items: HeaderItem[] = []

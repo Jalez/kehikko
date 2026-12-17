@@ -1,5 +1,5 @@
 /*
- * Screenshots of a module's signal (protocol 2.197.0) in a container's header (`src/canvas/SignalRun.tsx`): an agent
+ * Screenshots of a module's signal (protocol 2.197.0) in a container's header (`src/canvas/PinnedRun.tsx`): an agent
  * module saying "1 other working" ("1" where it is narrow), at 600, 380, 280 and 200 pixels, open and folded, light and dark, and the same header
  * without it. Drawn by Vite from `dev/visual/header-signal.html` with the real `ContainerHeader`; run in GitHub
  * Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
