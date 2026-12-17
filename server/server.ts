@@ -2696,6 +2696,7 @@ const moduleRoutes = moduleDesk({
   frameCode: (id) => LAUNCH.frameCode(id),
 })
 const callRoutes = callDesk({
+  patient,
   /* Protocol 2.179.0: a module's page said one of its sessions' place or facts moved. */
   factsTold: (module, token) => noticeRoutes.factsTold(module, token),
   db,

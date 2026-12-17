@@ -1,4 +1,4 @@
-import { fetchTrackerImage, glabBytes, shownAddress, type ImageFetch } from './images.ts'
+import { Pictures, type PicturesOptions } from './pictures.ts'
 import {
   LIMITS,
   readTrackerRef,
@@ -6,8 +6,6 @@ import {
   spellTrackerRef,
   trackerSourceSchema,
   type TrackerColumns,
-  type TrackerImage,
-  type TrackerImageRefusal,
   type TrackerMissing,
   type TrackerReading,
   type TrackerRefreshResult,
@@ -25,7 +23,7 @@ import { changedAfter, loadReadingFile, ReadingWriter, UNCHANGED, type Changed }
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
-import { cliToken, githubHtml } from './cliReads.ts'
+import { cliToken } from './cliReads.ts'
 import { changedAny, Peeks } from './peek.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
@@ -533,7 +531,7 @@ export interface TrackersOptions {
   now?: () => Date
   listLimit?: number
   /** How a picture is fetched and whose token signs it; real `fetch` and the person's CLIs unless a test says. */
-  images?: Partial<ImageFetch>
+  images?: PicturesOptions['images']
   /** Where a picture that could not be given is said, with why (`host.log` through the console by default). */
   log?: (line: string) => void
   /** How a source is peeked at while somebody looks (`peek.ts`); the person's CLIs' tokens and real `fetch` by default. */
@@ -550,10 +548,9 @@ export class Trackers {
   #adapters: Record<Source['tracker'], Adapter>
   #now: () => Date
   #listLimit: number
-  #images: ImageFetch
   #log: (line: string) => void
-  /** Pictures already fetched, by tracker host and address, newest last; bounded by count and bytes. */
-  #pictures = new Map<string, { image: TrackerImage; at: number }>()
+  /** The pictures of the items this reading holds: in their text (`tracker.image`) and from their CI (`tracker.shots`). */
+  readonly #pictures: Pictures
   /** When each read for an open item started, across every project, for `LOOK_CAP`. */
   #looksAt: number[] = []
   /** Who the person is per tracker host (`tracker|host`), and until when that is believed. */
@@ -573,47 +570,23 @@ export class Trackers {
     }
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
-    this.#images = {
-      token: options.images?.token ?? ((tracker, host) => cliToken(this.#run, tracker, host)),
-      fetch: options.images?.fetch ?? ((url, init) => fetch(url, init)),
-      gitlabApi: options.images ? options.images.gitlabApi : glabBytes,
-      githubHtml: options.images ? options.images.githubHtml : (host, repo, number) => githubHtml(this.#run, host, repo, number),
-    }
     this.#log = options.log ?? ((line) => console.log(line))
+    this.#pictures = new Pictures({
+      rowOf: (root, ref) => this.rowsHeld(root).find((row) => row.ref === ref),
+      off: (root) => this.#modeOf(root).mode === 'off',
+      run: options.run,
+      now: this.#now,
+      log: this.#log,
+      images: options.images,
+    })
   }
 
-  /**
-   * `tracker.image`: one picture from the text of a ref this project's reading holds. A ref the
-   * reading does not hold is declined as `host`: it names no tracker to fetch from. Answers for ten
-   * minutes from a bounded cache; only an image is cached, so a failure is tried again.
-   */
-  async image(root: string, ref: string, address: string): Promise<TrackerImage> {
-    const row = this.rowsHeld(root).find((r) => r.ref === ref)
-    const declined = (why: TrackerImageRefusal, said: string): TrackerImage => {
-      this.#log(`tracker image: declined (${why}) for ${ref}: ${said}`)
-      return { outcome: 'declined', why }
-    }
-    if (!row) return declined('host', `${shownAddress(address)}: the reading of this project does not hold ${ref}, so there is no tracker to fetch it from`)
-    const key = `${row.tracker}|${row.host}|${address}`
-    const hit = this.#pictures.get(key)
-    if (hit && this.#now().getTime() - hit.at < 10 * 60_000) return hit.image
-    if (this.#modeOf(root).mode === 'off') return declined('unreadable', `${shownAddress(address)}: tracker reading is off for this project`)
-    const fetched = await fetchTrackerImage(row, address, this.#images)
-    const image = fetched.image
-    if (image.outcome === 'declined') return declined(image.why, fetched.said)
-    if (image.outcome === 'image') {
-      this.#pictures.delete(key)
-      this.#pictures.set(key, { image, at: this.#now().getTime() })
-      let bytes = 0
-      for (const one of this.#pictures.values()) bytes += one.image.outcome === 'image' ? one.image.base64.length : 0
-      for (const k of [...this.#pictures.keys()]) {
-        if (this.#pictures.size <= 64 && bytes <= 48 * 1024 * 1024) break
-        const old = this.#pictures.get(k)!
-        bytes -= old.image.outcome === 'image' ? old.image.base64.length : 0
-        this.#pictures.delete(k)
-      }
-    }
-    return image
+  get shots() {
+    return this.#pictures.shots
+  }
+
+  image(...asked: Parameters<Pictures['image']>) {
+    return this.#pictures.image(...asked)
   }
 
   #of(root: string): Held {

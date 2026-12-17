@@ -50,6 +50,8 @@ export interface CallRouteDeps {
   spaces?: AnswerDeps['spaces']
   /** Protocol 2.179.0: a module said the place or facts of one of its sessions moved (`content.changed`, topic `facts`). */
   factsTold?(module: string, token: string): unknown
+  /** Lets this request wait past the server's idle limit: an archive of pictures may take longer to arrive than that. */
+  patient?(request: Request): void
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
@@ -134,6 +136,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
       }
 
       const method = body.method
+      /* The download is ended by its own limit (`trackers/pictures.ts`), which is longer than the idle one. */
+      if (method === 'tracker.shotsOpen' && callers.has(named)) deps.patient?.(request)
       const answering: AnswerDeps = {
         knownModule: (id) => callers.has(id),
         /* Protocol 2.51.0: for the container — the module on the kehikko the

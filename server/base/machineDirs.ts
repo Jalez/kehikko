@@ -204,6 +204,15 @@ export function tryDir(env: Env = process.env, platform: string = process.platfo
 }
 
 /**
+ * The archives of CI pictures a person opened (protocol 2.191.0, `server/trackers/shots.ts`): kept per commit so that
+ * looking again downloads nothing, bounded in all, the one used longest ago going first. Machine-level because it is a
+ * copy of what a tracker keeps, never a project's data. `KEHIKOT_SHOTS_DIR` overrides it (tests, scratch hosts).
+ */
+export function shotsDir(env: Env = process.env, platform: string = process.platform): string {
+  return env.KEHIKOT_SHOTS_DIR || join(machineDir(env, platform), 'ci-shots')
+}
+
+/**
  * Per-install secrets one module presents to another, one file each, readable
  * only by the user: today Review's Factory key, `keys/review-factory.key`
  * (kehikko-review, created on its first start). Machine-level because it

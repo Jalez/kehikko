@@ -8,6 +8,7 @@ import {
   type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
+import { isPictureMethod, pictureAnswer, type PictureDoor } from './pictureAnswers.ts'
 import { NO_TREE_SAID, readRuns, type SpaceAnswers } from './spaceAnswers.ts'
 import {
   ANSWERED_BY_THE_SERVER,
@@ -27,7 +28,7 @@ import type { Edit, Edited } from '../trackers/edit.ts'
 import type { Source } from '../trackers/sources.ts'
 import type { TrackerListing } from '../../src/shared/trackerSources.ts'
 import type { ReadSince } from '../../src/shared/trackerAge.ts'
-import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerImage, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
 
 /**
@@ -35,7 +36,7 @@ import type { TrafficDoor } from '../base/traffic.ts'
  * reason — this file decides, `server/trackers/reading.ts` reads — and so a
  * test can answer with rows it wrote.
  */
-export interface TrackerDoor {
+export interface TrackerDoor extends PictureDoor {
   get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: Asker): TrackerReading | { refused: string }
   /** The project's own sources, which are all an agent's question may name; see `Trackers.own`. */
   own(root: string): Promise<readonly Source[]>
@@ -48,8 +49,6 @@ export interface TrackerDoor {
   live(root: string, epic: string): Record<string, unknown> | null
   /** `tracker.columns`: the boards of the project's sources and their columns. Absent in a test's stand-in. */
   columns?(root: string): TrackerColumns
-  /** `tracker.image`: one picture of an item's text, fetched with the person's sign-in. Absent in a test's stand-in. */
-  image?(root: string, ref: string, url: string): Promise<TrackerImage>
   /** The project's sources as a person is told them. Absent in a test's stand-in. */
   describe?(root: string): Promise<TrackerListing>
   /** One edit of the project's tracker sources; see `Trackers.edit`. */
@@ -570,9 +569,11 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
      through `answerCall`, because its answer waits on a tracker. */
   'tracker.refresh': () => notMineToSay('tracker.refresh is answered when the read lands; this host asked the wrong half of itself.'),
 
-  /* Answered by `answerCall`, which fetches the picture with the person's sign-in; reached here
-     only through `answer` called directly. */
+  /* Answered by `answerCall` (`pictureAnswers.ts`); reached here only through `answer` called directly. */
   'tracker.image': () => notMineToSay(UNANSWERED),
+  'tracker.shots': () => notMineToSay(UNANSWERED),
+  'tracker.shotsOpen': () => notMineToSay(UNANSWERED),
+  'tracker.shot': () => notMineToSay(UNANSWERED),
 
   /**
    * A module's own material changed, and every container in the project is to
@@ -952,17 +953,13 @@ async function answerSpaces(moduleId: string, method: 'spaces.tree' | 'spaces.li
 export async function answerCall(moduleId: string, method: string, rawParams: unknown, deps: AnswerDeps): Promise<Answer> {
   const { knownModule, grants = null, trackers = null } = deps
   const root = deps.root ?? null
-  if (method === 'tracker.image' && knownModule(moduleId)) {
-    /* A picture is fetched with the person's sign-in, which only this process holds: answered here,
-       and declined (never an error) in the protocol's own words when it cannot be. */
+  if (isPictureMethod(method) && knownModule(moduleId)) {
     const why = kept(moduleId, method, grants)
     if (why) return notMineToSay(why)
     const asked = params.get(method)!.safeParse(rawParams ?? {})
     if (!asked.success) return answer(moduleId, method, rawParams, deps)
-    if (!trackers?.image) return notMineToSay('This host was not given a tracker reading to fetch a picture through.')
-    if (!root) return nothingToShow('tracker.image', { outcome: 'declined', why: 'host' })
-    const { ref, url } = asked.data as { ref: string; url: string }
-    return nothingToShow('tracker.image', await trackers.image(root, ref, url))
+    const said = await pictureAnswer(method, asked.data, root, trackers)
+    return typeof said === 'string' ? notMineToSay(said) : nothingToShow(method, said)
   }
   if (method === 'steps.status' && knownModule(moduleId)) {
     /* Whose turn each step is (protocol 2.119.0): worked out now from what is live, and kept nowhere. Held to

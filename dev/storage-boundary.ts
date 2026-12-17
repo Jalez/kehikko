@@ -144,6 +144,11 @@ export const ALLOW: ReadonlyArray<{ id: string; match: RegExp; reason: string; f
     reason: 'my-modules.json (Application Support/Kehikot) is the person\'s own list of modules added from a repository: this machine\'s alone, never published (host server/base/machineDirs.ts `myModulesFile`)',
   },
   {
+    id: 'ci-shots',
+    match: /KEHIKOT_SHOTS_DIR/,
+    reason: 'Application Support/Kehikot/ci-shots holds the archives of CI pictures the person opened, per commit and bounded at 200 MB: a copy of what the tracker keeps, never a project\'s data (host server/base/machineDirs.ts `shotsDir`)',
+  },
+  {
     id: 'try-store',
     match: /KEHIKOT_TRY_DIR/,
     reason: 'Application Support/Kehikot/try is Try it\'s machine-level store: step timings per repository (hashed), the build caches it shares between tries of a repository, and the recipes it keeps for the person; never a project\'s data (host server/base/machineDirs.ts `tryDir`, kehikko-try server/timings.ts)',
