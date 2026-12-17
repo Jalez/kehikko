@@ -7,13 +7,12 @@ import { introDue, seenEdit, spacesDue, spacesNews, underway, type LayoutsMode, 
 import { fetchOnboarding, onOpenIntro, onOpenLayouts, onOpenSaveLayout, onOpenTour, openTour, postOnboarding } from '@/host/onboardingClient.ts'
 import { installOfficial } from '@/host/official.ts'
 import { EXPLORING, NO_FACTS, type Facts } from '@/host/tour.ts'
-import { IntroDialog } from './Intro.tsx'
 import { DuplicateKehikko } from './DuplicateKehikko.tsx'
-import { LayoutPicker, SaveLayoutDialog } from './Layouts.tsx'
+import { lazyWindow, WindowMissing, windowSaid } from './lazyPage.tsx'
 import type { CopyTake, ElsewhereKehikko } from '@/shared/fromProject.ts'
 import { copyKehikko } from '@/host/fromProjectClient.ts'
 import { whenNoDialog } from '@/host/dialogs.ts'
-import { Guide, type Drawer } from './Tour.ts'
+import type { Drawer, Guide } from './Tour.ts'
 
 /**
  * Everything a person meets on their way in: the introduction (shown by
@@ -26,7 +25,14 @@ import { Guide, type Drawer } from './Tour.ts'
  * facts whenever they change, and recording where it is through
  * `/host/onboarding`. A tour left running (the page reloaded part way) picks
  * up by itself; a paused one waits for Help → Continue tour.
+ *
+ * The windows and the tour are loaded when one is first needed (`OnboardingWindows.ts`).
  */
+const windows = () => import('./OnboardingWindows.ts')
+const IntroDialog = lazyWindow(() => windows().then((module) => module.IntroDialog), windowSaid('Introduction'))
+const LayoutPicker = lazyWindow(() => windows().then((module) => module.LayoutPicker), windowSaid('New kehikko'))
+const SaveLayoutDialog = lazyWindow(() => windows().then((module) => module.SaveLayoutDialog), windowSaid('Save as a layout'))
+const TOUR_SAID = windowSaid('Tour')
 
 const INSTALL_POLL_MS = 1500
 
@@ -76,23 +82,42 @@ export function OnboardingHost({
     void postOnboarding(edit).then((got) => got && setState(got))
   }, [])
   const guide = useRef<Guide | null>(null)
-  const guideOf = useCallback((): Guide => {
-    guide.current ??= new Guide({
-      facts: () => factsRef.current,
-      onStep: (step) => remember({ tour: { step } }),
-      onPause: (step) => remember({ tour: { step, paused: true } }),
-      onFinish: () => remember({ tour: { step: null, finished: true } }),
-      drawer,
-      layout,
-    })
-    return guide.current
-  }, [drawer, layout, remember])
+  /* Whether the tour's file could not be loaded when it was asked for. */
+  const [missing, setMissing] = useState(false)
+  /* The last thing asked of the tour: what is loaded late does only that, and nothing once the page has let go. */
+  const asked = useRef(0)
+  const guided = useCallback(
+    (act: (guide: Guide) => void) => {
+      const mine = ++asked.current
+      if (guide.current) return act(guide.current)
+      void windows().then(
+        ({ Guide }) => {
+          if (mine !== asked.current) return
+          guide.current ??= new Guide({
+            facts: () => factsRef.current,
+            onStep: (step) => remember({ tour: { step } }),
+            onPause: (step) => remember({ tour: { step, paused: true } }),
+            onFinish: () => remember({ tour: { step: null, finished: true } }),
+            drawer,
+            layout,
+          })
+          act(guide.current)
+        },
+        () => mine === asked.current && setMissing(true),
+      )
+    },
+    [drawer, layout, remember],
+  )
+  const stopGuide = useCallback(() => {
+    asked.current += 1
+    guide.current?.stop()
+  }, [])
   useEffect(
     () => () => {
-      guide.current?.stop()
+      stopGuide()
       guide.current = null
     },
-    [],
+    [stopGuide],
   )
   /* The facts moved — a project opened, an epic made: the tour looks again. */
   useEffect(() => {
@@ -102,9 +127,9 @@ export function OnboardingHost({
   const tour = useCallback(
     (from: TourStart) => {
       const at = from === 'resume' ? (stateRef.current?.tour.step ?? null) : null
-      guideOf().start(at)
+      guided((guide) => guide.start(at))
     },
-    [guideOf],
+    [guided],
   )
 
   /* Once, at start: the introduction opens by itself when this one has not
@@ -137,7 +162,7 @@ export function OnboardingHost({
   useEffect(() => {
     const off = [
       onOpenIntro(() => {
-        guide.current?.stop()
+        stopGuide()
         setNews(spacesNews(stateRef.current))
         setIntro(true)
       }),
@@ -147,7 +172,7 @@ export function OnboardingHost({
       onOpenSaveLayout(() => setSaving(true)),
     ]
     return () => off.forEach((one) => one())
-  }, [tour])
+  }, [tour, stopGuide])
 
   /* While something the picker asked for is installing, the official list is
      read again until it is not, and then the registry is swept — the same
@@ -226,7 +251,7 @@ export function OnboardingHost({
         }}
         news={news}
         onTour={() => openTour('over')}
-        onExplore={() => setTimeout(() => guideOf().point(EXPLORING), 0)}
+        onExplore={() => setTimeout(() => guided((guide) => guide.point(EXPLORING)), 0)}
       />
       <LayoutPicker
         open={picker !== null}
@@ -239,6 +264,7 @@ export function OnboardingHost({
       />
       <SaveLayoutDialog open={saving} onOpenChange={setSaving} kehikko={open} />
       <DuplicateKehikko project={project} open={open} onMade={onMade} />
+      <WindowMissing open={missing} onOpenChange={setMissing} said={TOUR_SAID} />
     </>
   )
 }
