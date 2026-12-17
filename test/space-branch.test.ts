@@ -48,10 +48,12 @@ function made(result: CheckoutOutcome) {
 }
 
 describe('a space’s branch', () => {
-  test('each new piece of work is on a branch of its own: no name comes again, however many there were', async () => {
+  /* Three rounds, through git: the first name, the second, and one counted on from the second. How it counts past 9
+     and past what is taken is `nextBranch`'s own, with no git in it: `checkout-place.test.ts`. */
+  test('each new piece of work is on a branch of its own: no name comes again, though git has none of them any more', async () => {
     const one = world()
     const branches: string[] = []
-    for (let at = 0; at < 12; at += 1) {
+    for (let at = 0; at < 3; at += 1) {
       const { checkout } = made(await one.make('auth'))
       branches.push(checkout.branch)
       expect(git(checkout.folder, 'symbolic-ref', '--short', 'HEAD').trim()).toBe(checkout.branch)
@@ -61,7 +63,7 @@ describe('a space’s branch', () => {
       git(one.dir, 'worktree', 'remove', checkout.folder)
       git(one.dir, 'branch', '-D', checkout.branch)
     }
-    expect(branches).toEqual(['space/auth', ...Array.from({ length: 11 }, (_one, at) => `space/auth-${at + 2}`)])
+    expect(branches).toEqual(['space/auth', 'space/auth-2', 'space/auth-3'])
   })
 
   test('never a branch a change was on, though git has it no more: of a space made the first time, and of one made again', async () => {

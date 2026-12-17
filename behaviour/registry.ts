@@ -6,12 +6,17 @@
  */
 import type { Keyword } from './dsl.ts'
 
+/** A use case's id in `docs/use-cases.md`. */
+export type UseCase = `UC-${string}`
+
 /** A scenario as the document reads it. */
 export interface Declared {
   feature: string
   file: string
   name: string
   tier: Tier
+  /** The use cases it covers, by their ids in `docs/use-cases.md`. */
+  covers: UseCase[]
   steps: { keyword: Keyword; text: string }[]
   /** For an outline: the placeholder columns and each example's words. */
   examples?: { columns: string[]; rows: string[][] }
