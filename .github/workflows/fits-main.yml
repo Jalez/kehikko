@@ -37,7 +37,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]|[.number,.head.sha]|@tsv' |
             while IFS=$'\t' read -r number sha; do
               if [ -z "$PR" ] || [ "$PR" = "$number" ]; then
-                gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=pending -f context='fits main' -f description='Being judged with main as it is now.' --silent </dev/null
+                gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=pending -f context='fits main' -f description='Being judged with main as it is now.' --silent </dev/null || echo "::warning::#$number could not be set to pending"
               fi
             done
 

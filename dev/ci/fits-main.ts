@@ -137,6 +137,7 @@ async function run(repo: string, only: number | null): Promise<void> {
   const trees = new Trees(HOST)
   if (open.length) trees.git(['fetch', '--quiet', 'origin', ...open.map((one) => `+refs/pull/${one.number}/head:refs/fits/${one.number}`)])
   const rows: string[] = []
+  const unsaid = new Set<number>()
   let main = ''
   /* Main may move while this judges, and the run for that push may have answered first: judged again, never answered from before. */
   for (let tries = 0; tries < 5; tries += 1) {
@@ -148,12 +149,17 @@ async function run(repo: string, only: number | null): Promise<void> {
     for (const one of open) {
       const problems = unfit(trees, main, one.sha)
       const { state, description } = statusOf(problems, main)
-      await say(one.sha, state, description)
+      /* One that cannot be told (GitHub keeps 1000 statuses a commit, or the head is gone) leaves the others judged. */
+      await say(one.sha, state, description).then(() => unsaid.delete(one.number), (error: unknown) => {
+        unsaid.add(one.number)
+        console.log(`::error::#${one.number} could not be told: ${String(error)}`)
+      })
       console.log(`#${one.number} ${state}: ${problems.join(' ') || 'fits'}`)
       rows.push(`| #${one.number} | ${problems.length ? '✗' : '✓'} | ${problems.join('<br>').replace(/\|/g, '\\|') || 'fits'} |`)
     }
   }
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### Open pull requests merged with main ${main.slice(0, 8)}`, '', '| | | |', '|---|---|---|', ...rows, ''].join('\n'))
+  if (unsaid.size) process.exitCode = 1
 }
 
 if (import.meta.main) {
