@@ -2141,8 +2141,7 @@
   with nothing remaining → that limit until its reset; `retry-after` or a
   secondary limit's words → everything, a minute doubling). Background reads
   obey share and floor; a person's press (`pressed`, routes in
-  `pressedRequest`: Refresh, Check now, Update, feedback, proposals, My
-  modules) may pass the share, never the floor; a write (`gh issue create`)
+  `pressedRequest`) may pass the share, never the floor; a write (`gh issue create`)
   only waits for GitHub. A held run: `held: true` with the sentence
   in `err`, said as is by `trouble`/`ghTrouble`, and a `refused` row "held: …"
   in the record of traffic (`noteHeld`).
