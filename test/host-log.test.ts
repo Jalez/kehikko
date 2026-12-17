@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { checkAddresses, checkedLine, resetAddressCheck, whyFramed } from '@/host/addressCheck.ts'
 import { addressOnly, areaOfMessage, formatLine, LINE_MAX, redact, REDACTED, timeOf } from '@/shared/logLine.ts'
-import { BATCH_LINES, KEEPALIVE_MAX, capturePage, decide, flushPageLog, logPoster, pendingPageLog, resetPageLog, type PageLine } from '@/host/pageLog.ts'
+import { BATCH_LINES, capturePage, decide, flushPageLog, pendingPageLog, postToHost, resetPageLog, type PageLine } from '@/host/pageLog.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
 import { HostLog, lastLines, LogFile } from '../server/base/hostLog.ts'
 import { hostLogFile, logsDir, pageLogFile } from '../server/base/machineDirs.ts'
@@ -224,29 +224,32 @@ describe('the page’s side', () => {
     expect(sent).toHaveLength(2)
   })
 
-  test('every batch outlives the page, as far as a browser lets one', async () => {
-    const asked: boolean[] = []
-    const answer: Array<() => void> = []
-    const post = logPoster((_url, init) => {
-      asked.push(init.keepalive === true)
-      return new Promise((done) => answer.push(() => done(null)))
-    })
-    const line = (message: string): PageLine => ({ at: 1, level: 'info', area: 'page', message })
-    /* One sent on the timer, with the page staying: a reload while it is out must not drop it. */
-    post([line('a decision')])
-    expect(asked).toEqual([true])
-    /* Past the browser's most, one sent with keepalive is refused; sent without, it still goes while the page stays. */
-    post([line('x'.repeat(KEEPALIVE_MAX))])
-    expect(asked).toEqual([true, false])
-    /* Counted in bytes, and given back once answered. */
-    const most = 'ä'.repeat(KEEPALIVE_MAX / 2 - 100)
-    post([line(most)])
-    post([line(most)])
-    expect(asked.slice(2)).toEqual([true, false])
-    for (const done of answer) done()
-    await Bun.sleep(0)
-    post([line(most)])
-    expect(asked.at(-1)).toBe(true)
+  test('every batch outlives the page, and one the browser will not take so is posted all the same', async () => {
+    const g = globalThis as Record<string, unknown>
+    const had = { window: g.window, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), fetch: globalThis.fetch }
+    const beacons: string[] = []
+    const posts: string[] = []
+    let takes = true
+    const keep = async (into: string[], url: string, body: Blob) => into.push(`${url} ${body.type} ${await body.text()}`)
+    try {
+      g.window = {}
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { sendBeacon: (url: string, body: Blob) => (takes && void keep(beacons, url, body), takes) } })
+      globalThis.fetch = (async (url: string, init: RequestInit) => (await keep(posts, url, init.body as Blob), new Response('{}'))) as unknown as typeof fetch
+      const lines: PageLine[] = [{ at: 1, level: 'info', area: 'page', message: 'a decision' }]
+      const said = `/host/log application/json ${JSON.stringify({ lines })}`
+      postToHost(lines)
+      await Bun.sleep(0)
+      expect([beacons, posts]).toEqual([[said], []])
+      takes = false
+      postToHost(lines)
+      await Bun.sleep(0)
+      expect([beacons, posts]).toEqual([[said], [said]])
+    } finally {
+      if (had.window === undefined) delete g.window
+      else g.window = had.window
+      if (had.navigator) Object.defineProperty(globalThis, 'navigator', had.navigator)
+      globalThis.fetch = had.fetch
+    }
   })
 })
 
