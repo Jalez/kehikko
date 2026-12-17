@@ -4,11 +4,13 @@ import {
   AUTO_UPDATES_DEFAULT,
   decide,
   isMajor,
+  RETRY_AFTER_MS,
   type AutoDone,
   type AutoTold,
   type AutoWait,
   type Candidate,
   type Decision,
+  type Paused,
 } from '../../src/shared/autoUpdates.ts'
 import { compareReleases, isRelease, releaseVersion } from '../../src/shared/moduleReleases.ts'
 import type { Checkout, Reading } from './updatePlaces.ts'
@@ -32,6 +34,11 @@ import type { Checkout, Reading } from './updatePlaces.ts'
  * on screen, holding sessions — is remembered and decided again whenever the
  * host decides what runs (`moved`): it goes when it is off screen or stopped.
  * A failure is not tried again before the next check (`RETRY_AFTER_MS`).
+ *
+ * A try that changed nothing — the release's ready-built bundle is not up yet, or its module could
+ * not be stopped — is a wait (`Applied`'s `waits`), never an update made: `updated` holds only what
+ * happened. With no timer of its own, a release waiting for its bundle is tried again by whatever
+ * comes next once it is due (`BUNDLE_ASK_EVERY_MS`): a check, or the host deciding again (`moved`).
  *
  * ## At restart
  *
@@ -68,10 +75,19 @@ export function autoUpdatesChange(body: unknown): boolean | null {
 }
 
 /** What the server knows about one module now, beside its reading. Null when it is not registered any more. */
-export type Facts = Omit<Candidate, 'on' | 'reading' | 'failed' | 'checking' | 'now'> & { name: string }
+export type Facts = Omit<Candidate, 'on' | 'reading' | 'failed' | 'paused' | 'checking' | 'now'> & { name: string }
 
-/** What putting one update in place came to. `skipped`: there was nothing to do by then (another update took it). */
-export type Applied = { ok: true; checkout: Reading | null } | { ok: false; why: string } | { ok: 'skipped' }
+/**
+ * What putting one update in place came to. `skipped`: there was nothing to do by then (another update
+ * took it). `waits`: nothing changed, and it is not a failure — its bundle is not up yet, to be asked for
+ * again at `again`, or its module could not be stopped and the release goes in when it next stops.
+ */
+export type Applied =
+  | { ok: true; checkout: Reading | null }
+  | { ok: false; why: string }
+  | { ok: 'skipped' }
+  | { ok: 'waits'; until: 'bundle'; again: number }
+  | { ok: 'waits'; until: 'stopped' }
 
 export interface AutoUpdatesDeps {
   /** The switch, as it is now. */
@@ -95,6 +111,11 @@ export interface AutoUpdatesDeps {
 /** How many finished updates are said in the Updates menu. */
 const UPDATED_KEPT = 20
 
+/** Whether a move is to an older release. */
+function isBack(from: string | null, to: string): boolean {
+  return from !== null && isRelease(from) && isRelease(to) && compareReleases(to, from) < 0
+}
+
 export class AutoUpdates {
   readonly #deps: AutoUpdatesDeps
   readonly #now: () => number
@@ -102,6 +123,7 @@ export class AutoUpdates {
   #readings = new Map<string, Checkout>()
   #waiting = new Map<string, AutoWait>()
   #failed = new Map<string, { target: string; at: number; why: string }>()
+  #paused = new Map<string, Paused>()
   #updated: AutoDone[] = []
   #queue: string[] = []
   #running = new Set<string>()
@@ -176,27 +198,39 @@ export class AutoUpdates {
 
   /** A person's own update finished on it: what was read before it, and any wait, is out of date. */
   settled(id: string): void {
-    this.#readings.delete(id)
-    this.#failed.delete(id)
+    this.#forget(id)
     if (this.#waiting.delete(id)) this.#deps.changed()
   }
 
   /**
-   * A copy was moved back on its own outside this queue — the release put in place when its
-   * module stopped (`level` in `supervisor/moduleUpdate.ts`): said beside the updates this made, and in the Inbox.
+   * A release went in outside this queue, while its module was stopped (`level` in
+   * `supervisor/moduleUpdate.ts`): said beside the updates this made — with the switch off, only
+   * a step back, which the Inbox is told too.
    */
-  movedBack(id: string, name: string, from: string | null, to: string): void {
-    this.#done(id, name, from, to)
+  landed(id: string, name: string, from: string | null, to: string): void {
+    this.#forget(id)
+    this.#waiting.delete(id)
+    if (this.#deps.on() || isBack(from, to)) this.#done(id, name, from, to)
     this.#deps.changed()
   }
 
+  /** What was read and tried before a copy moved is out of date. */
+  #forget(id: string): void {
+    this.#readings.delete(id)
+    this.#failed.delete(id)
+    this.#paused.delete(id)
+  }
+
   #done(id: string, name: string, from: string | null, to: string): void {
-    const back = from !== null && isRelease(from) && isRelease(to) && compareReleases(to, from) < 0
+    const back = isBack(from, to)
+    const version = releaseVersion(to)
+    /* One row per module and version, whichever way it landed. */
+    this.#updated = this.#updated.filter((one) => one.id !== id || one.to !== version)
     this.#updated.unshift({
       id,
       name,
       from: from ? releaseVersion(from) : null,
-      to: releaseVersion(to),
+      to: version,
       at: new Date(this.#now()).toISOString(),
       major: isMajor(from, to),
       ...(back ? { back: true } : {}),
@@ -208,7 +242,7 @@ export class AutoUpdates {
   /** Modules no longer registered are forgotten. */
   forgetAllBut(ids: Iterable<string>): void {
     const keep = new Set(ids)
-    for (const map of [this.#readings, this.#waiting, this.#failed] as Map<string, unknown>[]) {
+    for (const map of [this.#readings, this.#waiting, this.#failed, this.#paused] as Map<string, unknown>[]) {
       for (const id of [...map.keys()]) if (!keep.has(id)) map.delete(id)
     }
   }
@@ -223,6 +257,7 @@ export class AutoUpdates {
       on: this.#deps.on(),
       reading,
       failed: this.#failed.get(id) ?? null,
+      paused: this.#paused.get(id) ?? null,
       checking,
       now: this.#now(),
     })
@@ -295,8 +330,13 @@ export class AutoUpdates {
     const applied = await this.#deps.apply(id).catch((error: unknown): Applied => ({ ok: false, why: String(error) }))
     if (applied.ok === 'skipped') {
       this.#readings.delete(id)
+    } else if (applied.ok === 'waits') {
+      this.#failed.delete(id)
+      this.#paused.set(id, { target, until: applied.until, again: applied.until === 'bundle' ? applied.again : this.#now() + RETRY_AFTER_MS })
+      this.#waiting.set(id, { until: applied.until, target, detail: null, major: isMajor(from, target) })
     } else if (applied.ok) {
       this.#failed.delete(id)
+      this.#paused.delete(id)
       if (applied.checkout && !('error' in applied.checkout)) this.#readings.set(id, applied.checkout)
       else this.#readings.delete(id)
       this.#done(id, got.name, from, target)

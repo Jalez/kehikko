@@ -677,6 +677,9 @@
   → when it stops. Never: pinned containers, only releases needing a newer
   Kehikot (`needsNewer`), a checkout somebody edits, a copy following `main`,
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
+  No bundle yet, or a module that could not be stopped, is a WAIT (`waits`), not
+  an update: `updated` holds only what happened, once per module and version. The
+  bundle is asked for every `BUNDLE_ASK_EVERY_MS` at most; a press asks at once.
   A major jump is applied and marked (`major`), never asked.
 - At host start, with the switch on, the first sweep reads every installed
   copy's own tags (`BootWindow.firstLook` in `server/supervisor/boot.ts`; no network) and puts waiting releases in

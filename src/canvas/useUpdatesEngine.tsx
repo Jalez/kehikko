@@ -16,6 +16,7 @@ import {
   requestRestart,
   restartModule,
   type NotRestarted,
+  type Outcome,
 } from '@/host/updates.ts'
 import { derive, idsToUpdate, initialState, outcomeOf, updatesReducer, type EngineAction, type Next } from '@/host/updatesEngine.ts'
 import { watchApp, type AppEngine, type AppUpdateStatus } from '@/host/appUpdate.ts'
@@ -164,6 +165,12 @@ function useAppUpdater(dispatch: Dispatch<EngineAction>, version: string | null)
   }, [])
 
   return { engine, tookApp, applyApp, restartPastHold }
+}
+
+/** What's new is told of a module's update made, or failed; one that still waits for its download is neither. */
+function tellWhatsNew(id: string, outcome: Outcome): void {
+  if (id === 'host' || outcome.kind === 'waiting') return
+  pokeWhatsNew(outcome.kind === 'updated' && !outcome.installFailed ? { updated: id } : { failed: id })
 }
 
 /** `markMs` is how long a result waits for the mark; tests pass 0. `disarmMs` is how long an arm stands. */
@@ -338,8 +345,7 @@ export function useUpdatesEngine({
         Object.hasOwn(back, id) ? back[id] : undefined,
       )
       dispatch({ type: 'updateDone', id, done })
-      const outcome = outcomeOf(id, done)
-      if (id !== 'host') pokeWhatsNew(outcome.kind === 'updated' && !outcome.installFailed ? { updated: id } : { failed: id })
+      tellWhatsNew(id, outcomeOf(id, done))
     } catch (error) {
       if (error instanceof LeftRunning) {
         /* Closed after the checkout had moved: the server finishes it, and
