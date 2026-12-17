@@ -8,7 +8,7 @@ import { DoorStreams, moduleUpstream } from './doorStreams.ts'
 import { holdsOpen } from './ownConnection.ts'
 import { ProbeWatch } from './probeWatch.ts'
 import { REFUSAL_HEADER } from './quiet.ts'
-import { type Tag, because, tag } from '../base/traffic.ts'
+import { because, tag } from '../base/traffic.ts'
 import { ADDRESS_CHECK_PATH, isModuleHost, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
 import { backHeaders, forwardHeaders } from './proxyHeaders.ts'
 
@@ -222,8 +222,6 @@ export interface ProxyDeps {
    * to nobody through the door.
    */
   callerPlace?(token: string | null): Promise<CallerPlace | null>
-  /** Who the token on a door's URL names, for the record of traffic (`tokenCaller.ts`); null: nobody. Absent: never said. */
-  caller?(token: string): Tag | null
   /**
    * Whether any conversation that only reads is on record (protocol 2.126.0). Only then is the caller of a door asked
    * about on every `tools/list` and `tools/call`: a caller that only reads is listed only the tools that say
@@ -407,9 +405,7 @@ export class ModuleProxy {
     if (!route) return null
     if (route.kind === 'machine' && host !== null && !own.has(host.trim().toLowerCase())) return null
     const reason = route.kind === 'frame' ? FRAME_REASON : DOOR_REASON
-    /* A session its token names is never looked up by its process, which would hold each call (`tokenCaller.ts`). */
-    const token = isMcpDoor(route) ? new URL(request.url).searchParams.get(PLACE_PARAM) : null
-    tag(request, { ...(token ? this.#deps.caller?.(token) : null), reason })
+    tag(request, { reason })
     return because(reason, () => this.#handle(request, srv, route, patient))
   }
 

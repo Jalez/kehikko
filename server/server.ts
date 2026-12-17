@@ -152,7 +152,7 @@ import { PersonGrants } from './settings/personGrants.ts'
 import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
 import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
-import { sessionTag, tokenCaller } from './messages/tokenCaller.ts'
+import { nameDoorCaller, sessionTag } from './messages/tokenCaller.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
@@ -2374,7 +2374,6 @@ const moduleProxy = new ModuleProxy({
     return { step: placeStepOf(db, here)?.step ?? null, startedIn: startedInOf(db, here), ...(prepared ? { prepare: true, draft: prepared.draft } : {}) }
   },
   preparing: () => anyPreparing(db),
-  caller: (token) => tokenCaller(db, token, receivedFrom.nameOf!),
   ownHeaders: () => LAUNCH.doorHeaders(), httpDoor: (id) => lastPresences.get(id)?.module?.mcp?.transport !== 'sse', // agents' door streams end here (doorStreams.ts)
 })
 
@@ -2770,8 +2769,6 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
       if (here?.via === 'token' && here.module) {
         tag(request, sessionTag(here.module, place, receivedFrom.nameOf!))
       } else if (place) tag(request, { place })
-      /* A list reads no place: its token names the session all the same (`tokenCaller.ts`). */
-      else if (listing) tag(request, tokenCaller(db, token, receivedFrom.nameOf!) ?? {})
       /* Protocol 2.126.0: a conversation that only reads, as this host recorded its start. */
       const readsOnly = here?.via === 'token' && anyPreparing(db) && prepareOfToken(db, here) !== null
       return { here, unrecorded, settled: settled === true, readsOnly, placeToken: token }
@@ -2943,6 +2940,8 @@ const serving = {
     /* Who is at the other end: looked up once the route has answered, and only when the route named nobody (`callers.ts`). */
     const client = srv.requestIP(request)
     if (client) clientPorts.set(request, client.port)
+    /* An agent's call is named by its place token, so it never waits for that lookup (`tokenCaller.ts`). */
+    nameDoorCaller(db, request, receivedFrom.nameOf!)
     /* A read, printed as it arrives, for the watch on reads answered the same again and again (`repeats.ts`): only under the scratch drive or a recording. */
     const question = WATCH_REPEATS || perfRecorder.state().state === 'recording' ? questionOf(request) : null
     const heard = async (response: Response) => {

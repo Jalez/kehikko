@@ -179,12 +179,13 @@ export class Host {
   /**
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
+   * `readsTraffic`: it reads the host's record of who called whom, as the Monitor does (`calls`).
    */
-  async addModule(id: string, name: string): Promise<void> {
+  async addModule(id: string, name: string, readsTraffic = false): Promise<void> {
     const port = freePort()
     const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
-    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: this.env(), stdout: out, stderr: out })
+    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...(readsTraffic ? { STANDIN_TRAFFIC: this.api } : {}) }, stdout: out, stderr: out })
     this.modules.set(id, child)
     const until = Date.now() + 30_000
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
@@ -206,6 +207,13 @@ export class Host {
     const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko: null }) })
     const said = (await issued.json()) as { ok?: boolean; error?: string }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
+  }
+
+  /** The calls at a module's door in the host's record, each with who made it, as a module that reads the record gets them. */
+  async calls(reader: string, door: string): Promise<{ path: string; caller?: { kind: string; name: string } }[]> {
+    const read = (await (await fetch(`${this.origins_.get(reader)}/traffic`)).json()) as { ok?: boolean; data?: { calls?: { path: string; caller?: { kind: string; name: string } }[] }; error?: string }
+    if (!read.data?.calls) throw new Error(`${reader} could not read the record: ${JSON.stringify(read).slice(0, 300)}`)
+    return read.data.calls.filter((one) => one.path.startsWith(`/m/${door}/mcp`))
   }
 
   /** A module's own server stops, where it runs (its registration stays). */

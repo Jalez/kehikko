@@ -43,7 +43,30 @@ export function boxStyle(box: Rect): { transform: string; width: number; height:
   return { transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, height: box.height }
 }
 
-/** Shown or hidden: by opacity, never `visibility` (see above). */
-export function seenStyle(seen: boolean): { opacity: 0 | 1 } {
-  return { opacity: seen ? 1 : 0 }
+/**
+ * Shown or hidden: by opacity, never `visibility` (see above), and clipped to nothing while hidden.
+ *
+ * Opacity alone left a hidden page in the way of the wheel. WebKit's scrolling thread picks what a wheel scrolls from
+ * the composited layers, where `pointer-events: none` and `inert` on an iframe's wrapper say nothing of the layers of
+ * the document inside: a page of a kehikko left, transparent over a page of the one shown, took the wheel meant for it
+ * — scrolling itself, unseen, or nothing — while `elementFromPoint` named the right page. A clipped layer is passed
+ * over. `fading`: a page on its way out of a glide (`useBoxGlide`) is still drawn, so it is clipped once that ends.
+ */
+export function seenStyle(seen: boolean, fading = false): { opacity: 0 | 1; clipPath: 'none' | 'inset(100%)' } {
+  return { opacity: seen ? 1 : 0, clipPath: seen || fading ? 'none' : 'inset(100%)' }
+}
+
+/**
+ * A page given back to the pointer is laid out again, so that its document scrolls.
+ *
+ * WebKit reads whether a frame's document can be scrolled as it lays it out, and answers no while its iframe is out of
+ * the pointer's reach (`pointer-events: none`, or `inert`). It does not read it again when the iframe is given back:
+ * a page that scrolls its whole document, loaded under its cover as every page is, took no wheel until something in it
+ * happened to lay out. Setting `scrolling` has it laid out; the page's size, and so the page, is told nothing.
+ */
+export function scrollsAgain(frame: HTMLIFrameElement | null): void {
+  if (!frame) return
+  frame.setAttribute('scrolling', 'no')
+  void frame.offsetWidth
+  frame.setAttribute('scrolling', 'auto')
 }

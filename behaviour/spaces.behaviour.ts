@@ -16,7 +16,7 @@ feature(
   ({ scenario, outline }) => {
     const tree = given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree())
 
-    outline('I can make a space inside any space', AT_EVERY_DEPTH, ({ path }) => [
+    outline('I can make a space inside any space', { covers: ['UC-SPACE-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       when<Kehikot>('an agent makes a space "Notes" in <space>', (w) => w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } })),
       then<Kehikot>('"Notes" is in the tree directly under <space>', async (w) => {
@@ -24,7 +24,7 @@ feature(
       }),
     ])
 
-    outline('A new space uses its parent’s kehikko unless one is chosen', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A new space uses its parent’s kehikko unless one is chosen', { covers: ['UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       and<Kehikot>('I count the project’s kehikot', async (w) => {
         w.kept.set('count', (await w.person.kehikot()).length)
@@ -40,7 +40,7 @@ feature(
       }),
     ])
 
-    outline('A new space asked to have a new empty kehikko gets one named after it', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A new space asked to have a new empty kehikko gets one named after it', { covers: ['UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       when<Kehikot>('an agent makes a space "Notes" in <space> with kehikko: {}', (w) =>
         w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working', kehikko: {} } }),
@@ -50,7 +50,7 @@ feature(
       }),
     ])
 
-    outline('Whoever makes a space chooses its kehikko', AT_EVERY_DEPTH, ({ path }) => [
+    outline('Whoever makes a space chooses its kehikko', { covers: ['UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       and<Kehikot>('the project has a kehikko "Review"', (w) => w.person.newKehikko('Review')),
       when<Kehikot>('an agent makes a space "Notes" in <space> with the kehikko "Review"', (w) =>
@@ -64,7 +64,7 @@ feature(
       }),
     ])
 
-    outline('I can rename a space', BELOW_ROOT, ({ path }) => [
+    outline('I can rename a space', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path }) => [
       tree,
       when<Kehikot>('an agent renames <space> to "Renamed"', async (w) => {
         w.kept.set('under', (await w.node(path)).children)
@@ -77,7 +77,7 @@ feature(
       }),
     ])
 
-    scenario('Root is called Root, and is not renamed, moved or deleted', [
+    scenario('Root is called Root, and is not renamed, moved or deleted', { covers: ['UC-SPACE-1'] }, [
       tree,
       when<Kehikot>('an agent asks for its place at the project itself', async (w) => {
         await w.agent.must('set_my_place', { project: w.host.project, epic: null })
@@ -104,7 +104,7 @@ feature(
       }),
     ])
 
-    outline('I can move a space under any space, or up to Root', AT_EVERY_DEPTH, ({ path }) => [
+    outline('I can move a space under any space, or up to Root', { covers: ['UC-SPACE-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       when<Kehikot>('an agent moves Billing › Invoices under <space>', (w) =>
         w.agent.must('edit_space', { project: w.host.project, move: { path: ['billing', 'invoices'], parent: path } }),
@@ -120,7 +120,7 @@ feature(
       }),
     ])
 
-    outline('A space that moves takes its kehikko and its modules with it', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A space that moves takes its kehikko and its modules with it', { covers: ['UC-SPACE-1', 'UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       and<Kehikot>('Billing › Invoices uses the kehikko "Ledger"', async (w) => {
         await w.person.newKehikko('Ledger')
@@ -141,7 +141,7 @@ feature(
       }),
     ])
 
-    outline('A space cannot move into itself', BELOW_ROOT, ({ path }) => [
+    outline('A space cannot move into itself', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path }) => [
       tree,
       when<Kehikot>('an agent tries to move <space> into itself', async (w) => {
         w.kept.set('answer', await w.agent.call('edit_space', { project: w.host.project, move: { path, parent: path } }))
@@ -158,7 +158,7 @@ feature(
 
     const summaryOf = async (w: Kehikot, path: readonly string[]) => ((await w.node([...path])) as { summary?: string | null }).summary ?? null
 
-    outline('A new space says what it provides, in at most 10 words', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A new space says what it provides, in at most 10 words', { covers: ['UC-SPACE-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       when<Kehikot>('an agent makes a space "Notes" in <space> without a summary, and then with one of 11 words', async (w) => {
         const none = await w.agent.call('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes' } })
@@ -181,7 +181,7 @@ feature(
       }),
     ])
 
-    outline('Anyone can change what a space says it provides', BELOW_ROOT, ({ path }) => [
+    outline('Anyone can change what a space says it provides', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path }) => [
       tree,
       when<Kehikot>('an agent describes <space> as "Does its part now"', (w) =>
         w.agent.must('edit_space', { project: w.host.project, describe: { path, summary: 'Does its part now' } }),
