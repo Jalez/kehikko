@@ -1,16 +1,14 @@
-import { LIMITS, inSubtree, sameSpace, strictlyBelow, type AgentMessage } from 'kehikot-module-protocol'
+import { LIMITS, inSubtree, strictlyBelow, type AgentMessage } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import { mayRead, type Reader } from '../../messages/agentMessages.ts'
 
 /**
- * The reports a parent space's conversation is told of and lists (#688): ONE rule for its wake (`watch.ts`, a
- * direct sub-space's report) and for `read_orchestration` (any report from below it).
+ * The reports conversations in a parent's sub-spaces sent (#688): what `read_orchestration` lists, and what a watch for
+ * a report waits for (`watch.ts`). A wake names none of them: a report to the parent is delivered to it.
  *
- * A report is named to a conversation only when `read_messages` lists it for that conversation (`mayRead`, the rule
- * `AgentMessages.read` holds every message to). Before, the wake named every report sent from a sub-space whoever it
- * was addressed to — the person, another session, the sub-space's own place — so a parent was woken for message #N
- * and its read never listed #N.
+ * A report is listed for a conversation only when `read_messages` lists it for that conversation (`mayRead`, the rule
+ * `AgentMessages.read` holds every message to), never one addressed to the person, another session or another place.
  *
  * Everything here is read from what the host holds already: the project's messages as the watch keeps them
  * (`watchedMessages` in `server.ts`, read again only when a message came) and the Inbox's open entries in memory.
@@ -24,7 +22,7 @@ export interface ReportSeen {
   session: string
 }
 
-/** A report as the wake and `read_orchestration` say it, with the space it was sent from. */
+/** A report as `read_orchestration` says it, with the space it was sent from. */
 export interface SubSpaceReport extends ReportSeen {
   space: string[]
 }
@@ -58,23 +56,21 @@ export function parentReader(self: { module: string; session: string }, space: r
   return { module: self.module, session: self.session, epic: space[0] ?? null, parts: space.slice(1, 2), space: [...space], kehikko: own?.place?.kehikko ?? null }
 }
 
-/** Where the reports are from: exactly one space (`exact`), that space or below it (`within`), or strictly below it (`below`). */
-export type ReportsFrom = { exact: readonly string[] } | { within: readonly string[] } | { below: readonly string[] }
+/** Where the reports are from: a space or below it (`within`), or strictly below it (`below`). */
+export type ReportsFrom = { within: readonly string[] } | { below: readonly string[] }
 
 const fromThere = (from: ReportsFrom, sender: string[]): boolean =>
-  'exact' in from ? sameSpace(from.exact, sender) : 'within' in from ? inSubtree(from.within, sender) : strictlyBelow(from.below, sender)
+  'within' in from ? inSubtree(from.within, sender) : strictlyBelow(from.below, sender)
 
 /**
  * The reports conversations sent from `from` since then, oldest first: a conversation's (a session's, never a
- * module's own or the person's). With `reader`, only those it may read; with `shown`, only those it was not handed yet
- * (#666: a wake is news not yet shown, never a re-send).
+ * module's own or the person's). With `reader`, only those it may read.
  */
 export function subSpaceReports(
   all: readonly AgentMessage[],
   from: ReportsFrom,
   since: number,
   reader?: Reader,
-  shown?: (id: number) => boolean,
   runsAgents: (module: string) => boolean = () => true,
 ): SubSpaceReport[] {
   const out: SubSpaceReport[] = []
@@ -83,8 +79,22 @@ export function subSpaceReports(
     const space = senderSpace(one)
     if (space === null || !fromThere(from, space)) continue
     if (reader && !mayRead(one, reader)) continue
-    if (shown?.(one.id)) continue
     out.push({ id: one.id, from: one.from.name, session: one.from.session!.slice(0, LIMITS.SHOW_ID), space })
   }
   return out.sort((a, b) => a.id - b.id)
+}
+
+/** What came of a watch for a report: one the parent's own delivery tells it of, or one it is not told of otherwise. */
+export type Reported = 'delivered' | 'unseen'
+
+/**
+ * Whether a report came from `space` or below it since then, and whether the parent is told of one by its delivery: it
+ * may read it, and it is for it or its place. One to the whole project wakes no idle session (`whomFor`), so it counts
+ * as not told. Null when none came.
+ */
+export function reportedTo(all: readonly AgentMessage[], space: readonly string[], since: number, reader: Reader | null, runsAgents?: (module: string) => boolean): Reported | null {
+  const came = subSpaceReports(all, { within: space }, since, undefined, runsAgents)
+  if (!came.length) return null
+  const told = new Set(reader ? subSpaceReports(all.filter((one) => !one.to.project), { within: space }, since, reader, runsAgents).map((one) => one.id) : [])
+  return came.some((one) => told.has(one.id)) ? 'delivered' : 'unseen'
 }

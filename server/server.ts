@@ -152,7 +152,7 @@ import { PersonGrants } from './settings/personGrants.ts'
 import { AgentReloads, agentReloadDesk, agentRestartDesk } from './modules/agentReloads.ts'
 import { AgentRestarts, type Built, type RestartOutcome } from './modules/agentRestarts.ts'
 import { PLACE_PARAM, doorToken, tokensOf } from './messages/doorPlaces.ts'
-import { nameDoorCaller, sessionTag } from './messages/tokenCaller.ts'
+import { nameDoorCaller, sessionTag } from './mcp/tokenCaller.ts'
 import { restartModuleDesk } from './modules/restartModule.ts'
 import { stopModuleDesk } from './modules/stopModule.ts'
 import { anywayDesk, Arms, type AnywayWorld } from './modules/anyway.ts'
@@ -1902,7 +1902,6 @@ watching = orchestratorWatching({
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => factsCache.facts(one, ms),
   messages: (project) => watchedMessages(project),
-  shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
   runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,

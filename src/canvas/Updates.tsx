@@ -17,7 +17,7 @@ import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { StepList } from './StepProgress.tsx'
 import { IconButton } from './IconButton.tsx'
 import { UpdatesProvider, useUpdates, type UpdatesEngine } from './useUpdatesEngine.tsx'
-import { AppRow, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
+import { AppRow, RowPrevious, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
 import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
 
 /* The engine (`useUpdatesEngine.tsx`), one update row (`UpdateRow.tsx`) and each module's update in the
@@ -248,7 +248,7 @@ function PanelWorking({ restarting, onCancel }: { restarting: boolean; onCancel(
 
 /** What the last check found: what was said, the host's own row, the modules to see, what updated itself, and the actions. */
 function PanelResults({ engine }: { engine: UpdatesEngine }) {
-  const { onOpenChange, check, notice, lastFailed, steps, attention, appCalm, now, updating, checkAll, setMoved, checkouts } = engine
+  const { onOpenChange, check, notice, lastFailed, steps, attention, appCalm, now, updating, checkAll } = engine
   return (
     <div className="flex flex-col gap-2" data-testid="updates-results">
       {notice ? <p className="text-muted-foreground text-xs">{notice}</p> : null}
@@ -272,7 +272,7 @@ function PanelResults({ engine }: { engine: UpdatesEngine }) {
       {/* Each module's update is in its own row of the module list ("Kehikko modules"): said here, with Show. */}
       <ModulesToUpdate engine={engine} onShow={() => onOpenChange(false)} />
 
-      {check?.auto?.updated.length ? <UpdatedAutomatically updated={check.auto.updated} now={now} onNotes={(one, opener) => setMoved({ one, repo: repoOf(checkouts, one.id), opener })} /> : null}
+      {check?.auto?.updated.length ? <UpdatedAutomatically updated={check.auto.updated} engine={engine} /> : null}
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <Button
@@ -349,21 +349,14 @@ export function AutoToggle({ on, onChange, trouble = null }: { on: boolean; onCh
 }
 
 /** The updates the switch made since the host started, newest first: "Journeys 1.5.0 → 1.6.0 · 4 minutes ago". */
-export function UpdatedAutomatically({
-  updated,
-  now,
-  onNotes,
-}: {
-  updated: AutoTold['updated']
-  now: Date
-  onNotes?(one: AutoTold['updated'][number], opener: HTMLElement): void
-}) {
+function UpdatedAutomatically({ updated, engine }: { updated: AutoTold['updated']; engine: UpdatesEngine }) {
+  const { now, checkouts, setMoved } = engine
   return (
     <section aria-label="Updated automatically" className="rounded-md border px-3 py-2 text-xs" data-testid="updates-auto-updated">
       <p className="text-muted-foreground pb-1">Updated automatically</p>
       <ul className="space-y-0.5">
-        {updated.map((one) => (
-          <li key={`${one.id}-${one.at}`} className="flex items-center gap-2" data-testid="updates-auto-row" data-module={one.id}>
+        {updated.map((one, at) => (
+          <li key={`${one.id}-${one.at}`} className="flex flex-wrap items-center gap-x-2" data-testid="updates-auto-row" data-module={one.id}>
             <ModuleIcon id={one.id} name={one.name} className="text-muted-foreground size-3" />
             <span className="min-w-0 flex-1 truncate">{doneSaid(one)}</span>
             {one.major ? (
@@ -377,11 +370,38 @@ export function UpdatedAutomatically({
               </span>
             ) : null}
             <span className="text-muted-foreground shrink-0 text-[11px]">{ago(new Date(one.at), now)}</span>
-            <ChangelogButton name={one.name} disabled={!one.to || !onNotes} onShow={(opener) => onNotes?.(one, opener)} />
+            <ChangelogButton name={one.name} disabled={!one.to} onShow={(opener) => setMoved({ one, repo: repoOf(checkouts, one.id), opener })} />
+            {/* Newest first: what a module runs now is about its newest row alone. */}
+            {updated.findIndex((other) => other.id === one.id) === at ? <RestartToRun engine={engine} id={one.id} /> : null}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/**
+ * An update that went in while its module kept running the version before: that it needs a restart, with
+ * the restart, drawn as its row in the module list draws it (`RowPrevious`; two presses for a module that
+ * is kept). Read from what is true now, so it goes once the module runs the new version.
+ */
+function RestartToRun({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  const { told, retryingIds, armed, retry, restartAnyway } = engine
+  const said = told[id]
+  /* Somebody's own copy answers (`outside`): a restart from here is only refused. */
+  if (!(said?.stale || said?.older) || said.outside) return null
+  return (
+    <div className="basis-full pl-5" data-testid="updates-auto-needs-restart">
+      {retryingIds.includes(id) ? (
+        'Restarting…'
+      ) : (
+        <RowPrevious
+          row={{ holds: said.holds, reason: 'It needs a restart to run the new version.' }}
+          armed={armed?.id === id ? armed.sentence : null}
+          onAnyway={() => void (said.kept ? restartAnyway : retry)(id)}
+        />
+      )}
+    </div>
   )
 }
 

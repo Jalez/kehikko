@@ -2,8 +2,8 @@ import type { Database } from 'bun:sqlite'
 import { LIMITS } from 'kehikot-module-protocol'
 
 import { tag, type Tag } from '../base/traffic.ts'
-import { isDoorPath } from '../mcp/doorConnections.ts'
-import { doorToken, issuerOf, PLACE_PARAM, saidLast } from './doorPlaces.ts'
+import { isDoorPath } from './doorConnections.ts'
+import { doorToken, issuerOf, PLACE_PARAM, saidLast } from '../messages/doorPlaces.ts'
 
 /**
  * Who a door call is from, for the record of traffic, by the place token on it: the session of the module that

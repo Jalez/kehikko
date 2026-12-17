@@ -13,11 +13,10 @@ import type { Entry } from '../src/shared/inbox.ts'
 import { OUTSIDE } from '../src/shared/outside.ts'
 
 /**
- * A parent's wake names a sub-space's report only when `read_messages` lists it for the parent (#688). A conversation
- * outside Kehikot, placed in a sub-space, reports; the parent is told of it, and its read lists it — at Root and at
- * every depth alike. A report addressed to anybody else is never named to it, and one it was handed already is no news
- * (#666). A scratch database and the real message store; the outside conversation's message is kept as
- * `messageDesk.outside.send` keeps it (the host's id for such conversations, the connection's address, its place).
+ * A sub-space's report is named to a parent, by `read_orchestration`, only when `read_messages` lists it for the parent
+ * (#688) — at Root and at every depth alike. A report addressed to anybody else is never named to it. A scratch database
+ * and the real message store; the outside conversation's message is kept as `messageDesk.outside.send` keeps it (the
+ * host's id for such conversations, the connection's address, its place).
  */
 
 const AGENT = 'stand.one'
@@ -62,22 +61,19 @@ const parentAt = (space: string[]) => {
   return { self, space, entries, reader: parentReader(self, space, entries) }
 }
 
-/** What the wake names of one direct sub-space, as `orchestratorWatching` asks it (`exact`, the parent's reader, the store's cursor). */
-const named = (parent: ReturnType<typeof parentAt>, child: string[]): number[] =>
-  subSpaceReports(messages.all(project.id), { exact: child }, 0, parent.reader, (id) => messages.shown(project.id, parent.self, id)).map((one) => one.id)
+/** What is named of one sub-space to the parent. */
+const named = (parent: ReturnType<typeof parentAt>, child: string[]): number[] => subSpaceReports(messages.all(project.id), { within: child }, 0, parent.reader).map((one) => one.id)
 
 /** What read_messages lists for the parent after `since`. */
 const read = (reader: Reader, since: number): number[] => messages.read(project.id, reader, { unread: false, since, limit: 50 }).messages.map((one) => one.id)
 const unread = (reader: Reader): number[] => messages.read(project.id, reader, { unread: true, limit: 50 }).messages.map((one) => one.id)
 
-describe('a sub-space’s report, woken and read (#688)', () => {
-  test('an outside conversation’s report to its parent’s conversation is named in the wake, and read_messages lists it', () => {
+describe('a sub-space’s report, named and read (#688)', () => {
+  test('an outside conversation’s report to its parent’s conversation is named, and read_messages lists it', () => {
     const parent = parentAt(['auth'])
     const id = report(outsider(['auth', 'login']), { session: parent.self })
     expect(named(parent, ['auth', 'login'])).toEqual([id])
     expect(unread(parent.reader)).toEqual([id])
-    /* Handed now: never named again (#666's rule, not widened), and a read by since lists it still. */
-    expect(named(parent, ['auth', 'login'])).toEqual([])
     expect(read(parent.reader, id - 1)).toEqual([id])
   })
 

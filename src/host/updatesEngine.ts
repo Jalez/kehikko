@@ -19,6 +19,7 @@ import {
   type Reading,
   type Updated,
 } from './updates.ts'
+import { goesByItself, waitSaid } from '../shared/autoUpdates.ts'
 import { APP_ROW_ID, indicator, keptNote, moduleNote, previewAll, staleNote, stateText, updateRows, type Told } from './updateModel.ts'
 
 /**
@@ -308,6 +309,10 @@ export function outcomeOf(id: string, done: Updated): Outcome {
       installFailed: done.installFailed,
     }
   }
+  if (done.waits?.for === 'bundle') {
+    const release = isCheckout(done.checkout) ? done.checkout.release : undefined
+    return { kind: 'waiting', note: waitSaid(done.checkout.name, { until: 'bundle', target: release?.target ?? null, detail: null }) }
+  }
   if (done.module.ran === 'failed') {
     return { kind: 'failed', why: `Updated, but it did not start again. ${done.module.why}`, detail: done.module.detail, retry: true }
   }
@@ -349,7 +354,7 @@ function waitingCount(check: Check | null): number {
   if (!check) return 0
   const scheduled = new Set(
     Object.entries(check.auto?.on ? check.auto.waiting : {})
-      .filter(([, wait]) => wait.until === 'off-screen' || wait.until === 'stopped')
+      .filter(([, wait]) => goesByItself(wait))
       .map(([id]) => id),
   )
   return waiting(

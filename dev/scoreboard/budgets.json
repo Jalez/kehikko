@@ -527,12 +527,12 @@
       "unit": "tokens/h",
       "source": "static",
       "reading": "wakeTokensPerHour",
-      "max": 2214294,
+      "max": 167117,
       "set": {
-        "value": 2214294,
+        "value": 167117,
         "noise": 0,
-        "on": "2026-12-16",
-        "where": "6.64 wakes an hour × 333 k tokens a wake"
+        "on": "2026-12-17",
+        "where": "0.5 wakes an hour × 333 k tokens a wake"
       },
       "owner": "1000x CONTEXT DIET",
       "history": [
@@ -540,6 +540,33 @@
           "on": "2026-12-16",
           "max": 2214294,
           "why": "the first budget: today’s number"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 167117,
+          "why": "a wake never says a message the parent is shown, nor a turn that reported"
+        }
+      ]
+    },
+    {
+      "id": "wake-load-tokens",
+      "name": "Tokens an hour the host’s wakes put into a parent’s conversation (reference hour of sub-space events)",
+      "unit": "tokens/h",
+      "source": "static",
+      "reading": "wakeLoadTokensPerHour",
+      "max": 256,
+      "set": {
+        "value": 256,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/wakeLoad.ts: 2 wakes in the hour"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 256,
+          "why": "the first budget: 2 wakes; the rules before sent 20 in the same hour, 2323 tokens"
         }
       ]
     },
