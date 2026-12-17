@@ -25,6 +25,7 @@ import { IconButton } from './IconButton.tsx'
 import { TRIGGER_ICONS } from './HeaderIcons.tsx'
 import { MenuGroups, type Pressable, type Said } from './HeaderRow.tsx'
 import { PinnedRun } from './PinnedRun.tsx'
+import { SignalRun } from './SignalRun.tsx'
 import { FrameRows, toolsSaying, type FrameParts } from './FrameMenu.tsx'
 import { helpPart } from './HeaderHelp.tsx'
 import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
@@ -109,7 +110,7 @@ import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
  * ## Where the parts are
  *
  * The rows of a module's menu are `HeaderRow.tsx`, a pinned run is
- * `PinnedRun.tsx`, the host's Container menu is `FrameMenu.tsx` and its "?" is
+ * `PinnedRun.tsx`, a module's signal (protocol 2.197.0) is `SignalRun.tsx`, the host's Container menu is `FrameMenu.tsx` and its "?" is
  * `HeaderHelp.tsx`; how every trigger takes and gives back focus is
  * `menuFocus.ts`. Their public names are exported from here too.
  */
@@ -230,6 +231,7 @@ export function HeaderMenus({
   const buttons = askedPinned ?? (mode === 'words' && measured.wide)
   const layout = useMemo(() => given ?? layoutOf({ items, frame: [] }, mode, buttons), [given, items, mode, buttons])
   const pinned = layout.pinned
+  const signal = layout.signal
   /* The triggers this draws: the module's, and the "⋯" that holds them. A trigger with only the
      Container rows in it — the Container menu, or a "⋯" with no module menus — is the container's. */
   const triggers = layout.triggers.filter((trigger) => trigger.sections.some((section) => section.kind === 'module'))
@@ -288,7 +290,7 @@ export function HeaderMenus({
   const closing = useRef<Closing>('dismissed')
   const sent = useRef(0)
 
-  if (!triggers.length && !pinned.length) return null
+  if (!triggers.length && !pinned.length && !signal) return null
 
   const rows: Pressable = {
     closing,
@@ -351,6 +353,8 @@ export function HeaderMenus({
        carry their own padding, and the header's eight-pixel gap three times
        over is twenty-four pixels the module's name would rather have. */
     <span ref={anchor} className="flex shrink-0 items-center" data-header-menus={mode}>
+      {/* The module's signal (protocol 2.197.0), first: at every width and folded (`SignalRun`). */}
+      {signal ? <SignalRun item={signal} rows={rows} word={said?.item === signal.id ? said : null} form={layout.signalForm} /> : null}
       {pinned.map((item) => (
         <PinnedRun key={item.id} item={item} rows={rows} word={said?.item === item.id ? said : null} />
       ))}

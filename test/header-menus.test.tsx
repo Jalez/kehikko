@@ -16,7 +16,7 @@ import type { Pressed, Pressing } from '../src/shared/header.ts'
  */
 
 const inChild = process.env.HEADER_MENUS_DOM === '1'
-const TESTS = 48
+const TESTS = 53
 
 if (!inChild) {
   test('the header menus, rendered in a process of their own', () => {
@@ -865,5 +865,43 @@ describe('pinned runs are icon buttons in the header row', () => {
     expect(pins()).toHaveLength(0)
     await open('run')
     expect([...content('run')!.querySelectorAll('[data-item]')].map((el) => el.getAttribute('data-item'))).toEqual(['back', 'accept', 'reject', 'next', 'fifth', 'menu'])
+  })
+})
+
+const signalOf = () => document.querySelector<HTMLElement>('[data-signal-run]')
+const working = (): HeaderItem[] =>
+  headerItemsSchema.parse([
+    { kind: 'switch', id: 'conversation', label: 'Conversation: Fix the login', options: [{ id: 'a', label: 'Fix the login' }, { id: 'b', label: 'Write the connector' }], value: 'a' },
+    { kind: 'run', id: 'told', label: 'What this conversation was told' },
+    { kind: 'run', id: 'working-elsewhere', label: 'Switch to “Write the connector”, working', icon: 'activity', signal: { words: '1 other working', short: '1' }, pinned: true },
+  ])
+
+describe('a module’s signal is words in the header row at every width (protocol 2.197.0)', () => {
+  if (!inChild) return
+
+  for (const mode of ['words', 'icons', 'merged'] as const) {
+    test(`${mode}: its words and its icon in the row, its label the accessible name, and not also pinned or in a menu`, async () => {
+      await mount(working(), { mode, pinned: true })
+      const signal = signalOf()!
+      expect(signal.textContent).toBe('1 other working')
+      expect(signal.getAttribute('data-signal-form')).toBe('words')
+      expect(signal.getAttribute('aria-label')).toBe('Switch to “Write the connector”, working')
+      expect(signal.hasAttribute('data-chip')).toBe(true)
+      expect(signal.querySelector('[data-icon="activity"]')).not.toBeNull()
+      expect(pins()).toHaveLength(0)
+    })
+  }
+
+  test('a press is the run’s, and then the keyboard is the module’s', async () => {
+    const { presses, handed } = await mount(working(), { mode: 'merged' })
+    await choose(signalOf()!)
+    expect(presses).toEqual([{ item: 'working-elsewhere' }])
+    expect(handed.n).toBe(1)
+  })
+
+  test('declared without it, it is gone', async () => {
+    const { declare } = await mount(working())
+    await declare(working().filter((item) => item.id !== 'working-elsewhere'))
+    expect(signalOf()).toBeNull()
   })
 })
