@@ -4,6 +4,7 @@ import { CloudDownload, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
+import { useHeldBehindMenus } from '@/lib/menus'
 import { AUTO_UPDATES, changelogLabel, doneSaid, type AutoTold } from '@/shared/autoUpdates.ts'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { ago, type Checkout } from '@/host/updates.ts'
@@ -180,9 +181,14 @@ function UpdatesMenu({ engine, folded }: { engine: UpdatesEngine; folded?: Folde
   )
 }
 
-/** The header's Updates button: the quiet icon, or one line about everything — and while it names a restart, the restart. */
+/**
+ * The header's Updates button: the quiet icon, or one line about everything — and while it names a restart, the restart.
+ * A check that ends while another menu is open is said once that menu closes: the words widen the button, and the bar
+ * beside it moved.
+ */
 function UpdatesTrigger({ engine }: { engine: UpdatesEngine }) {
-  const { open, label, shown, restartWaiting, checking, updating, restarting, retryingIds } = engine
+  const { open, label, restartWaiting, checking, updating, restarting, retryingIds } = engine
+  const shown = useHeldBehindMenus(engine.shown, open)
   return (
     <PopoverTrigger
       asChild

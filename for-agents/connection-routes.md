@@ -1,0 +1,1 @@
+- `read_connections` lists the person's connected apps, the kinds of event each sends and where each goes. `set_connection_route` changes where one kind goes, from its next event on. A key is never in an answer; work a parent space started cannot change a route.

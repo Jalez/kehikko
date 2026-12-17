@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * What closes a menu when the pointer goes into a module's page.
@@ -56,4 +56,34 @@ export function useCloseOnFrameBlur(open: boolean, close: () => void): void {
     window.addEventListener('blur', onBlur, true)
     return () => window.removeEventListener('blur', onBlur, true)
   }, [open, close])
+  /* Counted before the menu is painted, so nothing held behind it (`useHeldBehindMenus`) moves in that frame. */
+  useLayoutEffect(() => {
+    if (!open) return
+    count(1)
+    return () => count(-1)
+  }, [open])
+}
+
+let menusOpen = 0
+const hearers = new Set<() => void>()
+function count(by: 1 | -1): void {
+  menusOpen += by
+  for (const hearer of hearers) hearer()
+}
+const subscribe = (hearer: () => void) => {
+  hearers.add(hearer)
+  return () => void hearers.delete(hearer)
+}
+
+/**
+ * `value`, kept as it was while a menu or popover is open, and current again once it closes: for news that changes a
+ * control's width on its own ("2 updates"), which would push what is beside it along behind a menu somebody is
+ * reading. Nothing behind an open menu moves (`docs/ui-rules.md`, `menu-no-layout-shift`). `own`: the control's own
+ * panel is the one open, and it goes on saying what is happening.
+ */
+export function useHeldBehindMenus<T>(value: T, own: boolean): T {
+  const behind = useSyncExternalStore(subscribe, () => menusOpen > 0, () => false)
+  const kept = useRef(value)
+  if (!behind || own) kept.current = value
+  return kept.current
 }
