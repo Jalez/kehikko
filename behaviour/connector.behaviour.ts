@@ -56,7 +56,7 @@ feature(
     world: withMyApp,
   },
   ({ scenario, outline }) => {
-    outline('An agent connects my app, and an error it meets is in the Inbox of the space I chose', { covers: ['UC-APP-1'] }, [{ language: 'Bun' }, { language: 'Python' }], ({ language }) => [
+    outline('An agent connects my app, and an error it meets is in the Inbox of the space I chose', [{ language: 'Bun' }, { language: 'Python' }], ({ language }) => [
       tree,
       myApp(language as Stack),
       followsTheSkill,
@@ -77,7 +77,7 @@ feature(
       }),
     ])
 
-    outline('Trying the connection out is quiet, and lands where the real errors will', { covers: ['UC-APP-1'] }, [{ language: 'Bun' }, { language: 'Python' }], ({ language }) => [
+    outline('Trying the connection out is quiet, and lands where the real errors will', [{ language: 'Bun' }, { language: 'Python' }], ({ language }) => [
       tree,
       myApp(language as Stack),
       followsTheSkill,
@@ -92,7 +92,7 @@ feature(
       }),
     ])
 
-    scenario('An error in my app’s page, and one in a frame inside it, arrive through my app’s own server', { covers: ['UC-APP-1'] }, [
+    scenario('An error in my app’s page, and one in a frame inside it, arrive through my app’s own server', [
       tree,
       and<WithMyApp>('my app, with a page, is in the project', async (w) => {
         w.app = await ConnectedApp.inProject(w.host, 'Bun')
@@ -106,7 +106,7 @@ feature(
       }),
     ])
 
-    scenario('My app works as before while Kehikot is closed', { covers: ['UC-APP-1'] }, [
+    scenario('My app works as before while Kehikot is closed', [
       tree,
       and<WithMyApp>('my app is in the project', async (w) => {
         w.app = await ConnectedApp.inProject(w.host, 'Bun')

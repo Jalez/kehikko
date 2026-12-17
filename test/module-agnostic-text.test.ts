@@ -56,7 +56,6 @@ const ALLOWED: readonly { file: RegExp; word: string; why: string }[] = [
   /* The built-in layouts (data in modules.json) are named for ways of working; two share a word with a module. */
   { file: /^src\/host\/tour\.ts$/, word: 'Review', why: 'names the Review and Learning layouts' },
   { file: /^src\/host\/tour\.ts$/, word: 'Learning', why: 'names the Review and Learning layouts' },
-  { file: /^skills\/kehikot-connector\/SKILL\.md$/, word: 'Map', why: 'JavaScript’s own Map, in the code of a sender an agent copies' },
 ]
 
 /** Sources whose words a person or an agent reads. Tests, fixtures and the module list are not scanned. */

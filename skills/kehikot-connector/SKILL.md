@@ -159,7 +159,7 @@ export async function relay(event: KehikotEvent): Promise<boolean> {
   }
 }
 
-const lastSent = new Map<string, number>()
+let lastSent: Record<string, number> = {}
 
 /** Call this from the app's error hook. It returns at once; the same error is sent at most once a minute. */
 export function relayError(error: unknown, where = 'server', route = ''): void {
@@ -172,9 +172,9 @@ export function relayError(error: unknown, where = 'server', route = ''): void {
     const same = `${where}|${title}|${frame}`.replace(/\d+/g, '#')
     const group = `bug.runtime:${createHash('sha256').update(same).digest('hex').slice(0, 32)}`
     const now = Date.now()
-    if (now - (lastSent.get(group) ?? 0) < AGAIN_MS) return
-    if (lastSent.size > 500) lastSent.clear()
-    lastSent.set(group, now)
+    if (now - (lastSent[group] ?? 0) < AGAIN_MS) return
+    if (Object.keys(lastSent).length > 500) lastSent = {}
+    lastSent[group] = now
     void relay({ kind: 'bug.runtime', title, body: trace || title, group, data: { where, route: clean(route) } })
   } catch {}
 }
@@ -216,7 +216,7 @@ const ROUTE = '/api/kehikot-relay'
 const AGAIN_MS = 60_000
 
 let off = false
-const lastSent = new Map<string, number>()
+const lastSent: Record<string, number> = {}
 const heard = new WeakSet<Document>()
 
 async function tell(where: 'page' | 'frame', reason: unknown, route: string): Promise<void> {
@@ -227,8 +227,8 @@ async function tell(where: 'page' | 'frame', reason: unknown, route: string): Pr
     const said = { name: String(name ?? 'Error').slice(0, 200), message: String(message ?? reason).slice(0, 4000), stack: String(stack ?? '').slice(0, 4000) }
     const key = `${where}|${said.name}|${said.message}`.replace(/\d+/g, '#')
     const now = Date.now()
-    if (now - (lastSent.get(key) ?? 0) < AGAIN_MS) return
-    lastSent.set(key, now)
+    if (now - (lastSent[key] ?? 0) < AGAIN_MS) return
+    lastSent[key] = now
     const response = await fetch(ROUTE, {
       method: 'POST',
       credentials: 'same-origin',
