@@ -151,7 +151,7 @@ export function agentBody(app: ConnectedApp, event: ConnectEvent, files: readonl
 }
 
 /** A project's open items as the host's Inbox list: one line each, unplaced ones under "Arrived, not placed". */
-export function inboxItems(items: readonly ConnectItem[], names: (app: string) => string): ActivityItem[] {
+function inboxItems(items: readonly ConnectItem[], names: (app: string) => string): ActivityItem[] {
   return items.map((item) => {
     const label = clip(`${names(item.app)}: ${item.label}${item.count > 1 ? ` ${CONNECT_SAYS.repeated(item.count)}` : ''}`, 120)
     return {
