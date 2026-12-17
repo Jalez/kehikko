@@ -40,6 +40,14 @@ export function shareFromInput(text: string): number | null {
   return Math.min(SHARE_PERCENT.max, Math.max(SHARE_PERCENT.min, Math.round(n)))
 }
 
+/**
+ * Whether a sentence says Kehikot held its own call back, for its share or because GitHub's limit is low or asked it to
+ * wait (`decide` in `server/git/githubAccount.ts`): nothing failed, and it goes by itself.
+ */
+export function isHeldNotice(text: string | null | undefined): boolean {
+  return isShareNotice(text) || (typeof text === 'string' && /Kehikot leaves the last [\d,]+ to you|is used up until .*; Kehikot waits|GitHub asked Kehikot to slow down/.test(text))
+}
+
 /** Whether a sentence says Kehikot's share of the account's limit is used up (`decide` in `server/git/githubAccount.ts`). */
 export function isShareNotice(text: string | null | undefined): boolean {
   return typeof text === 'string' && /share of your GitHub (?:GraphQL )?limit is used/.test(text)

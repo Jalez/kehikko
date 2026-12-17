@@ -11,13 +11,13 @@
  * Monitor once showed, for every module of a restart round, its manifest fetched about thirty times
  * in five and a half seconds under "the page reads the modules": the host's wait for a module it had
  * started asked every 300 ms, filed under whichever page request had decided to start it. With
- * CHECK=1 this fails when the wait asks more than WAIT_MOST times, or when any of its asks is filed
- * under a page's request.
+ * CHECK=1 this fails when the wait asks more than WAIT_MOST times, when any of its asks is filed
+ * under a page's request, or when the module never answered: a wait for one that ended says nothing.
  */
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { bootHost, HOST, scratch, stop } from './scratch-host.mjs'
+import { bootHost, freePort, HOST, scratch, stop } from './scratch-host.mjs'
 
 const CHECK = process.env.CHECK === '1'
 const START_S = Number(process.env.START_S ?? 5)
@@ -32,8 +32,9 @@ try {
   const page = new URL(await bootHost('start-wait', { traffic: true })).origin
   const api = `http://127.0.0.1:${scratch.api}`
   const gamma = scratch.modules.find((one) => one.id === 'kehikot.gamma').port
-  /* A port nothing on this machine is likely to hold; the stand-in takes it after START_S. */
-  const port = 41_000 + Math.floor(Math.random() * 3_000)
+  /* Claimed, below the range the system gives connections: from inside it, a connection had the port by the time
+     the stand-in took it after START_S, and the module ended instead of serving (gh#1023). */
+  const port = await freePort()
   const dir = join(scratch.root, 'slow')
   mkdirSync(dir, { recursive: true })
   writeFileSync(
@@ -76,7 +77,10 @@ try {
   console.log(`a module that takes ${START_S} s to start: its manifest was asked ${asked.length} times`)
   for (const [why, n] of [...by].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(3)}  ${why}`)
 
+  console.log(`  asked at ${asked.map((row) => `${((row.at - from) / 1000).toFixed(2)}${row.ok ? ' (answered)' : ''}`).join(', ')} s`)
+
   if (CHECK) {
+    if (!asked.some((row) => row.ok)) failures.push('the module never answered, so the wait for it was not measured')
     const waited = by.get(WAITS) ?? 0
     if (waited === 0) failures.push(`nothing was filed under "${WAITS}"`)
     if (waited > WAIT_MOST) failures.push(`the wait asked ${waited} times; at most ${WAIT_MOST}`)

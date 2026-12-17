@@ -71,6 +71,8 @@ const IDLE_HTTP_MS = Number(process.env.IDLE_HTTP_MS ?? 20_000)
  * at 60–100 s), not what it costs at rest.
  */
 const IDLE_AFTER_MS = Number(process.env.IDLE_AFTER_MS ?? 60_000)
+/** How long after the bench's own last request the host is left before a window begins: past `STALL_ARMED_MS` (5 s). */
+const OWN_READ_MS = 6_000
 /** Sleep until `IDLE_AFTER_MS` after `t0`, and at least `SETTLE_MS`. */
 const untilRest = (t0) => sleep(Math.max(SETTLE_MS, t0 + IDLE_AFTER_MS - Date.now()))
 const ANATOMY = process.env.ANATOMY !== '0'
@@ -885,7 +887,7 @@ async function coldHttp(ids, ports, n) {
     await place()
     const kehikko = (await get('/host/canvases')).canvases.find((one) => one.name === 'Bench')?.id
     const stream = new AbortController()
-    void fetch(`${ORIGIN}/host/watch?page=perf&kehikko=${kehikko}`, { headers: PAGE_HEADERS, signal: stream.signal }).then((answer) => answer.body?.getReader().read()).catch(() => null)
+    void fetch(`${ORIGIN}/host/watch?page=perf&kehikko=${kehikko}`, { headers: PAGE_HEADERS, signal: stream.signal }).then((answer) => answer.body?.pipeTo(new WritableStream())).catch(() => null)
     const asked = Date.now()
     await get('/host/modules')
     await send('POST', '/host/open', { page: 'perf', kehikko })
@@ -907,7 +909,7 @@ async function coldHttp(ids, ports, n) {
       const key = `${row.side} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
       run.coldTraffic[key] = (run.coldTraffic[key] ?? 0) + 1
     }
-    if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules } = await idleHttp(t0))
+    if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules, hostThreads: run.idleHostThreads } = await idleHttp(t0))
     stream.abort()
     run.loopHolds = loopHolds(readFileSync(at(`logs-bench-host-${hostRuns}.log`), 'utf8'))
   } catch (error) {
@@ -928,6 +930,8 @@ async function coldHttp(ids, ports, n) {
 async function idleHttp(t0) {
   await untilRest(t0)
   await trafficRows()
+  /* That read is this bench's own, and the host listens for stalls a while after any request (`loopStalls.ts`, 50 ms ticks): not its idle. */
+  await sleep(OWN_READ_MS)
   const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
   await sleep(IDLE_HTTP_MS)
   const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
@@ -935,6 +939,12 @@ async function idleHttp(t0) {
   const used = usage(before, after)
   const all = [used.host, ...Object.values(used.modules)]
   const total = (key) => (all.some((one) => one[key] === null) ? null : all.reduce((sum, one) => sum + one[key], 0))
+  /* WAKE_TRACE=<seconds> (Linux, with sudo and strace): what wakes each thread, traced after the window it would disturb. */
+  if (process.env.WAKE_TRACE) {
+    const { trace } = await import('./wakeTrace.mjs')
+    const pids = { host: after.host.pids[0], ...Object.fromEntries(Object.entries(after.modules).flatMap(([id, one]) => one.pids.map((pid, at) => [at ? `${id}-${at}` : id, pid]))) }
+    await trace(pids, Number(process.env.WAKE_TRACE), join(OUT, `wakes-${hostRuns}`)).catch((error) => log(`no wake trace: ${error?.message ?? error}`))
+  }
   const calls = {}
   for (const row of rows) {
     const key = `${row.side} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
@@ -957,6 +967,7 @@ async function idleHttp(t0) {
     },
     calls: { 'the host\'s record': calls },
     modules: used.modules,
+    hostThreads: used.host.wakesByThread,
   }
 }
 
@@ -990,7 +1001,7 @@ async function hostOnly(n) {
   const steps = (await get('/host/startup')).steps
   const used = usage(before, after)
   await stopHost()
-  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, idleWakesPerMin: used.host.wakesPerMin, steps }
+  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, idleWakesPerMin: used.host.wakesPerMin, idleWakesByThread: used.host.wakesByThread, steps }
 }
 
 /* ---------- a module's own start, alone ---------- */

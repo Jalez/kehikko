@@ -113,7 +113,7 @@ export interface Source {
   repo: string
 }
 
-export type Staged = { ok: true; dir: string; info: BundleInfo; bytes: number } | { ok: false; why: string; none?: boolean }
+export type Staged = { ok: true; dir: string; info: BundleInfo; bytes: number } | { ok: false; why: string; none?: boolean; /** Its repository is private and no login here reads it: waiting for a bundle would tell nothing. */ unreadable?: true }
 
 /** What a swap left behind, to settle or roll back. */
 export interface Swapped {

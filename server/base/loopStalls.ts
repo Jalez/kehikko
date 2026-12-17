@@ -15,8 +15,11 @@
  * stalls held back since — so a host stalling every second does not fill the log with itself.
  *
  * Only while somebody waits. A stall matters to whoever waits on the loop: a request, a relayed frame.
- * Each one wakes this (`wake`, from the server's `fetch` and its sockets). The timer runs until
- * `armedMs` after the last one began, then stops; the next starts it again. A timer at 50 ms that never
+ * Each one is heard from when it begins to when it is answered (`answering`, from the server's `fetch` and its
+ * sockets). The timer runs while one is unanswered, at most `armedMs` after the last began, and `tailMs` after the
+ * last answer; then it stops, and the next starts it again. Run the whole `armedMs` after every request, one quick
+ * request a minute was 100 ticks a minute of an otherwise idle host, and the allocator's thread woke after most. A
+ * stall past the tail, with nobody waiting, is not heard, as one past `armedMs` never was. A timer at 50 ms that never
  * stops is 12,000 wake-ups every 10 minutes of a host nobody is using: measured as the whole of 0.7.67's
  * idle regression, from about 1.2 to 3 CPU s per 10 minutes on a loaded machine (Jalez/kehikko#548), and
  * a laptop kept out of its deeper idle states. It was woken by every reason given (`because`), and so by
@@ -82,8 +85,10 @@ export interface StallOptions {
   now?: () => number
   /** How many stalls are kept. */
   keep?: number
-  /** How long the timer keeps running after the last work began (`wake`). */
+  /** How long the timer keeps running after the last work began: `wake`, and a request not yet answered (`answering`). */
   armedMs?: number
+  /** How long it runs on once every request is answered. */
+  tailMs?: number
   /** The JS heap used, in bytes; null reads none. */
   heap?: (() => number) | null
   /** The main thread's CPU time, in ms; null reads none. */
@@ -97,6 +102,8 @@ const mb = (bytes: number) => Math.round(bytes / 1024 / 1024)
 export const STALL_OVER_MS = 100
 /** How long the timer runs on after work began: past the slowest continuation of a piece of work that matters. */
 export const STALL_ARMED_MS = 5_000
+/** How long the timer runs on after the last answer: work an answer leaves behind, while the next request may be coming. */
+export const STALL_TAIL_MS = 1_000
 /** How often the heap is read between stalls: the "before" of a stall's line is at most this old. */
 export const HEAP_EVERY_MS = 1_000
 
@@ -109,6 +116,7 @@ export class LoopStalls {
   readonly #now: () => number
   readonly #keep: number
   readonly #armed: number
+  readonly #tail: number
   readonly #heap: (() => number) | null
   readonly #cpu: (() => number) | null
   readonly #heapEvery: number
@@ -123,6 +131,9 @@ export class LoopStalls {
   #started = false
   /** When the timer stops unless work wakes it again, in `now()`. */
   #until = 0
+  /** Requests not yet answered, and when the last of them began, in `now()`. */
+  #unanswered = 0
+  #beganAt = -Infinity
   #last = 0
   #lineAt = -Infinity
   #held = 0
@@ -137,6 +148,7 @@ export class LoopStalls {
     this.#now = options.now ?? (() => performance.now())
     this.#keep = options.keep ?? 50
     this.#armed = options.armedMs ?? STALL_ARMED_MS
+    this.#tail = Math.min(options.tailMs ?? STALL_TAIL_MS, this.#armed)
     this.#heap = options.heap === undefined ? heapUsed : options.heap
     this.#cpu = options.cpu === undefined ? mainThreadCpuMs : options.cpu
     this.#heapEvery = options.heapEveryMs ?? HEAP_EVERY_MS
@@ -153,7 +165,27 @@ export class LoopStalls {
   wake(): void {
     if (!this.#started) return
     const now = this.#now()
-    this.#until = now + this.#armed
+    this.#until = Math.max(this.#until, now + this.#armed)
+    this.#listen(now)
+  }
+
+  /** Somebody waits from now on: listen until they are answered (the function returned, once), and `tailMs` after. */
+  answering(): () => void {
+    this.#unanswered++
+    if (this.#started) {
+      this.#beganAt = this.#now()
+      this.#listen(this.#beganAt)
+    }
+    let answered = false
+    return () => {
+      if (answered) return
+      answered = true
+      this.#unanswered--
+      this.#until = Math.max(this.#until, this.#now() + this.#tail)
+    }
+  }
+
+  #listen(now: number): void {
     if (this.#timer) return
     this.#last = now
     if (this.#heap) this.#readHeap(now)
@@ -181,8 +213,9 @@ export class LoopStalls {
   tick(): void {
     const now = this.#now()
     this.#heard(now)
-    /* No work began for `armedMs`: nothing to hold the loop, so nothing to listen for until work wakes it. */
-    if (this.#timer && now >= this.#until) this.#sleep()
+    /* Nobody has waited for a while: nothing to listen for until somebody does. */
+    const waited = this.#unanswered > 0 && now < this.#beganAt + this.#armed
+    if (this.#timer && !waited && now >= this.#until) this.#sleep()
   }
 
   #heard(now: number): void {

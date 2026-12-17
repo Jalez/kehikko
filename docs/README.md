@@ -806,8 +806,8 @@ An agent that has to wait for a change's CI asks `watch` with `about: { ref }`
 (`when: checks`), whatever space it is in, Root included, and whichever agent
 program runs it. It gets one message when the change's pipeline or checks
 finish (passed, failed, canceled), when the change is merged or closed first,
-or after three hours with nothing finished. The host reads that one ref each
-minute, from the same budget as `read_tracker`'s refresh, and its word goes
+after half an hour with no CI on it, or after three hours with nothing finished.
+The host asks each minute whether that ref moved, which is free, and its word goes
 through the same delivery as every message: typed in at the prompt, handed
 over between tool calls, or used to resume a conversation that was put away.
 A pipeline that had already finished when the watch was opened belongs to the

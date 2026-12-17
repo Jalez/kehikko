@@ -25,6 +25,9 @@ import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
 import { cliToken } from './cliReads.ts'
 import { changedAny, Peeks } from './peek.ts'
+import { CiMoved } from './ciMoved.ts'
+import { probeStore, type ProbeStore } from './keptProbes.ts'
+import { HELD_SAID, ReadGate, unheld, type RoomFor } from './readGate.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -197,7 +200,7 @@ export async function loadReading(projectPath: string, log: (line: string) => vo
   if (!stored) return { stored: empty(), writer }
   /* Linked again on the way in: a file written before the links were worked
      out over the whole reading is put right without waiting for a read. */
-  const held = { ...stored, ...keptApart(stored), rows: backLinked(stored.rows) }
+  const held = { ...stored, ...keptApart(stored), sources: unheld(stored.sources), rows: backLinked(stored.rows) }
   writer.loaded(held)
   return { stored: held, writer }
 }
@@ -512,6 +515,8 @@ interface Held {
   lookTried: Set<string>
   /** Per source key: why the person's roles there are not whole, in the sentence they are told. */
   peopleNotes: Map<string, { about: 'me' | 'reviewers'; said: string }>
+  /** A read of what changed was held back by the budget: made by the tick once there is room (`readGate.ts`). */
+  owed: boolean
   /** When what the reading holds last changed (`changedAfter`, protocol 2.185.0). */
   changed: Changed
 }
@@ -538,6 +543,9 @@ export interface TrackersOptions {
   peeks?: Peeks
   /** The adapters' probes made through `peeks` in this process, not a CLI process each (the server; tests say). */
   inProcess?: boolean
+  /** Whether a read of GitHub may start within the person's budget (`githubRoom.ts`), and where ETags outlive a restart (`keptProbes.ts`). */
+  room?: RoomFor
+  probes?: ProbeStore
 }
 
 export class Trackers {
@@ -558,19 +566,26 @@ export class Trackers {
   /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
   #peeks: Peeks
+  #gate: ReadGate
+  #probes: ProbeStore
+  #ci: CiMoved
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
     this.#told = options.told ?? (() => {})
     this.#landed = options.landed ?? (() => {})
     this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
+    this.#probes = options.probes ?? probeStore()
+    const http = options.inProcess ? this.#peeks.get : undefined
     this.#adapters = {
-      github: options.adapters?.github ?? githubAdapter(options.run, undefined, undefined, options.inProcess ? this.#peeks.get : undefined),
-      gitlab: options.adapters?.gitlab ?? gitlabAdapter(options.run, undefined, undefined, options.inProcess ? this.#peeks.get : undefined),
+      github: options.adapters?.github ?? githubAdapter(options.run, options.now && (() => options.now!().getTime()), undefined, http, this.#probes),
+      gitlab: options.adapters?.gitlab ?? gitlabAdapter(options.run, undefined, undefined, http, this.#probes),
     }
     this.#now = options.now ?? (() => new Date())
     this.#listLimit = options.listLimit ?? LIST_LIMIT
     this.#log = options.log ?? ((line) => console.log(line))
+    this.#gate = new ReadGate(options.room, this.#log, () => this.#now().getTime())
+    this.#ci = new CiMoved(http, () => this.#now().getTime())
     this.#pictures = new Pictures({
       rowOf: (root, ref) => this.rowsHeld(root).find((row) => row.ref === ref),
       off: (root) => this.#modeOf(root).mode === 'off',
@@ -607,6 +622,7 @@ export class Trackers {
         looking: new Map(),
         lookTried: new Set(),
         peopleNotes: new Map(),
+        owed: false,
         changed: UNCHANGED,
       }
       this.#held.set(root, held)
@@ -630,6 +646,7 @@ export class Trackers {
     held.loading = null
     held.writer = loaded.writer
     if (this.#held.get(root) !== held) return
+    this.#probes.loaded(root, loaded.stored.at)
     const was = held.stored
     const union = (one: string[], two: string[]) => [...new Set([...one, ...two])].slice(-LIMITS.TRACKER_ROWS)
     held.stored = {
@@ -726,6 +743,7 @@ export class Trackers {
       remotes: config.config.remotes,
       every: config.config.every,
       mode: trackerModeOf(config.config),
+      paused: this.#gate.paused(),
       broken: null,
     }
   }
@@ -1315,6 +1333,9 @@ export class Trackers {
     if (named?.ok) by = 'looking'
     const refused = this.refusal(root, by)
     if (refused) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: refused })
+    const waits = this.#gate.holds(this.#sourcesFor(held), by)
+    if (waits !== null && by === 'news') held.owed = true
+    if (waits !== null) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: waits })
     if (held.running) {
       if (held.runningScope && wholeProject(held.runningScope) && (by !== 'press' || held.runningBy === 'press')) return held.running
       /* Asked again once that lands, unless the project was forgotten meanwhile: that would hold it, and write there, anew. */
@@ -1390,12 +1411,15 @@ export class Trackers {
       nowMs,
       held: new Map(held.stored.rows.map((row) => [rowIdentity(row), row])),
       listedBefore: new Map(held.stored.sources.map((s) => [sourceKey(s), s])),
+      gone: new Set(held.stored.notFound),
       listLimit: this.#listLimit,
       reader: root,
     })
     if (whole) await readBoards(sources, this.#adapters, fetched)
     const branchesRead = whole ? await readBranches(sources, this.#adapters, fetched.failedOutright, root) : new Map<string, string[]>()
     const { errors, listedHow, listedNow, fresh } = fetched
+    if (whole) held.owed = fetched.waited.size > 0
+    if (fetched.waited.size > 0 && !fresh.length && !errors.size) return { outcome: 'declined', at: held.stored.at, why: this.#gate.paused() ?? HELD_SAID }
 
     const wantedIds = wantedIdentities(plan, [...named, ...held.stored.asked, ...held.stored.agentAsked], holding)
     const kept = wantedIdentities(new Map(), held.stored.agentAsked, holding)
@@ -1427,7 +1451,7 @@ export class Trackers {
     held.stored = {
       version: VERSION,
       at: now,
-      fullAt: whole ? now : held.stored.fullAt,
+      fullAt: whole && !fetched.waited.size ? now : held.stored.fullAt,
       sources: sourcesAfter(holding, held.stored.sources, { errors, listedHow, now, notes: fetched.notes }),
       rows: keptRows(withBranches(placedOnBoards(withStacks(backLinked(roled)), boards), branches), wantedIds),
       asked: asked.slice(-LIMITS.TRACKER_ROWS),
@@ -1568,6 +1592,9 @@ export class Trackers {
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
   }
 
+  /** Of the refs a conversation waits on for CI, those that may have news (`ciMoved.ts`). */
+  ciMoved: CiMoved['of'] = (own, refs) => this.#ci.of(own, refs)
+
   /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
   async peek(root: string): Promise<boolean> {
     const held = this.#held.get(root)
@@ -1589,6 +1616,7 @@ export class Trackers {
       if (mode !== 'schedule') continue
       const last = held.stored.fullAt ? Date.parse(held.stored.fullAt) : 0
       if (now - last >= every * 60_000) void this.refresh(root, { space: [] }, 'schedule').catch(() => {})
+      else if (held.owed) void this.refresh(root, { space: [] }, 'news').catch(() => {})
     }
   }
 }

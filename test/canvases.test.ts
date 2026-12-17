@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LIMITS } from 'kehikot-module-protocol'
@@ -297,6 +297,9 @@ describe('a database written before a column existed still opens', () => {
     rmSync(file, { force: true })
 
     const before = new Database(file, { create: true })
+    /* Written to be read once: nothing here has to survive a power cut. Synced, this was 16 of the test's 21
+       waits for the disk, and on a CI runner whose disk took a quarter of a second for each, all of its time. */
+    before.exec('pragma synchronous = off')
     before.exec(`
       create table canvases (
         id integer primary key autoincrement, name text not null,
@@ -331,6 +334,38 @@ describe('a database written before a column existed still opens', () => {
     rmSync(file, { force: true })
     rmSync(`${file}-wal`, { force: true })
     rmSync(`${file}-shm`, { force: true })
+  })
+
+  test('an open cut short changes nothing, so the next one still moves what each project is about', () => {
+    /* What a project is about moves off its kehikot once, on the open that adds the column for it. Cut short
+       after the column and before the move, the column said it was done and every project lost it. */
+    const dir = mkdtempSync(join(tmpdir(), 'kehikko-cut-short-'))
+    const file = join(dir, 'frame.sqlite')
+    try {
+      const before = new Database(file, { create: true })
+      before.exec('pragma synchronous = off')
+      before.exec(`
+        create table projects (id integer primary key autoincrement, name text not null, path text not null unique, rank integer not null, uid text);
+        create table canvases (id integer primary key autoincrement, name text not null, rank integer not null, epic text, project_id integer);
+        insert into projects (id, name, path, rank, uid) values (1, 'one', '/one', 1, 'same'), (2, 'two', '/two', 2, 'same');
+        insert into canvases (name, rank, epic, project_id) values ('from before', 1, 'auth', 1);
+      `)
+      before.close()
+
+      /* Two projects with one id: the unique index, some way in, cannot be made. */
+      expect(() => open(file)).toThrow()
+
+      const mended = new Database(file)
+      expect(mended.query<{ name: string }, []>('pragma table_info(projects)').all().map((one) => one.name)).toEqual(['id', 'name', 'path', 'rank', 'uid'])
+      mended.exec("update projects set uid = 'other' where id = 2")
+      mended.close()
+
+      const after = open(file)
+      expect(readSubject(after, 1)?.epic).toBe('auth')
+      after.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

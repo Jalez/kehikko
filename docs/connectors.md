@@ -59,6 +59,32 @@ in-process (GitHub's weak ETags follow the encoding), so the first in-process
 probe of each address can answer 200 once. That is one since-read, after which
 the in-process ETag is kept.
 
+### GitHub's GraphQL points: an hour of them, and the rules since
+
+GitHub prices a query by what it could return, not by what it does: a page of ten issues and ten pull requests with
+their people and threads is 15 points, fifty refs named in one query 65, one ref 1, `gh pr view` and one poll of
+`gh pr checks` about 1 each. The limit is 5,000 an hour for everything the person and their agents do. In the hour
+measured (2026-12-17) Kehikot's share of 2,500 was used in 18 minutes: refs agents had named that the repository does
+not have were asked again on every read, a listing found the one or two items that changed, two projects on one
+repository each read them, a watch for CI read its change every minute, and `gh pr view` was asked of every left-over
+worktree after every read. Since then:
+
+- **What changed is named by REST, then read by number** (`githubSince.ts`): another limit, and a 304 is free. An item
+  another project read at the same version is not read again.
+- **A ref GitHub said does not exist is remembered** (`goneAgain`): asked again when somebody names it alone, on
+  Refresh all, and with the day's whole listing.
+- **A watch for CI asks with conditional REST requests** (`ciMoved.ts`) and spends a point only when the pull request,
+  its check suites or its statuses moved; a change with no CI after half an hour ends its watch.
+- **A merged branch's pull request is asked once per version of it** (`pullOnce.ts`), within the share.
+- **The share lasts the hour** (`githubPace.ts`): a quarter may go at once, the rest comes free evenly until the reset.
+  A background read over that waits, is made when there is room, and is no error. The menu says it once, quietly, when
+  the share itself is used. The person's press is not held by the pace or the share, only by the floor.
+- **ETags outlive a restart** (`keptProbes.ts`, `frame.sqlite`), believed only when the reading on disk is as new.
+- **The lower of GitHub's counters counts.** It answers one login's calls from more than one, each with its own reset.
+
+`githubPointsPerHour` on the scoreboard replays such an hour with three projects (`dev/scoreboard/githubReplay.ts`):
+3,580 points before, 24 after. It leaves out the once-a-day whole listing and what agents' own `gh` spends.
+
 ## 2. The boundary
 
 ### What a connector is
