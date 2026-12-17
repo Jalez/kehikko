@@ -2926,8 +2926,9 @@ const serving = {
     closeOnBackpressureLimit: true,
     open: (socket: import('bun').ServerWebSocket<SocketData>) => moduleSockets.open(socket),
     message: (socket: import('bun').ServerWebSocket<SocketData>, message: string | Buffer) => {
-      stalls.wake()
+      const answered = stalls.answering()
       moduleSockets.message(socket, message)
+      answered()
     },
     close: (socket: import('bun').ServerWebSocket<SocketData>, code: number, reason: string) => moduleSockets.close(socket, code, reason),
   },
@@ -2936,7 +2937,7 @@ const serving = {
      (`traffic.ts`): who asked, which route, the status and the time. */
   async fetch(request: Request, srv: import('bun').Server<SocketData>): Promise<Response | undefined> {
     /* Somebody waits on this answer: the stall watch listens while they do (`loopStalls.ts`). */
-    stalls.wake()
+    const answered = stalls.answering()
     const at = Date.now()
     const began = performance.now()
     /* Who is at the other end: looked up once the route has answered, and only when the route named nobody (`callers.ts`). */
@@ -2992,6 +2993,8 @@ const serving = {
     } catch (error) {
       /* What threw before a route was chosen (the module proxy): said the same way. */
       return heard(failedAnswer(error, request.method, new URL(request.url).pathname, hostLog))
+    } finally {
+      answered()
     }
   },
 }
@@ -3000,8 +3003,7 @@ const server = Bun.serve<SocketData>({ hostname: '127.0.0.1', port: FRONT.listen
 startup.mark('listening')
 /* From here on a request can wait on the loop: any time it is held past 100 ms is one line in the log, with what
    was last running (`loopStalls.ts`). Before this nothing is served, and that time is the start's own timeline.
-   It listens only while somebody waits: each request and each relayed frame wakes it (`serving`), and it sleeps when
-   none has come for a while. Work on the host's own clocks does not wake it: woken by every reason, a 10 s look and a
+   It listens only while somebody waits: from each request and relayed frame to its answer (`serving`), and a second more. Work on the host's own clocks does not wake it: woken by every reason, a 10 s look and a
    30 s sweep kept it listening every 50 ms most of every idle minute, ~600-1,000 wake-ups of a host nobody uses. */
 const stalls = new LoopStalls({ doing: () => doingSaid(lastReason(), startup.last(), inFlight(3)) }).start()
 /* What a performance recording reads while it runs, and nothing while none does (`perfRecorder.ts`). */

@@ -76,6 +76,11 @@
       "measure": "Voluntary context switches of every thread (/proc/<pid>/task/*/status) of the host and every module, over the idle window that begins 60 s after the host started (past the start's GC tail), with a page's /host/watch stream open (dev/perf/procs.mjs, bench IDLE_AFTER_MS). The host alone with nothing open is hostOnly.idleWakesPerMin. Linux only: macOS's count of wakeups needs root.",
       "today": [
         {
+          "value": 426,
+          "where": "CI ubuntu, host + 8 modules, every thread, 60 s after start, page stream open (median of 9 on three runners: 370–484). Host 238–292, module host 58–142, queue 48–72. Bun's own floor for the open stream is about 159 of the host's (oven-sh/bun#50825)",
+          "when": "2026-12-17"
+        },
+        {
           "value": 1402,
           "where": "CI ubuntu, host + 8 modules, every thread, 60 s after start, page stream open (median of 3: 1392–1450). Host 1,106–1,166; references 182; queue 50–58; the other six 4–16",
           "when": "2026-12-14"
