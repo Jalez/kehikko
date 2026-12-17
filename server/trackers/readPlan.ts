@@ -122,6 +122,17 @@ export function readAgain(
 }
 
 /**
+ * Whether a ref the tracker said does not exist is asked again. The person's Refresh all asks everything, and a read of
+ * a few refs what it names. On the schedule a listed source's listing brings an item made since, so its gone refs are
+ * asked with the day's whole listing only; a source read by name alone asks them when something in it moved. (Agents
+ * name numbers of other repositories: 79 such refs, asked on every read, spent the hour's GraphQL share in 18 minutes.)
+ */
+export function goneAgain(source: { list: boolean; whole: boolean; moved: boolean }, at: { whole: boolean; by: ReadBy }): boolean {
+  if (!at.whole || at.by === 'press') return true
+  return source.list ? source.whole : source.moved
+}
+
+/**
  * Detail, for the refs somebody asked the detail of (`detailed`) and that this read covers: per
  * source, the held rows whose detail is not current, of a source whose read did not fail.
  */

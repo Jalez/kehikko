@@ -219,6 +219,8 @@ describe('GitHub asks only for what is read', () => {
     const asked: string[] = []
     const run = (async (argv: string[]) => {
       const q = argv.find((a) => a.startsWith('query=')) ?? ''
+      /* REST cannot say what changed here, so a listing does. */
+      if (!q) return { code: 1, out: '', err: 'gh: HTTP 502' }
       asked.push(q)
       return ok({ data: { repository: {
         pullRequests: {

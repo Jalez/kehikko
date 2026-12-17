@@ -38,6 +38,20 @@ export function open(file = databaseFile()): Database {
   db.exec('pragma journal_mode = WAL')
   db.exec('pragma synchronous = NORMAL')
   db.exec('pragma foreign_keys = ON')
+  db.transaction(() => shape(db)).immediate()
+  return db
+}
+
+/**
+ * The tables, and every change of them since the first release, in the ONE transaction `open` gives it.
+ *
+ * Each statement here used to be a commit of its own, some thirty on a database from before. A host that
+ * ended between two of them left one half moved, and one of the moves runs only once, on the open that adds
+ * its column (`moving`, below): cut short there, every project lost what it was about. And two hosts opening
+ * the same old file could both find a column absent and both add it. Immediate, so the second waits for the
+ * first (`busy_timeout`) and then reads the table as it left it.
+ */
+function shape(db: Database): void {
   db.exec(`
     /*
      * The projects, which are the containers everything else sits in.
@@ -317,7 +331,6 @@ export function open(file = databaseFile()): Database {
   if (moving) {
     for (const { id } of db.query<{ id: number }, []>('select id from projects').all()) epicFromKehikot(db, id)
   }
-  return db
 }
 
 /**
