@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { graphqlCost } from '../dev/scoreboard/githubCost.ts'
 import { judgeChecks, REF_WATCH } from '../server/answers/refWatches.ts'
 import type { Ran } from '../server/git/feedback.ts'
-import { leastLeft } from '../server/git/githubAccount.ts'
-import { allowedBy, BURST, freeAgainAt, type Room } from '../server/git/githubPace.ts'
+import { allowedBy, BURST, freeAgainAt, leastLeft } from '../server/git/githubPace.ts'
+import { roomOf, type Room } from '../server/git/githubRoom.ts'
 import { pullOnce } from '../server/projects/pullOnce.ts'
 import { ANYWAY_MS, CiMoved } from '../server/trackers/ciMoved.ts'
 import type { HttpGet } from '../server/trackers/common.ts'
@@ -159,6 +159,13 @@ describe('the share lasts the hour', () => {
     expect(again).toBeGreaterThan(START + 30 * MIN)
     expect(allowedBy(2000, window, again)).toBeGreaterThan(1250)
     expect(freeAgainAt(5000, 2000, window)).toBe(START + HOUR)
+  })
+
+  test('a background read keeps to the pace and off the floor; the item somebody has open goes until the share is used', () => {
+    const at = (used: number, remaining: number) => roomOf({ graphql: () => ({ signedIn: true, limit: { limit: 5000, used: 5000 - remaining, remaining, reset: START + HOUR }, spend: { used, ...window }, backoff: null, share: 0.4, now: START }) })
+    expect([at(100, 4000)('background').ok, at(600, 4000)('background').ok, at(600, 4000)('looking').ok]).toEqual([true, false, true])
+    expect([at(100, 900)('background').ok, at(100, 900)('looking').ok]).toEqual([false, true])
+    expect([at(2000, 3000)('background').ok, at(2000, 3000)('looking').ok]).toEqual([false, false])
   })
 
   test('of GitHub’s two counters for one login the one with the least left counts, until its window ends', () => {

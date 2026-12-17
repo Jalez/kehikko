@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-
 import { LIMITS, trafficCommand, type TrafficAccount, type TrafficAllowance, type TrafficBudget } from 'kehikot-module-protocol'
 
 import type { Ran, Runner } from './feedback.ts'
@@ -10,7 +9,7 @@ import type { Stats } from './github.ts'
 import { afterBurst } from '../base/atOnce.ts'
 import { LastWritten } from '../base/quietWrites.ts'
 import { because } from '../base/traffic.ts'
-import { allowedBy, freeAgainAt, type Room } from './githubPace.ts'
+import { leastLeft } from './githubPace.ts'
 
 /**
  * Kehikot's own budget for the calls it makes to GitHub AS THE PERSON, through their signed-in `gh`.
@@ -134,8 +133,8 @@ export const floorOf = (limit: number): number => Math.ceil(limit * FLOOR)
 /** A time of day, as the person reads it: "11:00". */
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const LIMIT_SAID: Record<Resource, string> = { core: 'your GitHub limit', graphql: 'your GitHub GraphQL limit' }
-const number = (n: number): string => n.toLocaleString('en-US')
+export const LIMIT_SAID: Record<Resource, string> = { core: 'your GitHub limit', graphql: 'your GitHub GraphQL limit' }
+export const number = (n: number): string => n.toLocaleString('en-US')
 
 /** The window `spend` counts in, moved on when it ended and given GitHub's reset once known. */
 export function rolled(spend: Spend, limit: Limit | null, now: number): Spend {
@@ -191,7 +190,7 @@ export function decide(input: {
   return { go: true }
 }
 
-const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 /* ------------------------------------------------------------------------ *
  * Reading what GitHub says.
@@ -738,39 +737,7 @@ export function githubAccount(deps: AccountDeps) {
     }
   }
 
-  /**
-   * Whether a tracker read may start (`server/trackers/readGate.ts`): `background` keeps to what the share allows by
-   * now (`githubPace.ts`) and stops while the account is near its floor; `looking`, the item somebody has open, only
-   * stops where every call would.
-   */
-  function room(read: 'background' | 'looking'): Room {
-    const at = now()
-    if (known.signedIn === false) return { ok: true }
-    const spend = spendOf('graphql')
-    const limit = current(known.graphql, at)
-    const said = decide({ resource: 'graphql', urgency: 'background', now: at, limit, spend, backoff: kept.backoff, share: shareNow() })
-    if (!said.go) return { ok: false, until: said.until, why: said.why }
-    if (read === 'looking') return { ok: true }
-    if (limit && limit.remaining < NEAR * floorOf(limit.limit)) {
-      return { ok: false, until: limit.reset, why: `${cap(LIMIT_SAID.graphql)} is down to ${number(limit.remaining)} of ${number(limit.limit)}; Kehikot reads only what you open` }
-    }
-    const share = shareOf(limit?.limit ?? ASSUMED_LIMIT, shareNow())
-    if (spend.used < allowedBy(share, spend, at)) return { ok: true }
-    const until = freeAgainAt(spend.used, share, spend)
-    return { ok: false, until, why: `Kehikot spreads its share of ${LIMIT_SAID.graphql} over the hour; the next read is after ${clock(until)}` }
-  }
-
-  return { run, room, watch, watched, read, refreshIfDue, account, gitlabAccount, written }
-}
-
-/**
- * GitHub counts one login's GraphQL points in more than one place: two answers a second apart said 1,453 used until
- * 11:25 and 632 until 11:47 (2026-12-17), and `gh api rate_limit` only ever says one of them. The one with the least
- * left is what holds Kehikot back, until its own window ends.
- */
-export function leastLeft(was: Limit | null, said: Limit, now: number): Limit {
-  const another = was?.reset != null && said.reset !== null && was.reset > now && Math.abs(was.reset - said.reset) > 60_000
-  return another && was.remaining < said.remaining ? was : said
+  return { run, graphql: () => ({ signedIn: known.signedIn, limit: current(known.graphql, now()), spend: spendOf('graphql'), backoff: kept.backoff, share: shareNow(), now: now() }), watch, watched, read, refreshIfDue, account, gitlabAccount, written }
 }
 
 export type GitHubAccount = ReturnType<typeof githubAccount>

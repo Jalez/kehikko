@@ -27,8 +27,7 @@ import { cliToken } from './cliReads.ts'
 import { changedAny, Peeks } from './peek.ts'
 import { CiMoved } from './ciMoved.ts'
 import { probeStore, type ProbeStore } from './keptProbes.ts'
-import { ReadGate, type RoomFor } from './readGate.ts'
-import { isHeldNotice } from '../../src/shared/githubShare.ts'
+import { HELD_SAID, ReadGate, unheld, type RoomFor } from './readGate.ts'
 import { editTrackers, nextStep, startFresh, type Edit, type Edited } from './edit.ts'
 import { withRoles } from './roles.ts'
 import { withStacks } from './stacks.ts'
@@ -201,9 +200,7 @@ export async function loadReading(projectPath: string, log: (line: string) => vo
   if (!stored) return { stored: empty(), writer }
   /* Linked again on the way in: a file written before the links were worked
      out over the whole reading is put right without waiting for a read. */
-  /* A source whose last read Kehikot itself held back did not fail (an older host kept that as its error). */
-  const sources = stored.sources.map((one) => (isHeldNotice(one.error) ? { ...one, error: null } : one))
-  const held = { ...stored, ...keptApart(stored), sources, rows: backLinked(stored.rows) }
+  const held = { ...stored, ...keptApart(stored), sources: unheld(stored.sources), rows: backLinked(stored.rows) }
   writer.loaded(held)
   return { stored: held, writer }
 }
@@ -546,9 +543,8 @@ export interface TrackersOptions {
   peeks?: Peeks
   /** The adapters' probes made through `peeks` in this process, not a CLI process each (the server; tests say). */
   inProcess?: boolean
-  /** Whether a read of GitHub may start within the budget for the person's account (`githubAccount.ts`); always, when absent. */
+  /** Whether a read of GitHub may start within the person's budget (`githubRoom.ts`), and where ETags outlive a restart (`keptProbes.ts`). */
   room?: RoomFor
-  /** Where the probes' ETags are kept across a restart (`keptProbes.ts`); in memory only when absent. */
   probes?: ProbeStore
 }
 
@@ -570,9 +566,9 @@ export class Trackers {
   /** Each project's write held back (`#save`). */
   #saves = new Map<string, Later>()
   #peeks: Peeks
-  readonly #gate: ReadGate
-  readonly #probes: ProbeStore
-  readonly #ci: CiMoved
+  #gate: ReadGate
+  #probes: ProbeStore
+  #ci: CiMoved
 
   constructor(options: TrackersOptions) {
     this.#run = options.run
@@ -1338,10 +1334,8 @@ export class Trackers {
     const refused = this.refusal(root, by)
     if (refused) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: refused })
     const waits = this.#gate.holds(this.#sourcesFor(held), by)
-    if (waits !== null) {
-      if (by === 'news') held.owed = true
-      return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: waits })
-    }
+    if (waits !== null && by === 'news') held.owed = true
+    if (waits !== null) return Promise.resolve({ outcome: 'declined', at: held.stored.at, why: waits })
     if (held.running) {
       if (held.runningScope && wholeProject(held.runningScope) && (by !== 'press' || held.runningBy === 'press')) return held.running
       /* Asked again once that lands, unless the project was forgotten meanwhile: that would hold it, and write there, anew. */
@@ -1425,8 +1419,7 @@ export class Trackers {
     const branchesRead = whole ? await readBranches(sources, this.#adapters, fetched.failedOutright, root) : new Map<string, string[]>()
     const { errors, listedHow, listedNow, fresh } = fetched
     if (whole) held.owed = fetched.waited.size > 0
-    const allWaited = fetched.waited.size > 0 && !fresh.length && !errors.size
-    if (allWaited) return { outcome: 'declined', at: held.stored.at, why: this.#gate.paused() ?? 'Kehikot kept to its share of your GitHub limit. What was last read is shown.' }
+    if (fetched.waited.size > 0 && !fresh.length && !errors.size) return { outcome: 'declined', at: held.stored.at, why: this.#gate.paused() ?? HELD_SAID }
 
     const wantedIds = wantedIdentities(plan, [...named, ...held.stored.asked, ...held.stored.agentAsked], holding)
     const kept = wantedIdentities(new Map(), held.stored.agentAsked, holding)
@@ -1600,9 +1593,7 @@ export class Trackers {
   }
 
   /** Of the refs a conversation waits on for CI, those that may have news (`ciMoved.ts`). */
-  ciMoved(own: readonly Source[], refs: readonly string[]): ReturnType<CiMoved['of']> {
-    return this.#ci.of(own, refs)
-  }
+  ciMoved: CiMoved['of'] = (own, refs) => this.#ci.of(own, refs)
 
   /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
   async peek(root: string): Promise<boolean> {

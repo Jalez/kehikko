@@ -2152,9 +2152,8 @@
   and the headers are taken off before the caller sees the output; a GraphQL
   query asks its own `rateLimit { cost }` (`withCost`), taken out of the answer.
   Never read an answer's data for limit words — only a failure's.
-- GraphQL points are paced over the hour (`githubPace.ts`); a background read that must wait is no error (`readGate.ts`).
-  A ref GitHub said does not exist is not asked again on the schedule (`goneAgain`). What an idle hour costs is a budget
-  (`githubPointsPerHour`); prices and why: `docs/connectors.md`.
+- GraphQL points are paced over the hour (`githubPace.ts`); a read that must wait is no error (`readGate.ts`). An idle
+  hour's cost is a budget (`githubPointsPerHour`); prices and why: `docs/connectors.md`.
 - What the share spent and any wait are kept in `github-account.json`
   (`githubAccountFile`). `traffic.read` says it in `limits` (protocol 2.24.0)
   and, for older readers, as rows in `budgets` (`budgetRows`: the anonymous

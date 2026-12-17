@@ -202,6 +202,7 @@ import { ForgeLogins } from './trackers/forgeLogins.ts'
 import { mentionsDesk } from './inbox/whatsNewMentions.ts'
 import { APP_ITEM } from '../src/shared/whatsNew.ts'
 import { githubGateway } from './git/github.ts'
+import { roomOf } from './git/githubRoom.ts'
 import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
@@ -480,7 +481,7 @@ let noticesOnRead: (project: number) => void = () => {}
 let mergedOnRead: (project: number) => void = () => {}
 const trackers = new Trackers({
   run: account.run,
-  room: account.room,
+  room: roomOf(account),
   probes: probeStore(db),
   /* Each probe one request in this process, not a CLI's (`peek.ts`), when that can be. */
   inProcess: true,

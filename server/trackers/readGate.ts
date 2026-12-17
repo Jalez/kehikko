@@ -1,4 +1,5 @@
-import type { Room } from '../git/githubPace.ts'
+import type { Room } from '../git/githubRoom.ts'
+import { isHeldNotice } from '../../src/shared/githubShare.ts'
 import type { ReadBy } from './readPlan.ts'
 import type { Source } from './sources.ts'
 
@@ -36,3 +37,9 @@ export class ReadGate {
     return room && !room.ok ? `${room.why}.` : null
   }
 }
+
+/** Why a read the budget stopped part way was not kept, when nothing better is known. */
+export const HELD_SAID = 'Kehikot kept to its share of your GitHub limit. What was last read is shown.'
+
+/** Sources as stored, without an error that was only Kehikot holding its own read back (an older host kept that as one): nothing failed. */
+export const unheld = <S extends { error: string | null }>(sources: readonly S[]): S[] => sources.map((one) => (isHeldNotice(one.error) ? { ...one, error: null } : one))

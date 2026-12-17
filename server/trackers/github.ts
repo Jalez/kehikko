@@ -49,7 +49,8 @@ import { closedSince } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
 import { changedWide, listWide, refsWide, SEARCH_MOST, type WideTools } from './githubWide.ts'
 import { isOwnerWide } from '../../src/shared/trackerSources.ts'
-import { movedOf, ReadItems, sincePath, type Moved } from './githubSince.ts'
+import { lacksLinkedBranches, lacksProjectScope } from './githubRefusals.ts'
+import { ReadItems, readSince } from './githubSince.ts'
 import type { ProbeStore } from './keptProbes.ts'
 import { githubBot, githubItemFacts, githubItemQuery } from './itemDetail.ts'
 import type { Source } from './sources.ts'
@@ -381,12 +382,6 @@ export function linkedBranchesOf(linked: unknown): Array<{ name: string; url?: s
   return [...out.values()].slice(0, LIMITS.TRACKER_BRANCHES)
 }
 
-/** GitHub refusing a query for a field it does not have — here, `linkedBranches` on an older Enterprise Server. */
-export function lacksLinkedBranches(answer: unknown, ran: { err: string; out: string }): boolean {
-  const said = [...list(obj(answer).errors).map((e) => str(obj(e).message)), ran.err, ran.out].join('\n')
-  return /linkedBranches/.test(said) && /doesn't exist|undefinedField|Field '/i.test(said) && !Object.keys(obj(obj(answer).data)).length
-}
-
 /** One issue, from `gh issue list --json` or GraphQL — the two spell these fields the same. */
 export function issueRow(source: Source, raw: unknown, now: string): TrackerRow | null {
   const r = obj(raw)
@@ -670,14 +665,6 @@ export function refsQuery(source: Source, numbers: readonly number[], boards = t
   return `query { ${repository(source)} {\n${asked}\n} }`
 }
 
-/** The GraphQL for items whose kind is known: each is asked only its own kind's fields, so an issue costs next to nothing. */
-export function movedQuery(source: Source, moved: readonly Moved[], boards = true, branches = true): string {
-  const asked = moved.map((one) =>
-    one.pull ? `n${one.number}: pullRequest(number: ${one.number}) { __typename ${PULL_GRAPH(boards)} }` : `n${one.number}: issue(number: ${one.number}) { __typename ${ISSUE_GRAPH(boards, branches)} }`,
-  )
-  return `query { ${repository(source)} {\n${asked.join('\n')}\n} }`
-}
-
 /** A cursor GitHub handed back, checked before it goes into a query: base64 and nothing else. */
 const CURSOR = /^[A-Za-z0-9+/=:_-]{1,200}$/
 
@@ -737,13 +724,6 @@ export function listQuery(
     parts.push(`pullRequests(${page(after.pulls, 'pulls')}) { pageInfo { hasNextPage endCursor } nodes { ${PULL_GRAPH(boards, pass.states !== 'closed')} } }`)
   }
   return `query { ${repository(source)} {\n${parts.join('\n')}\n} }`
-}
-
-/** GitHub refusing a query for a scope the token lacks — here, only ever `read:project`. */
-export function lacksProjectScope(answer: unknown, ran: { err: string; out: string }): boolean {
-  const errors = list(obj(answer).errors).map(obj)
-  if (errors.some((e) => str(e.type) === 'INSUFFICIENT_SCOPES')) return true
-  return /read:project/.test(`${ran.err}\n${ran.out}`) && !Object.keys(obj(obj(answer).data)).length
 }
 
 /**
@@ -922,53 +902,15 @@ function passesFor(now: string, how?: ListHow): ListPass[] {
         : [{ states: 'open' }, { states: 'closed', updatedFrom: closedSince(reads, Date.parse(now))! }]
 }
 
-const whereOf = (source: Source) => `${source.host}|${source.repo.toLowerCase()}`
-
-/** What changed since an instant, by REST's list of it and the items by number (`githubSince.ts`); null when a listing is to say it instead. */
-async function readSince(hub: GithubClient, source: Source, now: string, how: ListHow): Promise<Read | null> {
-  const path = sincePath(source.repo, how.since!)
-  const got = hub.http ? await hub.http('gh', source.host, path, undefined).catch(() => null) : null
-  const body = got?.status === 200 ? got.body : await hub.timed(['gh', 'api', path, ...(source.host !== 'github.com' ? ['--hostname', source.host] : [])], source.host).then((ran) => (ran.code === 0 ? ran.out : ''))
-  const listed = movedOf(body)
-  if (!listed) return null
-  const kinds = how.reads?.kinds
-  const moved = listed.filter((one) => !kinds || kinds.includes(one.pull ? 'changes' : 'issues'))
-  const where = whereOf(source)
-  const items: unknown[] = []
-  const ask: Moved[] = []
-  let boards = true
-  for (const one of moved) {
-    const held = hub.items.at(where, one, hub.clock())
-    if (!held) ask.push(one)
-    else {
-      items.push(held.node)
-      boards &&= held.boards
-    }
-  }
-  for (const group of chunks(ask, PAGE)) {
-    const answered = await graph(hub, source, (b, branches) => movedQuery(source, group, b, branches))
-    const data = obj(obj(obj(answered.answer).data).repository)
-    if (!Object.keys(data).length) return { ok: false, why: trouble(answered.ran, 'gh', source.host) }
-    boards &&= answered.boards
-    for (const one of group) {
-      const node = data[`n${one.number}`]
-      if (node === null || node === undefined) continue
-      items.push(node)
-      hub.items.keep(where, node, answered.boards, hub.clock())
-    }
-  }
-  const rows = items.map((node) => (str(obj(node).__typename) === 'PullRequest' ? pullRow(source, node, now) : issueRow(source, node, now))).filter((one): one is TrackerRow => one !== null)
-  return { ok: true, rows: linkClosers(rows), notFound: [], boards: boardsRead(boards, items) }
-}
+const rowOf = (source: Source, node: unknown, now: string) => (str(obj(node).__typename) === 'PullRequest' ? pullRow(source, node, now) : issueRow(source, node, now))
+const SINCE = { issue: ISSUE_GRAPH, pull: PULL_GRAPH, repository, graph, trouble: (ran: Ran, host: string) => trouble(ran, 'gh', host) }
 
 async function listSource(hub: GithubClient, source: Source, limit: number, now: string, how?: ListHow): Promise<Read> {
   if (notOwnerRepo(source)) {
     return { ok: false, why: `${source.repo} is not an owner/repo name GitHub can have.` }
   }
-  if (how?.since) {
-    const moved = await readSince(hub, source, now, how)
-    if (moved) return moved
-  }
+  const moved = how?.since ? await readSince(hub, source, how, SINCE) : null
+  if (moved) return moved.ok ? { ok: true, rows: linkClosers(moved.items.map((node) => rowOf(source, node, now)).filter((one) => one !== null)), notFound: [], boards: boardsRead(moved.boards, moved.items) } : moved
   const reads = how?.reads
   const want = { issues: !reads || reads.kinds.includes('issues'), pulls: !reads || reads.kinds.includes('changes') }
   const into: Listed = { issues: [], pulls: [], boards: true }
@@ -1009,8 +951,8 @@ async function refs(hub: GithubClient, source: Source, wanted: readonly Wanted[]
         continue
       }
       items.push(node)
-      hub.items.keep(whereOf(source), node, got.boards, hub.clock())
-      const made = str(obj(node).__typename) === 'PullRequest' ? pullRow(source, node, now) : issueRow(source, node, now)
+      hub.items.keep(source, node, got.boards, hub.clock())
+      const made = rowOf(source, node, now)
       if (made) rows.push(made)
     }
   }
