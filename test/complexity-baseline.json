@@ -49,7 +49,6 @@
   {"file":"src/canvas/SpacePicker.tsx","name":"SpacePicker","score":184},
   {"file":"src/canvas/useInbox.ts","name":"useInbox","score":241},
   {"file":"src/canvas/useUpdatesEngine.tsx","name":"useUpdatesEngine","score":109},
-  {"file":"src/host/conversation.ts","name":"Conversation.receive","score":78},
   {"file":"src/host/inboxDoor.ts","name":"answerUnchecked","score":83},
   {"file":"src/host/relations.ts","name":"sentenceFor","score":65},
   {"file":"src/shared/connections.ts","name":"connectionsOf","score":151},
