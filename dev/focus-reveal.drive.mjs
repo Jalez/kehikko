@@ -11,7 +11,9 @@
  *     top, and nothing of the header or footer overlaps the page;
  *   - no flicker: sampled every 40 ms for 1.5 s with the pointer held still, the reveal never drops;
  *   - the pointer leaving the container hides both again and the page has its full height back;
- *   - with reduced motion asked for, the rows have no transition.
+ *   - with reduced motion asked for, the rows have no transition;
+ *   - the page replaced (its module's address moved) under a pointer that rests on it: revealed again, with no
+ *     move of the pointer, and hidden once it leaves.
  *
  * And with the stand-in Beta saying `reveal: 'over'` (protocol 2.42.0), a terminal-like page:
  *
@@ -154,6 +156,45 @@ async function over(page, run, bad) {
   say(`     ${run} over: page ${Math.round(rest.frame.height)}px at rest and revealed, ${inAfter.resizes - inRest.resizes} resizes, last line ${Math.round(last.bottom)} above footer ${Math.round(shown.footer.top)}`)
 }
 
+/*
+ * The page replaced under a pointer at rest, as when the stable-address check passes late on a busy machine. Chromium
+ * then says only where the pointer is now, not where it was, and the rows stayed hidden (`revealHandlers`).
+ */
+async function replaced(page, bad) {
+  let moved = 0
+  await page.route(/\/host\/modules(\?|$)/, async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    for (const one of json.presences ?? []) {
+      if (one.id !== MODULE || !one.module) continue
+      one.module.entry += `${one.module.entry.includes('?') ? '&' : '?'}again=1`
+      moved += 1
+    }
+    await route.fulfill({ response, json })
+  })
+  await page.mouse.move(2, 790)
+  await settled(page, MODULE, false)
+  const at = (await page.evaluate(BOXES, MODULE)).frame
+  await page.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2, { steps: 4 })
+  await settled(page, MODULE, true)
+  await page.evaluate((id) => void (window.__was = document.querySelector(`[data-frame="${id}"]`)), MODULE)
+  /* The page reads the modules again when its window comes to the front, at most once in three seconds. */
+  await page.waitForFunction(
+    (id) => {
+      if (!window.__was.isConnected && document.querySelector(`[data-frame="${id}"]`)) return true
+      window.dispatchEvent(new Event('focus'))
+      return false
+    },
+    MODULE,
+    { polling: 500, timeout: 20000 },
+  ).catch(() => bad.push(`the page was not replaced (${moved} reading(s) with a new address)`))
+  await settled(page, MODULE, true)
+  if (!(await page.evaluate(BOXES, MODULE)).revealed) bad.push('the page was replaced under the pointer, and the rows did not come back')
+  await page.mouse.move(2, 790, { steps: 6 })
+  await settled(page, MODULE, false)
+  if ((await page.evaluate(BOXES, MODULE)).revealed) bad.push('after the page was replaced, leaving the container did not hide the rows')
+}
+
 async function drive(kind, browserType) {
   let browser
   try {
@@ -229,6 +270,8 @@ async function drive(kind, browserType) {
         if (!reduced && after.transition === '0s') bad.push('the footer row has no transition')
 
         await over(page, run, bad)
+        /* Once in each engine: neither the colours nor the motion are part of it. */
+        if (scheme === 'light' && !reduced) await replaced(page, bad)
 
         say(`${bad.length ? 'FAIL' : 'ok  '} ${run}: page ${Math.round(rest.frame.height)}px at rest, ${Math.round(shown.frame.height)}px revealed, rows ${Math.round(shown.header.height)}/${Math.round(shown.footer.height)}px, transition ${after.transition}${bad.length ? `\n      ${bad.join('\n      ')}` : ''}`)
         for (const one of bad) failures.push(`${run}: ${one}`)
