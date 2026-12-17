@@ -146,7 +146,8 @@ for (const name of ['git', 'gh']) chmodSync(at(`bin/${name}`), 0o755)
 
 const sleep = (ms: number) => Bun.sleep(ms)
 
-async function start(which: keyof typeof checkouts, n: number): Promise<Heard & { listening: number; upAt: number | null; checksAt: number | null; agentsMs: number | null }> {
+/** A host of one checkout in folders of its own, every module on its first release: how to start it, ask it and stop it. */
+async function hostOf(which: keyof typeof checkouts, n: number) {
   const checkout = checkouts[which]!
   const run = at(`${which}-${n}`)
   const inRun = (path: string) => join(run, path)
@@ -194,9 +195,16 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
     stopInside([inRun('installed')])
   }
 
-  /* A first life, to arrange a kehikko, with the automatic updates off so that every module is
-     still on its first release; and to read what has come out since, as a host has by the time it is restarted: the next
-     start then puts those releases in place while the agents wait for the modules. */
+  return { run, inRun, env, origin, headers, ask, boot, healthy, stop }
+}
+type Host = Awaited<ReturnType<typeof hostOf>>
+
+/**
+ * A first life, to arrange a kehikko, with the automatic updates off so that every module is still on its first release;
+ * and to read what has come out since, as a host has by the time it is restarted: the next start then puts those
+ * releases in place while the agents wait for the modules.
+ */
+async function firstLife({ run, inRun, ask, boot, healthy, stop }: Host): Promise<void> {
   const first = boot()
   try {
     await healthy(first)
@@ -222,35 +230,50 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
   db.close()
   rmSync(inRun('host.log'))
   rmSync(inRun('heard.json'), { force: true })
+}
 
-  /* The agent sessions are there before the host is, trying again, as they are when it restarts. */
+/** The agent sessions: there before the host is, trying again, as they are when it restarts. */
+function startAgents({ origin, env }: Host) {
   const doors = ['/mcp', ...official.map((one) => `/m/${one.id}/mcp`)].join(',')
-  const child = boot()
-  const began = performance.now()
-  const agents = Array.from({ length: PROGRAMS }, (_, k) => {
+  return Array.from({ length: PROGRAMS }, (_, k) => {
     const its = Math.floor(SESSIONS / PROGRAMS) + (k < SESSIONS % PROGRAMS ? 1 : 0)
     return Bun.spawn(['bun', join(HERE, 'dev/perf/start-holds-agents.ts'), origin, String(its), doors], { stdout: 'ignore', stderr: 'ignore', env: { ...env, BUN_CONFIG_MAX_HTTP_REQUESTS: '2048' } })
   })
+}
+
+/** The page, over HTTP: what it has open, then its own check for updates and what it reads for it. */
+async function openPage({ origin, headers, ask }: Host, signal: AbortSignal): Promise<{ checked: Promise<void> }> {
+  const { canvases, projects } = await ask('GET', '/host/canvases')
+  const kehikko = canvases[0].id
+  const project = projects[0].id
+  void fetch(`${origin}/host/watch?page=bench&kehikko=${kehikko}`, { headers, signal }).then((answer) => answer.body?.getReader().read()).catch(() => null)
+  await ask('GET', '/host/modules')
+  await ask('POST', '/host/open', { page: 'bench', kehikko })
+  const check = async () => {
+    await sleep(5_000)
+    await ask('GET', '/host/updates?fetch=1&quiet=1')
+    await Promise.all(official.slice(0, UPDATES).map((one) => ask('GET', `/host/release-notes?repo=${one.repo}&tag=v1.1.0&summary=1`).catch(() => null)))
+    await ask('GET', '/host/whats-new')
+    await ask('POST', '/host/whats-new/mentions', { project, releases: official.slice(0, UPDATES).map((one) => ({ item: one.id, tag: 'v1.1.0' })) })
+  }
+  return { checked: check().catch((error) => log(`the page: ${error.message}`)) }
+}
+
+async function start(which: keyof typeof checkouts, n: number): Promise<Heard & { listening: number; upAt: number | null; checksAt: number | null; agentsMs: number | null }> {
+  const host = await hostOf(which, n)
+  const { run, inRun, env, ask } = host
+  await firstLife(host)
+  const child = host.boot()
+  const began = performance.now()
+  const agents = startAgents(host)
   let agentsMs: number | null = null
   void Promise.all(agents.map((one) => one.exited)).then(() => (agentsMs = performance.now() - began))
   const stream = new AbortController()
   try {
-    await healthy(child)
-    /* The page, over HTTP: what it has open, then its own check for updates and what it reads for it. */
-    const kehikko = (await ask('GET', '/host/canvases')).canvases[0].id
-    const project = (await ask('GET', '/host/canvases')).projects[0].id
-    void fetch(`${origin}/host/watch?page=bench&kehikko=${kehikko}`, { headers, signal: stream.signal }).then((answer) => answer.body?.getReader().read()).catch(() => null)
-    await ask('GET', '/host/modules')
-    await ask('POST', '/host/open', { page: 'bench', kehikko })
-    const page = (async () => {
-      await sleep(5_000)
-      await ask('GET', '/host/updates?fetch=1&quiet=1')
-      await Promise.all(official.slice(0, UPDATES).map((one) => ask('GET', `/host/release-notes?repo=${one.repo}&tag=v1.1.0&summary=1`).catch(() => null)))
-      await ask('GET', '/host/whats-new')
-      await ask('POST', '/host/whats-new/mentions', { project, releases: official.slice(0, UPDATES).map((one) => ({ item: one.id, tag: 'v1.1.0' })) })
-    })().catch((error) => log(`the page: ${error.message}`))
+    await host.healthy(child)
+    const page = await openPage(host, stream.signal)
     await sleep(WATCH_MS)
-    await page
+    await page.checked
     const { steps } = (await ask('GET', '/host/startup')) as { steps: { step: string; at: number }[] }
     const mark = (step: string) => steps.find((one) => one.step === step)?.at ?? null
     child.kill('SIGUSR2')
@@ -268,7 +291,7 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
   } finally {
     stream.abort()
     for (const one of agents) one.kill()
-    await stop(child)
+    await host.stop(child)
     if (process.env.KEEP !== '1') rmSync(run, { recursive: true, force: true })
   }
 }
