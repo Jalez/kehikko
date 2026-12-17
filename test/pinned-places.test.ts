@@ -18,7 +18,6 @@ import {
   movedOnto,
   normalTarget,
   followPin,
-  pinEditSchema,
   pinnedHere,
   PINNED_SAYS,
   PINNED_MAX,
@@ -30,6 +29,7 @@ import {
   type PinTarget,
   type StoredPin,
 } from '../src/shared/pinnedPlaces.ts'
+import { pinEditSchema } from '../src/shared/pageEdits.ts'
 import { doorSource } from './doorSource.ts'
 
 /*

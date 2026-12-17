@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import type { ModuleRelease } from '../../src/shared/moduleReleases.ts'
-import { onboardingEditSchema } from '../../src/shared/onboarding.ts'
-import { pinEditSchema } from '../../src/shared/pinnedPlaces.ts'
+import { onboardingEditSchema, pinEditSchema } from '../../src/shared/pageEdits.ts'
 import type { moduleIntros } from '../modules/moduleIntros.ts'
 import { readOnboarding, writeOnboarding } from './onboarding.ts'
 import { editPinnedPlaces, readPinnedPlaces } from '../projects/pinnedPlaces.ts'

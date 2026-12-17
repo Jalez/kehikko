@@ -126,6 +126,12 @@ A pull request's checks list a neutral **scoreboard summary** whose title says i
 openKehikkoUpMs 649→1042` (worse than its base), or that nothing is. A gate red only on a budget main is already over,
 with the base the same, is merged (Root, 2026-12-16).
 
+The page's two sizes are `exact` in `budgets.json`: one commit builds the same bytes every time, so there is no noise
+for a change to hide in. Over such a budget, a change that adds 0.01 KB or more is never "base same": the line says
+`over: pageGzipKb 555.38>555.25 (base 555.31, adds 0.07)`, and it is not merged until it adds nothing. That holds for
+the change that first takes main over as well. (Three changes added 0.25 KB in one night, each "base same" within the
+gate's 1 KB.)
+
 <!-- budgets:start — written by `node dev/scoreboard/budgets.mjs board`; edit dev/scoreboard/budgets.json -->
 
 | number | budget | trend (each budget it has had) | held by | lowered by |

@@ -185,6 +185,7 @@
       "source": "bench",
       "reading": "pageGzipKb",
       "max": 555.25,
+      "exact": 0.01,
       "set": {
         "value": 554.25,
         "noise": 1,
@@ -212,6 +213,7 @@
       "source": "bench",
       "reading": "lazyGzipKb",
       "max": 2.29,
+      "exact": 0.01,
       "set": {
         "value": 2.19,
         "noise": 0.1,
