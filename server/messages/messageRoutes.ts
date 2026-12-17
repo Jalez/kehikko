@@ -1,8 +1,6 @@
 import { sendKeyed, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
-  messageMineParams,
-  messageMineResult,
   messageNotifyParams,
   messageNotifySessionParams,
   messagePostParams,
@@ -22,7 +20,7 @@ import { OUTSIDE, OUTSIDE_BODY, OUTSIDE_LIMIT_SAID } from '../../src/shared/outs
 
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
-import { writersTo } from './endedSessions.ts'
+import { mineAnswer, type EndedOf } from './mineAnswer.ts'
 import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
@@ -116,7 +114,7 @@ export interface MessageDeps {
    */
   working?(project: number, session: SessionKey): boolean | null
   /** Protocol 2.193.0. Which of these sessions have ended, and when (`endedSessions.ts`). Absent: none is said. */
-  ended?(project: number, writers: readonly SessionKey[]): { module: string; session: string; at: string }[]
+  ended?: EndedOf
   /** The question a session waits on the person for, as the Inbox holds it (`decisionAnswers.ts`, #694); null for none. */
   decision?(project: number, session: SessionKey): string | null
 }
@@ -536,12 +534,8 @@ export function messageDesk(given: MessageDeps) {
       return { ok: false, reason: 'failed', error: MESSAGE_ROUTE_SAYS.noProject }
     }
     if (method === 'messages.mine') {
-      const asked = messageMineParams.safeParse(params ?? {})
-      if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.mine: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
-      const read = messages.mine(project, module, { limit: asked.data.limit, ...(asked.data.since !== undefined ? { since: asked.data.since } : {}) })
-      /* Every message was just read: not read again for who wrote them. */
-      const whole = asked.data.since === undefined && read.messages.length < asked.data.limit
-      return { ok: true, data: messageMineResult.parse({ ...read, ended: deps.ended?.(project, writersTo(module, whole ? read.messages : messages.mine(project, module, { limit: LIMITS.MESSAGES_KEPT }).messages)) ?? [] }) }
+      const mine = mineAnswer(messages, deps.ended, project, module, params)
+      return mine.ok ? mine : { ok: false, reason: 'failed', error: clip(mine.why) }
     }
     const asked = messagePostParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.post: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
