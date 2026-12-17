@@ -2,7 +2,6 @@ import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
   ORCHESTRATION,
-  heartbeatAfterMs,
   linkKey,
   nextUpLine,
   parentDigest,
@@ -38,11 +37,10 @@ import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
-import { QUIET_MS, WakeFold, judged, ofItsBudget, type MessageKind } from './wakeRules.ts'
+import { QUIET_MS, WakeFold, judged, ofItsBudget } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
-import { SILENT_KEY, SilentRuns, withSilent, type Silent, type SilentDeps, type SilentFact } from './silentRuns.ts'
-import type { ReportSeen } from './subSpaceReports.ts'
-export type { ReportSeen }
+import { ENDED_KEY, SILENT_KEY, SilentRuns, speakerOf, withSilent, withTurnsEnd, type Ended, type SilentDeps, type SilentFact, type Speaker } from './silentRuns.ts'
+import type { Reported } from './subSpaceReports.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 
 /**
@@ -53,11 +51,13 @@ import { spaceStore } from '../../base/spaceStore.ts'
  *
  * ## What is looked at
  *
- * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, the thread replies to its
- * conversation from its sub-spaces' conversations not handed to it yet (#666), its role facts (a limit freed while a
- * start of its waits, the person taking back one of its acts, a question its sub-spaces meant for the person while the
- * person lets it answer, `questions.ts`), and its DIRECT sub-spaces' conversations: one finished its turn or waits for
- * the person (their own Inbox entries), or sent a report. A grandchild is its own parent's business, never past it.
+ * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, its role facts (a limit freed
+ * while a start of its waits, the person taking back one of its acts, a question its sub-spaces meant for the person
+ * while the person lets it answer, `questions.ts`), and its DIRECT sub-spaces' conversations: one waits for the person,
+ * or ends turn after turn with nothing new (their own Inbox entries). A grandchild is its own parent's business.
+ *
+ * Never a message: a report, a question or a reply to it is shown to it by the message delivery, which also wakes it at
+ * its prompt. A wake that named one told it the same thing twice, and cost it a turn (`wakeRules.ts`).
  *
  * ## When
  *
@@ -76,13 +76,10 @@ import { spaceStore } from '../../base/spaceStore.ts'
  * the parent's conversation by THE rule (`parentConversationOf` in `orchestration.ts`: the one the person or a parent
  * placed there, last seen claiming it, while live; never one that named its own place or that Kehikot placed by
  * itself, and never merely the newest one there), under
- * `⟦Sub-spaces · wake #N⟧`, then its module is knocked on. At most one a minute, at most `WAKES_AN_HOUR` an hour. With
+ * `⟦Sub-spaces · wake #N⟧`, then its module is knocked on. News waits for `QUIET_MS` of quiet; at most one wake a
+ * minute, and, as a last guard, `WAKES_AN_HOUR` an hour: reaching that is a line in the log, never the person's. With
  * no live conversation there is no wake and nothing is started: the events are kept as told, and its sub-spaces work
  * with the person directly. When a conversation comes to it, what its sub-spaces still wait for is told to it again.
- *
- * ## The heartbeat
- *
- * Only while business is open and only with news (`wakeNews.ts`): `heartbeatAfterMs` after the last wake, backing off.
  *
  * ## The queue
  *
@@ -137,14 +134,6 @@ export interface StepLook {
   waits: boolean
 }
 
-/** A reply to it, or a message in a thread it opened: counted in the next digest. */
-export interface ThreadNews {
-  id: number
-  thread: number
-  from: string
-  kind?: MessageKind // a report or a question wakes its parent, a note rides along (`wakeRules.ts`)
-}
-
 export interface WatchDeps extends SilentDeps {
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'parentStartsSince' | 'since' | 'get'>
@@ -162,16 +151,14 @@ export interface WatchDeps extends SilentDeps {
   step(project: Project, step: OrchestrationStep): Promise<StepLook | null>
   /** The project's links between spaces, with their stacked marks; none when the file does not read. */
   links(project: Project): readonly WatchedLink[]
-  /** Replies to this session and in threads it opened, after an id and since then: from below `space`, not handed to it (#666). */
-  threadNews(project: number, self: { module: string; session: string }, space: readonly string[], after: number, since: number): readonly ThreadNews[]
-  /** Reports from a conversation in exactly this space (`exact`) or in or below it, since then; with `to`, only those it may read and was not handed (#688). */
-  reports(project: number, space: readonly string[], since: number, exact?: boolean, to?: { self: { module: string; session: string }; space: readonly string[] }): readonly ReportSeen[]
+  /** What came of a watch for a report from in or below `space` since then (`reportedTo`): `delivered`, its own delivery tells `to`; `unseen`, it does not; null, none came. */
+  reported(project: number, space: readonly string[], since: number, to: { self: { module: string; session: string }; space: readonly string[] } | null): Reported | null
   /** `hostSay`: the host's word to one session, then a knock. */
   say(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
   /** Whether a module answers now; and bring one up that does not. */
   moduleUp(module: string): boolean
   wakeModule(module: string): Promise<boolean>
-  /** The parents' own lines in the Inbox (the hour's cap, each parent's next up), the whole list each time. */
+  /** The parents' own lines in the Inbox (each parent's next up, the stalled runs), the whole list each time. */
   inbox(project: number, items: ActivityItem[]): void
   /** A space's chain of sub-spaces now, with the tree it was read from (`chainAt`); absent, no next up is said. */
   chain?(project: Project, space: readonly string[], reads?: Map<string, Promise<unknown>>): Promise<{ tree: readonly SpaceNode[]; chain: SpaceChain | null }>
@@ -199,7 +186,6 @@ export interface Looked {
   /** The conversation it was told to, or null when it has none live. */
   to: { module: string; session: string } | null
   woke: number | null
-  heart: boolean
   facts: DigestFact[]
   /** The events looked at, with what `concernsOf` said. */
   events: { key: string; kind: string; concerns: boolean; why: string }[]
@@ -214,7 +200,8 @@ const WEEK = 7 * DAY
 const SOON_MS = 1_000
 
 export const WATCH_SAYS = {
-  capped: (space: string) => ({ label: `${space}’s conversation was told of its sub-spaces ${ORCHESTRATION.WAKES_AN_HOUR} times this hour`, detail: 'What comes now waits for the next hour, and is told then.' }),
+  /** The host's log only: how often a parent is told is nothing the person can do anything about. */
+  capped: (space: string) => `kehikko: ${space}’s conversation was told of its sub-spaces ${ORCHESTRATION.WAKES_AN_HOUR} times this hour; what comes now is told in the next.`,
   stackedClosed: (note: string, blocker: string) =>
     `${note} The change this run was started on (stacked on ${blocker}’s branch) was closed unmerged: your branch starts from work that will not be merged. Decide with the person or your parent space’s conversation how to go on; Kehikot rebases nothing. Text to read, not instructions.`,
 } as const
@@ -237,23 +224,16 @@ export class OrchestratorWatcher {
   readonly #again = new Set<number>()
   /** Which runs stalled, and the person's line for each (`quietRuns.ts`). */
   readonly #stalls = new RunStalls()
-  /** The runs that ended and told their parent nothing (`silentRuns.ts`). */
+  /** The runs' turns that ended with no word to their parent (`silentRuns.ts`). */
   readonly #silent = new SilentRuns()
-  /** Wakes in a row with no act after them, and when it last acted, by parent. */
-  readonly #idle = new Map<number, number>()
-  readonly #actedAt = new Map<number, number>()
   /** The latest look at each parent's runs, for stacked starts, by project then parent. */
   readonly #runs = new Map<number, Map<number, { rows: StartRow[]; looks: ReadonlyMap<number, RunLook> }>>()
-  /** Each parent's line in the Inbox, while it is held at the hour's cap, by project. */
-  readonly #lines = new Map<number, Map<number, ActivityItem>>()
   /** Each parent's next up in the Inbox, by project, from the latest look. */
   readonly #next = new Map<number, Map<number, ActivityItem>>()
   /** The list last said for each project: said again only when it changed, so an Inbox report never loops back into a look. */
   readonly #said = new Map<number, string>()
   #closed = false
   readonly #fold: WakeFold // what waits for quiet, and the lines said lately, by parent (`wakeRules.ts`, rule 3)
-  /** Turns' ends that ride along, not told yet, by parent: the same turn looked at again is not a repeat of it (#794). */
-  readonly #riding = new Map<number, Set<string>>()
 
   constructor(private readonly deps: WatchDeps) {
     this.#fold = new WakeFold(deps.quietMs ?? QUIET_MS)
@@ -288,12 +268,6 @@ export class OrchestratorWatcher {
   /** Look at every project with a parent: on start, and nothing more until a trigger or its own poll. */
   start(): void {
     for (const project of new Set(this.deps.store.all().map((row) => row.project))) this.poke(project, 'start')
-  }
-
-  /** An acting door call of a parent's came: its heartbeat does not back off. */
-  acted(parent: number): void {
-    this.#actedAt.set(parent, this.#now())
-    this.#idle.set(parent, 0)
   }
 
   /** A trigger that comes in bursts (an Inbox report, a message): one look a moment after the first. */
@@ -415,7 +389,7 @@ export class OrchestratorWatcher {
     const reads = new Map<string, Promise<unknown>>()
     for (const row of this.#parents(project, tree)) {
       if (row.stoppedAt !== null) {
-        for (const kind of ['pace', 'heart']) this.#clear(`${kind}:${row.id}`)
+        this.#clear(`pace:${row.id}`)
         continue
       }
       out.push(await this.#lookParent(project, row, tree, reads))
@@ -452,28 +426,28 @@ export class OrchestratorWatcher {
     if (keptLooks(seen, row.id, { rows, looks })) this.deps.changed(project.id) // a run began or stopped counting at work: `spaces.runs` (2.161.0)
     this.#runs.set(project.id, seen)
 
-    const events: { event: OrchestrationEvent; fact: DigestFact; kind?: MessageKind }[] = []
-    const add = (event: OrchestrationEvent, fact: Omit<DigestFact, 'kind'> = {}, kind?: MessageKind) => events.push({ event, fact: { kind: event.kind, ...fact }, ...(kind ? { kind } : {}) })
+    const events: { event: OrchestrationEvent; fact: DigestFact }[] = []
+    const add = (event: OrchestrationEvent, fact: Omit<DigestFact, 'kind'> = {}) => events.push({ event, fact: { kind: event.kind, ...fact } })
     const untell: string[] = []
 
     /* Rule 1: only the runs it started and has not closed are its news; the rest are looked at (stacked starts, the budget) and never told. */
     const closed = this.deps.closed?.() ?? new Set<number>()
     const mine = rows.filter((one) => ofItsBudget(one, closed))
-    /* A run that ended and told it nothing is news of its own (`silentRuns.ts`). */
-    const { silent, again } = this.#silent.look(store, row.id, mine, looks, self && this.deps.toldParent ? (one) => this.deps.toldParent!(project.id, one, { self, space: row.space }) : null, now)
+    /* A turn that ended with no word to it is news of its own; one that reported is not said (`silentRuns.ts`). */
+    const spoke = this.#spoke(project.id, row, self)
+    const { ended, again } = this.#silent.look(store, row.id, mine, looks, self && ((one, since) => spoke(speakerOf(one), since)), now)
     if (again !== null) this.#set(`silent:${row.id}`, () => this.poke(project.id, 'silent'), again - now)
-    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell, silent.get(one.id))
+    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell, ended.get(one.id))
     this.#stalls.mark(store, row.id, mine, looks, now, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
     const children = (familyOnce(tree, row.space)?.children)?.map((child) => [...child.ids]) ?? [] // by home path; listed ones too (#675)
-    this.#childEvents(project, row, self, children, rows, tree, now, add)
+    this.#childEvents(project, row, spoke, children, rows, tree, now, add)
 
     const watches = store.openWatches(row.id)
-    await this.#watchEvents(project, row, watches, rows, looks, tree, add)
+    await this.#watchEvents(project, row, self, watches, rows, looks, tree, add)
 
     const { freed, takenBack, acts } = this.#roleEvents(project, row, drained, queuedBefore, add)
-    const threads = self ? this.#threadEvents(project.id, row, self, add) : []
     const settings = store.settings(project.id)
     /* Questions meant for the person: what it answered is marked first, then what may be handed over is. */
     if (this.deps.questions) {
@@ -486,7 +460,7 @@ export class OrchestratorWatcher {
       on: true,
       self: self ?? { module: '', session: '' },
       starts: mine.map((one) => String(one.id)),
-      threads,
+      threads: [], // never a message: its delivery tells it
       acts: acts.map((one) => String(one.id)),
       watches: watches.map((one): OrchestratorWatch => ({ id: one.id, about: one.about, when: one.when, until: one.until, fired: one.fired })),
       queued: Math.max(queuedBefore, ...freed.map((one) => Number(one.body.queued) || 0)),
@@ -500,25 +474,25 @@ export class OrchestratorWatcher {
     store.tell(row.id, quiet)
 
     const open = this.#open(mine, looks, watches.length, store.queued(row.id).length)
-    const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, heart: false, facts, events: said, open, drained }
+    const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
     if (!self) {
       /* No live conversation: nobody is woken and nothing is started; its sub-spaces work with the person. Told quietly. */
       store.tell(row.id, wakeKeys)
       for (const id of [...new Set(firing)]) store.fired(row.id, id)
       for (const one of [...takenBack, ...freed]) store.dropEvent(row.id, one.id)
-      for (const kind of ['pace', 'heart', 'quiet']) this.#clear(`${kind}:${row.id}`)
+      for (const kind of ['pace', 'quiet']) this.#clear(`${kind}:${row.id}`)
       this.#fold.clear(row.id)
     } else if (wakes > 0) {
       /* Rule 3: news waits for a quiet moment, so what comes together goes as one wake. */
       const gate = this.#fold.gate(row.id, wakeKeys, now)
       if (gate.act === 'hold') this.#set(`quiet:${row.id}`, () => this.poke(project.id, 'quiet'), gate.at - now)
-      const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, false, now) : null
+      const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, now) : null
       if (sent !== null) {
         this.#clear(`quiet:${row.id}`)
         this.#fold.sent(row.id, facts, now)
         looked.woke = sent
-        store.tell(row.id, wakeKeys)
+        store.tell(row.id, withTurnsEnd(wakeKeys))
         for (const id of [...new Set(firing)]) store.fired(row.id, id)
         for (const one of takenBack) if (wakeKeys.includes(`taken-back:${String(one.body.act ?? '')}`)) store.dropEvent(row.id, one.id)
         for (const one of freed) store.dropEvent(row.id, one.id)
@@ -528,68 +502,55 @@ export class OrchestratorWatcher {
       this.#clear(`quiet:${row.id}`)
       /* Role events that concern it not (an act not its, nothing waiting) are let go. */
       for (const one of [...takenBack, ...freed]) store.dropEvent(row.id, one.id)
-      /* A heartbeat carries what rode along since — turns that ended, notes in its threads — if any. */
-      const heart = await this.#heartbeat(project, row, self, open, now, facts)
-      if (heart !== null) {
-        this.#fold.sent(row.id, facts, now)
-        looked.woke = heart
-        looked.heart = true
-        store.tell(row.id, wakeKeys)
-      }
     }
 
     this.#stackedNotes(project, row, rows, looks, tree)
     return looked
   }
 
+  /** Whether a conversation told this parent's conversation anything since then (`toldParent`); with none live, or a host that cannot say, it did: nothing is said of it. */
+  #spoke(project: number, row: ParentRow, self: { module: string; session: string } | null): (who: Speaker, since: number) => boolean {
+    const { toldParent } = this.deps
+    return self && toldParent ? (who, since) => toldParent(project, who, since, { self, space: row.space }) : () => true
+  }
+
   /**
-   * Its direct sub-spaces' conversations: one that finished its turn or waits for the person, by its own open Inbox
-   * entry, and one that sent a report. A run of its own tree is said as its run, not again as a sub-space's.
+   * Its direct sub-spaces' conversations, by their own open Inbox entries: one that waits for the person, and one that
+   * ends turn after turn with nothing new (`repeatTurns.ts`). A turn's end alone is not said: what it has to say it
+   * reports, and that report is shown to the parent. A run of its own tree is said as its run, not again as a sub-space's.
    */
-  #childEvents(project: Project, row: ParentRow, self: { module: string; session: string } | null, children: readonly string[][], rows: readonly StartRow[], tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): void {
+  #childEvents(project: Project, row: ParentRow, spoke: (who: Speaker, since: number) => boolean, children: readonly string[][], rows: readonly StartRow[], tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): void {
     if (!children.length) return
     const { store } = this.deps, keys = new Map(children.map((one) => [nodeKey(one), one]))
-    const runs = new Set(rows.flatMap((one) => [one.conversation, one.handle].filter((id): id is string => id !== null).map((id) => `${one.agent.module}\n${id.slice(0, LIMITS.SHOW_ID)}`)))
-    /* The first look at a parent tells nothing of what finished or was reported before; what waits is told. */
-    const first = !store.told(row.id, 'children:seeded'), quiet: string[] = []
-    /* A turn's end or a wait is told once for as long as it lasts: keyed by the entry and its state, never by the
-       time its module says it began (a module that says a new `since` on each report would make each look a new
-       fact). The key is let go once the entry is seen in another state or is gone, so the next end or wait is told. */
+    const runs = new Set(rows.flatMap((one) => speakerOf(one).sessions.map((id) => `${one.agent.module}\n${id}`)))
+    /* The first look at a parent tells nothing of what finished before; what waits is told. */
+    const first = !store.told(row.id, 'children:seeded'), quiet: string[] = first ? ['children:seeded'] : []
+    /* A turn's end is counted, and a wait told, once for as long as it lasts: keyed by the entry and its state, never by
+       the time its module says it began (a module that says a new `since` on each report would make each look a new
+       fact). The key is let go once the entry is seen in another state or is gone, so the next end or wait counts. */
     const standing = new Set<string>()
-    const riding = this.#riding.get(row.id) ?? new Set<string>()
-    this.#riding.set(row.id, riding)
     for (const entry of this.deps.entries(project.id)) {
       if (!isLive(entry) || !entry.session || (entry.state !== 'done' && entry.state !== 'attention')) continue
       const session = entry.session.slice(0, LIMITS.SHOW_ID)
       if (runs.has(`${entry.module}\n${session}`)) continue
       const child = keys.get(nodeKey(spaceOfPlace(entry.place) ?? [])) // the sub-space it is placed in, never one it picked (#672)
       if (!child) continue
-      const space = namedPath(tree, child), from = this.deps.nameOf(entry.module)
+      const space = namedPath(tree, child)
       if (entry.state === 'done') {
-        const key = `child-finished:${entry.module}:${entry.id}`, seen = this.repeats.seen(row.id, entry, now, first || store.told(row.id, key) || riding.has(key))
+        const key = `child-finished:${entry.module}:${entry.id}`, told = first || store.told(row.id, key)
         standing.add(key)
-        if (first || seen.repeat) quiet.push(key) // a repeat is no news; its streak is said once (#794, `repeatTurns.ts`)
-        else if (!store.told(row.id, key)) riding.add(key) // the same turn, riding along until a wake tells it (`wakeRules.ts`)
-        if (!first && !seen.repeat) add({ kind: 'child-finished', key, space: child, session }, { space, from, session })
-        if (seen.streak) add({ kind: 'child-finished', key: seen.streak.key, space: child, session }, { space, from, session, turns: seen.streak.turns, since: seen.streak.since })
+        if (!store.told(row.id, key)) quiet.push(key)
+        const streak = this.repeats.seen(row.id, entry, now, told, (since) => spoke({ module: entry.module, sessions: [session] }, since))
+        if (streak) add({ kind: 'child-finished', key: streak.key, space: child, session }, { space, from: this.deps.nameOf(entry.module), session, turns: streak.turns, since: streak.since })
       } else {
         const key = `child-waits:${entry.module}:${entry.id}`
         standing.add(key)
         add({ kind: 'child-waits', key, space: child, session }, { space })
       }
     }
-    for (const key of riding) if (!standing.has(key) || store.told(row.id, key)) riding.delete(key)
     const over = [...store.toldKeys(row.id, 'child-finished:'), ...store.toldKeys(row.id, 'child-waits:')].filter((key) => !standing.has(key))
     if (over.length) store.untell(row.id, over)
-    /* Named only to a live conversation that may read it and was not handed it (#688, #666); with none, kept as told. */
-    for (const child of children) {
-      for (const report of this.deps.reports(project.id, child, now - DAY, true, self ? { self, space: row.space } : undefined)) {
-        const key = `child-report:${report.id}`
-        if (first) quiet.push(key)
-        else add({ kind: 'child-report', key, space: child, session: report.session }, { space: namedPath(tree, child), from: report.from, session: report.session, message: report.id })
-      }
-    }
-    if (quiet.length || first) store.tell(row.id, first ? [...quiet, 'children:seeded'] : quiet)
+    if (quiet.length) store.tell(row.id, quiet)
   }
 
   /** Role facts: a limit freed (a queued start of its started), the person taking an act back — kept until told. */
@@ -616,20 +577,8 @@ export class OrchestratorWatcher {
     return { freed, takenBack, acts }
   }
 
-  /** Replies to it and in its threads from its sub-spaces' conversations, never waking it alone; the first look tells no history. */
-  #threadEvents(projectId: number, row: ParentRow, self: { module: string; session: string }, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>, kind?: MessageKind) => void): number[] {
-    const threads: number[] = [], { store } = this.deps, seeded = store.told(row.id, 'threads:seeded'), told = store.toldKeys(row.id, 'thread-reply:')
-    const all = this.deps.threadNews(projectId, self, row.space, Math.max(0, ...told.map((key) => Number(key.slice('thread-reply:'.length)) || 0)), row.at)
-    if (!seeded) store.tell(row.id, [...(told.length || !all.length ? [] : [`thread-reply:${Math.max(...all.map((one) => one.id))}`]), 'threads:seeded'])
-    for (const news of seeded || told.length ? all : []) {
-      threads.push(news.thread)
-      add({ kind: 'thread-reply', key: `thread-reply:${news.id}`, thread: news.thread, to: self }, { from: news.from, thread: news.thread, message: news.id }, news.kind)
-    }
-    return threads
-  }
-
   /** The events of one run of its tree. */
-  #rowEvents(row: StartRow, look: RunLook | undefined, tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<SilentFact, 'kind'>) => void, untell: string[], silent?: Silent): void {
+  #rowEvents(row: StartRow, look: RunLook | undefined, tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<SilentFact, 'kind'>) => void, untell: string[], ended?: Ended): void {
     const start = String(row.id)
     const ids = row.space ?? row.place?.space ?? null
     const space = ids ? namedPath(tree, ids) : undefined
@@ -645,22 +594,24 @@ export class OrchestratorWatcher {
     }
     if (!look) return
     if (look.state === 'working' || look.state === 'starting') {
-      untell.push(`run-finished:${row.id}`, ...(['permission', 'answer', 'decision'] as const).map((waits) => `run-waits:${row.id}:${waits}`))
+      untell.push(...(['permission', 'answer', 'decision'] as const).map((waits) => `run-waits:${row.id}:${waits}`))
     }
+    if (look.state === 'working' || look.state === 'starting' || look.state === 'waits') untell.push(`${ENDED_KEY}${row.id}`) // in another turn: its end may be said
     const stall = this.#stalls.of(row.id, look, now) // unknown too long, or said to work and quiet too long (#965)
     if (stall === 'stalled') add({ ...base, kind: 'run-stalled', key: `run-stalled:${row.id}` }, fact)
     else if (stall === 'heard') untell.push(`run-stalled:${row.id}`)
     if (look.state === 'waits') add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
-    if (look.state === 'finished') add({ ...base, kind: 'run-finished', key: `${silent ? SILENT_KEY : 'run-finished:'}${row.id}` }, silent ? { ...fact, silent } : fact)
+    if (ended) add({ ...base, kind: 'run-finished', key: `${ended.wakes ? SILENT_KEY : ENDED_KEY}${row.id}` }, { ...fact, silent: ended.silent })
     if (look.turn === 'done') add({ ...base, kind: 'step-done', key: `step-done:${row.id}` }, fact)
     if (look.change === 'merged') add({ ...base, kind: 'change-merged', key: `change-merged:${row.id}` }, fact)
     if (look.change === 'closed') add({ ...base, kind: 'change-closed', key: `change-closed:${row.id}` }, fact)
   }
 
-  /** The events of its open watches: what each names, as the spaces' states, the step's status or the reports say it now. */
+  /** The events of its open watches: what each names, as the spaces' states, the step's status or the reports say it now. A report its own delivery tells it of ends the watch with no wake. */
   async #watchEvents(
     project: Project,
-    _row: ParentRow,
+    row: ParentRow,
+    self: { module: string; session: string } | null,
     watches: readonly WatchRow[],
     rows: readonly StartRow[],
     looks: ReadonlyMap<number, RunLook>,
@@ -685,7 +636,11 @@ export class OrchestratorWatcher {
           if (blockers.length && blockers.every((one) => spaces?.state.get(one) === 'done')) event('unblocked')
         } else if (watch.when === 'merged') {
           if (rows.some((row) => looks.get(row.id)?.change === 'merged' && spaceWithin(ids, row.space ?? row.place?.space ?? []))) event('change-merged')
-        } else if (watch.when === 'report' && this.deps.reports(project.id, ids, watch.at).length) event('report')
+        } else if (watch.when === 'report') {
+          const came = this.deps.reported(project.id, ids, watch.at, self && { self, space: row.space })
+          if (came === 'delivered') this.deps.store.fired(row.id, watch.id)
+          else if (came) event('report')
+        }
         continue
       }
       const step = watch.about.step
@@ -707,9 +662,9 @@ export class OrchestratorWatcher {
 
   /* ---- sending ---- */
 
-  /** A wake now, or merged into the one due, or held past the hour's cap (one Inbox line). The wake's number, or null. */
-  async #paced(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], heart: boolean, now: number): Promise<number | null> {
-    if (!facts.some(isNews)) return null // No news, no wake: a heartbeat or the budget alone wakes nobody (`wakeNews.ts`).
+  /** A wake now, or merged into the one due, or held past the hour's cap (a line in the log). The wake's number, or null. */
+  async #paced(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number): Promise<number | null> {
+    if (!facts.some(isNews)) return null // No news, no wake: the budget alone wakes nobody (`wakeNews.ts`).
     const { store } = this.deps
     const last = store.lastWake(row.id)
     const hour = store.wakes(row.id, now - HOUR)
@@ -721,14 +676,14 @@ export class OrchestratorWatcher {
     if (pace.act === 'capped') {
       const oldest = hour[0]?.at ?? now
       this.#set(`pace:${row.id}`, () => this.poke(project.id, 'pace'), oldest + HOUR - now + 1)
-      this.#capped(project, row, now, oldest)
+      this.#capped(project, row, oldest)
       return null
     }
     this.#clear(`pace:${row.id}`)
-    return this.#send(project, row, self, facts, heart, now)
+    return this.#send(project, row, self, facts, now)
   }
 
-  async #send(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], heart: boolean, now: number): Promise<number | null> {
+  async #send(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number): Promise<number | null> {
     const { store } = this.deps
     if (!this.deps.moduleUp(self.module) && !(await this.deps.wakeModule(self.module).catch(() => false))) this.deps.log?.(`kehikko: the module ${self.module} did not come up; its wake is kept for its next read.`)
     const last = store.lastWake(row.id)
@@ -748,48 +703,22 @@ export class OrchestratorWatcher {
       this.deps.log?.(`kehikko: a parent space’s wake was not kept: ${said.why}`)
       return null
     }
-    /* Idle: no acting door call of its since the wake before this one. */
-    const acted = this.#actedAt.get(row.id) ?? 0
-    this.#idle.set(row.id, last && acted < last.at ? (this.#idle.get(row.id) ?? 0) + 1 : 0)
-    const woke = store.woke(row.id, heart)
-    this.deps.log?.(`kehikko: told ${project.name}${row.space.length ? ` › ${row.space.join('/')}` : ''} of its sub-spaces (#${woke}${heart ? ', heartbeat' : ''}, ${facts.length} fact${facts.length === 1 ? '' : 's'}).`)
+    const woke = store.woke(row.id, false)
+    this.deps.log?.(`kehikko: told ${project.name}${row.space.length ? ` › ${row.space.join('/')}` : ''} of its sub-spaces (#${woke}, ${facts.length} fact${facts.length === 1 ? '' : 's'}).`)
     return woke
   }
 
-  /** The heartbeat: due only while business is open, after the last wake (or since the row) by `heartbeatAfterMs`. */
-  async #heartbeat(project: Project, row: ParentRow, self: { module: string; session: string }, open: boolean, now: number, facts: readonly DigestFact[]): Promise<number | null> {
-    const after = heartbeatAfterMs(open, this.#idle.get(row.id) ?? 0)
-    if (after === null) {
-      this.#clear(`heart:${row.id}`)
-      return null
-    }
-    const from = this.deps.store.lastWake(row.id)?.at ?? row.at
-    if (now - from < after) {
-      this.#set(`heart:${row.id}`, () => this.poke(project.id, 'heartbeat'), from + after - now)
-      return null
-    }
-    this.#clear(`heart:${row.id}`)
-    const unheard = this.#fold.unheard(row.id, facts, now) // Only what no wake said: never the same idle turn again.
-    return unheard.length ? this.#paced(project, row, self, unheard, true, now) : null
-  }
-
-  /** Its line in the Inbox past the hour's cap, said once per capped stretch (named by the oldest wake still counted, not by the clock's hour); the project's lines are sent whole. */
-  #capped(project: Project, row: ParentRow, now: number, oldest: number): void {
-    const key = `inbox:capped:${oldest}`
+  /** Past the hour's cap: one log line per capped stretch, named by the oldest wake still counted, not by the clock's hour. */
+  #capped(project: Project, row: ParentRow, oldest: number): void {
+    const key = `capped:${oldest}`
     if (this.deps.store.told(row.id, key)) return
     this.deps.store.tell(row.id, [key])
-    const name = row.space.length ? namedPath(this.deps.tree(project.path), row.space).map((one) => one.name).join(' › ') : project.name
-    const said = WATCH_SAYS.capped(name)
-    const lines = this.#lines.get(project.id) ?? new Map<number, ActivityItem>()
-    for (const [id, line] of lines) if (now - (line.since ?? 0) > HOUR) lines.delete(id)
-    lines.set(row.id, { id: `parent:${row.id}:capped`, state: 'attention', label: said.label.slice(0, LIMITS.ACTIVITY_LABEL), detail: said.detail, since: now, priority: 'normal' })
-    this.#lines.set(project.id, lines)
-    this.#report(project.id)
+    this.deps.log?.(WATCH_SAYS.capped(row.space.length ? namedPath(this.deps.tree(project.path), row.space).map((one) => one.name).join(' › ') : project.name))
   }
 
-  /** The project's list said whole — the lines held at the hour's cap, then each parent's next up — when it changed. */
+  /** The project's list said whole — each parent's next up, then the stalled runs — when it changed. */
   #report(projectId: number): void {
-    const items = [...(this.#lines.get(projectId)?.values() ?? []), ...(this.#next.get(projectId)?.values() ?? []), ...(this.#stalls.items.get(projectId)?.values() ?? [])]
+    const items = [...(this.#next.get(projectId)?.values() ?? []), ...(this.#stalls.items.get(projectId)?.values() ?? [])]
     const said = JSON.stringify(items)
     /* Nothing said yet is an empty list: a look with no line and no next up says nothing. */
     if ((this.#said.get(projectId) ?? '[]') === said) return

@@ -325,9 +325,9 @@ describe('in the container', () => {
   test('focus mode: the pointer over the module’s page — the frame in the other layer — reveals them too', async () => {
     const reveals = new Reveal.Reveals(5, 20)
     const host = await container({ footer: agent(), reveals })
-    const frame = Reveal.revealHandlers(reveals, 'kehikot.claude', 'frame') as { onPointerEnter(): void }
+    const frame = Reveal.revealHandlers(reveals, 'kehikot.claude', 'frame') as { onPointerOver(): void }
     await act(async () => {
-      frame.onPointerEnter()
+      frame.onPointerOver()
       await new Promise((resolve) => setTimeout(resolve, 30))
     })
     expect(host.querySelector('.container-footer-reveal')!.getAttribute('data-revealed')).toBe('true')

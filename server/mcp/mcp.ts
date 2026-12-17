@@ -3,7 +3,7 @@ import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument 
 import { SUB_SPACE_DRIVEN } from '../../src/shared/subSpaceRule.ts'
 import type { Door } from './door.ts'
 import { TOOL_NAMES, type ToolName } from './names.ts'
-import { ORCHESTRATOR_TOOLS, orchestratorGuard } from './orchestratorGuard.ts'
+import { orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
 import { holdsStale, keepListed, LIST_CHANGED, revisionOf } from './toolListChanged.ts'
 import { decide, placedOf } from './where.ts'
@@ -233,15 +233,10 @@ export async function call(
   const caller = door.orchestration?.who(door.here) ?? { role: 'none' as const }
   const refused = orchestratorGuard(door.db, name, args, caller)
   if (refused) return { text: refused, failed: true }
-  const answer = await (async () => {
-    if (tool.where === 'door') return tool.run({ door }, args)
-    const where = decide(door, args)
-    if (!where.ok) return { text: where.why, failed: true }
-    return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
-  })()
-  /* An act of a parent's after a wake: its heartbeat does not back off (`watch.ts`). */
-  if (caller.role === 'parent' && ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.parent)
-  return answer
+  if (tool.where === 'door') return tool.run({ door }, args)
+  const where = decide(door, args)
+  if (!where.ok) return { text: where.why, failed: true }
+  return tool.run({ door, canvas: where.canvas, how: where.how, placed: () => placedOf(door) }, args)
 }
 
 /**

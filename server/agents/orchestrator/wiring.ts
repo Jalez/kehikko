@@ -1,4 +1,4 @@
-import { linkKey, runStateOf, strictlyBelow, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepRunState, type StepsStatusResult } from 'kehikot-module-protocol'
+import { linkKey, runStateOf, type ActivityItem, type AgentMessage, type SpaceChain, type SpaceNode, type StepRef, type StepRunState, type StepsStatusResult } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
@@ -19,9 +19,9 @@ import { toldParent } from './silentRuns.ts'
 import { heardOf } from './quietRuns.ts'
 import { readOnce } from './lookReads.ts'
 import { SpaceConcerns } from './spaces.ts'
-import { fromAConversation, onceEach, parentReader, senderSpace, subSpaceReports } from './subSpaceReports.ts'
+import { onceEach, parentReader, reportedTo, senderSpace } from './subSpaceReports.ts'
 import type { ParentStore } from './store.ts'
-import { OrchestratorWatcher, type RunLook, type SpacesLook, type ThreadNews, type WatchedLink } from './watch.ts'
+import { OrchestratorWatcher, type RunLook, type SpacesLook, type WatchedLink } from './watch.ts'
 import type { Database } from 'bun:sqlite'
 import { closedRuns } from '../runCloses.ts'
 
@@ -47,8 +47,6 @@ export interface WatchWiring {
   facts(one: { module: string; token: string; project: string }, ms: number): Promise<FactsSaid>
   /** Every message of a project, newest first (`AgentMessages.all`). */
   messages(project: number): readonly AgentMessage[]
-  /** Whether a session was handed message `id` already (`AgentMessages.shown`): the one record of what it was told. */
-  shown(project: number, session: { module: string; session: string }, id: number): boolean
   entries(project: number): readonly Entry[]
   /** Whether a module runs conversations (delivers messages to them): only theirs are a sub-space's news (`fromAConversation`). */
   runsAgents?(module: string): boolean
@@ -123,37 +121,6 @@ export function changeOf(refs: readonly StepRef[]): 'open' | 'merged' | 'closed'
 }
 
 const iso = (at: number): string => new Date(at).toISOString()
-
-/**
- * The messages that are a parent space's threads' news (#666): sent to its conversation, or a reply to a message it
- * sent — and only from a CONVERSATION placed in one of the space's sub-spaces, at any depth below (`strictlyBelow`), and
- * only while its conversation has not been handed it. Never its own, never a module's or the host's own (no session),
- * never one from its own space, a sibling's or anywhere else above or beside it: those reach it through its messages
- * like any other, and are no news of its sub-spaces. What it was handed is the message store's word (`shown`, its
- * cursor), never a second record. The thread is the message replied to, or the message itself.
- */
-export function threadNewsOf(
-  all: readonly AgentMessage[],
-  self: { module: string; session: string },
-  space: readonly string[],
-  after: number,
-  since: number,
-  shown: (id: number) => boolean,
-  runsAgents: (module: string) => boolean = () => true,
-): ThreadNews[] {
-  const own = (one: AgentMessage) => one.from.module === self.module && one.from.session === self.session
-  const sent = all.filter(own)
-  const mine = new Set(sent.map((one) => one.id))
-  /* Answered by it since — a reply to it, or to its thread, or in its thread — is a message it was shown (#697). */
-  const answered = (one: AgentMessage) => sent.some((o) => o.id > one.id && (o.replyTo === one.id || o.replyTo === (one.replyTo ?? one.id) || (one.thread !== null && o.thread === one.thread)))
-  return all
-    .filter((one) => one.id > after && Date.parse(one.at) >= since && fromAConversation(one, runsAgents) && !own(one))
-    .filter((one) => strictlyBelow(space, senderSpace(one)))
-    .filter((one) => (one.to.session?.module === self.module && one.to.session.session === self.session) || (one.replyTo !== null && mine.has(one.replyTo)))
-    .filter((one) => !shown(one.id) && !answered(one))
-    .map((one) => ({ id: one.id, thread: one.replyTo ?? one.id, from: one.from.name, kind: one.kind }))
-    .sort((a, b) => a.id - b.id)
-}
 
 /**
  * What one session sent replying to one message, oldest first: who to, the body, and whether it was the person's own
@@ -308,18 +275,9 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     links,
     /* What its parents closed is never news again (`wakeRules.ts`, rule 1). */
     closed: () => closedRuns(w.db),
-    threadNews: (project, self, space, after, since) => threadNewsOf(w.messages(project), self, space, after, since, (id) => w.shown(project, self, id), runsAgents()),
-    /* A report named to a parent is one it may read and was not handed yet (`subSpaceReports.ts`, #688, #666). */
-    reports: (project, space, since, exact, to) =>
-      subSpaceReports(
-        w.messages(project),
-        exact ? { exact: space } : { within: space },
-        since,
-        to ? parentReader(to.self, to.space, w.entries(project)) : undefined,
-        to ? (id) => w.shown(project, to.self, id) : undefined,
-        runsAgents(),
-      ),
-    toldParent: (project, row, to) => toldParent(w.messages(project), row, parentReader(to.self, to.space, w.entries(project))),
+    /* A watch for a report ends with no wake when the report's own delivery tells the parent (`subSpaceReports.ts`). */
+    reported: (project, space, since, to) => reportedTo(w.messages(project), space, since, to ? parentReader(to.self, to.space, w.entries(project)) : null, runsAgents()),
+    toldParent: (project, who, since, to) => toldParent(w.messages(project), who, since, parentReader(to.self, to.space, w.entries(project))),
     /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */
     say: (project, to, body) => {
       const row = (start: string) => w.starts.get(Number(start))

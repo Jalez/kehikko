@@ -320,8 +320,6 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     nameOf: spokenName,
     changed: (project) => wakes.mapChanged(project),
     log: (line) => console.info(line),
-    /* An act of a parent's after a wake: its heartbeat does not back off. */
-    acted: (parent) => deps.watching()?.watcher.acted(parent),
     /* read_orchestration's budget and reports, from held state: the watcher's last look and the kept messages (#689, #688). */
     held: heldReadsOf(() => deps.watching()?.watcher, (project) => deps.watchedMessages(project), () => servicesHere(AGENT_DELIVERY, null, null)),
     /* Its acts, with Take back, and the watcher's lines: ONE host list of the Inbox (`parentActItem`). */
