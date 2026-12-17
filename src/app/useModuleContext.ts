@@ -358,6 +358,8 @@ function useContexts(
      the frames. */
   const trackerAt = tracker.at
   const trackerBusy = tracker.refreshing
+  /* When what the reading holds last changed (protocol 2.185.0): a read that changed nothing leaves it, and no module re-asks. */
+  const trackerChanged = tracker.changedAt
 
   const context = useMemo(
     () =>
@@ -367,7 +369,7 @@ function useContexts(
         passage,
         containers: described,
         dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
+        tracker: { at: trackerAt, refreshing: trackerBusy, ...(trackerChanged !== undefined ? { changedAt: trackerChanged } : {}) },
         content: rewritten,
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,
@@ -382,7 +384,7 @@ function useContexts(
        essays on `pointing` and `described` above. `agent` is held by value
        (`useKehikkoAgent`). */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, rewritten, narrowedTo, codeAt, addressAt, panesAt, spaceBranch, agent],
+    [subject, theme, picked, kehikko, pointing, arranged, marked, trackerAt, trackerBusy, trackerChanged, rewritten, narrowedTo, codeAt, addressAt, panesAt, spaceBranch, agent],
   )
 
   /**
@@ -419,7 +421,7 @@ function useContexts(
         hostPoints: HOST_POINTS,
         placements: open?.placements ?? [],
         dispositions: marks,
-        tracker: { at: trackerAt, refreshing: trackerBusy },
+        tracker: { at: trackerAt, refreshing: trackerBusy, ...(trackerChanged !== undefined ? { changedAt: trackerChanged } : {}) },
         content: rewritten,
         parts: JSON.parse(narrowedTo) as EpicPart[],
         location: codeLocation,

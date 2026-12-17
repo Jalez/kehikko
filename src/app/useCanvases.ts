@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import type { ContentChange } from 'kehikot-module-protocol'
+import type { ContentChange, TrackerSignal } from 'kehikot-module-protocol'
 import type { Canvas, Placement } from '@/shared/canvases.ts'
 import { editCanvas, fetchCanvases, readOpen, reportOpen, watchCanvases, writeOpen, type AddressOrder, type FrameOrder, type JumpOrder, type PressOrder } from '@/host/canvasesClient.ts'
 import type { ArrangeNote } from '@/shared/arrange.ts'
@@ -51,7 +51,7 @@ export interface CanvasInputs {
     noteArranged: (kehikko: number, note: ArrangeNote) => void
     heard: {
       marked: (project: number) => void
-      read: (project: number, signal: { at: string | null; refreshing: boolean }) => void
+      read: (project: number, signal: TrackerSignal) => void
       rewritten: (project: number, changes: ContentChange[]) => void
     }
   }

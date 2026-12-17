@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ContentChange, Disposition } from 'kehikot-module-protocol'
+import type { ContentChange, Disposition, TrackerSignal } from 'kehikot-module-protocol'
 import type { TrackerListing } from '@/shared/trackerSources.ts'
 import type { TrackerState } from '@/shared/projects.ts'
 import { fetchDispositions, fetchTracker, refreshTracker } from '@/host/projectsClient.ts'
@@ -29,7 +29,7 @@ export interface TrackerReading {
   /* The host's stream, for the open project only: what `watchCanvases` calls back with. */
   heard: {
     marked: (project: number) => void
-    read: (project: number, signal: { at: string | null; refreshing: boolean }) => void
+    read: (project: number, signal: TrackerSignal) => void
     rewritten: (project: number, changes: ContentChange[]) => void
   }
 }

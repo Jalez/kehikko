@@ -306,6 +306,8 @@ export class Wakes {
   #listeners = new Set<Woken>()
   /** Which page each stream said it is, for the one kind that is addressed. Absent for a stream that named none. */
   #pages = new Map<Woken, string>()
+  /** Per project: the last `changedAt` told, so a tracker read that changed nothing moves no news. */
+  #trackerChangedAt = new Map<number, string | null>()
 
   /**
    * Start hearing about changed kehikot. Call what comes back to stop.
@@ -547,9 +549,12 @@ export class Wakes {
    * schedule, or a module asking about a ref nobody had read. The page puts it
    * in `context.tracker`, and every module that `reacts` to `tracker` re-asks.
    */
-  trackerChanged(project: number, signal: { at: string | null; refreshing: boolean }): void {
-    /* Only a reading that landed moves the topic: a read that started has nothing new to read yet. */
-    this.#tell({ tracker: project, at: signal.at, refreshing: signal.refreshing }, signal.refreshing ? undefined : this.#moved(project, NEWS_TRACKER))
+  trackerChanged(project: number, signal: { at: string | null; refreshing: boolean; changedAt?: string | null }): void {
+    /* Only a read that landed AND changed the reading (`changedAt`, protocol 2.185.0) moves the topic. */
+    const { at, refreshing, changedAt } = signal
+    const moved = !refreshing && (changedAt === undefined || changedAt !== this.#trackerChangedAt.get(project))
+    if (!refreshing && changedAt !== undefined) this.#trackerChangedAt.set(project, changedAt)
+    this.#tell({ tracker: project, at, refreshing, ...(changedAt !== undefined ? { changedAt } : {}) }, moved ? this.#moved(project, NEWS_TRACKER) : undefined)
   }
 
   /**

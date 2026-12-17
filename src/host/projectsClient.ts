@@ -163,6 +163,8 @@ export async function fetchTracker(project: number, signal?: AbortSignal): Promi
   const read = z
     .object({
       at: z.string().datetime({ offset: true }).nullable(),
+      /* Protocol 2.185.0: when what the reading holds last changed. Dropped, not fatal, when it does not read. */
+      changedAt: z.string().datetime({ offset: true }).nullable().optional().catch(undefined),
       fullAt: z.string().datetime({ offset: true }).nullable().optional(),
       since: z.array(readSinceSchema).max(SINCE_SHOWN).optional(),
       sinceCount: z.number().int().min(0).optional(),

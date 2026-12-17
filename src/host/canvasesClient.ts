@@ -1,6 +1,6 @@
 import type { ConnectionsSetting } from '../shared/connections.ts'
 import { z } from 'zod'
-import { LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
+import { LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation, type TrackerSignal } from 'kehikot-module-protocol'
 import { projectSchema, type Project } from '../shared/projects.ts'
 import { subjectsSchema, type Subjects } from '../shared/subject.ts'
 import { foldNoteIn, type FoldNote } from './folds.ts'
@@ -239,7 +239,7 @@ export interface CanvasWatchers {
    * A project's tracker reading started or landed a read — see
    * `trackerChanged` in `server/page/wake.ts`. The signal comes with the news.
    */
-  read?: (project: number, signal: { at: string | null; refreshing: boolean }) => void,
+  read?: (project: number, signal: TrackerSignal) => void,
   /**
    * Material kept for a project's epics changed — see `contentChanged` in
    * `server/page/wake.ts`. The list comes with the news, held to the protocol's
@@ -505,9 +505,10 @@ function heardCounts(wake: Wake, { wrote, inboxed, marked }: CanvasWatchers): vo
 
 /** A tracker reading moved, and a module's content changed. */
 function heardTracker(wake: Wake, { read, rewritten }: CanvasWatchers): void {
-  const tracked = wake as { tracker?: unknown; at?: unknown; refreshing?: unknown } | null | undefined
+  const tracked = wake as { tracker?: unknown; at?: unknown; refreshing?: unknown; changedAt?: unknown } | null | undefined
   if (whole(tracked?.tracker) && (tracked.at === null || typeof tracked.at === 'string') && typeof tracked.refreshing === 'boolean') {
-    read?.(tracked.tracker, { at: tracked.at, refreshing: tracked.refreshing })
+    const changedAt = tracked.changedAt === null || typeof tracked.changedAt === 'string' ? { changedAt: tracked.changedAt } : {}
+    read?.(tracked.tracker, { at: tracked.at, refreshing: tracked.refreshing, ...changedAt })
   }
   const changed = wake as { content?: unknown; changes?: unknown } | null | undefined
   if (whole(changed?.content)) {

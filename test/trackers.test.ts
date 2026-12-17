@@ -300,7 +300,7 @@ describe('one reading per project', () => {
     await settle()
     expect(told).toEqual([])
     await trackers.refresh(folder, { space: [] }, 'press')
-    expect(told.at(-1)).toEqual({ at: NOW.toISOString(), refreshing: false })
+    expect(told.at(-1)).toEqual({ at: NOW.toISOString(), refreshing: false, changedAt: NOW.toISOString() })
     const second = trackers.get(folder, { refs: ['gh#41'] })
     if ('refused' in second) throw new Error(second.refused)
     expect(trackerReadingResult.safeParse(second).success).toBe(true)
@@ -1231,3 +1231,4 @@ describe('live.get from the shared reading alone', () => {
     expect(trackers.live(folder, 'one')).toBeNull()
   })
 })
+

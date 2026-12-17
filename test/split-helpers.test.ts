@@ -226,6 +226,8 @@ describe('the watch stream\'s news', () => {
     expect(on.inboxed).toHaveBeenCalledWith(6, 2)
     expect(on.marked).toHaveBeenCalledWith(7)
     expect(on.relisted).toHaveBeenCalledTimes(1)
+    heardWake({ tracker: 8, at: 'b', refreshing: false, changedAt: 'a' }, on)
+    expect(on.read).toHaveBeenCalledWith(8, { at: 'b', refreshing: false, changedAt: 'a' })
     expect(on.read).toHaveBeenCalledWith(8, { at: null, refreshing: true })
   })
 
