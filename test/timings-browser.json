@@ -3,6 +3,7 @@
   "files": {
     "behaviour/screens.behaviour.ts": 16140,
     "test/agent-jump.test.ts": 33396,
+    "test/axe-still-browser.test.ts": 7000,
     "test/canvas-tint-page.test.ts": 20304,
     "test/cold-start-page.test.ts": 35652,
     "test/cold-start.test.ts": 31571,

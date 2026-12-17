@@ -1,10 +1,11 @@
 /*
  * axe's contrast is never read mid-transition (`test/ui/invariants.js`, `watchUi`'s `runAxe`).
  *
- * One small page in WebKit and Chromium, with the real axe-core. While the checker waits for it, the page goes from dark to light as a
- * cold page does (`index.html` paints dark until the host's answer says light): the background changes at once, the
- * button's text colour takes 150 ms, as every `Button`'s does. A frame of it is drawn and
- * the main thread is then held past those 150 ms, as a loaded machine holds it.
+ * One small page in WebKit and Chromium, with the real axe-core. While it is watched, the page goes from dark to light
+ * as a cold page does (`index.html` paints dark until the host's answer says light): the background changes at once,
+ * the button's text colour takes 150 ms, as every `Button`'s does. A frame of that is drawn and the main thread is then
+ * held past those 150 ms, as a loaded machine holds it: WebKit's clock then says the transition is over while the
+ * styles are still that frame's.
  *  - the settled page is black on white: nothing is found;
  *  - the same page whose settled text is grey on white: found, so the wait hides nothing.
  * The first is what main's focus-reveal run failed on ("project-a" 2.77:1, "Wide" 1.41:1). Prints "all good" when both
