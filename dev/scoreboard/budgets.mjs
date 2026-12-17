@@ -31,11 +31,12 @@ const BOARD = join(HOST, 'docs', 'scoreboard.md')
 
 export const loadBudgets = (file = BUDGETS) => JSON.parse(readFileSync(file, 'utf8'))
 
-/** Two decimals at most, never rounded to a whole number: a line that says 556>556 says nothing. */
-const exact = (value) => String(Math.round(value * 100) / 100)
-/* Under 1, three decimals: a budget of 0.021 ms said as 0.02 hides its margin. */
+const places = (value, most) => String(Math.round(value * 10 ** most) / 10 ** most)
+/** Two decimals at most, never rounded to a whole number: a line that says 556>556 says nothing. Under 1, four: 0.02>0.02 says nothing either. */
+const exact = (value) => places(value, Math.abs(value) < 1 ? 4 : 2)
+/* Under 1, four decimals: a budget of 0.012 ms said as 0.01 hides its margin. */
 const round = (value) =>
-  value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : Math.abs(value) < 1 ? String(Math.round(value * 1000) / 1000) : String(Math.round(value * 100) / 100)
+  value === null || value === undefined ? '—' : Math.abs(value) >= 100 ? String(Math.round(value)) : Math.abs(value) < 1 ? places(value, 4) : String(Math.round(value * 100) / 100)
 
 /**
  * Each budget of one source judged against what was measured: `{ rows, over }`. A row: the budget, the value and its
@@ -72,7 +73,7 @@ export function overLine({ rows }, base = null, gates = []) {
     const gate = gates.find((one) => one.reading === row.reading)
     const added = typeof was === 'number' ? row.value - was : 0
     /* The small allowance is for 0.01 itself, which a float may hold as 0.00999…. */
-    if (row.exact && added >= row.exact - 1e-6) return `${row.reading} ${exact(row.value)}>${exact(row.max)} (base ${exact(was)}, adds ${exact(added)})`
+    if (row.exact && added >= row.exact - 1e-6) return `${row.reading} ${exact(row.value)}>${exact(row.max)} (base ${exact(was)}, adds ${places(added, 2)})`
     const noise = row.exact ? row.exact : gate ? Math.max(gate.abs ?? 0, (gate.rel ?? 0) * Math.abs(was ?? 0)) : 0
     const said = typeof was !== 'number' ? '' : Math.abs(row.value - was) <= noise ? ' (base same)' : ` (base ${exact(was)})`
     return `${row.reading} ${exact(row.value)}>${exact(row.max)}${said}`

@@ -206,6 +206,11 @@ describe('the one line a pull request shows', () => {
     expect(exact).toEqual([['pageGzipKb', 0.01], ['lazyGzipKb', 0.01]])
   })
 
+  test('a number under 1 is said with the decimals that tell it from its budget', () => {
+    const budgets = list([budget({ source: 'bench', reading: 'statusRepeatMs', max: 0.012 })])
+    expect(overLine(judge(budgets, 'bench', { statusRepeatMs: 0.0121 }), { statusRepeatMs: 0.0104 })).toBe('over: statusRepeatMs 0.0121>0.012 (base 0.0104)')
+  })
+
   test('worse: each reading worse than its base beyond its noise', () => {
     const verdict = gateJudge({ openKehikkoUpMs: 649 }, { openKehikkoUpMs: 1042 }, [{ reading: 'openKehikkoUpMs', abs: 80, rel: 0.15, quality: 'q', unit: 'ms' }])
     expect(worseLine(verdict)).toBe('worse: openKehikkoUpMs 649→1042')
