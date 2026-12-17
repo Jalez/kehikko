@@ -14,7 +14,7 @@ feature(
     world: screens,
   },
   ({ outline }) => {
-    outline('Going to a space with the space picker shows its own kehikko', PLACES, ({ path, name, space, kehikko }) => [
+    outline('Going to a space with the space picker shows its own kehikko', { covers: ['UC-SPACE-2', 'UC-KEH-1'] }, PLACES, ({ path, name, space, kehikko }) => [
       given<Screens>(`the project’s spaces are ${STARTING_TREE}`, (w) => makeStartingTree(w.agent, w.host.project)),
       and<Screens>('Root uses the kehikko "Overview"', async (w) => {
         await w.person.newKehikko('Overview')

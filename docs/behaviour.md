@@ -18,6 +18,7 @@ storage check) and keeps this file up to date.
 Feature: Agents and modules
   Every agent module reaches Kehikot through the same door, so what one agent can do, any can. A module I uninstalled is gone until I install it again.
 
+  @UC-AGENT-2
   Scenario: A conversation outside any project can send a message once it names its place
     Given a conversation that Kehikot does not know, in no project
     When it sends a message to the project
@@ -26,12 +27,14 @@ Feature: Agents and modules
     Then the message is sent
     And it can read the message back
 
+  @UC-AGENT-3
   Scenario: Adopting is a skill any agent conversation can use
     When an agent module installs Kehikot’s adopt skill
     Then the skill says how to read what no space holds and how to place each item
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
 
+  @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
     Given the module Alpha is installed
     When Alpha is stopped and I uninstall it
@@ -48,6 +51,7 @@ Feature: A space’s sub-spaces are an ordered chain to done
   A space hands work to its sub-spaces whenever it belongs to one; its own conversation plans, splits, hands out, reviews and integrates. The sub-spaces are best an ordered chain: each follows the one before, and the chain is done when its last link is.
   An agent places a new sub-space in the chain as it makes it (follows), and I keep or take back that link. Its conversation is told which sub-space is next up, and which are linked to no sibling — a suggestion, never forced.
 
+  @UC-SPACE-3
   Scenario Outline: An agent places a new sub-space after the one it follows
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation for <space> splits its work into Design, then Build following it
@@ -59,6 +63,7 @@ Feature: A space’s sub-spaces are an ordered chain to done
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-3
   Scenario Outline: Its conversation is told which sub-space is next up
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation for <space> splits its work into Design, then Build following it
@@ -70,6 +75,7 @@ Feature: A space’s sub-spaces are an ordered chain to done
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-3
   Scenario Outline: A sub-space linked to no sibling is said, with where it would fit
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation for <space> splits its work into Design, then Build following it
@@ -92,6 +98,7 @@ Feature: Deleting a space can be undone
   Deleting a space marks it deleted: it leaves the tree and the picker and waits under Deleted, with everything filed under it kept, until I restore it with one press.
   Only I delete a space for good. An agent asks first and is told what is filed under it.
 
+  @UC-SPACE-1
   Scenario Outline: Deleting a space first says what is filed under it, and changes nothing
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent asks to delete <space> without confirming
@@ -103,6 +110,7 @@ Feature: Deleting a space can be undone
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: A deleted space leaves the tree and waits under Deleted
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent deletes <space>, the person having said so
@@ -114,6 +122,7 @@ Feature: Deleting a space can be undone
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: I restore a deleted space with one press, back where it was with what was under it
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And <space> uses its own kehikko
@@ -128,6 +137,7 @@ Feature: Deleting a space can be undone
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario: A deleted space whose parent is gone comes back under Root
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent deletes Auth › Login › Errors, and then Auth › Login
@@ -135,6 +145,7 @@ Feature: Deleting a space can be undone
     Then Errors is directly under Root
     And Login is still under Deleted
 
+  @UC-SPACE-1
   Scenario: Only my own page restores a deleted space or deletes it for good
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent deletes Billing, the person having said so
@@ -151,6 +162,7 @@ Feature: Deleting a space can be undone
 Feature: A space knows its parent and its sub-spaces
   A child space reports to its parent space and works through it with me. So every space’s conversation is told its parent, if it has one, and its sub-spaces, if it has any — at every depth.
 
+  @UC-AGENT-1
   Scenario Outline: A conversation is told its place as its space’s path, Root as Root
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation is for <space> and asks where it is
@@ -162,6 +174,7 @@ Feature: A space knows its parent and its sub-spaces
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-AGENT-1
   Scenario Outline: A conversation in a space is told its parent space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation is for <space> and asks where it is
@@ -173,6 +186,7 @@ Feature: A space knows its parent and its sub-spaces
       | Auth                  | Root                                    |
       | Auth › Login › Errors | Auth › Login                            |
 
+  @UC-AGENT-1
   Scenario Outline: A conversation in a space is told its sub-spaces
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When a conversation is for <space> and asks where it is
@@ -193,6 +207,7 @@ Feature: A space knows its parent and its sub-spaces
 Feature: The Inbox remembers what I did with it
   The Inbox is one record of what modules need, are doing and have said. What I have seen stays seen and what I dismissed stays away — across restarts, and when a module says the same thing again.
 
+  @UC-INBOX-1
   Scenario: A finished item I have seen stays seen after a restart
     Given the module Alpha told the Inbox "Pick a colour" (needs me) and "Tests pass" (done)
     When I see "Tests pass"
@@ -201,6 +216,7 @@ Feature: The Inbox remembers what I did with it
     Then "Tests pass" is still seen
     And "Pick a colour" still needs me
 
+  @UC-INBOX-1
   Scenario: An item I dismiss leaves at once and stays away after a restart
     Given the module Alpha told the Inbox "Pick a colour" (needs me) and "Tests pass" (done)
     When I dismiss "Pick a colour"
@@ -219,6 +235,7 @@ Feature: One space, one kehikko
   Each space shows one kehikko, its own. I can change which kehikko a space uses; the change is per space and remembered.
   A kehikko is only an arrangement. What a module holds in a space belongs to the space, so changing the kehikko loses nothing.
 
+  @UC-KEH-1
   Scenario Outline: I change which kehikko a space uses, and it stays after a restart
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And the project has a kehikko "Review"
@@ -233,6 +250,7 @@ Feature: One space, one kehikko
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-KEH-1
   Scenario: Only I change which kehikko a space uses
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And the project has a kehikko "Review"
@@ -240,6 +258,7 @@ Feature: One space, one kehikko
     Then it is refused
     And Billing still uses its own kehikko
 
+  @UC-KEH-1
   Scenario Outline: A module keeps how I set it up in a space when the space changes kehikko
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And the project has a kehikko "Review"
@@ -263,6 +282,7 @@ Feature: One space, one kehikko
 Feature: Going from space to space
   The space picker takes me to any space, at any depth, and Root. Going into a space shows that space’s own kehikko.
 
+  @UC-SPACE-2 @UC-KEH-1
   Scenario Outline: Going to a space with the space picker shows its own kehikko
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Root uses the kehikko "Overview"
@@ -287,6 +307,7 @@ Feature: Spaces at every depth
   A project holds a tree of spaces to any depth, and every space works the same however deep it is.
   The root space holds all of a project’s spaces and is called Root. It is the one exception: it is the project’s own, so it is not renamed, moved or deleted.
 
+  @UC-SPACE-1
   Scenario Outline: I can make a space inside any space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent makes a space "Notes" in <space>
@@ -298,6 +319,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-KEH-1
   Scenario Outline: A new space uses its parent’s kehikko unless one is chosen
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And I count the project’s kehikot
@@ -311,6 +333,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-KEH-1
   Scenario Outline: A new space asked to have a new empty kehikko gets one named after it
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent makes a space "Notes" in <space> with kehikko: {}
@@ -322,6 +345,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-KEH-1
   Scenario Outline: Whoever makes a space chooses its kehikko
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And the project has a kehikko "Review"
@@ -335,6 +359,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: I can rename a space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent renames <space> to "Renamed"
@@ -345,6 +370,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario: Root is called Root, and is not renamed, moved or deleted
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent asks for its place at the project itself
@@ -353,6 +379,7 @@ Feature: Spaces at every depth
     Then each is refused
     And the spaces are still Auth › Login › Errors and Billing › Invoices › Overdue
 
+  @UC-SPACE-1
   Scenario Outline: I can move a space under any space, or up to Root
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent moves Billing › Invoices under <space>
@@ -366,6 +393,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1 @UC-KEH-1
   Scenario Outline: A space that moves takes its kehikko and its modules with it
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Billing › Invoices uses the kehikko "Ledger"
@@ -380,6 +408,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: A space cannot move into itself
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent tries to move <space> into itself
@@ -391,6 +420,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: A new space says what it provides, in at most 10 words
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent makes a space "Notes" in <space> without a summary, and then with one of 11 words
@@ -404,6 +434,7 @@ Feature: Spaces at every depth
       | Auth                  |
       | Auth › Login › Errors |
 
+  @UC-SPACE-1
   Scenario Outline: Anyone can change what a space says it provides
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent describes <space> as "Does its part now"
@@ -423,6 +454,7 @@ Feature: Spaces at every depth
 Feature: I start and stop a space running its sub-spaces from its header
   A space with sub-spaces has one control in its header: Start sub-spaces while it is not running them, Stop while it is. There is no separate line saying it runs them, and what it did in them is in my Inbox, each with Take back.
 
+  @UC-SPACE-3
   Scenario Outline: Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And <space> has a sub-space Next, in one chain with its other sub-spaces

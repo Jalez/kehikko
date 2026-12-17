@@ -28,7 +28,7 @@ export function specFiles(): string[] {
 }
 
 /** Every feature the specs declare, read without running anything. */
-async function collect(): Promise<DeclaredFeature[]> {
+export async function collect(): Promise<DeclaredFeature[]> {
   process.env.BEHAVIOUR_COLLECT = '1'
   const { declared } = await import('../behaviour/registry.ts')
   for (const file of specFiles()) await import(join(HOST, file))
@@ -63,7 +63,7 @@ export function render(features: readonly DeclaredFeature[]): string {
     out.push(`## ${feature.name}`, '', `\`${feature.file}\` — ${TIER_WORDS[tier]}.`, '', '```gherkin', `Feature: ${feature.name}`)
     for (const line of feature.about) out.push(`  ${line}`)
     for (const scenario of feature.scenarios) {
-      out.push('', `  ${scenario.examples ? 'Scenario Outline' : 'Scenario'}: ${scenario.name}`)
+      out.push('', `  ${scenario.covers.map((id) => `@${id}`).join(' ')}`, `  ${scenario.examples ? 'Scenario Outline' : 'Scenario'}: ${scenario.name}`)
       for (const step of scenario.steps) out.push(`    ${step.keyword} ${step.text}`)
       if (scenario.examples) {
         const { columns, rows } = scenario.examples

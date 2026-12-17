@@ -13,7 +13,7 @@ feature(
     world: kehikot,
   },
   ({ scenario }) => {
-    scenario('A conversation outside any project can send a message once it names its place', [
+    scenario('A conversation outside any project can send a message once it names its place', { covers: ['UC-AGENT-2'] }, [
       given<Kehikot>('a conversation that Kehikot does not know, in no project', (w) => w.agent.connect()),
       when<Kehikot>('it sends a message to the project', async (w) => {
         w.kept.set('first', await w.agent.call('send_message', { body: 'Who owns the login page?', to: { project: true } }))
@@ -35,7 +35,7 @@ feature(
       }),
     ])
 
-    scenario('Adopting is a skill any agent conversation can use', [
+    scenario('Adopting is a skill any agent conversation can use', { covers: ['UC-AGENT-3'] }, [
       when<Kehikot>('an agent module installs Kehikot’s adopt skill', async (w) => {
         w.kept.set('skill', await w.agent.skill('kehikko-spaces'))
       }),
@@ -54,7 +54,7 @@ feature(
       }),
     ])
 
-    scenario('A module I uninstalled stays uninstalled after a restart', [
+    scenario('A module I uninstalled stays uninstalled after a restart', { covers: ['UC-MOD-5'] }, [
       given<Kehikot>('the module Alpha is installed', async (w) => {
         await w.host.addModule('kehikot.alpha', 'Alpha')
         expect(await w.person.modules()).toContain('kehikot.alpha')
