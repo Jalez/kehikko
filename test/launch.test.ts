@@ -3,8 +3,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { answered, ASK_LONGEST_MS, gone, nextAsk, RUN_SCRIPT, start, startable } from '../server/modules/launch.ts'
+import { allocatorEnv } from '../server/modules/allocatorEnv.ts'
+import { answered, ASK_LONGEST_MS, gone, moduleEnv, nextAsk, RUN_SCRIPT, start, startable, type Runnable } from '../server/modules/launch.ts'
 import { idleGcEnv } from '../server/modules/idleGc.ts'
+import { spawnModuleHost } from '../server/supervisor/shared.ts'
 import type { Registration } from '../server/modules/registrations.ts'
 
 /**
@@ -307,5 +309,19 @@ describe('Bun’s idle clock in a module the host starts', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'modules', 'launch.ts'), 'utf8')
     expect(source.indexOf('...idleGcEnv()')).toBeGreaterThan(-1)
     expect(source.indexOf('...idleGcEnv()')).toBeLessThan(source.indexOf('...(run.env ?? {}),'))
+  })
+})
+
+describe('the allocator thread', () => {
+  test('off in the module host, unless this host was given a value of its own; nothing else inherits the variable', async () => {
+    expect(allocatorEnv(undefined)).toEqual({ MIMALLOC_SCAVENGER: '0' })
+    expect(allocatorEnv('1')).toEqual({ MIMALLOC_SCAVENGER: '1' })
+    expect(process.env.MIMALLOC_SCAVENGER).toBeUndefined()
+    expect(moduleEnv({ id: 'kehikot.x', script: '/bin/sh', dir: tmpdir(), port: null } as unknown as Runnable, 'token')).not.toHaveProperty('MIMALLOC_SCAVENGER')
+    const started = spawnModuleHost({ id: 'kehikot.module-host', script: '/bin/sh', args: ['-c', 'echo "scavenger=$MIMALLOC_SCAVENGER"'], dir: tmpdir(), port: null } as unknown as Runnable, () => {})
+    if (!started.ok) throw new Error(started.why)
+    let said = ''
+    for await (const chunk of started.input) said += String(chunk)
+    expect(said.trim()).toBe(`scavenger=${allocatorEnv().MIMALLOC_SCAVENGER}`)
   })
 })
