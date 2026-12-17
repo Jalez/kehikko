@@ -119,6 +119,7 @@ import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
+import { DECISIONS_MODULE, PlanDecisions } from './agents/planDecisions.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
@@ -544,6 +545,7 @@ const stepNews = new StepNews((root, source, epic) => {
   void contents.announce(root, source, epic)
   /* `spaces.states` says the loose steps' turns too (protocol 2.138.0). */
   spacesNews.moved(root, null)
+  planDecisions.look(root)
 }, Date.now)
 /**
  * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
@@ -608,6 +610,12 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
+/* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
+const planDecisions = new PlanDecisions(
+  { db, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) },
+  (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  (project, items) => wakes.inboxChanged(project, inbox.report(project, DECISIONS_MODULE, 'Kehikot', items, { origin: 'host' }).rev),
+)
 
 /**
  * The `.kehikot/` of every project a screen is standing in, watched for the
@@ -1971,6 +1979,8 @@ wakes.listen((news) => {
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
+/* Each project's once, a moment apart, after the start's own reads. */
+listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => planDecisions.look(one.path)), 5_000 + at * 500).unref?.())
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
