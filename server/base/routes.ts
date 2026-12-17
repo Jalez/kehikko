@@ -103,3 +103,6 @@ export function pageOnlyPaths(...tables: readonly RouteTable[]): string[] {
   for (const table of tables) for (const spec of Object.values(table)) if (spec.pageOnly) paths.add(spec.path)
   return [...paths]
 }
+
+/** Two desks as one: the second is asked what the first does not answer. */
+export const inTurn = (first: Desk, second: Desk): Desk => ({ route: async (request, url) => (await first.route(request, url)) ?? second.route(request, url) })
