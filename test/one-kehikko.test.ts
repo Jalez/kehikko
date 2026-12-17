@@ -65,7 +65,8 @@ describe('the rule', () => {
     expect(calls).toContain('this.deps.kehikkoAt(ask.project, null, ask.space)')
     /* The adoption's and the service calls' deps, in the agents' wiring. */
     const server = readFileSync(join(import.meta.dir, '..', 'server', 'agentsWiring.ts'), 'utf8')
-    expect(server.match(/kehikkoAt: \(project, key, space\) => kehikkoOf\(listCanvases\(db\), project, key, keyOf\(space \?\? \[\]\), spaceKehikot\.all\(\)\)/g)?.length).toBe(2)
+    expect(server).toContain('const kehikkoAt = kehikkoAtIn(db, () => spaceKehikot.all(), deps.openKehikot)')
+    expect(server.match(/^    kehikkoAt,$/gm)?.length).toBe(2)
   })
 })
 

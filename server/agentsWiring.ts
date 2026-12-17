@@ -91,6 +91,8 @@ export interface AgentsWiringDeps
   restingAgents: () => { module: string; name: string }[]
   /** The agent modules placed on one kehikko (`agentModulesOfCanvas` in `server.ts`). */
   agentModulesOfCanvas: (canvas: Canvas) => string[]
+  /** The kehikot the person's pages have open, by id (`openness.every()` in `server.ts`). */
+  openKehikot: () => readonly number[]
   /** The modules that provide a service, by project and kehikko (`servicesHere` in `server.ts`), made further down. */
   servicesHere: (service: string, root: string | null, kehikko: string | null) => ReturnType<typeof providersOf>
   /** The place desk, the messages desk and the spaces' map, made further down in `server.ts`. */
@@ -186,7 +188,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     })
   }
   /** Which kehikko a start is about (`kehikkoAtIn`): the one named, else the space's own. */
-  const kehikkoAt = kehikkoAtIn(db, () => spaceKehikot.all())
+  const kehikkoAt = kehikkoAtIn(db, () => spaceKehikot.all(), deps.openKehikot)
   const adoption = new Adoption({
     db,
     notices: trackerNotices,

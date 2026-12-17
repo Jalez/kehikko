@@ -33,7 +33,9 @@ class TwoKehikot implements World {
   readonly kehikot = new Map<string, Canvas>()
   readonly kept = new Map<string, unknown>()
   readonly messages: AgentMessages
-  readonly kehikkoAt = kehikkoAtIn(this.db, () => this.spaces.all())
+  /** The kehikot my page has open, by id (`Openness.every`). */
+  shown: number[] = []
+  readonly kehikkoAt = kehikkoAtIn(this.db, () => this.spaces.all(), () => this.shown)
   readonly deps: TaskAgentDeps
 
   constructor() {
@@ -86,6 +88,11 @@ class TwoKehikot implements World {
     return this.startOn(this.kehikkoAt(this.project, null, space)?.key ?? null)
   }
 
+  /** Where an item adopted into a space while I am on a kehikko places its conversations (`Adoption.adopt`). */
+  adoptOn(space: string[], kehikko: string): string | null {
+    return this.kehikkoAt(this.project, null, space, this.key(kehikko))?.name ?? null
+  }
+
   reader(module: string, kehikko: string): Reader {
     return { module, session: `${module}@${kehikko}`, epic: 'auth', parts: [], kehikko: this.key(kehikko), space: ['auth'] }
   }
@@ -110,6 +117,10 @@ feature(
     world: async () => new TwoKehikot(),
   },
   ({ scenario }) => {
+    const chosen = and<TwoKehikot>('Alpha is Build’s primary agent, and Beta is Review’s', (w) => {
+      w.choose('Build', ALPHA)
+      w.choose('Review', BETA)
+    })
     const two = given<TwoKehikot>('a project with the kehikot Build and Review, each with the agents Alpha and Beta on it', (w) => {
       w.kehikko('Build')
       w.kehikko('Review')
@@ -121,10 +132,7 @@ feature(
 
     scenario('Each start and each piece of news goes to its own kehikko’s primary agent', { covers: ['UC-AGENT-4'] }, [
       two,
-      and<TwoKehikot>('Alpha is Build’s primary agent, and Beta is Review’s', (w) => {
-        w.choose('Build', ALPHA)
-        w.choose('Review', BETA)
-      }),
+      chosen,
       spaces,
       then<TwoKehikot>('a start I press on Build goes to Alpha, and one on Review to Beta', (w) => {
         expect(w.pressStart('Build')).toBe('Alpha')
@@ -161,6 +169,35 @@ feature(
       }),
       and<TwoKehikot>('a start on Build still goes to Alpha', (w) => {
         expect(w.pressStart('Build')).toBe('Alpha')
+      }),
+    ])
+
+    scenario('Work in a space no kehikko is remembered for goes to the primary of the kehikko I have open', { covers: ['UC-AGENT-4'] }, [
+      two,
+      chosen,
+      and<TwoKehikot>('no space has a kehikko of its own yet, and my page has Review open', (w) => {
+        w.shown = [w.kehikot.get('Review')!.id]
+      }),
+      then<TwoKehikot>('work started in Auth goes to Beta, Review’s primary, not to the project’s first kehikko’s', (w) => {
+        expect(w.startIn(['auth'])).toBe('Beta')
+      }),
+    ])
+
+    scenario('An item I adopt while on a kehikko brings its conversations to that kehikko', { covers: ['UC-AGENT-4', 'UC-TRACK-1'] }, [
+      two,
+      and<TwoKehikot>('no space has a kehikko of its own yet', () => {}),
+      when<TwoKehikot>('I adopt an item into Auth while I am on Review', (w) => {
+        w.kept.set('placed', w.adoptOn(['auth'], 'Review'))
+      }),
+      then<TwoKehikot>('its conversations are placed on Review, not on the project’s first kehikko', (w) => {
+        expect(w.kept.get('placed')).toBe('Review')
+      }),
+      when<TwoKehikot>('Auth uses Build, and I adopt another while on Review', (w) => {
+        w.spaces.remember(w.project, 'auth', w.key('Build'))
+        w.kept.set('placed', w.adoptOn(['auth'], 'Review'))
+      }),
+      then<TwoKehikot>('they are placed on Build, the kehikko Auth shows', (w) => {
+        expect(w.kept.get('placed')).toBe('Build')
       }),
     ])
   },

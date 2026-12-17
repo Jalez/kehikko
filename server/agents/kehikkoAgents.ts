@@ -15,12 +15,18 @@ import type { TaskAgentDeps } from './taskAgent.ts'
  */
 
 /**
- * Which kehikko work is about: the one a key names; with none, the kehikko of `space` (one space has one kehikko),
- * else the project's first (`kehikkoOf`).
+ * Which kehikko work is about: the one a key names; with none, the kehikko of `space` (one space has one kehikko);
+ * with no space up to the root remembering one, `prefer` (the kehikko the asker is on) when given, else the one the
+ * person's page has open (`shown`, the kehikko ids pages say they show: `Openness.every`) — never the project's first
+ * ahead of what the person sees; else the project's first (`kehikkoOf`).
  */
-export function kehikkoAtIn(db: Database, memory: () => Remembered) {
-  return (project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null =>
-    kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), memory())
+export function kehikkoAtIn(db: Database, memory: () => Remembered, shown: () => readonly number[] = () => []) {
+  return (project: number, key: string | null, space?: readonly string[], prefer?: string | null): { id: number; key: string; name: string } | null => {
+    const canvases = listCanvases(db)
+    const ids = prefer ? [] : shown()
+    const keys = prefer ? [prefer] : canvases.flatMap((one) => (ids.includes(one.id) && one.key ? [one.key] : []))
+    return kehikkoOf(canvases, project, key, keyOf(space ?? []), memory(), keys)
+  }
 }
 
 /** The agent modules placed on that kehikko, in order, its name, and ITS primary (Kehikko settings), as `taskAgentOn` reads them. */
