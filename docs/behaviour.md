@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-32 behaviours, 72 tests. `bun run verify` runs them (with the type check, the unit tests and the
+34 behaviours, 74 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -272,6 +272,31 @@ Feature: One space, one kehikko
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## Updating a module from a private repository
+
+`behaviour/private-modules.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: Updating a module from a private repository
+  A module I can read on GitHub updates like any other, with the login my own GitHub CLI has.
+  Every step also checks that the login goes to GitHub alone, and is never logged or kept.
+
+  @UC-MOD-4
+  Scenario: A private module’s update is downloaded at once, with my own login
+    Given the module Sample 1.0.0 is installed from a private repository
+    And Sample 1.1.0 is published there, with its download
+    When Kehikot looks for updates
+    Then Sample is 1.1.0
+
+  @UC-MOD-4
+  Scenario: With no login it does not wait for a download it cannot see
+    Given the module Sample 1.0.0 is installed from a private repository
+    And Sample 1.1.0 is published there, with its download
+    And my GitHub CLI is not logged in
+    When Kehikot looks for updates
+    Then it goes on to install 1.1.0 from its source, with no wait
 ```
 
 ## Going from space to space

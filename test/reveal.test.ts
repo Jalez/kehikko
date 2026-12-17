@@ -103,6 +103,38 @@ describe('no flicker loop', () => {
   })
 })
 
+describe('the pointer is in one place', () => {
+  test('a container that was never told the pointer left its rows hides when it leaves the page', () => {
+    const { reveals } = counted()
+    reveals.hold('a', 'chrome', true)
+    jest.advanceTimersByTime(REVEAL_ENTER_MS)
+    /* The cover over the page went, and the page is under the pointer: no leave of the rows is said. */
+    reveals.hold('a', 'frame', true)
+    reveals.hold('a', 'frame', false)
+    jest.advanceTimersByTime(REVEAL_LEAVE_MS)
+    expect(reveals.revealed('a')).toBe(false)
+  })
+
+  test('the keyboard in the container holds it whatever the pointer does', () => {
+    const { reveals } = counted()
+    reveals.hold('a', 'focus', true)
+    reveals.hold('a', 'chrome', true)
+    reveals.hold('a', 'frame', true)
+    reveals.hold('a', 'frame', false)
+    jest.advanceTimersByTime(5000)
+    expect(reveals.revealed('a')).toBe(true)
+  })
+
+  test('the same hold said again on every move does not start the wait over', () => {
+    const { reveals } = counted()
+    for (let n = 0; n < 4; n += 1) {
+      reveals.hold('a', 'chrome', true)
+      jest.advanceTimersByTime(REVEAL_ENTER_MS / 4)
+    }
+    expect(reveals.revealed('a')).toBe(true)
+  })
+})
+
 describe('focus', () => {
   test('focus within the container holds the reveal while the pointer is gone, and focus moving inside keeps it', () => {
     const { reveals } = counted()

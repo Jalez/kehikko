@@ -70,11 +70,17 @@ export class Reveals {
     this.#longMs = longMs
   }
 
-  /** One source took hold of a container, or let it go. */
+  /**
+   * One source took hold of a container, or let it go. The pointer is over the page or over the container's own
+   * rows, never both: taking hold by one lets the other go, since Chromium does not always say it left (`revealHandlers`).
+   */
   hold(id: string, source: RevealSource, on: boolean): void {
     const sources = this.#held.get(id) ?? new Set<RevealSource>()
+    /* Said again on every move from one part to the next: nothing new, and no wait started over. */
+    if (on === sources.has(source)) return
     if (on) sources.add(source)
     else sources.delete(source)
+    if (on && source !== 'focus') sources.delete(source === 'frame' ? 'chrome' : 'frame')
     if (sources.size) this.#held.set(id, sources)
     else this.#held.delete(id)
     this.#decide(id)
@@ -201,11 +207,16 @@ export function useRevealed(reveals: Reveals | null, id: string, mode: ShowRows 
  * The handlers that make an element a source for one container: pointer in and
  * out, and — for the container's own header and footer — focus in and out.
  * `focusout` to an element still inside the same element keeps the hold.
+ *
+ * In is `pointerover` and not `pointerenter`: React makes its enter from the `pointerout` of where the pointer was,
+ * and when a page is replaced under a pointer at rest (its module's address moved, or it started again) Chromium
+ * sends none — only the `pointerover` of what is there now, as from its parent. The container then hid its rows and
+ * kept them hidden until the pointer had left it and come back.
  */
 export function revealHandlers(reveals: Reveals | null, id: string, source: RevealSource) {
   if (!reveals) return {}
   return {
-    onPointerEnter: () => reveals.hold(id, source, true),
+    onPointerOver: () => reveals.hold(id, source, true),
     onPointerLeave: () => reveals.hold(id, source, false),
   }
 }
