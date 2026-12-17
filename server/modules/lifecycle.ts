@@ -579,6 +579,16 @@ export function lifecycleOf(silent: boolean, doing: Doing, now: number): Lifecyc
  */
 export const THEIRS_TO_RESTART_MS = 8_000
 
+/**
+ * How often, and for how long, the host goes on asking for a module somebody else was running once
+ * `THEIRS_TO_RESTART_MS` has passed and it could not start the module itself. Left to the watch, a
+ * module that came back was said to be away for up to `WATCH_EVERY_MS` more (measured: 29.6 s). A
+ * refused connection on this computer costs next to nothing, and it ends: after five minutes nobody
+ * is in the middle of a restart, and the watch asks as before.
+ */
+export const AWAY_ASK_EVERY_MS = 3_000
+export const AWAY_ASKED_FOR_MS = 5 * 60_000
+
 /** Said on a container whose module somebody else was running, for `THEIRS_TO_RESTART_MS` after it went. */
 export function theirsLine(name: string, at: string): string {
   return (

@@ -13,7 +13,6 @@ import {
   MIN_RUN_MS,
   silentSaid,
   STARTING_FOR_MS,
-  THEIRS_TO_RESTART_MS,
   toStart,
   toStop, GRACE_MS,
   toWarm,
@@ -35,6 +34,7 @@ import type { Place } from '../modules/updatePlaces.ts'
 import type { Processes } from './processes.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
+import { TheirReturns } from './theirReturns.ts'
 import { WatchRounds } from './watchRound.ts'
 
 /** How long after the open kehikko is up the timeline is written, and when it is written anyway. */
@@ -155,12 +155,12 @@ export class Supervisor<V extends Seen = Seen> {
   readonly #every: (ms: number, why: string, work: () => Promise<void>) => void
   readonly #log: (line: string) => void
   readonly #logs: NonNullable<SupervisorDeps['logs']>
-  readonly #answersAt: (url: string) => Promise<boolean>
   readonly #probe: (url: string) => Promise<{ reached: boolean; stamp: string | null }>
   readonly #tethers: TetherHold
   /** One watch at a time. A slow port must not have two rounds asking about it. */
   #watching = false
   readonly #rounds: WatchRounds
+  readonly #returns: TheirReturns
 
   constructor(deps: SupervisorDeps<V>) {
     this.#deps = deps
@@ -169,39 +169,25 @@ export class Supervisor<V extends Seen = Seen> {
     this.#every = deps.every ?? ((ms, why, work) => void setInterval(() => void because(why, work), ms).unref())
     this.#log = deps.log ?? ((line) => console.log(line))
     this.#logs = deps.logs ?? { file: (id) => logFile(id), tail: (file) => tail(file), trim: (file) => void trim(file), installing }
-    this.#answersAt = deps.answersAt ?? ((url) => fetchManifest(url).then((got) => (got.ok ? true : got.reached), () => false))
     this.#probe = deps.probe ?? ((url) => probe(url))
     this.#tethers = (deps.tethers ?? ((dropped) => new Tethers(dropped)))((id, quick) => this.#dropped(id, quick))
+    this.#returns = new TheirReturns({
+      theirs: deps.states.theirs,
+      registered: deps.registered,
+      answersAt: deps.answersAt ?? ((url) => fetchManifest(url).then((got) => (got.ok ? true : got.reached), () => false)),
+      sweep: deps.sweep,
+      govern: (presences) => this.govern(presences),
+      /* Never from no reading: `standings` forgets every module it is not given. */
+      standingOf: async (id) => {
+        const seen = await deps.seen()
+        return seen ? this.standings(seen.presences, this.#now()).find((one) => one.id === id) : undefined
+      },
+      ask: (one) => this.watch([one], new Set([one.id])),
+      told: () => deps.wakes.registryChanged(),
+      now: this.#now,
+      after: this.#after,
+    })
     this.#rounds = new WatchRounds(this.#now, (id) => deps.nursery.holds(id) || this.#tethers.live?.(id) === true)
-  }
-
-  /**
-   * Ask once a second whether a module that somebody else was running has come
-   * back, and when it has — or when its time is up — look properly, decide, and
-   * tell the pages. After the time is up the deciding is the ordinary rule: a
-   * module an open kehikko has, that nothing answers for, is started.
-   */
-  #theirReturn(id: string): void {
-    const { theirs } = this.#deps.states
-    const again = async () => {
-      const went = theirs.get(id)
-      if (went === undefined) return
-      const registration = this.#deps.registered.get(id)
-      const back = registration ? await this.#answersAt(registration.url) : false
-      if (registration && !back && this.#now() - went < THEIRS_TO_RESTART_MS) {
-        this.#after(1_000, () => void again())
-        return
-      }
-      theirs.delete(id)
-      try {
-        const view = await this.#deps.sweep()
-        this.govern(view.presences)
-      } catch {
-        /* Nothing found out; the watch asks within half a minute. */
-      }
-      this.#deps.wakes.registryChanged()
-    }
-    this.#after(1_000, () => void because('is the module back', again))
   }
 
   /** What the host is doing to one module, for `lifecycleOf`. */
@@ -538,7 +524,7 @@ export class Supervisor<V extends Seen = Seen> {
       answeredBy.delete(id)
       if (was !== 'theirs' || theirs.has(id) || inHand.has(id) || working.has(id)) continue
       theirs.set(id, now)
-      this.#theirReturn(id)
+      this.#returns.went(id)
     }
   }
 

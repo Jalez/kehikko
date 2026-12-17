@@ -9,6 +9,8 @@ import {
   GRACE_MS,
   STARTING_FOR_MS,
   THEIRS_TO_RESTART_MS,
+  AWAY_ASKED_FOR_MS,
+  AWAY_ASK_EVERY_MS,
   WATCH_EVERY_MS,
   WATCH_PUSHED_EVERY_MS,
 } from '../server/modules/lifecycle.ts'
@@ -395,6 +397,39 @@ describe("somebody else's module", () => {
     expect(w.states.theirs.has(ID)).toBe(false)
     expect(w.spawned).toHaveLength(1)
     expect(w.wakes.length).toBeGreaterThan(0)
+  })
+
+  test('one the host may not start is found within AWAY_ASK_EVERY_MS of answering again, not at the next watch', async () => {
+    const w = world({ overrides: { startable: () => ({ ok: false, why: 'no script' }) as never } })
+    await theirsWent(w)
+    await w.advance(THEIRS_TO_RESTART_MS + 5_000)
+    expect(w.spawned).toHaveLength(0)
+    const told = w.wakes.length
+    await w.advance(AWAY_ASK_EVERY_MS * 3)
+    /* Still away: nothing to tell. */
+    expect(w.wakes).toHaveLength(told)
+    w.setReached(true)
+    await w.advance(AWAY_ASK_EVERY_MS)
+    expect(w.said.at(-1)).toContain(`${ID} is answering again`)
+    expect(w.wakes).toHaveLength(told + 1)
+    /* Back: the asking ends at its next turn, with nothing more told. */
+    await w.advance(AWAY_ASK_EVERY_MS)
+    expect(w.wakes).toHaveLength(told + 1)
+    expect(w.timers).toHaveLength(0)
+  })
+
+  test('one that stays away, or that nothing needs any more, is left to the watch', async () => {
+    const away = world({ overrides: { startable: () => ({ ok: false, why: 'no script' }) as never } })
+    await theirsWent(away)
+    await away.advance(THEIRS_TO_RESTART_MS + AWAY_ASKED_FOR_MS + AWAY_ASK_EVERY_MS)
+    expect(away.timers).toHaveLength(0)
+    const left = world({ overrides: { startable: () => ({ ok: false, why: 'no script' }) as never } })
+    await theirsWent(left)
+    await left.advance(THEIRS_TO_RESTART_MS + 1_000)
+    expect(left.timers).toHaveLength(1)
+    left.setNeeded([])
+    await left.advance(AWAY_ASK_EVERY_MS)
+    expect(left.timers).toHaveLength(0)
   })
 
   test('a module of ours that was busy is told answering again when it answers, without a press', async () => {

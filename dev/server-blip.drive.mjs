@@ -6,11 +6,9 @@
  *
  *  1. a blip: Alpha's server is killed and started again 2 s later, as a module restarts. The page never says
  *     `down` and never draws the sentence, and its reads come back by themselves;
- *  2. an outage: Alpha's server is away 14 s, and is said as one: by the page's cover sentence, or by the host where
- *     it took the page away. KNOWN today: the host says "Loading Alpha…" (or nothing) for the whole outage; it is
- *     printed, and fails the run only with STRICT_OUTAGE=1, until the host says it;
- *  3. and it comes back by itself: Alpha's server is started again and, with nothing pressed, the page is `up`, the
- *     sentence gone and its reads answered again within 20 s.
+ *  2. an outage: Alpha's server is away 20 s, watched all of it. It is said as one within 13 s, by the page's cover
+ *     sentence or by the host's notice, and for as long as it lasts;
+ *  3. and it comes back by itself: with nothing pressed, the page reads its server again within 5 s of it answering.
  *
  * With CHECK=1 any of these failing fails the run. Browser tests run on bee only (`dev/bee-browser-tests.sh`).
  *
@@ -46,8 +44,8 @@ async function look(page) {
   /* What the host shows in Alpha's container when Alpha's page is not there to say anything. */
   const host = await page
     .evaluate(() => {
-      const items = [...document.querySelectorAll('.react-grid-item')]
-      const alpha = items.find((one) => one.querySelector('[data-frame="kehikot.alpha"]') || /\bAlpha\b/.test(one.textContent ?? ''))
+      /* By the module's id: the words in the container, its name among them, change while the module is away. */
+      const alpha = document.querySelector('[data-body="kehikot.alpha"]')?.closest('.react-grid-item')
       return (alpha?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
     })
     .catch(() => '')
@@ -86,6 +84,30 @@ async function until(page, test, ms) {
   }
 }
 
+/** An outage is held this long; said by the page or the host by `SAID_WITHIN_MS` of it. The page rides out 10 s by design. */
+const OUTAGE_MS = 20_000
+const SAID_WITHIN_MS = 13_000
+/** From the module's server answering again to its page reading it again. */
+const BACK_WITHIN_MS = 5_000
+
+/** Whether what a person sees says the module is away: the page's own sentence, or the host's notice. */
+const saysAway = (now) => now.cover === SERVER_DOWN || /not (running|answering)|stopped answering/i.test(now.host)
+
+/** Look every 200 ms for `ms`, or until `done`; each change in what a person sees, with when it came. The last look is always there. */
+async function watch(page, ms, done = () => false) {
+  const began = Date.now()
+  const seen = []
+  for (;;) {
+    const now = { ...(await look(page)), at: Date.now() - began }
+    const key = (one) => `${one.standing}|${one.cover}|${one.host}`
+    const ended = done(now) || now.at >= ms
+    if (!seen.length || key(seen.at(-1)) !== key(now) || ended) seen.push(now)
+    if (ended) return seen
+    await sleep(200)
+  }
+}
+const told = (one) => `${(one.at / 1000).toFixed(1).padStart(5)} s  page: ${one.standing}${one.cover ? ` "${one.cover}"` : ''}  host: "${one.host}"`
+
 try {
   const url = await bootHost('server-blip', { standin: (id) => (id === 'kehikot.alpha' ? { STANDIN_COVER: '1' } : {}) })
   for (const [engine, kind] of [['webkit', pw.webkit], ['chromium', pw.chromium]]) {
@@ -108,26 +130,22 @@ try {
       check(!blip.standings.includes('down') && blip.covers.length === 0, `${engine}: a 2 s restart is ridden out — never down, no sentence (seen: ${blip.standings.join(', ')}${blip.covers.length ? `; said "${blip.covers.join('", "')}"` : ''})`)
       check(reads(blip.served).born !== first, `${engine}: its reads come back by themselves after the blip (answered by the new process: ${reads(blip.served).born !== first})`)
 
-      /* 2. An outage: away 14 s, said. */
+      /* 2. An outage: away the whole of `OUTAGE_MS`, watched all of it, and said as one by `SAID_WITHIN_MS`. */
       const second = reads(blip.served).born
       start = await stopModule('Alpha')
-      /* Said by the page (its cover's sentence) or, where the host has taken the page away, by the host in its place. */
-      const down = await until(page, (now) => now.standing === 'down' || (now.standing === 'none' && now.host.length > 0), 14_000)
-      const said = down.standing === 'down' ? down.cover : down.host
-      const saidDown = (down.standing === 'down' && down.cover === SERVER_DOWN) || (down.standing === 'none' && down.host.length > 0 && !/Loading/.test(down.host))
-      const line = `${engine}: a 14 s outage is said as one: ${down.standing === 'down' ? 'by the page' : 'by the host'}: "${said}"`
-      /* KNOWN: where the host takes the page away, it says "Loading <module>…" for the whole outage, or nothing
-         (reported, for the host). Only STRICT_OUTAGE=1 fails on it until it says the module is not answering. */
-      if (saidDown || process.env.STRICT_OUTAGE === '1') check(saidDown, line)
-      else results.push(`KNOWN ${line}`)
+      const away = await watch(page, OUTAGE_MS)
+      const said = away.find((one) => saysAway(one))
+      const last = away.at(-1)
+      check(said !== undefined && said.at <= SAID_WITHIN_MS && saysAway(last), `${engine}: an outage is said within ${SAID_WITHIN_MS / 1000} s, and for as long as it lasts (${said ? `said at ${(said.at / 1000).toFixed(1)} s` : 'never said'})`)
+      results.push(...away.map((one) => `       ${engine} away ${told(one)}`))
 
-      /* 3. Back by itself, with nothing pressed. */
+      /* 3. Back by itself, with nothing pressed, within `BACK_WITHIN_MS` of its server answering. */
       await start()
-      const restarted = Date.now()
-      const fresh = (now) => reads(now.served).born !== null && reads(now.served).born !== second
-      const back = await until(page, (now) => now.standing === 'up' && now.cover === '' && fresh(now), 60_000)
-      const took = ((Date.now() - restarted) / 1000).toFixed(1)
-      check(back.standing === 'up' && back.cover === '' && fresh(back), `${engine}: back by itself, nothing pressed, ${took} s after its server answered again: ${back.standing}${back.standing === 'none' ? ` (the host shows "${back.host}")` : ''}`)
+      const fresh = (now) => now.standing === 'up' && now.cover === '' && reads(now.served).born !== null && reads(now.served).born !== second
+      const back = await watch(page, 60_000, fresh)
+      const end = back.at(-1)
+      check(fresh(end) && end.at <= BACK_WITHIN_MS, `${engine}: back by itself, nothing pressed, within ${BACK_WITHIN_MS / 1000} s of its server answering (${fresh(end) ? `${(end.at / 1000).toFixed(1)} s` : 'not in 60 s'})`)
+      results.push(...back.map((one) => `       ${engine} back ${told(one)}`))
     } finally {
       await browser.close()
     }
@@ -142,4 +160,4 @@ for (const line of results) console.log(line)
 if (failures.length) {
   console.log(`\n${failures.length} failure(s):\n  ${failures.join('\n  ')}`)
   if (process.env.CHECK === '1') process.exit(1)
-} else console.log('\na blip is ridden out and the page comes back by itself, in WebKit and Chromium')
+} else console.log('\na blip is ridden out, an outage is said, and the page comes back by itself, in WebKit and Chromium')
