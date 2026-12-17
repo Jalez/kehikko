@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LIMITS, trackerImageResult, trackerShotsOpenResult, trackerShotsResult, type TrackerRow } from 'kehikot-module-protocol'
 
 import { answerCall } from '../server/answers/answers.ts'
+import { callDesk, type CallRouteDeps } from '../server/answers/callRoutes.ts'
 import { picturesIn } from '../server/trackers/shotArchive.ts'
 import { Shots, runOf, type ShotsOptions } from '../server/trackers/shots.ts'
 import { zipOf, type ZipEntry } from './fixtures/zip.ts'
@@ -247,6 +249,25 @@ describe('opening one', () => {
 })
 
 describe('the door', () => {
+  /* The host's server closes a request that says nothing for `idleTimeout` (30 s); a download may take longer. */
+  test('a download, and only that, is let wait past the idle limit of the host’s server', async () => {
+    const declined = async () => ({ outcome: 'declined', why: 'none' })
+    const db = new Database(':memory:')
+    db.run('create table projects (id integer, path text)')
+    db.run("insert into projects values (1, '/p')")
+    const waited: Request[] = []
+    const trackers = { shots: { list: declined, open: declined, one: declined } }
+    const desk = callDesk({ db, callers: new Set(['kehikot.x']), sweep: async () => {}, declared: () => true, trackers, patient: (one: Request) => void waited.push(one) } as unknown as CallRouteDeps)
+    const call = async (module: string, method: string, params: unknown) => {
+      const request = new Request('http://127.0.0.1/host/call', { method: 'POST', body: JSON.stringify({ module, method, params, project: 1 }) })
+      const answer = (await (await desk.route(request, new URL(request.url)))!.json()) as { ok: boolean }
+      return [answer.ok, waited.splice(0).includes(request)]
+    }
+    expect(await call('kehikot.x', 'tracker.shotsOpen', { ...at, archive: '9', most: 5 })).toEqual([true, true])
+    expect(await call('kehikot.x', 'tracker.shots', at)).toEqual([true, false])
+    expect(await call('kehikot.stranger', 'tracker.shotsOpen', { ...at, archive: '9', most: 5 })).toEqual([false, false])
+  })
+
   const deps = (more: Record<string, unknown> = {}) => ({ knownModule: () => true, root: '/p', ...more }) as never
   test('answers the three through the reading, and only for a module that declared trackers:read', async () => {
     const { shots } = make()
