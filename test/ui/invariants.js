@@ -795,9 +795,27 @@ export function watchUi(win, send) {
     }
   }
 
-  const check = () => {
+  /* The last time the window changed size: a grid lays out again for a new size a few frames later, and a check that
+     reads in between sees the containers still at the old size (fill-to-bottom's twelve columns, drawn 747 px tall in a
+     460 px canvas right after 1280×823 became 1280×520). */
+  let resizedAt = 0
+  win.addEventListener?.('resize', () => {
+    resizedAt = Date.now()
+  })
+  const fitsCheck = (list) => list.some((one) => one.rule === 'kehikko-fits')
+  /* kehikko-fits is judged where the layout comes to rest: a container found outside the canvas is measured again every
+     100 ms, for at most 2 s. Laid out to fit by then, nothing is said. Still outside, it is said, and never skipped — and
+     when the window was still changing size, the finding says the layout did not settle. */
+  const check = async () => {
     try {
-      tell(checkUi(doc, { layout: true }))
+      const began = Date.now()
+      let found = checkUi(doc, { layout: true })
+      for (let waited = 0; waited < 2000 && fitsCheck(found); waited += 100) {
+        await wait(100)
+        found = checkUi(doc, { layout: true })
+      }
+      const unsettled = resizedAt > 0 && began - resizedAt < 2000
+      tell(unsettled ? found.map((one) => (one.rule === 'kehikko-fits' ? { ...one, detail: `${one.detail}; did not settle within 2 s of the window changing size` } : one)) : found)
     } catch (error) {
       tell([violation('checker', 'document', String(error))])
     }
@@ -856,7 +874,7 @@ export function watchUi(win, send) {
     pending.add(was)
     queue = queue.then(async () => {
       await settle()
-      check()
+      await check()
       const found = []
       /* focus-not-lost: after pressing a control, focus is somewhere, not on the body. Focus handed to a module's frame
          lands there later than the DOM settles (the frame's window is focused across processes, and a menu's close
@@ -904,7 +922,7 @@ export function watchUi(win, send) {
 
   const first = async () => {
     await settle()
-    check()
+    await check()
     await runAxe()
   }
   queue = queue.then(first)
@@ -914,7 +932,7 @@ export function watchUi(win, send) {
     async flush() {
       await queue
       await settle()
-      check()
+      await check()
       return all.slice()
     },
     found: () => all.slice(),

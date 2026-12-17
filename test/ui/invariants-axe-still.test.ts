@@ -114,3 +114,38 @@ test('once the cover is gone, the container’s contrast is judged again', async
   const found = await covered(false).flush()
   expect(found.filter((one) => one.rule === 'axe:color-contrast')).toHaveLength(2)
 })
+
+/*
+ * kehikko-fits is judged where the layout comes to rest: right after the window changes size the grid lays out again a
+ * few frames later, and a check in between reads the old size. A container outside the canvas is measured again for
+ * at most 2 s; one that never comes inside is said, and never skipped.
+ */
+function canvas(relaysOutAfterMs: number | null) {
+  const win = new Window({ url: 'http://localhost/' })
+  win.document.body.innerHTML = '<main data-canvas><div class="react-grid-layout"><div class="react-grid-item"><div data-module="a">A</div></div></div></main>'
+  const doc = win.document
+  const box = (el: unknown, left: number, top: number, right: number, bottom: number) => {
+    const rect = { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top }
+    Object.assign(el as object, { getBoundingClientRect: () => rect, getClientRects: () => [rect] })
+  }
+  const main = doc.querySelector('main')
+  box(main, 0, 32, 1280, 492)
+  Object.defineProperties(main, { clientWidth: { value: 1280 }, clientHeight: { value: 460 }, clientLeft: { value: 0 }, clientTop: { value: 0 } })
+  /* Still at the height of the window it had before (a 763 px canvas). */
+  box(doc.querySelector('[data-module="a"]'), 8, 40, 106, 787)
+  const watched = watchUi(win as unknown as Parameters<typeof watchUi>[0], () => {})
+  win.dispatchEvent(new win.Event('resize'))
+  if (relaysOutAfterMs !== null) setTimeout(() => box(doc.querySelector('[data-module="a"]'), 8, 40, 106, 484), relaysOutAfterMs)
+  return watched
+}
+const fits = async (watched: { flush(): Promise<{ rule: string; detail: string }[]> }) => (await watched.flush()).filter((one) => one.rule === 'kehikko-fits')
+
+test('a grid that lays out again for the new window size within 2 s is judged where it lands, and fits', async () => {
+  expect(await fits(canvas(300))).toEqual([])
+})
+
+test('a grid that never lays out again fails, and says it did not settle', async () => {
+  const found = await fits(canvas(null))
+  expect(found).toHaveLength(1)
+  expect(found[0]?.detail).toContain('did not settle')
+}, 15000)
