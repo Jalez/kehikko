@@ -4,6 +4,7 @@ import type { Entry } from '../../../src/shared/inbox.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { tokenUsedAt, type Here } from '../../messages/doorPlaces.ts'
+import { toolSeen } from '../../messages/toolReports.ts'
 import type { Project } from '../../projects/projects.ts'
 import { readSpaceLinks, stackedOf } from '../../projects/spaceLinks.ts'
 import { eachStateNode, readSpaceStates } from '../../projects/spaceStates.ts'
@@ -170,7 +171,7 @@ export async function runsOf(
     const over = look?.state === 'finished' || look?.state === 'failed'
     if (!over && blockedOf(entries, row)) out.set(row.id, { ...look, state: 'waits', waits: 'permission' })
     /* Said to work: when anything was last heard of it, for its quiet (#965, `quietRuns.ts`). */
-    else if (look?.state === 'working') out.set(row.id, { ...look, heard: heardOf(row, row.token && w.db ? safeUsed(w.db, row.token) : null, entries) })
+    else if (look?.state === 'working') out.set(row.id, { ...look, ...heardOf(row, row.token && w.db ? { used: safeUsed(w.db, row.token), tool: toolSeen(w.db, row.token) } : null, entries) })
   }
   return out
 }

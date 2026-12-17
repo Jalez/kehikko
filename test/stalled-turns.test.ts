@@ -8,7 +8,7 @@ import type { ActivityItem, SpaceNode } from 'kehikot-module-protocol'
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { budgetOf } from '../server/agents/orchestrator/budget.ts'
 import { parentConversationOf } from '../server/agents/orchestrator/orchestration.ts'
-import { QUIET_SAYS, RUN_QUIET_MS } from '../server/agents/orchestrator/quietRuns.ts'
+import { QUIET_SAYS, RUN_IN_CALL_MS, RUN_QUIET_MS } from '../server/agents/orchestrator/quietRuns.ts'
 import { stalledNow } from '../server/agents/orchestrator/restartRefusal.ts'
 import { ParentStore, type ParentRow } from '../server/agents/orchestrator/store.ts'
 import { OrchestratorWatcher, type Looked } from '../server/agents/orchestrator/watch.ts'
@@ -16,6 +16,7 @@ import { runsOf } from '../server/agents/orchestrator/wiring.ts'
 import { AgentMessages, type Sender } from '../server/messages/agentMessages.ts'
 import { tellUnshown, unshownSaid, UNSHOWN_TELL_MS } from '../server/messages/decisionAnswers.ts'
 import { ensureDoorPlaces, issue, touchToken } from '../server/messages/doorPlaces.ts'
+import { toolsAnswer } from '../server/messages/toolReports.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
@@ -203,6 +204,51 @@ describe('a run said to work that goes quiet (#965)', () => {
   })
 })
 
+/** The run's module says when it last made a tool call, as `sessions.tools` hands it on. */
+const reported = (phase: 'pre' | 'post', at = now, module = AGENT) => toolsAnswer(db, module, { reports: [{ token: TOKEN, at, phase }] }, now)
+
+describe('a run whose module says when it last made a tool call (protocol 2.192.0)', () => {
+  test('inside one long call it is at work past RUN_QUIET_MS, and stalled only after RUN_IN_CALL_MS', async () => {
+    const start = hungRun()
+    expect(reported('pre')).toEqual({ ok: true, data: { unknown: [] } })
+    now += RUN_IN_CALL_MS - 60_000
+    await look()
+    expect(watcher.stalled(project.id, start)).toBe(false)
+    expect(counted()).toBe(1)
+    expect(stalledTold()).toHaveLength(0)
+    now += 2 * 60_000
+    await look()
+    expect(watcher.stalled(project.id, start)).toBe(true)
+    expect(stalledTold()).toHaveLength(1)
+    expect(items()[0]!.label).toBe(QUIET_SAYS.label('Fix the login form', true))
+
+    /* The call ended after all: working again. */
+    reported('post')
+    await look()
+    expect(watcher.stalled(project.id, start)).toBe(false)
+    expect(items()).toHaveLength(0)
+  })
+
+  test('between calls, a use of its token that is no tool call does not hide that it stopped', async () => {
+    const start = hungRun()
+    now += 60_000
+    reported('post')
+    now += RUN_QUIET_MS
+    touchToken(db, TOKEN, now)
+    await look()
+    expect(watcher.stalled(project.id, start)).toBe(true)
+  })
+
+  test('a report from a module that did not issue the token is not kept, and one from a clock ahead is held to ours', async () => {
+    const start = hungRun()
+    expect(reported('pre', now, 'stand.other')).toEqual({ ok: true, data: { unknown: [TOKEN] } })
+    reported('post', now + 24 * 60 * 60_000)
+    now += RUN_QUIET_MS + 60_000
+    await look()
+    expect(watcher.stalled(project.id, start)).toBe(true)
+  })
+})
+
 describe('a message to a quiet session (#965)', () => {
   const sender: Sender = { module: 'stand.root', session: 'c-root', name: 'Root', epic: null, parts: [], kehikko: null }
   const hung = { module: AGENT, session: 'c-hung' }
@@ -260,5 +306,10 @@ describe('a message to a quiet session (#965)', () => {
     expect(unshownSaid({ shown: false, heard: sentAt - 5 * 60_000 }, now - sentAt, now)).toContain('has made no tool call since 11:55Z')
     expect(unshownSaid({ shown: false }, UNSHOWN_TELL_MS - 1, now)).toBeNull()
     expect(unshownSaid({ shown: true }, UNSHOWN_TELL_MS * 2, now)).toBeNull()
+    /* Where its module says when it last made a tool call, that is what is said. */
+    const said = (phase: 'pre' | 'post', at: number) => unshownSaid({ shown: false, heard: now, tool: { phase, at } }, now - sentAt, now)
+    expect(said('post', sentAt - 10 * 60_000)).toContain('has made no tool call since 11:50Z')
+    expect(said('pre', sentAt - 10 * 60_000)).toContain('was running a tool call when last heard of, at 11:50Z')
+    expect(said('post', sentAt + 10 * 60_000)).toContain('has made a tool call since, the last at 12:10Z')
   })
 })
