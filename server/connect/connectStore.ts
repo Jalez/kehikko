@@ -175,6 +175,13 @@ export class ConnectStore {
         last_at integer not null,
         primary key (app, kind)
       );
+      -- The apps an agent connected that the person has not answered for yet (madeByAgents.ts).
+      create table if not exists connect_made (
+        app  text primary key references connect_apps(id) on delete cascade,
+        by   text not null,
+        file text not null,
+        at   integer not null
+      );
     `)
     this.routes = new RouteRows(db)
     this.#carrySwitch()
@@ -213,6 +220,21 @@ export class ConnectStore {
     })()
   }
 
+  /** An agent connected this app, its key written to `file` (a path in its project). */
+  noteMade(app: string, by: string, file: string): void {
+    this.#db.query('insert or replace into connect_made (app, by, file, at) values (?, ?, ?, ?)').run(app, by, file, this.#clock())
+  }
+
+  /** The apps agents connected that the person has not answered for. */
+  made(): { app: string; by: string; file: string; at: number }[] {
+    return this.#db.query<{ app: string; by: string; file: string; at: number }, []>('select * from connect_made order by at desc').all()
+  }
+
+  /** The person kept it. */
+  endMade(app: string): void {
+    this.#db.query('delete from connect_made where app = ?').run(app)
+  }
+
   /** A start this app's event asked for, kept to hold the limits. */
   started(project: number, app: string, item: string): void {
     this.#db.query('insert into connect_starts (project, app, item, at) values (?, ?, ?, ?)').run(project, app, item, this.#clock())
@@ -231,7 +253,7 @@ export class ConnectStore {
 
   /** The app gone, with its events and its items; its token stops working at once. */
   revoke(id: string): boolean {
-    for (const table of ['items', 'events', 'starts', 'kinds', 'routes']) this.#db.query(`delete from connect_${table} where app = ?`).run(id)
+    for (const table of ['items', 'events', 'starts', 'kinds', 'routes', 'made']) this.#db.query(`delete from connect_${table} where app = ?`).run(id)
     return this.#db.query('delete from connect_apps where id = ?').run(id).changes > 0
   }
 

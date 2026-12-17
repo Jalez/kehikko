@@ -233,6 +233,9 @@ export const CONNECT_SAYS = {
   startedLately: 'one was started for it within the hour.',
   overHour: (count: number, of: number) => `${count} of ${of} starts this hour are used (this project’s limits for space runs).`,
   overAtWork: (count: number, of: number) => `${count} of ${of} started conversations are at work (this project’s limits for space runs).`,
+  made: (app: string) => `${app} was connected by an agent`,
+  madeDetail: (by: string, file: string) => `${by} connected it; its key is in ${file}.`,
+  madeAsk: (app: string, by: string, file: string) => `${by} connected ${app} to Kehikot and wrote its key to ${file}. Keep it? Revoke stops its key at once.`,
   tokenOnce: 'Copy it now: Kehikot keeps only its fingerprint and will not show it again.',
 } as const
 
