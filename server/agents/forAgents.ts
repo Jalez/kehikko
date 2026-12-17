@@ -65,6 +65,11 @@ export async function assembleForAgents(root: string = ROOT, base: string = froz
 
 let embedded: string | null = null
 
+/** Called once, by the compiled binary's entry, before `server.ts` loads. */
+export function embedForAgents(text: string): void {
+  embedded = text
+}
+
 /** The text this host runs with: what it was built with, else assembled here, else the frozen sections alone. */
 export async function hostNotes(root: string = ROOT): Promise<string> {
   if (embedded !== null) return embedded
