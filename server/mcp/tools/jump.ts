@@ -28,19 +28,18 @@ export const jump = doorTool({
       + 'they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go '
       + '(another project with the same calm switch), on the page on screen; with no Kehikot page open nothing '
       + 'moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than '
-      + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
-      + 'walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or '
+      + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto); the '
+      + 'answer names those that follow. Name the space with space: its path of ids or '
       + 'one id; [] or "/" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
       + 'Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that '
       + 'exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko ("Jumped here '
-      + 'by an agent") with Go back, which restores exactly where the person was — project, kehikko, space and '
-      + 'step; tell the person where you took them and that Go back undoes it. A jump to where the person already '
-      + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does '
-      + 'not follow the jump; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
+      + 'by an agent") with Go back, which restores exactly where the person was; '
+      + 'tell them where you took them and that Go back undoes it. A jump to where the person already '
+      + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s place (my_place) does '
+      + 'not follow; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
       + 'instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set. inbox: { module, id } instead '
-      + 'goes to the conversation whose question or permission prompt that line is, or opens the person’s Inbox at one of '
-      + 'Kehikot’s own lines that waits for their press (Move it, Clear them) — when they asked: only they answer or press it. '
-      + 'A space opens on one of its conversations; to go to the one that waits for them, use inbox.',
+      + 'goes to the conversation that asks or is at a permission prompt (a space may open on another of its '
+      + 'conversations), or opens their Inbox at a Kehikot line that waits for their press — when they asked; only they answer or press.',
     annotations: {
       title: 'Jump the view',
       /* It changes what the person sees, never any material. */

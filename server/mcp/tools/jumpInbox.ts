@@ -23,10 +23,9 @@ export const INBOX_JUMP_PROPERTY = {
   inbox: {
     type: 'object',
     description:
-      'An Inbox line that waits for the person. A conversation’s question or permission prompt (its module and id, as read_inbox names them): '
-      + 'goes to that conversation, at the question, as Go to it does — use it, not space, to take them to a run that waits for them. Or one of Kehikot’s own lines that waits for their press — { module, id } as move_to_tree, propose_clearing '
-      + 'or read_inbox name it (e.g. { module: "kehikko.tree", id: "move-to-tree" }). Opens their Inbox at that line with its '
-      + 'buttons lit; only they press them. Not with the other targets.',
+      'An Inbox line that waits for the person, by { module, id } as read_inbox, move_to_tree or propose_clearing name it. A conversation’s '
+      + 'question or permission prompt: goes there, as Go to it does. One of Kehikot’s own lines (e.g. { module: "kehikko.tree", '
+      + 'id: "move-to-tree" }): opens their Inbox at it, buttons lit. Not with the other targets.',
     properties: { module: { type: 'string' }, id: { type: 'string' } },
     required: ['module', 'id'],
   },
