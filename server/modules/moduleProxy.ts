@@ -78,7 +78,7 @@ export { forwardHeaders }
  * until it is forwarded. A request is forwarded once and never again. One the old process may
  * have received (the forward began, and the connection dropped) is answered with an error and not
  * sent to the new process, because a tool call must not run twice. At most `HOLD_MOST` requests
- * are held per module, and each held one is logged with how long it waited.
+ * are held per module, whether the module answers yet is asked once per poll for all of them (`#lookAgain`), and each held one is logged with how long it waited.
  *
  * The doors the protocol serves are stateless JSON-RPC over POST: they issue no session id, so a
  * new process takes the next request of a conversation the old one began. A module that does keep
@@ -106,7 +106,7 @@ export { forwardHeaders }
  *    refused because one later look was slow: the request is forwarded, and the answer's start
  *    token is checked as every answer's is.
  *  - Otherwise a request at the door that found the module slow is held like one during a
- *    restart (the same `HOLD_MS`, `HOLD_MOST` and log line), and the module is asked again with
+ *    restart (the same `HOLD_MS` and log line, at most `SLOW_MOST`), and the module is asked again with
  *    all the time that is left. It is forwarded the moment the module answers as itself; refused
  *    in the words of what it found when the module turns out to be down or someone else; and
  *    answered "still waiting for" the module when `HOLD_MS` passes. Never dropped without a word,
@@ -153,8 +153,16 @@ export const HOLD_MS = 45_000
 /** How often a held request looks again whether the module answers. */
 export const HOLD_POLL_MS = 250
 
-/** The most requests held for one module at once. One more is answered at once that it is restarting. */
-export const HOLD_MOST = 32
+/**
+ * The most requests held for one module at once while the host brings it up. One more is answered at once that it is
+ * restarting, which an agent's client counts as a failed connection, and it gives the door up after five: with 32, 69
+ * sessions reconnecting after a restart were told so about 400 times (#801). Below 128, the connections macOS lets wait
+ * on a listener before it resets the rest: the held ones are all sent at the moment the module answers.
+ */
+export const HOLD_MOST = 120
+
+/** The same for a module that is slow: each of those waits on a question of its own to it (`identify`). */
+export const SLOW_MOST = 32
 
 /** Messages held for a socket whose other side has not opened yet. More, and the socket is closed. */
 export const SOCKET_QUEUE_MOST = 256
@@ -354,6 +362,30 @@ export class ModuleProxy {
     return { ok: true, target, real }
   }
 
+  /** The last look at each module being brought up, by its key: when it ended (`Infinity` while it runs), and what it found. */
+  readonly #looks = new Map<string, { at: number; reached: Promise<Reached> }>()
+
+  /**
+   * `#reach`, asked afresh of a module the host is bringing up, at most once per poll however many requests wait for it:
+   * every agent session's door calls wait at once after a restart, and a question for each of them, every poll, held the
+   * host's event loop (#801).
+   */
+  async #lookAgain(route: ModuleRoute): Promise<Reached> {
+    const key = keyOf({ id: route.id, ...(route.version ? { version: route.version } : {}) })
+    const last = this.#looks.get(key)
+    let reached = last?.reached
+    if (!last || this.#now() - last.at >= (this.#deps.pollMs ?? HOLD_POLL_MS)) {
+      this.forget(route.id)
+      reached = this.#reach(route)
+      const look = { at: Infinity, reached }
+      this.#looks.set(key, look)
+      void reached.finally(() => (look.at = this.#now())).catch(() => {})
+    }
+    const found = await reached!
+    /* A refusal's body is read once: each request has its own. */
+    return found.ok ? found : { ...found, response: found.response.clone() }
+  }
+
   /**
    * Who answers at a module's origin: this module, or not. Kept for `KEEP_MS` per origin and token.
    * Never throws.
@@ -444,8 +476,7 @@ export class ModuleProxy {
     const work = wakesModule(route, request.method)
     /* What was found a moment ago may be the process that is going: while the host brings the
        module up, the door asks afresh, so a request is held rather than sent to the old one. */
-    if (work && this.#deps.starting?.(route.id)) this.forget(route.id)
-    let reached = await this.#reach(route)
+    let reached = work && this.#deps.starting?.(route.id) ? await this.#lookAgain(route) : await this.#reach(route)
     if (!reached.ok && !reached.slow && work && !this.#deps.starting?.(route.id)) {
       /* Nothing answers and nothing is bringing it up: one the host stopped is started for this
          request (and held below until it answers); one the person stopped is refused in words.
@@ -564,9 +595,10 @@ export class ModuleProxy {
     const wasStarting = starting()
     if (!wasStarting && !first.slow) return first
     const held = this.#holding.get(id) ?? 0
-    if (held >= HOLD_MOST) {
+    const most = wasStarting ? HOLD_MOST : SLOW_MOST
+    if (held >= most) {
       const why = wasStarting ? 'is restarting' : 'is busy'
-      return { ok: false, response: refused(503, `${said(route)} ${why}, and ${HOLD_MOST} requests are already waiting for it. Try again in a moment.`) }
+      return { ok: false, response: refused(503, `${said(route)} ${why}, and ${most} requests are already waiting for it. Try again in a moment.`) }
     }
     this.#holding.set(id, held + 1)
     const holdMs = this.#deps.holdMs ?? HOLD_MS
@@ -594,9 +626,9 @@ export class ModuleProxy {
           return { ok: false, response: refused(503, stillWaitingSaid(said(route), origin, holdMs)) }
         }
         if (still) await pause(pollMs, request.signal)
-        this.forget(id)
-        /* A module being brought up is looked at every poll; a slow one is given all the time that is left. */
-        const again = await this.#reach(route, still ? undefined : left, request.signal)
+        /* A module being brought up is looked at every poll, once for every request held for it; a slow one is given all the time that is left. */
+        if (!still) this.forget(id)
+        const again = still ? await this.#lookAgain(route) : await this.#reach(route, left, request.signal)
         if (again.ok) {
           came = `forwarded to ${again.target.origin}`
           return again

@@ -53,7 +53,12 @@ function rpc(method: string, id = 1, signal?: AbortSignal): Request {
 
 function aProxy(state: { target: ProxyTarget | null; starting: boolean }, holdMs = 5_000) {
   const lines: string[] = []
+  const looks = { n: 0 }
   const proxy = new ModuleProxy({
+    direct: (url, init) => {
+      looks.n += 1
+      return fetch(url, init)
+    },
     port: 4170,
     target: () => state.target,
     starting: () => state.starting,
@@ -61,7 +66,7 @@ function aProxy(state: { target: ProxyTarget | null; starting: boolean }, holdMs
     holdMs,
     pollMs: 20,
   })
-  return { proxy, lines }
+  return { proxy, lines, looks }
 }
 
 const route = () => routeOf(null, DOOR)!
@@ -174,11 +179,13 @@ describe('a request at the MCP door while the module restarts', () => {
     const gone = aModule()
     gone.stop()
     const state = { target: { origin: gone.origin, token: null }, starting: true }
-    const { proxy, lines } = aProxy(state, 10_000)
+    const { proxy, lines, looks } = aProxy(state, 10_000)
     const quit = new AbortController()
     const held = Array.from({ length: HOLD_MOST }, (_, n) => proxy.answer(rpc('tools/list', n, quit.signal), route()))
     await Bun.sleep(150)
     expect(proxy.holding(ID)).toBe(HOLD_MOST)
+    /* Whether the module answers yet is asked once per poll for all of them, not once for each (#801). */
+    expect(looks.n).toBeLessThanOrEqual(150 / 20 + 4)
 
     const began = Date.now()
     const over = await proxy.answer(rpc('tools/list', 99), route())

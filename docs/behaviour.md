@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-32 behaviours, 72 tests. `bun run verify` runs them (with the type check, the unit tests and the
+33 behaviours, 73 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -33,6 +33,13 @@ Feature: Agents and modules
     Then the skill says how to read what no space holds and how to place each item
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
+
+  @UC-AGENT-3
+  Scenario: A restart of Kehikot costs no agent conversation its tools
+    Given the module Alpha, which Kehikot starts when an agent uses it and which takes its time to start
+    And fifty agent conversations with the tools of Kehikot and of Alpha
+    When the app restarts, and every conversation reconnects at once
+    Then every conversation has the tools it had, and none waits for me to reconnect it
 
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
