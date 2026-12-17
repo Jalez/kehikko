@@ -945,6 +945,40 @@ async function idleHttp(t0) {
     const pids = { host: after.host.pids[0], ...Object.fromEntries(Object.entries(after.modules).flatMap(([id, one]) => one.pids.map((pid, at) => [at ? `${id}-${at}` : id, pid]))) }
     await trace(pids, Number(process.env.WAKE_TRACE), join(OUT, `wakes-${hostRuns}`)).catch((error) => log(`no wake trace: ${error?.message ?? error}`))
   }
+  if (process.env.SOAK) {
+    const look = (label) => {
+      const now = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
+      const mb = (one) => Math.round((one.rss / 1024) * 10) / 10
+      console.log('SOAK', JSON.stringify({ label, host: mb(now.host), ...Object.fromEntries(Object.entries(now.modules).map(([id, one]) => [id, mb(one)])) }))
+    }
+    const ports = Object.values(registeredPorts(MODULES)).filter(Boolean).map((port) => `http://127.0.0.1:${port}`)
+    const urls = [`${ORIGIN}/host/modules`, `${ORIGIN}/host/canvases`, `${ORIGIN}/host/startup`, `${ORIGIN}/`, ...ports.flatMap((url) => [`${url}${MANIFEST}`, `${url}/`])]
+    console.log('SOAK urls', urls.length)
+    const burst = async () => {
+      let next = 0
+      let ok = 0
+      await Promise.all(Array.from({ length: 16 }, async () => {
+        while (next < 12000) {
+          const url = urls[next++ % urls.length]
+          await fetch(url, { headers: url.startsWith(ORIGIN) ? PAGE_HEADERS : {} }).then(async (answer) => { await answer.arrayBuffer(); if (answer.ok) ok += 1 }).catch(() => {})
+        }
+      }))
+      console.log('SOAK answered ok', ok)
+    }
+    look('rest')
+    await burst()
+    look('burst 1')
+    await sleep(120_000)
+    look('2 min')
+    await burst()
+    look('burst 2')
+    let at = 0
+    for (const min of [1, 5, 15, 30, 60]) {
+      await sleep((min - at) * 60_000)
+      at = min
+      look(`${min} min after`)
+    }
+  }
   const calls = {}
   for (const row of rows) {
     const key = `${row.side} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
