@@ -124,6 +124,7 @@ export async function githubHour(): Promise<Spent> {
       await watches.tick()
       await Promise.all(landings.splice(0))
     }
+    for (const one of projects) trackers.forget(one.root)
     db.close()
     return spent
   } finally {

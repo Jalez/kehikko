@@ -1,5 +1,3 @@
-import type { Limit } from './githubAccount.ts'
-
 /**
  * When a background read of GitHub may START, so that Kehikot's share of the person's hourly limit lasts the hour
  * instead of going in its first minutes. Pure; `githubAccount.ts` keeps the numbers, `githubRoom.ts`
@@ -30,7 +28,7 @@ export function freeAgainAt(used: number, share: number, window: { reset: number
  * 11:25 and 632 until 11:47 (2026-12-17), and `gh api rate_limit` only ever says one of them. The one with the least
  * left is what holds Kehikot back, until its own window ends.
  */
-export function leastLeft(was: Limit | null, said: Limit, now: number): Limit {
+export function leastLeft<L extends { remaining: number; reset: number | null }>(was: L | null, said: L, now: number): L {
   const another = was?.reset != null && said.reset !== null && was.reset > now && Math.abs(was.reset - said.reset) > 60_000
   return another && was.remaining < said.remaining ? was : said
 }

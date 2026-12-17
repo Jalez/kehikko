@@ -9,6 +9,10 @@ import type { TrackerRow } from 'kehikot-module-protocol'
 import { Trackers, WHOLE_EVERY_MS, rowIdentity, unsettledLines } from '../server/trackers/reading.ts'
 import { remotesNamed, sourceKey } from '../server/trackers/sources.ts'
 import { fixtureTracker, type Fixture } from './trackerFixture.ts'
+import { Database } from 'bun:sqlite'
+import { graphqlCost } from '../dev/scoreboard/githubCost.ts'
+import type { Room } from '../server/git/githubRoom.ts'
+import { probeStore } from '../server/trackers/keptProbes.ts'
 
 /**
  * A scheduled tracker read costs what changed, not the size of the project:
@@ -384,5 +388,132 @@ describe('a ref that stays unread is said in the log (#407)', () => {
       by: 'schedule',
     })
     expect(lines).toEqual([`tracker: !3 is still unread after a schedule read of ${sourceKey(source)} (listed what changed; not asked by name)`])
+  })
+})
+
+const whole = { space: [] as string[] }
+/** One repository, and readers of it in projects of their own. */
+function shared() {
+  const f = fixtureTracker({ tracker: 'github', host: 'github.com', repo: 'acme/widgets', size: 600, now: START })
+  const at = { clock: START }
+  const project = (name: string) => {
+    const root = join(folder, name)
+    mkdirSync(join(root, '.git'), { recursive: true })
+    writeFileSync(join(root, '.git', 'config'), '[remote "origin"]\n')
+    return root
+  }
+  const trackers = (more: Partial<ConstructorParameters<typeof Trackers>[0]> = {}) => new Trackers({ run: (argv, o) => f.run(argv, o), now: () => new Date(at.clock), log: () => {}, ...more })
+  return { f, at, project, trackers }
+}
+
+describe('GitHub: a read asks only what changed, within the share', () => {
+  test('a ref GitHub said does not exist is not asked again on the schedule; Refresh all and naming it alone ask', async () => {
+    const { f, at, project, trackers } = shared()
+    const root = project('one')
+    const reader = trackers()
+    reader.get(root, { refs: ['gh#9001'] }, 'summary', { by: 'agent', own: await reader.own(root) })
+    await reader.refresh(root, whole, 'schedule')
+    expect(graphql(f).some((one) => one.includes('number: 9001'))).toBe(true)
+    f.reset()
+    at.clock += 15 * MIN
+    f.touch(595, new Date(at.clock - MIN).toISOString())
+    await reader.refresh(root, whole, 'schedule')
+    expect(graphql(f).length).toBeGreaterThan(0)
+    expect(graphql(f).some((one) => one.includes('9001'))).toBe(false)
+    f.reset()
+    await reader.refresh(root, whole, 'press')
+    expect(graphql(f).some((one) => one.includes('number: 9001'))).toBe(true)
+  })
+
+  test('two changed: REST names them and one query reads those two, each as its own kind', async () => {
+    const { f, at, project, trackers } = shared()
+    const root = project('one')
+    const reader = trackers()
+    await reader.refresh(root, whole, 'schedule')
+    at.clock += 15 * MIN
+    const moved = new Date(at.clock - MIN).toISOString()
+    f.touch(595, moved, { comments: 99 })
+    f.touch(594, moved, { state: 'closed', closedAt: moved })
+    f.reset()
+    expect((await reader.refresh(root, whole, 'schedule')).outcome).toBe('read')
+    expect(graphql(f)).toHaveLength(1)
+    expect(graphql(f)[0]).toContain('n595: pullRequest(number: 595)')
+    expect(graphql(f)[0]).toContain('n594: issue(number: 594)')
+    expect(graphqlCost(graphql(f)[0]!)).toBeLessThanOrEqual(3)
+    expect(reader.rowsHeld(root).find((row) => row.number === 594)?.state).toBe('closed')
+  })
+
+  test('a second project on the same repository is told from the first one’s read', async () => {
+    const { f, at, project, trackers } = shared()
+    const [one, two] = [project('one'), project('two')]
+    const reader = trackers()
+    for (const root of [one, two]) await reader.refresh(root, whole, 'schedule')
+    at.clock += 15 * MIN
+    const moved = new Date(at.clock - MIN).toISOString()
+    f.touch(594, moved, { state: 'closed', closedAt: moved })
+    await reader.refresh(one, whole, 'schedule')
+    f.reset()
+    await reader.refresh(two, whole, 'schedule')
+    expect(graphql(f)).toEqual([])
+    expect(reader.rowsHeld(two).find((row) => row.number === 594)?.state).toBe('closed')
+  })
+
+  test('with no room a background read waits: no error, one line in the log, read when there is room; a press goes', async () => {
+    const { f, at, project, trackers } = shared()
+    const root = project('one')
+    const log: string[] = []
+    let room: Room = { ok: true }
+    const reader = trackers({ room: () => room, log: (line) => log.push(line) })
+    await reader.refresh(root, whole, 'schedule')
+    room = { ok: false, until: START + 60 * MIN, why: 'Kehikot’s share is used' }
+    at.clock += 5 * MIN
+    const moved = new Date(at.clock - MIN).toISOString()
+    f.touch(594, moved, { state: 'closed', closedAt: moved })
+    f.reset()
+    expect((await reader.refresh(root, whole, 'news')).outcome).toBe('declined')
+    expect((await reader.refresh(root, whole, 'news')).outcome).toBe('declined')
+    expect(f.asked.filter((argv) => argv[0] === 'gh')).toEqual([])
+    expect(log.filter((line) => line.includes('wait'))).toHaveLength(1)
+    const listing = await reader.describe(root)
+    expect(listing.sources.map((one) => one.error)).toEqual([null])
+    expect(listing.paused).toBe('Kehikot’s share is used.')
+    expect((await reader.refresh(root, whole, 'press')).outcome).toBe('read')
+    f.touch(593, new Date(at.clock).toISOString())
+    room = { ok: true }
+    expect((await reader.describe(root)).paused).toBeNull()
+  })
+
+  test('a call held back part way leaves the source as it was', async () => {
+    const { f, at, project, trackers } = shared()
+    const root = project('one')
+    let held = false
+    const why = 'Kehikot’s share of your GitHub GraphQL limit is used until 01:24 PM'
+    const reader = trackers({ run: async (argv, o): Promise<Ran> => (held && argv.includes('graphql') ? { code: null, out: '', err: why, held: true } : f.run(argv, o)) })
+    await reader.refresh(root, whole, 'schedule')
+    const rows = reader.rowsHeld(root).length
+    at.clock += 15 * MIN
+    f.touch(594, new Date(at.clock - MIN).toISOString())
+    held = true
+    expect((await reader.refresh(root, whole, 'schedule')).outcome).toBe('declined')
+    expect((await reader.describe(root)).sources[0]!.error).toBeNull()
+    expect(reader.rowsHeld(root)).toHaveLength(rows)
+    held = false
+    f.reset()
+    await reader.refresh(root, whole, 'schedule')
+    expect(graphql(f)[0]).toContain('n594')
+  })
+
+  test('an ETag of a read the file on disk does not have (a crash) is not believed', () => {
+    const db = new Database(':memory:')
+    probeStore(db).set('/p|github.com|x', 'W/"new"', '2026-12-17T10:30:00.000Z')
+    const asked = (at: string | null) => {
+      const store = probeStore(db)
+      store.loaded('/p', at)
+      return store.get('/p|github.com|x')
+    }
+    expect(asked('2026-12-17T10:00:00.000Z')).toBeUndefined()
+    expect(asked(null)).toBeUndefined()
+    expect(probeStore(db).get('/p|github.com|x')).toBeUndefined()
+    expect(asked('2026-12-17T10:30:00.000Z')).toBe('W/"new"')
   })
 })

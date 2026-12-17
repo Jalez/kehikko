@@ -2,7 +2,7 @@
  * What GitHub charges a GraphQL query, worked out from its text: a point per hundred requests GitHub would make to
  * fill every connection it names to its `first` or `last`, whatever comes back, and one point at least. A connection
  * inside another is asked once per item of the outer one, so the nested ones are what cost. Held to what GitHub said
- * of the host's own queries (`test/github-budget.test.ts`).
+ * of the host's own queries (`test/scoreboard-budgets.test.ts`).
  */
 export function graphqlCost(query: string): number {
   let requests = 0
