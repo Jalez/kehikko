@@ -17,7 +17,7 @@ feature(
     const tree = given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree())
     const review = and<Kehikot>('the project has a kehikko "Review"', (w) => w.person.newKehikko('Review'))
 
-    outline('I change which kehikko a space uses, and it stays after a restart', AT_EVERY_DEPTH, ({ path }) => [
+    outline('I change which kehikko a space uses, and it stays after a restart', { covers: ['UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       review,
       when<Kehikot>('I choose "Review" for <space>', (w) => w.person.useKehikko(path, 'Review')),
@@ -30,7 +30,7 @@ feature(
       }),
     ])
 
-    scenario('Only I change which kehikko a space uses', [
+    scenario('Only I change which kehikko a space uses', { covers: ['UC-KEH-1'] }, [
       tree,
       review,
       when<Kehikot>('a request from anywhere but my page asks for "Review" in Billing', async (w) => {
@@ -46,7 +46,7 @@ feature(
       }),
     ])
 
-    outline('A module keeps how I set it up in a space when the space changes kehikko', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A module keeps how I set it up in a space when the space changes kehikko', { covers: ['UC-KEH-1'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       review,
       and<Kehikot>('the module Alpha is set up in <space> to show only red', async (w) => {

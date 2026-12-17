@@ -18,7 +18,7 @@
 import { describe, test } from 'bun:test'
 
 import { browserTest } from '../test/browser-gate.ts'
-import { declared, type DeclaredFeature, type Tier } from './registry.ts'
+import { declared, type DeclaredFeature, type Tier, type UseCase } from './registry.ts'
 
 export type Keyword = 'Given' | 'When' | 'Then' | 'And' | 'But'
 
@@ -83,11 +83,16 @@ async function play<W extends World>(make: () => Promise<W>, steps: readonly Ste
   if (failed) throw failed
 }
 
+/** What a scenario says about itself: the use cases it covers (`dev/use-cases.ts` holds both ways). */
+export interface About {
+  covers: readonly [UseCase, ...UseCase[]]
+}
+
 export interface FeatureWords<W extends World> {
   /** One behaviour, one test. */
-  scenario(name: string, steps: readonly Step<W>[]): void
+  scenario(name: string, about: About, steps: readonly Step<W>[]): void
   /** One behaviour said for each example; `<column>` in a step's sentence is the example's words. */
-  outline<E extends Example>(name: string, examples: readonly E[], steps: (example: E) => readonly Step<W>[]): void
+  outline<E extends Example>(name: string, about: About, examples: readonly E[], steps: (example: E) => readonly Step<W>[]): void
 }
 
 /**
@@ -109,11 +114,11 @@ export function feature<W extends World>(
     else test(title, run, SCENARIO_MS)
   }
   const words: FeatureWords<W> = {
-    scenario(title, steps) {
-      record.scenarios.push({ feature: name, file, name: title, tier, steps: steps.map(({ keyword, text }) => ({ keyword, text })) })
+    scenario(title, { covers }, steps) {
+      record.scenarios.push({ feature: name, file, name: title, tier, covers: [...covers], steps: steps.map(({ keyword, text }) => ({ keyword, text })) })
       define(title, () => play(() => options.world(title), steps, null))
     },
-    outline(title, examples, stepsOf) {
+    outline(title, { covers }, examples, stepsOf) {
       if (!examples.length) throw new Error(`the outline "${title}" has no examples`)
       const first = stepsOf(examples[0]!)
       const columns = [...new Set(first.flatMap((one) => [...one.text.matchAll(/<([a-z][a-z0-9 ]*)>/gi)].map((match) => match[1]!)))]
@@ -126,6 +131,7 @@ export function feature<W extends World>(
         file,
         name: title,
         tier,
+        covers: [...covers],
         steps: first.map(({ keyword, text }) => ({ keyword, text })),
         examples: { columns, rows: examples.map((example) => columns.map((column) => String(example[column] ?? ''))) },
       })
