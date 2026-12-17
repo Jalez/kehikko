@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { WELL_KNOWN } from 'kehikot-module-protocol'
 
 import { routeOf } from '@/shared/moduleAddress.ts'
+import { doorWaking } from '../server/modules/doorWaking.ts'
 import { doorWake, failedDoorLine, GRACE_MS, personStoppedDoorLine, toStop, type Standing } from '../server/modules/lifecycle.ts'
 import { Idleness } from '../server/modules/idleness.ts'
 import { ModuleProxy, type ProxyTarget } from '../server/modules/moduleProxy.ts'
@@ -75,6 +76,39 @@ describe('doorWake', () => {
      and the agent had no tools until the person opened that module's kehikko an hour later. */
   test('a fresh host — nothing stopped by it, nothing asleep — wakes a module at its door', () => {
     expect(doorWake({ personStopped: false, failed: false, registered: true, startable: true })).toBe('start')
+  })
+})
+
+describe('every conversation back at once', () => {
+  test('each module is begun once, and never two in one turn of the event loop', async () => {
+    const ids = Array.from({ length: 8 }, (_, n) => `kehikot.m${n}`)
+    const starting = new Set<string>()
+    const begun: { id: string; turn: number }[] = []
+    let turn = 0
+    let turning = true
+    const next = () => {
+      turn += 1
+      if (turning) setImmediate(next)
+    }
+    setImmediate(next)
+    const wake = doorWaking({
+      registered: new Map(ids.map((id) => [id, { id, url: 'http://127.0.0.1:1', file: `${id}.json` }])),
+      registrationOf: async () => null,
+      personStopped: () => false,
+      failure: () => undefined,
+      startable: () => ({ ok: true }),
+      name: (id) => id,
+      begin: (id) => (begun.push({ id, turn }), starting.add(id)),
+      isStarting: (id) => starting.has(id),
+    })
+    const woken = await Promise.all(Array.from({ length: 20 }, () => ids.map((id) => wake(id))).flat())
+    turning = false
+    expect(woken.every((one) => one?.ok === true)).toBe(true)
+    expect(begun.map((one) => one.id)).toEqual(ids)
+    const perTurn = new Map<number, number>()
+    for (const one of begun) perTurn.set(one.turn, (perTurn.get(one.turn) ?? 0) + 1)
+    /* Two, where the first goes at once and the second in the same turn's immediates. */
+    expect(Math.max(...perTurn.values())).toBeLessThanOrEqual(2)
   })
 })
 
