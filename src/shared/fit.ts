@@ -352,22 +352,3 @@ export function rowHeightFor(
 export function rowsHolding(px: number, rowHeight: number, gap: number, rows = CANVAS_ROWS): number {
   return Math.min(rows, Math.max(1, Math.ceil((px + gap) / (rowHeight + gap) - 1e-6)))
 }
-
-/**
- * How tall a container may be, given where its top is.
- *
- * The vertical twin of "a container six wide starting at column eight is
- * clipped to four", and it exists because `maxRows` clamps a DRAG and a RESIZE
- * but is not consulted by the compaction that runs when the host writes a
- * placement itself. A module asking to grow is the host writing a placement, so
- * without this a `kehikot.resize` could put a container past the bottom of a
- * canvas that is supposed to have no past-the-bottom.
- *
- * The honest answer to a module that asks for more than there is room for is
- * that it does not get it — the container stops at the edge and the module's
- * own page scrolls, which is exactly what a container already sitting at the
- * bottom of the canvas does today.
- */
-export function roomBelow(y: number, rows = CANVAS_ROWS): number {
-  return Math.max(1, rows - Math.max(0, y))
-}

@@ -29,22 +29,3 @@ const COMPILED = /^(\/\$bunfs\/|[A-Za-z]:\\~BUN\\)/
 export function compiled(main: string = Bun.main): boolean {
   return COMPILED.test(main)
 }
-
-/**
- * The arguments to hand Bun, or null to start the host. Pure. `argv` is
- * `process.argv` — in a compiled binary `['bun', Bun.main, ...what it was given]`.
- */
-export function asBun(argv: readonly string[], main: string): string[] | null {
-  if (!COMPILED.test(main)) return null
-  const given = argv.slice(2)
-  return given.length > 0 ? given : null
-}
-
-/** Run this binary as Bun with `args`, and end this process with its exit code. */
-export function beBun(args: readonly string[], execPath: string = process.execPath): never {
-  const ran = Bun.spawnSync([execPath, ...args], {
-    env: { ...process.env, BUN_BE_BUN: '1' },
-    stdio: ['inherit', 'inherit', 'inherit'],
-  })
-  process.exit(ran.exitCode ?? 1)
-}

@@ -147,11 +147,6 @@ export function steppedBackSaid(name: string, to: string): string {
   return `${name} was moved back to ${releaseVersion(to)}, which works with this Kehikot.`
 }
 
-/** The whole line: "Journeys 1.5.0 → 1.6.0", "Journeys up to date · 1.6.0". */
-export function releaseLine(name: string, release: ModuleRelease): string {
-  return `${name} ${releaseSaid(release)}`
-}
-
 /** "Works with Kehikot 0.1.39 and later" for one release, or null when it is not known. */
 export function worksSaid(release: ModuleRelease, tag: string | null): string | null {
   if (!tag || !release.works || !Object.hasOwn(release.works, tag)) return null
@@ -197,12 +192,6 @@ function needsNewerForAgents(release: ModuleRelease, have: { app?: string | null
   const works = release.works && Object.hasOwn(release.works, release.needsNewer.tag) ? release.works[release.needsNewer.tag]! : null
   if (works) return needsKehikotSaid(version, works, have)
   return `${version} needs a newer Kehikot (module protocol ${protocolSaid(release.needsNewer.protocol)} or later).`
-}
-
-/** "1.14.0 works with Kehikot 0.1.95 and later": `worksSaid` bound to the version it speaks of. */
-export function worksLineSaid(release: ModuleRelease, tag: string | null): string | null {
-  const said = worksSaid(release, tag)
-  return said && tag ? `${releaseVersion(tag)} ${said[0]!.toLowerCase()}${said.slice(1)}` : null
 }
 
 /** The title of the notes dialog: "What's new in Journeys 1.6.0", or "…1.5.0 → 1.6.0" over several. */

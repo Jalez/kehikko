@@ -200,17 +200,6 @@ const said = new Set<string>()
 const saidReadOnly = new Set<string>()
 let log: (line: string) => void = (line) => console.warn(line)
 
-/** Where the one line per missing root goes. Tests pass a collector; the server leaves the default. */
-export function setMissingLog(next: (line: string) => void): void {
-  log = next
-}
-
-/** Forget which roots were already reported, so the next start (or test) says them again. */
-export function resetMissingSaid(): void {
-  said.clear()
-  saidReadOnly.clear()
-}
-
 /** Say once per root per start that a write under it was skipped. */
 export function sayMissing(root: string): void {
   if (said.has(root)) return

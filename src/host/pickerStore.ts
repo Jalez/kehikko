@@ -33,8 +33,6 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
-
-export const sortsNow = (): PickerSorts => sorts
 export const visitsNow = (): Visits => visits
 export const usePickerSort = (picker: Picker): PickerSort => useSyncExternalStore(subscribe, () => sorts[picker], () => sorts[picker])
 export const useVisits = (): Visits => useSyncExternalStore(subscribe, visitsNow, visitsNow)
@@ -115,11 +113,4 @@ export function noteVisit(visit: Visit, now = Date.now()): void {
       if (body.ok) adoptVisits(body.visits)
     })
     .catch(() => undefined)
-}
-
-/** For tests: back to a page that has heard nothing. */
-export function resetPickerStore(): void {
-  sorts = DEFAULT_SORTS
-  visits = NO_VISITS
-  tell()
 }

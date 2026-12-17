@@ -1,10 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
-import { join } from 'node:path'
 
 import type { LeavingStatus } from 'kehikot-module-protocol/run'
 
 import { launchDerived } from '../base/launchSecret.ts'
-import { runDir } from '../base/machineDirs.ts'
 
 /**
  * What the module host (`supervisor.ts`) and the host (`client.ts`) say to
@@ -157,9 +155,6 @@ export function workerStats(states: readonly WorkerState[], pid: number): Worker
   )
 }
 
-/** macOS refuses a socket path longer than 103 bytes (`sun_path` is 104 with its NUL). */
-export const SOCKET_PATH_MAX = 103
-
 /**
  * The module host's token: for a given launch secret, or for the one this host start holds
  * (`launchDerived`, `server/base/launchSecret.ts`); null when the host holds none yet.
@@ -176,15 +171,6 @@ export function sameToken(said: unknown, expected: string): boolean {
   const a = Buffer.from(said)
   const b = Buffer.from(expected)
   return a.length === b.length && timingSafeEqual(a, b)
-}
-
-/** Where the supervisor of the host at this public port listens. */
-export function moduleHostSocket(port: number, dir: string = runDir()): string {
-  const path = join(dir, `module-host-${port}.sock`)
-  if (Buffer.byteLength(path) > SOCKET_PATH_MAX) {
-    throw new Error(`The supervisor's socket path is ${Buffer.byteLength(path)} bytes, past the ${SOCKET_PATH_MAX} a Unix socket may have: ${path}`)
-  }
-  return path
 }
 
 /** What `start` is given: one module, as `launch.ts` would spawn it. */

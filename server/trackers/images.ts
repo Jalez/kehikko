@@ -16,8 +16,7 @@ import { LIMITS, TRACKER_IMAGE_TYPES, type TrackerImage, type TrackerImageRefusa
  * - At most `LIMITS.TRACKER_IMAGE_BYTES`, counted as it arrives, so a body that lies about its size
  *   is cut off.
  *
- * How each tracker really serves its pictures (checked against the live services, 2026-11; the
- * shapes are in `test/fixtures/tracker-images.ts`):
+ * How each tracker really serves its pictures (checked against the live services, 2026-11):
  * - A GitLab upload (`/uploads/<secret>/<file>`, written relative to the PROJECT, or
  *   `/-/project/<id>/uploads/…`) is a web route: a token is not accepted there and a private project
  *   answers with its sign-in page. It is read through the API instead

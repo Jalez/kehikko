@@ -94,7 +94,7 @@ export function byProject(
  * must be told `[]` for when its complete list no longer names them, even if this
  * page never reported there (after a reload, or a module restart, `sent` is empty).
  */
-export function projectsHolding(snaps: Readonly<Record<number, Snapshot | undefined>>, module: string): number[] {
+function projectsHolding(snaps: Readonly<Record<number, Snapshot | undefined>>, module: string): number[] {
   return Object.entries(snaps).flatMap(([id, snap]) =>
     snap?.open.some((entry) => entry.module === module && isOpen(entry)) ? [Number(id)] : [],
   )

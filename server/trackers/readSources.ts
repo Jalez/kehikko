@@ -136,7 +136,7 @@ async function listSource(adapter: Adapter, source: Source, at: ReadAt, probe: P
 }
 
 /** The source's held open changes whose CI was still running, not already read or asked for: asked again by name. */
-export function stillChecking(
+function stillChecking(
   held: ReadonlyMap<string, TrackerRow>,
   source: Source,
   have: ReadonlySet<string>,

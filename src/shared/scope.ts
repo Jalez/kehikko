@@ -1,5 +1,4 @@
 import {
-  MODULE_SCOPES,
   activeScope,
   defaultScope,
   scopeNeedsEpic,
@@ -48,9 +47,6 @@ import {
 /** What the cover says. One sentence and an instruction, with no module named: the container's header already names it. */
 export const ONE_EPIC_AT_A_TIME = 'This module works in one space at a time. Pick a space to use it.'
 
-/** What the epic picker calls the choice, and what its closed control says while it is chosen. */
-export const ALL_EPICS = 'All spaces'
-
 /**
  * What a person is shown for each scope. The wire values stay `epic` and
  * `part` (a module still says them); the words are the host's, since epics
@@ -92,29 +88,6 @@ export function coveredForScope(
   if (!scopeNeedsEpic(activeScope(module, picked))) return false
   return !supportsScope(module, 'project')
 }
-
-/*
- * ## A container's scope (protocol 2.29.0)
- *
- * What a module's content belongs to: This computer, Project, Epic, Part or
- * Kehikko. A module lists every scope it can work at, one mode each, its
- * default first; the person picks among THOSE, per container, in the module's
- * settings window, and the pick is kept with the container's arrangement
- * (`scope` on a placement, shared in `kehikot.json`, written only when it is
- * not the default). The module is told the one in use in `context.scope`
- * (`scopeToTell`). Nothing here can make a module work at a scope it did not
- * list. Every rule the page draws from is in this file: the header label, the
- * modules menu, the settings window and `read_canvas` all read `scopeOfContainer`.
- */
-
-/** The lucide icon for each scope, drawn beside its name. */
-export const SCOPE_ICONS = {
-  machine: 'laptop',
-  project: 'folder',
-  epic: 'flag',
-  part: 'puzzle',
-  kehikko: 'layout-grid',
-} as const satisfies Record<ModuleScope, string>
 
 type ScopeManifest = Parameters<typeof supportedScopes>[0]
 
@@ -192,9 +165,6 @@ export function scopeToKeep(module: ScopeManifest, picked: string | null | undef
 export function scopeToTell(active: ModuleScope, allEpics: boolean, pinned = false): ModuleScope {
   return toldScope(active, allEpics && !pinned)
 }
-
-/** The order the modules menu groups by: from the widest to the narrowest. */
-export const SCOPE_ORDER: readonly ModuleScope[] = MODULE_SCOPES
 
 /*
  * ## What a container's scope keeps
