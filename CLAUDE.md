@@ -932,6 +932,15 @@
   `installed/` by hand from a repository on no list is OFFERED as "Keep it as
   one of my modules" and adopted only on that press.
 
+## Connected apps and their routes
+
+- An app sends what happened; the host decides where it goes (`docs/kehikot-connector.md`). Resolution is `placing` in
+  `server/connect/deliver.ts`: the kind's route, then `*`, then the event's own target, then Arrived.
+- `editRoutes` (`server/connect/routing.ts`) is the ONE writer of `connect_routes`, for the page and the door. A key
+  or its fingerprint is in no answer; a new key and a revoke are the person's, never a tool's.
+- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file and says it nowhere: no answer,
+  log line or error may carry it. Check what can refuse before the key is made.
+
 ## Where a new container lands
 
 - `place()` in `src/shared/canvases.ts` is the ONE rule, for the page's add flow,

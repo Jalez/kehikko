@@ -32,11 +32,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "space": {
             "type": [
@@ -102,7 +102,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           }
         },
         "required": []
@@ -186,11 +186,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -216,11 +216,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "name": {
             "type": "string",
@@ -239,11 +239,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -264,11 +264,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "scope": {
             "type": "string",
@@ -361,11 +361,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -408,11 +408,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -638,11 +638,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "url": {
             "type": "string",
@@ -666,11 +666,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -693,11 +693,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -720,7 +720,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "name": {
             "type": "string",
@@ -782,7 +782,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           }
         }
       }
@@ -802,11 +802,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "rename": {
             "type": "object",
@@ -841,11 +841,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "create": {
             "type": "object",
@@ -1187,11 +1187,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "from": {
             "type": [
@@ -1255,11 +1255,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "summary": {
             "type": "string",
@@ -1284,11 +1284,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "path": {
             "type": "array",
@@ -1318,11 +1318,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         }
       }
@@ -1350,11 +1350,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "title": {
             "type": "string",
@@ -1383,11 +1383,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "epic": {
             "type": "string",
@@ -1484,11 +1484,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1538,11 +1538,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -1556,11 +1556,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1611,11 +1611,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "refs": {
             "type": "array",
@@ -1678,11 +1678,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "action": {
             "type": "string",
@@ -1754,6 +1754,126 @@
       }
     },
     {
+      "name": "read_connections",
+      "description": "The person’s connected apps: the kinds each sends, how many and when last, and where each goes. Never a key.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Read the connected apps",
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_connection_route",
+      "description": "Set where one kind of a connected app’s events goes, from its next event. One kind per call; what is left out stays. A new key and a revoke are the person’s.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Its id, from read_connections."
+          },
+          "kind": {
+            "type": "string",
+            "description": "A kind it sends, or * for its other kinds."
+          },
+          "spaces": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Spaces of the app’s project, as shop/checkout (/ is Root). []: the event’s own target, else the Inbox. null: no route."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "agents"
+              ]
+            }
+          },
+          "start": {
+            "type": "boolean",
+            "description": "Start a conversation when nobody is there, within the person’s limits."
+          }
+        },
+        "required": [
+          "app",
+          "kind"
+        ]
+      },
+      "annotations": {
+        "title": "Route a connected app’s events",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "connect_app",
+      "description": "Connect an app of this conversation’s project, when the person asked for it. Its URL and key are written to its env file; the key is never shown: do not read it out. The person’s Inbox says you did, with Revoke.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the person calls the app."
+          },
+          "kinds": {
+            "type": "array",
+            "description": "What it sends, as bug.runtime.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "needs-you",
+                    "fyi"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "summary"
+              ]
+            }
+          },
+          "envFile": {
+            "type": "string",
+            "description": "In the project, ignored by git, as .env.local."
+          }
+        },
+        "required": [
+          "name",
+          "kinds",
+          "envFile"
+        ]
+      },
+      "annotations": {
+        "title": "Connect an app",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "module_versions",
       "description": "The versions a module on a kehikko can run: \"latest\" — the module’s own checkout, which is what every container runs unless pinned; for a module the app installed that is its newest release (or main, when its repository has no release yet), and this says which release it runs and the newest it can, and which Kehikot app versions each works with (or the protocol it needs, when the app versions cannot be read) — and the semver tags on its repository, newest first. Each tag says whether this host can speak to it (known once it has been prepared once), whether the data guard refuses it for this kehikko’s project (a version whose data format is older than the one the project’s data is already in), and whether it is already prepared or running. Also says which version this container is pinned to. Reads the tags from the repository, without a token.",
       "inputSchema": {
@@ -1761,11 +1881,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1785,11 +1905,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1817,11 +1937,11 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "fold": {
             "type": "array",

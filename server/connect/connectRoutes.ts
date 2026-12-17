@@ -2,7 +2,9 @@ import { bearerOf } from 'kehikot-module-protocol/serve'
 
 import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_REFUSED, CONNECT_SAYS, eventSchema, helloSchema, isAppId, type ConnectedApp } from '../../src/shared/connect.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { deliver, sayList, type DeliverDeps } from './deliver.ts'
+import { revokeApp } from './connectApp.ts'
+import { deliver, type DeliverDeps } from './deliver.ts'
+import { editRoutes, shown, type RouteEdit } from './routing.ts'
 
 /**
  * Connected apps' doors (`docs/app-connectors.md`).
@@ -10,7 +12,8 @@ import { deliver, sayList, type DeliverDeps } from './deliver.ts'
  *  - `POST /connect/v1/hello` and `POST /connect/v1/events`: an app, from a program on this machine, with its own
  *    token as its bearer. The guard lets these through without the launch secret and holds them to no browser and
  *    JSON (`guard.ts`, rule 2a); the token is checked here, by its fingerprint.
- *  - `GET /host/connect/apps`: the apps, for Settings › Connected apps. Never a token.
+ *  - `GET /host/connect/apps`: the apps and where each kind goes, for Settings › Connected apps. Never a token.
+ *  - `POST /host/connect/routes`: one edit of one kind's route (`editRoutes`). Page only; an agent's is the door's.
  *  - `POST /host/connect/apps`: the person's acts — add an app (its token said once), a new token, revoke, its
  *    projects, and Send a test event. Page only: a program that could add an app could mint itself a door.
  */
@@ -19,6 +22,7 @@ export const CONNECT_ROUTES = {
   events: { method: 'POST', path: CONNECT_PATHS.events },
   apps: { method: 'GET', path: '/host/connect/apps' },
   act: { method: 'POST', path: '/host/connect/apps', pageOnly: true },
+  route: { method: 'POST', path: '/host/connect/routes', pageOnly: true },
 } as const satisfies RouteTable
 
 const refuse = (said: { status: number; why: string }) => json({ refused: said.why }, said.status)
@@ -57,8 +61,15 @@ function projectIds(deps: DeliverDeps, value: unknown): number[] | null {
   return value.every((id) => typeof id === 'number' && known.has(id)) ? (value as number[]) : null
 }
 
+/** What the page shows once beside a new token: that it is shown once, and a first event to send with it. */
+const tokenSaid = (token: string | null, address: string) => ({
+  token,
+  said: CONNECT_SAYS.tokenOnce,
+  setup: `curl -X POST ${address}${CONNECT_PATHS.events} \\\n  -H 'authorization: Bearer ${token}' -H 'content-type: application/json' \\\n  -d '{"id":"1","kind":"hello","title":"Hello"}'`,
+})
+
 /** The person's acts on Settings › Connected apps: add, a new token, revoke, its projects, a test event. */
-function personActs(deps: DeliverDeps, asked: Asked): Response {
+function personActs(deps: DeliverDeps, asked: Asked, address: string): Response {
   const { store } = deps
   const projects = projectIds(deps, asked.projects)
   const noProjects = () => json({ ok: false, why: 'Pick at least one project it may deliver to.' }, 400)
@@ -67,16 +78,13 @@ function personActs(deps: DeliverDeps, asked: Asked): Response {
     if (!name || name.length > 80) return json({ ok: false, why: 'Name the app (at most 80 characters).' }, 400)
     if (!projects?.length) return noProjects()
     const made = store.add(name, projects)
-    return json({ ok: true, app: made.app, token: made.token, said: CONNECT_SAYS.tokenOnce })
+    return json({ ok: true, app: made.app, ...tokenSaid(made.token, address) })
   }
   if (!isAppId(asked.id) || !store.app(asked.id)) return json({ ok: false, why: 'That app is not one Kehikot knows.' }, 404)
   const id = asked.id
-  if (asked.act === 'rotate') return json({ ok: true, token: store.rotate(id), said: CONNECT_SAYS.tokenOnce })
+  if (asked.act === 'rotate') return json({ ok: true, ...tokenSaid(store.rotate(id), address) })
   if (asked.act === 'revoke') {
-    const had = store.projectsWithItems()
-    store.revoke(id)
-    /* Every list said again: the app's items go with it. */
-    had.forEach((project) => sayList(deps, project))
+    revokeApp(deps, id)
     return json({ ok: true })
   }
   if (asked.act === 'projects') {
@@ -84,16 +92,11 @@ function personActs(deps: DeliverDeps, asked: Asked): Response {
     store.setProjects(id, projects)
     return json({ ok: true, app: store.app(id) })
   }
-  if (asked.act === 'starts') {
-    if (typeof (asked as { on?: unknown }).on !== 'boolean') return json({ ok: false, why: 'on is true or false.' }, 400)
-    store.setStarts(id, (asked as { on: boolean }).on)
-    return json({ ok: true, app: store.app(id) })
-  }
   if (asked.act === 'test') {
     const out = deliver(deps, store.app(id)!, testEvent((deps.clock ?? Date.now)()))
     return json({ ok: out.status === 202, delivered: out.body }, out.status === 202 ? 200 : out.status)
   }
-  return json({ ok: false, why: 'The act is add, rotate, revoke, projects, starts or test.' }, 400)
+  return json({ ok: false, why: 'The act is add, rotate, revoke, projects or test.' }, 400)
 }
 
 /** An app's request: its token, then its body, then what it asks. */
@@ -122,10 +125,15 @@ export function connectDesk(deps: DeliverDeps, address: () => string = () => '')
         if (out.status !== 429) return json(out.body, out.status)
         return new Response(JSON.stringify(out.body), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60' } })
       }),
-    apps: () => json({ apps: deps.store.apps(), address: address() }),
+    apps: () => json({ apps: deps.store.apps().map((app) => shown(deps, app)) }),
     act: async (request) => {
       const body = await bodyOf(request)
-      return body.ok ? personActs(deps, (body.value ?? {}) as Asked) : json({ ok: false, why: 'The request does not read.' }, 400)
+      return body.ok ? personActs(deps, (body.value ?? {}) as Asked, address()) : json({ ok: false, why: 'The request does not read.' }, 400)
+    },
+    route: async (request) => {
+      const body = await bodyOf(request)
+      const done = editRoutes(deps, (body.ok ? (body.value ?? {}) : {}) as RouteEdit)
+      return done.ok ? json({ ok: true }) : json({ ok: false, why: done.why }, done.status)
     },
   })
 }
