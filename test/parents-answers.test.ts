@@ -282,8 +282,7 @@ describe('the watcher wakes it for a question only through the protocol’s rule
       spaces: async () => ({ state: new Map(), blockers: new Map() }),
       step: async () => null,
       links: () => [],
-      threadNews: () => [],
-      reports: () => [],
+      reported: () => null,
       say: (_p, to, body) => {
         if (body.startsWith('⟦Sub-spaces · wake')) wakes.push(body)
         return { ok: true, id: 1000 + wakes.length }

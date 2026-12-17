@@ -1,0 +1,1 @@
+- A ⟦Sub-spaces · wake⟧ says only what no message tells you: a run or sub-space that waits for someone, a stall, a run that ended its turn without a report to you, a merge, a failed start, a watch that fired. A report, question or reply is never named in a wake: it reaches you as its own message. There is no half-hourly wake any more.

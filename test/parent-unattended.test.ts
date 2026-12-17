@@ -10,7 +10,6 @@ import { AgentStarts, type StartRow } from '../server/agents/agentStarts.ts'
 import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
 import { ParentStore } from '../server/agents/orchestrator/store.ts'
 import { OrchestratorWatcher, type Looked, type RunLook, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
-import { threadNewsOf } from '../server/agents/orchestrator/wiring.ts'
 import { ServiceCalls, taskAgentOn } from '../server/agents/serviceCalls.ts'
 import type { StepAt } from '../server/agents/stepFolders.ts'
 import { WorktreeOnDemand } from '../server/agents/worktreeOnDemand.ts'
@@ -171,7 +170,6 @@ function boot(): void {
     entries: () => LIVE,
     nameOf: (module) => (module === AGENT ? 'One' : module),
     changed: () => {},
-    acted: (id) => watcher.acted(id),
   })
   const desk = messageDesk({ db, messages, resolve: async () => ({ here: null }), nameOf: () => null, changed: () => {} })
   watcher = makeWatcher((id, to, body) => {
@@ -202,8 +200,7 @@ function makeWatcher(say: (project: number, to: { module: string; session: strin
     spaces: async () => ({ state: new Map(), blockers: new Map() }),
     step: async () => null,
     links: () => links,
-    threadNews: (id, self, space, after, since) => threadNewsOf(messages.all(id), self, space, after, since, (n) => messages.shown(id, self, n)),
-    reports: () => [],
+    reported: () => null,
     say,
     moduleUp: () => true,
     wakeModule: async () => true,
@@ -332,7 +329,7 @@ describe('a space left alone runs its plan to the end', () => {
     minute()
     const first = await woke()
     expect(first.woke).toBe(1)
-    expect(new Set(first.facts.map((one) => one.kind))).toEqual(new Set(['run-finished', 'step-done', 'change-merged']))
+    expect(new Set(first.facts.map((one) => one.kind))).toEqual(new Set(['step-done', 'change-merged']))
     const second = await orchestratorTurn()
     expect(second.map((one) => one.slice(0, 16))).toEqual(['Started “Step b”', 'Started “Step c”'])
     /* Their echoes wake nothing, nor does more noise. */
@@ -375,7 +372,7 @@ describe('a space left alone runs its plan to the end', () => {
     expect(await orchestratorTurn()).toEqual([])
     expect(STEPS.every(done)).toBe(true)
 
-    /* All done: no poll, no heartbeat, nothing woken however long it is left. */
+    /* All done: no poll, nothing woken however long it is left. */
     const after = await woke()
     expect(after.open).toBe(false)
     expect(timers).toEqual([])
@@ -386,7 +383,7 @@ describe('a space left alone runs its plan to the end', () => {
 
     expect(wakes.length).toBeLessThanOrEqual(12)
     expect(wakes.length).toBe(6)
-    expect(kinds.flat().every((kind) => ['run-finished', 'step-done', 'change-merged', 'limit-freed'].includes(kind))).toBe(true)
+    expect(kinds.flat().every((kind) => ['step-done', 'change-merged', 'limit-freed'].includes(kind))).toBe(true)
     /* Each to the one bound session, under its marker, from structured facts only. */
     wakes.forEach((one, at) => {
       expect(one.to).toEqual({ module: AGENT, session: 'c-work' })
@@ -417,12 +414,10 @@ describe('a space left alone runs its plan to the end', () => {
     await look()
     finish('a')
     minute()
-    /* A finished turn alone wakes nobody (`wakeRules.ts`): A's run reports to Work, and that wakes it. */
-    expect((await look()).woke).toBeNull()
+    /* A finished turn wakes nobody (`wakeRules.ts`): A's run reports to Work, and that message wakes it, not the watcher. */
     messages.send(project.id, { module: AGENT, session: 'c-run-a', name: 'One', epic: 'work', parts: ['a'], space: ['work', 'a'], kehikko: null }, 'A is done; its change is open.', { session: { module: AGENT, session: 'c-work' } }, null, { kind: 'report' })
-    const woke = await look()
-    expect(woke.woke).toBe(1)
-    expect(woke.facts.map((one) => one.kind)).toEqual(['run-finished', 'thread-reply'])
+    const quiet = await look()
+    expect([quiet.woke, quiet.facts]).toEqual([null, []])
     const said = await orchestratorTurn()
     expect(said).toHaveLength(2)
     await askAll()
@@ -441,8 +436,7 @@ describe('a space left alone runs its plan to the end', () => {
     world.set('a', { state: 'finished', change: 'closed', ended: false })
     minute()
     const closed = await look()
-    /* B's finished turn woke nobody (`wakeRules.ts`): it rides along with this wake. */
-    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed', 'run-finished'])
+    expect(closed.facts.map((one) => one.kind)).toEqual(['change-closed'])
     const notes = wakes.filter((one) => one.body.includes('closed unmerged') && one.to.session !== 'c-work')
     expect(notes.map((one) => one.to.session).sort()).toEqual(['c-run-2', 'c-run-3'])
     minute()

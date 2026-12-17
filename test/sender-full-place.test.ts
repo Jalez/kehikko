@@ -4,7 +4,6 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { threadNewsOf } from '../server/agents/orchestrator/wiring.ts'
 import { AgentMessages, sessionIdOf, type SessionKey } from '../server/messages/agentMessages.ts'
 import { ensureDoorPlaces, issue, type Here } from '../server/messages/doorPlaces.ts'
 import { messageDesk } from '../server/messages/messageRoutes.ts'
@@ -14,7 +13,7 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 
 /**
  * Where a message is from, at any depth: the host keeps the sender's whole space (`from.place.space`) with each
- * message, so a parent space's wake hears a conversation three levels down, and a message to a place three levels down
+ * message, so a message to a place three levels down
  * reaches the sessions there. A row kept before the space was is read as it is. A scratch database, the real store and
  * the host's message desk, with sessions whose places are said directly.
  */
@@ -69,16 +68,10 @@ async function send(from: string, to: Record<string, unknown>): Promise<number> 
   return data.id
 }
 
-/** What the parent's wake counts as news of its sub-spaces. */
-const news = (): number[] =>
-  threadNewsOf(messages.all(project.id), sessionOf(PARENT), places[PARENT]!, 0, 0, (id) => messages.shown(project.id, sessionOf(PARENT), id)).map((one) => one.id)
-
 describe('a sender’s place at any depth', () => {
-  test('a message from a conversation three levels down keeps its whole space, and is news to the space above it', async () => {
+  test('a message from a conversation three levels down keeps its whole space', async () => {
     const deep = await send(FORM, { session: sessionOf(PARENT) })
-    await send(BESIDE, { session: sessionOf(PARENT) })
     expect(messages.one(project.id, deep)!.from.place.space).toEqual(['auth', 'login', 'form'])
-    expect(news()).toEqual([deep])
   })
 
   test('a message to a place three levels down reaches the sessions there and under it, never one above or beside it (#744)', async () => {

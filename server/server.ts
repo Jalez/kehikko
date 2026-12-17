@@ -1937,7 +1937,6 @@ watching = orchestratorWatching({
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => factsCache.facts(one, ms),
   messages: (project) => watchedMessages(project),
-  shown: (project, session, id) => agentMessages.shown(project, session, id),
   entries: (project) => inbox.open(project),
   runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
