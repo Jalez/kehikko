@@ -17,42 +17,19 @@
  *
  *     CHECK=1 node dev/canvas-tint.drive.mjs
  */
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { HOST, bootHost, scratch, stop } from './scratch-host.mjs'
+import { bootHost, scratch, stop } from './scratch-host.mjs'
+import { drag, openPage, sleep, tint } from './tint-measure.mjs'
 
 const pw = await import('playwright-core')
-const checker = readFileSync(join(HOST, 'test/ui/invariants.js'), 'utf8').replace(/^export /gm, '')
 const SHOTS = join(process.env.SHOTS ?? tmpdir(), 'canvas-tint')
 mkdirSync(SHOTS, { recursive: true })
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 const failures = []
 const results = []
-
-/** What tints the canvas now, as `no-canvas-tint` reads it, and how many words of the canvas are selected. */
-async function tint(page, within = null) {
-  return page.evaluate(([source, within]) => {
-    if (!window.__tint) window.__tint = new Function(`${source}; return { checkUi, selectable }`)()
-    const found = window.__tint.checkUi(document, { layout: true }).filter((one) => one.rule === 'no-canvas-tint')
-    const selection = document.getSelection()
-    let words = 0
-    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
-      const range = selection.getRangeAt(0)
-      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        const el = node.parentElement
-        if (!el || !node.textContent?.trim() || el.closest('[role="menu"]')) continue
-        /* The reading block the drag started in is the person's selection; anything else selected is a tint. */
-        if (within && el.closest(within) && el.closest(within).contains(range.startContainer)) continue
-        if (range.intersectsNode(node) && window.__tint.selectable(el)) words += 1
-      }
-    }
-    return { found: found.map((one) => `${one.where}: ${one.detail}`), words }
-  }, [checker, within])
-}
 
 async function step(engine, page, name, { within = null } = {}) {
   const seen = await tint(page, within)
@@ -94,24 +71,12 @@ async function anItem(url) {
   if (!said.ok) throw new Error(`reporting an Inbox item: ${said.status} ${await said.text()}`)
 }
 
-async function drag(page, from, to) {
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  for (let i = 1; i <= 12; i += 1) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12)
-}
-
 try {
   const url = await bootHost('canvas-tint')
   await anItem(url)
   for (const [engine, kind] of [['webkit', pw.webkit], ['chromium', pw.chromium]]) {
-    const browser = await kind.launch(engine === 'chromium' && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+    const { browser, page } = await openPage(engine, kind, url, failures)
     try {
-      const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-      await context.route((address) => address.pathname === '/host/releases', (route) => route.fulfill({ status: 503, body: '{}' }))
-      const page = await context.newPage()
-      page.on('pageerror', (error) => failures.push(`${engine}: the page threw: ${error.message}`))
-      await page.goto(url, { waitUntil: 'domcontentloaded' })
-      await page.waitForSelector('.react-grid-item', { timeout: 60_000 })
       await page.waitForSelector('[data-testid="pin-here"]:not([disabled])', { timeout: 60_000 })
       await sleep(3_000)
       await step(engine, page, 'at rest')
