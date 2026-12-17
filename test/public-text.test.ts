@@ -77,7 +77,7 @@ describe('the projects on this computer', () => {
     repo('work/lantern/vendored')
     repo('work/copies.noindex/fen-copy')
     repo('work/a/b/c/too-deep')
-    const found = await nearbyProjects([{ path: join(dir, 'work/harbor'), name: 'The harbor' }, { path: join(dir, 'gone/fen'), name: 'fen' }], '/nowhere')
+    const found = await nearbyProjects([{ path: join(dir, 'work/harbor'), name: 'The harbor' }, { path: join(dir, 'projects/fen'), name: 'fen' }], '/nowhere')
     expect(found).toEqual([
       { names: ['harbor', 'The harbor', 'quill-harbor'], repo: 'acme/quill-harbor' },
       { names: ['fen'], repo: null },
@@ -86,20 +86,30 @@ describe('the projects on this computer', () => {
     ])
   })
 
+  test('the folder a known project is grouped in, and not the one everything is in', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nearby-'))
+    repo('all/Projects/fen_clients/site')
+    repo('all/Projects/tarn')
+    const known = ['all/Projects/fen_clients/site', 'all/Projects/tarn'].map((one) => ({ path: join(dir, one), name: one.split('/').at(-1)! }))
+    expect((await nearbyProjects(known, '/nowhere')).map((one) => one.names)).toEqual([['site'], ['tarn'], ['fen_clients']])
+    /* Straight in the home folder: where a person keeps their work, whatever they call it. */
+    expect((await nearbyProjects([known[0]!], join(dir, 'all/Projects'))).map((one) => one.names)).toEqual([['site']])
+  })
+
   test('a known worktree has its repository’s remote', async () => {
     dir = mkdtempSync(join(tmpdir(), 'nearby-'))
     repo('work/harbor', 'https://github.com/acme/harbor')
-    mkdirSync(join(dir, 'trees/copy'), { recursive: true })
-    writeFileSync(join(dir, 'trees/copy/.git'), `gitdir: ${join(dir, 'work/harbor')}/.git/worktrees/copy\n`)
-    expect(await nearbyProjects([{ path: join(dir, 'trees/copy'), name: 'copy' }], '/nowhere')).toEqual([{ names: ['copy', 'harbor'], repo: 'acme/harbor' }])
+    mkdirSync(join(dir, 'copies.noindex/copy'), { recursive: true })
+    writeFileSync(join(dir, 'copies.noindex/copy/.git'), `gitdir: ${join(dir, 'work/harbor')}/.git/worktrees/copy\n`)
+    expect(await nearbyProjects([{ path: join(dir, 'copies.noindex/copy'), name: 'copy' }], '/nowhere')).toEqual([{ names: ['copy', 'harbor'], repo: 'acme/harbor' }])
   })
 
   test('folders of home that macOS asks the person about are not looked in', async () => {
     dir = mkdtempSync(join(tmpdir(), 'nearby-'))
-    repo('tarn')
-    repo('Documents')
-    expect((await nearbyProjects([{ path: join(dir, 'tarn'), name: 'tarn' }], dir)).map((one) => one.names)).toEqual([['tarn']])
-    expect(await nearbyProjects([{ path: join(dir, 'tarn'), name: 'tarn' }], '/nowhere')).toHaveLength(2)
+    repo('home/tarn')
+    repo('home/Documents')
+    expect((await nearbyProjects([{ path: join(dir, 'home/tarn'), name: 'tarn' }], join(dir, 'home'))).map((one) => one.names)).toEqual([['tarn']])
+    expect(await nearbyProjects([{ path: join(dir, 'home/tarn'), name: 'tarn' }], '/nowhere')).toHaveLength(2)
   })
 
   test('a remote’s spelling', () => {

@@ -606,7 +606,7 @@ POST <host>/host/public-text   { "target": "owner/name" | null, "fields": [{ "fi
 
 `target` is the repository on github.com the text goes to; `null` when it is not known. Nothing named means the text may be posted.
 The answer says where a name is and never which: the names stay on this computer. They are the projects you added and the git
-repositories in the folders beside them, up to three folders down, read for that one call, never kept, logged or recorded.
+repositories in the folders beside them, up to three folders down, and the folder a project of yours is grouped in, read for that one call, never kept, logged or recorded.
 
 - A distinctive name (with a capital, a digit, a dash, an underscore or a space) is found anywhere. A plain word, or a dictionary
   word with a capital, is found only in a path that starts outside the repository, in backticks, or as a table's whole cell (what is in brackets aside).

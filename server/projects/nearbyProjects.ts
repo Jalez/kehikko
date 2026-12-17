@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path'
 /**
  * The person's projects, as far as their folders tell: the ones Kehikot knows, and the git
  * repositories in the folders beside them (a person keeps their work in one place, and most of it was
- * never opened here). Read when asked, for `publicTextRoutes.ts`; never kept, never logged.
+ * never opened here), and the folder a known one is grouped in. Read when asked, for `publicTextRoutes.ts`; never kept, never logged.
  */
 
 export interface LocalProject {
@@ -85,9 +85,18 @@ async function repositoriesIn(parent: string, home: string): Promise<string[]> {
   return found.sort()
 }
 
-/** Every project here, known ones first. A folder that cannot be read adds nothing. */
+/** What a folder of everything is called, not a group of projects: naming it names nobody's work. */
+const EVERYTHING = /^(?:projects?|repos(?:itories)?|code|coding|dev(?:elopment|eloper)?|src|source|git(?:hub|lab)?|work(?:space|spaces)?|home|users|volumes|tmp|temp)$/i
+
+/** The folder a known project is in, when it stands for a group (`clients/acme`): its name tells as much as the project's. */
+const groupOf = (folder: string, home: string): string[] => {
+  const group = dirname(folder)
+  return group === home || dirname(group) === home || dirname(group) === group || EVERYTHING.test(basename(group)) || COPIES.test(basename(group)) ? [] : [group]
+}
+
+/** Every project here, known ones first, then the folders they are grouped in. A folder that cannot be read adds nothing. */
 export async function nearbyProjects(known: readonly { path: string; name: string }[], home = homedir()): Promise<LocalProject[]> {
   const named = new Map(known.map(({ path, name }) => [path, name]))
   const beside = await Promise.all([...new Set(known.map(({ path }) => dirname(path)))].map((parent) => repositoriesIn(parent, home)))
-  return Promise.all([...new Set([...named.keys(), ...beside.flat()])].map((folder) => projectIn(folder, named.get(folder))))
+  return Promise.all([...new Set([...named.keys(), ...[...named.keys()].flatMap((folder) => groupOf(folder, home)), ...beside.flat()])].map((folder) => projectIn(folder, named.get(folder))))
 }
