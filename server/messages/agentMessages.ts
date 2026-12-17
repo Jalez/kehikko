@@ -683,6 +683,12 @@ export class AgentMessages {
     return { messages, more: all.length - messages.length }
   }
 
+  /** The agent sessions that ever wrote to a module in a project, once each (protocol 2.193.0: whose end it is told). */
+  writersTo(project: number, module: string): { module: string; session: string }[] {
+    const all = this.mine(project, module, { limit: LIMITS.MESSAGES_KEPT }).messages.filter((one) => one.to.module === module && one.from.session)
+    return [...new Map(all.map((one) => [`${one.from.module}\n${one.from.session}`, { module: one.from.module, session: one.from.session! }])).values()]
+  }
+
   /** Every message of the project, newest first, for the person: they read all of them. */
   all(project: number, limit: number = LIMITS.MESSAGES_KEPT): AgentMessage[] {
     /* An introduction's copies are one message to the person: the original. */

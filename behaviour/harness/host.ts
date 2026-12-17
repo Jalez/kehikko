@@ -180,11 +180,11 @@ export class Host {
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
    */
-  async addModule(id: string, name: string): Promise<void> {
+  async addModule(id: string, name: string, env: Record<string, string> = {}): Promise<void> {
     const port = freePort()
     const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
-    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: this.env(), stdout: out, stderr: out })
+    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...env }, stdout: out, stderr: out })
     this.modules.set(id, child)
     const until = Date.now() + 30_000
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)

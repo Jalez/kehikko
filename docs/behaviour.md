@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-32 behaviours, 72 tests. `bun run verify` runs them (with the type check, the unit tests and the
+33 behaviours, 73 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -26,6 +26,15 @@ Feature: Agents and modules
     When it names the project as its place and sends the message again
     Then the message is sent
     And it can read the message back
+
+  @UC-AGENT-2
+  Scenario: A module that shows what conversations report is told when one of them has ended
+    Given a conversation of Alpha that is at work reported "Writing the parser" to Beta
+    Then Beta reads the report, and no conversation has ended
+    When the conversation says it is done
+    Then Beta is told that conversation has ended
+    When the conversation goes back to work
+    Then Beta is no longer told it ended
 
   @UC-AGENT-3
   Scenario: Adopting is a skill any agent conversation can use
