@@ -182,7 +182,13 @@ describe.skipIf(!inChild)('a module’s version picker', () => {
     await render(<VersionPicker module="kehikot.notes" name="Notes" kehikko={1} pinned={null} current="2.1.0" onPicked={() => {}} />)
     await click(document.querySelector('[data-testid="version-control"]')!)
     await click(document.querySelectorAll('[aria-label="Show release notes for v2.1.0"]')[1]!)
-    const text = document.querySelector('[data-testid="release-notes-body"]')!.textContent!
+    /* While they are read, when they cannot be, and when no change has a detail, the notes hold nothing to focus, and
+       WebKit (the app) does not focus a scrolling box by itself: the body takes the keyboard, with a name. */
+    const scroller = document.querySelector<HTMLElement>('[data-testid="release-notes-body"]')!
+    expect(scroller.tabIndex).toBe(0)
+    expect(scroller.getAttribute('role')).toBe('region')
+    expect(scroller.getAttribute('aria-label')).toBe('Release notes')
+    const text = scroller.textContent!
     expect(text).toContain('Faster')
     expect(text).not.toContain('Install')
     expect(text).not.toContain('Download')
