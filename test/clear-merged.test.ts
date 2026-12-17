@@ -9,6 +9,7 @@ import { MergedWorktrees } from '../server/projects/clearMerged.ts'
 import { pullOf, type PullState } from '../server/projects/finishWorktrees.ts'
 import type { Project } from '../server/projects/projects.ts'
 import type { CheckoutFacts } from '../src/shared/checkouts.ts'
+import { pullOnce } from '../server/projects/pullOnce.ts'
 
 /*
  * What goes by itself when a reading says a pull request merged (`server/projects/clearMerged.ts`), with real git:
@@ -194,4 +195,21 @@ test('a pull request says the branch it merged into, from gh and from the readin
   const row = { kind: 'change', number: 1, state: 'merged', headBranch: BRANCH, baseBranch: 'dev', detail: { headSha: sha } }
   const read = pullOf(async () => ({ ok: false, out: '' }) as never, () => [row] as never)
   expect(await read('/w', BRANCH)).toEqual({ state: 'merged', head: sha, base: 'dev' })
+})
+
+test('a merged branch’s pull request is asked once per version of it, not per reading', async () => {
+  let asked = 0
+  let row = { kind: 'change', state: 'merged', ref: 'gh#5', number: 5, headBranch: 'feat/x', updatedAt: '1' }
+  let head: string | null = null
+  const pull = pullOnce(async () => ((asked += 1), { state: 'merged' as const, head, base: 'main' }), () => [row] as never, new Map())
+  await pull('/w', 'feat/x')
+  await pull('/w', 'feat/x')
+  /* No commit in the answer: it was not GitHub's, and is asked again. */
+  expect(asked).toBe(2)
+  head = 'a'.repeat(40)
+  for (let n = 0; n < 5; n += 1) await pull('/w', 'feat/x')
+  expect(asked).toBe(3)
+  row = { ...row, updatedAt: '2' }
+  await pull('/w', 'feat/x')
+  expect(asked).toBe(4)
 })

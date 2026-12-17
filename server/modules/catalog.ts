@@ -164,6 +164,10 @@ export function catalogOf(deps: CatalogDeps) {
       return entry && (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
     },
     tags: { tags: (url, fresh) => deps.tags.tags(url, fresh) },
+    login: async () => {
+      const ran = await runQuietly(['gh', 'auth', 'token', '--hostname', 'github.com'], { timeoutMs: 5_000 })
+      return ran.ok && ran.out ? ran.out : null
+    },
     feed,
     entryProtocol: (id) => entryOf(id)?.protocol,
     apps: () => appProtocols.apps(),

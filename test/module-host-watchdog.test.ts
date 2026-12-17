@@ -4,6 +4,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 
 import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
+import { ranSince, roundAsks, SAMPLER } from '../server/moduleHost/watchdog.ts'
 import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule, type WorkerSample } from '../server/moduleHost/wire.ts'
 import { connectModuleHost, moduleHostOver, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { Nursery, type Runnable } from '../server/modules/launch.ts'
@@ -84,10 +85,10 @@ const exitOf = (events: Event[], id: string) =>
 describe('the watchdog', () => {
   test('its ceilings come from the env, and default to 512 MB, a beat every 10 s and two missed beats', () => {
     expect(watchFrom({})).toEqual(WATCH_DEFAULTS)
-    expect(WATCH_DEFAULTS).toEqual({ everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000 })
+    expect(WATCH_DEFAULTS).toEqual({ everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000, restMs: 60_000 })
     /* The worst case: a loop that blocks just after it answered is asked one beat later and ended two after that. */
     expect(WATCH_DEFAULTS.everyMs + WATCH_DEFAULTS.hungMs).toBeLessThanOrEqual(30_000)
-    expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: '256', KEHIKOT_WORKER_HUNG_S: '5', KEHIKOT_WORKER_SAMPLE_S: '2' })).toEqual({ everyMs: 2_000, heapBytes: 256 * 1024 * 1024, hungMs: 5_000 })
+    expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: '256', KEHIKOT_WORKER_HUNG_S: '5', KEHIKOT_WORKER_SAMPLE_S: '2' })).toEqual({ everyMs: 2_000, heapBytes: 256 * 1024 * 1024, hungMs: 5_000, restMs: 60_000 })
     expect(watchFrom({ KEHIKOT_WORKER_HEAP_MB: 'lots', KEHIKOT_WORKER_HUNG_S: '-1' })).toEqual(WATCH_DEFAULTS)
   })
 
@@ -136,6 +137,55 @@ describe('the watchdog', () => {
   }, 30000)
 })
 
+describe('a quiet module host', () => {
+  /* Asking every Worker every 10 s, each collecting its garbage first, was ~500 wake-ups a minute of a module host nobody used. */
+  test('asks its Workers only when the process has run, somebody reads their stats, or a minute has passed', () => {
+    const at = { now: 100_000, everyMs: 10_000, restMs: 60_000, spentMs: 0, sampled: true, beatAt: 95_000, readAt: -Infinity }
+    expect(roundAsks(at)).toBe(false)
+    /* One Worker in a loop, however short a while: the round after asks, so it is still ended within 30 s. */
+    expect(roundAsks({ ...at, spentMs: 10 })).toBe(true)
+    expect(roundAsks({ ...at, sampled: false })).toBe(true)
+    expect(roundAsks({ ...at, readAt: 85_000 })).toBe(true)
+    expect(roundAsks({ ...at, readAt: 60_000 })).toBe(false)
+    expect(roundAsks({ ...at, beatAt: 40_000 })).toBe(true)
+  })
+
+  test('leaves idle Workers asleep, and looks again at once when their stats are read', async () => {
+    let beats = 0
+    /* A process that uses no CPU, as far as the watchdog can tell. */
+    const host = await openModuleHost({
+      socket: join(scratch, 'run', 'q.sock'),
+      token: TOKEN,
+      watch: { everyMs: 100 },
+      cpuMs: () => 0,
+      now: () => {
+        beats += 1
+        return new Date()
+      },
+    })
+    opened.push(host)
+    const client = await connectModuleHost(host.socket!, TOKEN)
+    clients.push(client)
+    const one = await faulty('kehikot.asleep')
+    await client.start(one)
+    const first = await until(() => host.workers().find((each) => each.id === one.id)?.sample)
+    const before = beats
+    await Bun.sleep(1_000)
+    expect(beats).toBe(before)
+    await client.status()
+    await until(() => host.workers().find((each) => each.id === one.id)!.sample !== first)
+  }, 20_000)
+
+  test('a Worker collects its garbage only when its thread has run since it last did', () => {
+    expect(ranSince(100, 98)).toBe(false)
+    expect(ranSince(105, 98)).toBe(true)
+    expect(ranSince(100, null)).toBe(true)
+    /* A runtime that cannot say a thread's CPU: every beat, as before. */
+    expect(ranSince(null, null)).toBe(true)
+    expect(SAMPLER).toContain('if (ranSince(now.cpu, collected)) {')
+  })
+})
+
 describe('a beat (H5)', () => {
   test('says the Worker’s own thread CPU, how busy its loop was since the last beat, and its uptime', async () => {
     /* Every beat, as it lands: the module host stamps each one with its clock, so the clock it is given here
@@ -152,7 +202,8 @@ describe('a beat (H5)', () => {
       })
       return new Date()
     }
-    host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150 }, now: stamp })
+    /* `restMs` under a round: every round beats, however quiet, so the idle Worker's beats are there to compare. */
+    host = await openModuleHost({ socket: join(scratch, 'run', 'b.sock'), token: TOKEN, watch: { everyMs: 150, restMs: 1 }, now: stamp })
     opened.push(host)
     const client = await connectModuleHost(host.socket!, TOKEN)
     clients.push(client)

@@ -200,6 +200,19 @@ export class Host {
   }
 
   /**
+   * A module this host starts itself, when a program first uses its tools, as it starts an installed one after the app
+   * restarts. `startMs`: how long it takes to come up.
+   */
+  addStartedModule(id: string, name: string, startMs: number): void {
+    const port = freePort()
+    const dir = join(this.root, 'installed', name)
+    mkdirSync(dir, { recursive: true })
+    const words = ['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), this.origins()].map((word) => `'${word}'`)
+    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
+    writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir }))
+  }
+
+  /**
    * A conversation a stand-in module placed, as an agent module places the conversations it starts: the module keeps
    * its record (the place) and issues the token to the host (`POST /host/place`). The token is what the conversation's
    * door is handed (`Agent` with a token). Answers the skills the host handed for it, which the module loads. `kehikko`: the
