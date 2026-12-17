@@ -8,6 +8,8 @@
  *   - passes on a retry       → FLAKY. It is recorded (the report below, and an issue with its history,
  *                               `dev/ci/flaky-issues.ts`), and the run STILL FAILS — unless the test is in
  *                               `test/quarantine.json` with an owner and an issue. Fix it, or quarantine it.
+ *   - a hook (`beforeAll`, `afterAll` …) has no name to run again by (`(unnamed)`): its whole file is run
+ *     again instead, which is the only way a hook runs.
  *   - the command failed and named no test (a type error, a crash) → the run fails, nothing is retried.
  *
  * `test/quarantine.json` only shrinks: it holds at most `cap` entries and `cap` never goes up
@@ -15,7 +17,7 @@
  * fails the run when it fails every retry: quarantine excuses a flake, never a break.
  *
  * The report (JSON) goes to $FLAKY_REPORT when set, and a table to $GITHUB_STEP_SUMMARY.
- * The pure parts (`parseFailures`, `namePattern`, `judge`, `checkQuarantine`) are tested in
+ * The pure parts (`parseFailures`, `namePattern`, `retryCommand`, `judge`, `checkQuarantine`) are tested in
  * test/flaky.test.ts.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -72,6 +74,22 @@ export function namePattern(name: string): string {
     .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
     .join('(?: | > )')
   return `^${escaped}$`
+}
+
+/** What bun calls a failure outside any test: a hook that threw or ran out of time. */
+const HOOK = '(unnamed)'
+
+/** The command that runs a failure again, or null when bun named no file for it. A hook runs only with its file. */
+export function retryCommand(failure: Failure): string[] | null {
+  if (!failure.file) return null
+  // `./` makes it a path: bun reads a bare word as a filter on *.test.* names, and a behaviour file is not one.
+  const path = failure.file.startsWith('/') ? failure.file : `./${failure.file}`
+  return ['bun', 'test', path, ...(failure.name === HOOK ? [] : ['-t', namePattern(failure.name)])]
+}
+
+/** Whether a retry ran no test at all: no evidence either way. */
+export function ranNothing(output: string): boolean {
+  return (/\b0 pass\b/.test(output) && /\b0 fail\b/.test(output)) || /did not match any test|No tests found|matched 0 tests/i.test(output)
 }
 
 export interface QuarantineEntry {
@@ -173,16 +191,14 @@ async function runCommand(command: string[]): Promise<{ code: number; output: st
 }
 
 async function retry(failure: Failure): Promise<boolean[] | null> {
-  if (!failure.file) return null
-  // `./` makes it a path: bun reads a bare word as a filter on *.test.* names, and a behaviour file is not one.
-  const path = failure.file.startsWith('/') ? failure.file : `./${failure.file}`
+  const command = retryCommand(failure)
+  if (!command) return null
   const attempts: boolean[] = []
   for (let i = 0; i < RETRIES; i++) {
     console.log(`flaky: retry ${i + 1}/${RETRIES} of ${failure.file} › ${failure.name}`)
-    const { code, output } = await runCommand(['bun', 'test', path, '-t', namePattern(failure.name)])
+    const { code, output } = await runCommand(command)
     // A pattern that matched nothing runs nothing: that is no evidence either way.
-    if (/\b0 pass\b/.test(output) && /\b0 fail\b/.test(output)) return null
-    if (/did not match any test|No tests found/i.test(output)) return null
+    if (ranNothing(output)) return null
     attempts.push(code === 0)
   }
   return attempts
