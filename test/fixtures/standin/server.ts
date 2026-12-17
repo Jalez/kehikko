@@ -57,6 +57,9 @@ const cover = process.env.STANDIN_COVER === '1'
 /* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
+/* `STANDIN_NOTICES=1`: this one's server tells conversations how what they asked for came out, and takes that back, as a
+   work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/notices.behaviour.ts`). */
+const notices = process.env.STANDIN_NOTICES === '1'
 let served = 0
 /* When this process started: a page's reads answered by a server started again are told apart by it. */
 const born = Date.now()
@@ -82,7 +85,7 @@ const manifest = manifestSchema.parse({
   ...(revealOver ? { reveal: 'over' } : {}),
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
+    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
     ...(jump ? { navigates: ['project', 'show'] } : {}),
@@ -147,6 +150,8 @@ Bun.serve({
         records.set(said.token, said.place)
         return Response.json({ ok: true })
       })
+    if (notices && pathname === '/standin/ask' && request.method === 'POST')
+      return request.json().then(async (said: { method: 'messages.notify' | 'messages.withdraw'; params: never }) => Response.json(await askHost(said.method, said.params, { module: id, env: { ...process.env, KEHIKOT_ORIGINS: origins } })))
     if (pathname === '/healthz') return new Response('ok')
     if (cover && pathname === '/api/served') return Response.json({ served: (served += 1), born })
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */

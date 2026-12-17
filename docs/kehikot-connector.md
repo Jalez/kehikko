@@ -1,6 +1,6 @@
 # kehikot-connector — any app connected in one conversation (design)
 
-**Status: approved. §2 (routes) and §3 (the door's tools, `connect_app` with them) are built; the skill is next (§5).**
+**Status: approved and built: §1 (the skill), §2 (routes) and §3 (the door's tools, `connect_app` with them). Its first run in an app is next (§5).**
 It replaces hand-built PRs per app. The receiving side (#974) stays as it is.
 
 The idea in one line: **the app sends what happened, Kehikot decides where it goes.** A skill wires the smallest
@@ -20,14 +20,19 @@ conversation. It takes one conversation, and the person answers one question.
    into the app's env file**. It refuses a file that is not inside the project or that `git check-ignore` does not
    ignore. **The key never appears in the tool's answer**, so it never enters a transcript. The answer gives the app's
    id and the file it wrote.
-4. **Wire the sender** in a worktree branch of the app, never the person's checkout. It is one small file, from the
-   skill's templates per stack (`senders/node.md`, `browser.md`, `python.md`; Storefront's hand-built PR is the first browser
-   and React Router one). It reads the URL and the key from the env and POSTs `{kind, title, body, data, group,
-   attachments}`, **no destination**. It has a 3 s timeout, never throws, and does nothing without the env. Then
-   the two or three hooks to call it from.
-5. **Set routes** with `set_connection_route`, one call per kind, from the answer in step 2.
-6. **Prove it**: send `kehikot.test`, see it land where the route says (`read_inbox`), and open the app's PR.
-   Report.
+4. **Set routes** with `set_connection_route`, one call per kind, from the answer in step 2, before anything is sent.
+5. **Wire the sender** in a worktree branch of the app, never the person's checkout. It is one small file, copied
+   from the end of the skill: Node or Bun, the page with its route, Python; any other stack is written from the
+   skill's table of the wire. It reads the URL and the key from the env and POSTs `{id, kind, title, body, data,
+   group, attachments}`, **no destination**. It has a 3 s timeout, never throws, and does nothing without the env.
+   Then the two or three hooks to call it from.
+6. **Prove it**: send one event of each kind with `test: true` through the sender, see each land where its route says
+   (`read_inbox`), and open the app's PR. Report.
+
+**As built:** a skill is one file here, so the senders are in `SKILL.md` and not beside it.
+`behaviour/connector.behaviour.ts` takes them out of the served text and runs them against a real host, so a sender
+that does not work fails there. `connect_app` records the kinds, so a sender says no `hello`. The canvas picture is
+told in words, not as code: nothing here could run it.
 
 The person approves only the step-2 question and the app's PR. Nothing else asks for a token, an account or a scope.
 
@@ -89,15 +94,15 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
   Arrivals, the page and its lazy chunk. Added: routes beside the event's `target`.
 - **#979 (open, slice 2)**: the start logic stays. **Its per-app switch becomes the route's `start`.** Proposal: merge
   #979 as is (the switch is off by default and harmless), and the routing PR moves it to the route.
-- **Storefront's hand-built PR (Storefront stands for the first app)**: its code becomes the skill's first sender
-  templates (the browser listener, the iframe canvas screenshot, `handleError`). The PR itself is superseded: running
-  the skill in that app produces the real one, without `KEHIKOT_CONNECT_TARGET`. The fix-with note becomes text
-  the app keeps in its `hello` summary, shown to the agent.
+- **Storefront's hand-built PR (Storefront stands for the first app)** was merged there before the skill was built. Its
+  code is where the senders come from. It works as it is, with its own env names and `KEHIKOT_CONNECT_TARGET`; running
+  the skill in that app replaces it with the skill's sender and routes. How an agent changes the app (`fixWith`) goes in
+  each event's `data`, which is what the agent is handed.
 
 ## 5. Build order, once approved
 
 1. Routes: table, `editRoutes`, resolution, the page rows, the door's `read_connections` / `set_connection_route`.
 2. `connect_app` with the key written to the env file only.
-3. The skill and its sender templates; first run in Storefront, which replaces its hand-built PR.
+3. The skill and its sender templates; first run in Storefront, which replaces its hand-built code.
 
 Each is its own PR, green, with release notes.

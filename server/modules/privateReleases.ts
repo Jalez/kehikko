@@ -80,17 +80,19 @@ export function privateReleases(get: Get, login: (() => Promise<string | null>) 
     throw new Error(`GitHub answered ${response.status}.`)
   }
 
+  /** What a 404 with the login means: there is none, or the login does not read the repository. GitHub says 404 to both. */
+  async function missing(repo: string, token: string, signal?: AbortSignal): Promise<'none' | 'unreadable'> {
+    const repository = await signedIn(`${API}/repos/${repo}`, token, signal)
+    await repository?.body?.cancel()
+    return repository ? 'none' : 'unreadable'
+  }
+
   async function look(repo: string, tag: string, file: string, signal?: AbortSignal): Promise<Looked> {
     if (!login || (await isPublic(repo, signal))) return 'none'
     const token = await login()
     if (!token) return 'unreadable'
     const release = await signedIn(`${API}/repos/${repo}/releases/tags/${tag}`, token, signal)
-    if (!release) {
-      /* No release made of the tag yet, or a repository this login does not read: GitHub says 404 to both. */
-      const repository = await signedIn(`${API}/repos/${repo}`, token, signal)
-      await repository?.body?.cancel()
-      return repository ? 'none' : 'unreadable'
-    }
+    if (!release) return missing(repo, token, signal)
     const { assets } = (await release.json()) as { assets?: { name?: unknown; state?: unknown; url?: unknown }[] }
     const urlOf = (name: string) => {
       const url = assets?.find((one) => one.name === name && one.state === 'uploaded')?.url
@@ -102,11 +104,20 @@ export function privateReleases(get: Get, login: (() => Promise<string | null>) 
     return sum ? { url, sum: (await sum.text()).slice(0, 1024) } : 'unreadable'
   }
 
+  /** A release's `package.json`, found with none signed out: its text, or as `look` says it. */
+  async function packageOf(repo: string, tag: string): Promise<'none' | 'unreadable' | { text: string }> {
+    if (!login || (await isPublic(repo))) return 'none'
+    const token = await login()
+    if (!token) return 'unreadable'
+    const file = await signedIn(`${API}/repos/${repo}/contents/package.json?ref=${tag}`, token, undefined, 'application/vnd.github.raw+json')
+    return file ? { text: await file.text() } : missing(repo, token)
+  }
+
   /** How a file's address is asked for: one on GitHub's API with the login, read now; any other signed out. */
   async function asFile(url: string): Promise<Pick<Asked, 'login' | 'accept'>> {
     const token = url.startsWith(`${API}/`) ? await login?.() : null
     return token ? { login: token, accept: 'application/octet-stream' } : {}
   }
 
-  return { look, asFile }
+  return { look, packageOf, asFile }
 }

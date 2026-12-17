@@ -25,6 +25,7 @@ import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
 import { toolsAnswer } from './toolReports.ts'
+import { withdrawAnswer } from './withdraw.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -158,6 +159,7 @@ const SESSIONS_SEEN_MAX = 2000
 const reply = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
 
+const sentSaid = (sent: { ok: true; id: number } | { ok: false; why: string }): { ok: true; data: unknown } => ({ ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) })
 const clip = (text: string): string => (text.length > LIMITS.REASON ? `${text.slice(0, LIMITS.REASON - 1)}…` : text)
 
 /** The session a resolved place is, as a reader. */
@@ -299,16 +301,17 @@ export function messageDesk(given: MessageDeps) {
     saw(here, token)
     if (mutes.has(here.project.id, module)) return muted()
     const to = { session: { module: here.module, session: sessionIdOf(here.conversation, token) } }
-    const sent = messages.send(
+    /* Its own key (protocol 2.194.0): a notice whose answer was lost, sent again, is the same one. */
+    const sent = sendKeyed(deps.keys, here.project.id, `${module}\n→ ${to.session.module}\n${to.session.session}`, asked.data.key, () => messages.send(
       here.project.id,
       { module, session: '', name: deps.nameOf(module) ?? module, ...placeIn(here, here.project) },
       asked.data.body,
       to,
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true },
-    )
-    if (sent.ok) deps.changed(here.project.id, [to.session])
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    ))
+    if (sent.ok && !('repeated' in sent)) deps.changed(here.project.id, [to.session])
+    return sentSaid(sent)
   }
 
   /**
@@ -345,7 +348,7 @@ export function messageDesk(given: MessageDeps) {
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true, observed: true },
     )
     if (sent.ok) deps.changed(here.project.id, [{ module: here.module, session: id }])
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /** One wake per project and module at the minute's end, so the sessions read again and are handed what was held. */
@@ -381,7 +384,7 @@ export function messageDesk(given: MessageDeps) {
       deps.changed(project)
       wakeWhenDue(project, module)
     }
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /**
@@ -397,6 +400,7 @@ export function messageDesk(given: MessageDeps) {
   /** `messages.send`, `messages.read`, `messages.notify` or `messages.tell`, from a module's server whose pass and grant were held already. */
   async function serverAnswer(module: string, method: string, params: unknown, root: string | null = null, into: Project | null = null): Promise<MessageAsked> {
     if (method === 'messages.notify') return notify(module, params)
+    if (method === 'messages.withdraw') return withdrawAnswer(deps, MESSAGE_ROUTE_SAYS, module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
     if (method === 'sessions.tools') return toolsAnswer(deps.db, module, params)
@@ -552,7 +556,7 @@ export function messageDesk(given: MessageDeps) {
     )
     /* Knocks only the sessions it may wake (`whomFor`). */
     if (sent.ok) deps.changed(project, whomFor(asked.data.to))
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /**

@@ -931,13 +931,14 @@
 
 - An app sends what happened; the host decides where it goes (`docs/kehikot-connector.md`). Resolution is `placing` in
   `server/connect/deliver.ts`: the kind's route, then `*`, then the event's own target, then Arrived.
-- `editRoutes` (`server/connect/routing.ts`) is the ONE writer of `connect_routes`, for the page and the door. A key
-  or its fingerprint is in no answer; a new key and a revoke are the person's, never a tool's.
+- `editRoutes` (`server/connect/routing.ts`) is the ONE writer of `connect_routes`, for the page and the door. A new
+  key and a revoke are the person's.
 - An event for agents goes to ONE conversation, the space's own (`Orchestration.spokesOf`), never to a place.
 - Whether an event needs the person is `severityAt` (`deliver.ts`): their route says, never the app's event. A test
   event (`kehikot.test`, `test: true`) tells no agent, starts nothing and clears itself.
-- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file and says it nowhere: no answer,
-  log line or error may carry it. Check what can refuse before the key is made.
+- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file; no answer, log or error
+  may carry a key or its fingerprint. Check what can refuse before it is made.
+- `/kehikot-connector`'s table is `eventSchema`; `behaviour/` runs its senders.
 
 ## Where a new container lands
 
@@ -1258,19 +1259,15 @@
 
 ## A kehikko's own skills (protocol 2.53.0)
 
-- The person writes skills for one kehikko; every agent session placed on it
-  loads them, whichever module runs it and whatever epic it is on. A kehikko is
-  `(project, key)` — nothing else is shared between kehikot (a layout leaves no
-  trace) — so they are kept in the project beside it:
-  `.kehikot/host/skills/<key>/<name>/SKILL.md`, through `server/projects/kehikkoSkills.ts`
-  only. The file is the SKILL.md a session loads (`kehikkoSkillText`).
-- Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from "skills for this
-  kehikko…" in the kehikko menu (`src/canvas/KehikkoSkills.tsx`). Agents read
-  them with `kehikko_skills` and nothing writes them over MCP. Never add a write
-  tool.
+- The person writes skills for one kehikko; every agent session on it loads
+  them. Kept in `.kehikot/host/skills/<key>/<name>/SKILL.md`, through
+  `server/projects/kehikkoSkills.ts` only.
+- Writes are `POST /host/kehikko-skills` (`PAGE_ONLY`), from the kehikko menu.
+  Agents read them with `kehikko_skills`. Never add a write tool.
 - Delivery is the answer to `POST /host/place` (`kehikkoSkills`), read on every
-  ask, so an edit reaches a module's next ask. The modules load them; the notes
-  say them.
+  ask. A conversation at Root also gets Kehikot's own `kehikko-root`
+  (`server/projects/rootSkill.ts`, #938): never in `OWN_SKILLS`, where every
+  conversation would pay for it, and generic, naming no project, person or vendor.
 
 ## A module's scope
 
@@ -2553,6 +2550,11 @@
   told. A wake is `hostSay`, structured facts only (`parentDigest`). Built in
   `orchestrator/wiring.ts`; `server.ts` only wires triggers. Its cost is a
   budget (`dev/scoreboard/wakeLoad.ts`).
+- A module's notice to one session (`messages.notify`) can be taken back while
+  that session was not handed it (`messages.withdraw`,
+  `server/messages/withdraw.ts`): its own notices only, check and delete in one
+  statement, and an id already gone still counts. What a session read itself
+  starts no turn: a budget of 0 (`dev/scoreboard/reportWakes.ts`).
 - Every space's own notes (its starts' outcomes, reports over an EXPLICIT
   shares link, its blocker done) are `orchestrator/spaces.ts`, the same rule:
   siblings sharing by rule get no delivery.
