@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 513,
+      "max": 481,
       "set": {
-        "value": 446,
-        "noise": 67,
+        "value": 418,
+        "noise": 63,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst median of 3; the nine runs ranged 370–484"
+        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst of the quietest of 3; the nine runs ranged 370–484"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -92,6 +92,11 @@
           "on": "2026-12-17",
           "max": 513,
           "why": "a quiet module host is not asked and collected every 10 s (about 500 a minute), no connection is left open to a module after its pass is checked (about 75), and the bench waits out its own last request (about 290 of the host's, never its idle)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 481,
+          "why": "the same three runners read by the quietest of their 3 runs, as the gate now does, and not the median"
         }
       ]
     },
