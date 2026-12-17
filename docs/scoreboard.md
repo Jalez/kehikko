@@ -57,7 +57,7 @@ Each quality's `measure` in `scoreboard.json` says it in full. In short:
   stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
   and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
   scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
-- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight, in the fastest of three rounds.
+- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight, in the fastest of five rounds.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
   transcripts and GitHub. "Found by a check" is read from the issue's words today; from now on an issue carries the

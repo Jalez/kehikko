@@ -13,8 +13,8 @@
  *
  * Run with bun, not node: node's fetch says `sec-fetch-mode`, and the door refuses a browser.
  * It also times each call from the client, and the stand-in's own door straight (no host), so the host's
- * share is the difference. The calls are read in ROUNDS (3) and the share is the fastest round's: on a shared
- * runner noise only ever adds time (one round read 2.3 to 5.4 ms over a day), while a slower door slows every round. Every process it starts is stopped by its pid.
+ * share is the difference. The calls are read in ROUNDS (5) and the share is the fastest round's: on a shared
+ * runner noise only ever adds time (one round read 2.3 to 5.4 ms over a day) and the first rounds warm the host up, while a slower door slows every round. Every process it starts is stopped by its pid.
  */
 import { randomBytes } from 'node:crypto'
 import { cpSync, writeFileSync } from 'node:fs'
@@ -23,7 +23,7 @@ import { bootHost, scratch, stop } from '../scratch-host.mjs'
 
 const CALLS = Number(process.env.CALLS ?? 600)
 const PLACES = Number(process.env.PLACES ?? 60)
-const ROUNDS = Number(process.env.ROUNDS ?? 3)
+const ROUNDS = Number(process.env.ROUNDS ?? 5)
 /* The agent's config the host reads for every place (`agentKnowsRead`): a person's is hundreds of kB to megabytes. */
 const CONFIG_KB = Number(process.env.CONFIG_KB ?? 1024)
 
