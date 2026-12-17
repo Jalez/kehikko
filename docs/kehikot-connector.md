@@ -53,6 +53,8 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
   other is refused, and dropping one drops what needed it. A route to agents only leaves a quiet line in the Inbox
   while somebody is in the space, and one that needs the person when nobody is. A route's space that is gone, or that
   was picked in a project that is no longer the app's home, sends the event to Arrived, saying so.
+- **The old switch** (one per app, #979): an app that had it on keeps starting conversations, and at its next event
+  for a space's agents the switch becomes its `*` route, with the space and deliveries its target gave.
 - **Storage:** a `connect_routes` table in `frame.sqlite`. Its space paths are followed when a space moves, as
   `connect_items` is now. It has **one writer**, `editRoutes` (one edit per call, no change means no write), which
   the page (`POST /host/connect/routes`, PAGE_ONLY) and the door both use.

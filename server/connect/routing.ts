@@ -75,6 +75,7 @@ export function editRoutes(deps: RoutingDeps, edit: RouteEdit): RouteEdited {
   const was = deps.store.routes.of(app.id).find((one) => one.kind === kind) ?? null
   if (edit.spaces === null) {
     if (was) deps.store.routes.drop(app.id, kind)
+    if (kind === ANY_KIND) deps.store.endOldStart(app.id)
     return { ok: true, changed: was !== null, app, kind, route: null }
   }
   const home = deps.projects().find((one) => one.id === app.projects[0])
@@ -99,6 +100,7 @@ export function editRoutes(deps: RoutingDeps, edit: RouteEdit): RouteEdited {
   if (!was && deps.store.routes.of(app.id).length > CONNECT_LIMITS.KINDS) return no(`An app has at most ${CONNECT_LIMITS.KINDS} routes.`)
   if (same(was, made)) return { ok: true, changed: false, app, kind, route: made }
   deps.store.routes.put(app.id, made)
+  if (kind === ANY_KIND) deps.store.endOldStart(app.id)
   return { ok: true, changed: true, app, kind, route: made }
 }
 
@@ -136,7 +138,7 @@ export function shown(deps: RoutingDeps, app: ConnectedApp): ConnectedAppShown {
     const route = routes.get(kind)
     return {
       kind,
-      said: kind === ANY_KIND ? 'Every other kind' : kindSaid(sent.get(kind), said.get(kind)),
+      said: kind === ANY_KIND ? `Every other kind${deps.store.oldStart(app.id) ? ' · its start switch becomes this route at its next event for agents' : ''}` : kindSaid(sent.get(kind), said.get(kind)),
       route: route ? { spaces: route.spaces.map((path) => pathSaid((route.project === home?.id ? spaceNow(tree, path) : null) ?? path)), to: route.to, start: route.start } : null,
     }
   }

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { ActivityItem, MessagePlace } from 'kehikot-module-protocol'
 
 import {
+  ANY_KIND,
   ATTACHMENT_TYPES,
   CONNECT_FROM_MODULE,
   CONNECT_LIMITS,
@@ -17,7 +18,7 @@ import {
 } from '../../src/shared/connect.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import type { ConnectItem, ConnectStore } from './connectStore.ts'
-import { pathSaid } from './routing.ts'
+import { editRoutes, pathSaid } from './routing.ts'
 import { spaceNow, type TreeNode } from './spaceNow.ts'
 
 export interface DeliverDeps {
@@ -250,6 +251,18 @@ function placed(space: string[], to: Delivery[], start: boolean, notes: string[]
 }
 
 /**
+ * An app whose start switch was on from before routes: its event for a space's agents starts a conversation as it did,
+ * and the switch becomes the app's `*` route, with the space and deliveries its target gave (a target is only ever in
+ * the app's events, so not before one comes). A target in another project than its home cannot be a route: it goes on
+ * as it was.
+ */
+function carried(deps: DeliverDeps, app: ConnectedApp, project: number, place: Destination): Destination {
+  if (!place.space?.length || !place.to.includes('agents') || !deps.store.oldStart(app.id)) return place
+  if (project === app.projects[0]) editRoutes(deps, { app: app.id, kind: ANY_KIND, spaces: [pathSaid(place.space)], to: place.to, start: true })
+  return { ...place, start: true }
+}
+
+/**
  * Where an event goes (`docs/kehikot-connector.md` §2): its kind's route, else the app's `*`; with no route, the target
  * it names; else unplaced in the app's home project. A route is the person's and wins over what the app wrote.
  */
@@ -273,7 +286,7 @@ function placing(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent): Pla
   }
   const space = named?.space ? spaceNow(tree, named.space) : null
   if (named?.space && !space) notes.push(CONNECT_SAYS.gone(app.name, named.space.join('/') || 'Root'))
-  return { project, routed: false, notes, places: [space ? placed(space, named?.to ?? ['inbox'], false, notes) : ARRIVED] }
+  return { project, routed: false, notes, places: [space ? carried(deps, app, project.id, placed(space, named?.to ?? ['inbox'], false, notes)) : ARRIVED] }
 }
 
 /** The agents of one place told of its item, and a conversation started when its route says so; what came of it, in words. */

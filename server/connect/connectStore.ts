@@ -120,6 +120,8 @@ export class ConnectStore {
   readonly #clock: () => number
   /** Where each app's kinds go (`routeRows.ts`): read here, written only by `editRoutes` (`routing.ts`). */
   readonly routes: RouteRows
+  /** Whether this database is from when an app had one start switch (`connect_apps.starts`), now each route's. */
+  readonly #hadSwitch: boolean
   /** Each app's events in the minute so far (`CONNECT_LIMITS.PER_MINUTE`). In memory: a restart forgives. */
   readonly #minute = new Map<string, { from: number; count: number }>()
 
@@ -177,6 +179,7 @@ export class ConnectStore {
       );
     `)
     this.routes = new RouteRows(db)
+    this.#hadSwitch = db.query<{ name: string }, []>('pragma table_info(connect_apps)').all().some((one) => one.name === 'starts')
   }
 
   /** A new app, allowed the projects given (the first is its home). Its token, said once. */
@@ -195,6 +198,16 @@ export class ConnectStore {
     const token = mintToken()
     const changed = this.#db.query('update connect_apps set token = ? where id = ?').run(fingerprint(token), id).changes
     return changed ? token : null
+  }
+
+  /** The app's old start switch, on and not yet carried into a route (`carried` in `deliver.ts`). */
+  oldStart(id: string): boolean {
+    return this.#hadSwitch && (this.#db.query<{ starts: number }, [string]>('select starts from connect_apps where id = ?').get(id)?.starts ?? 0) === 1
+  }
+
+  /** The old switch is a route now, or the person set the app's `*` themselves: it says nothing more. */
+  endOldStart(id: string): void {
+    if (this.#hadSwitch) this.#db.query('update connect_apps set starts = 0 where id = ?').run(id)
   }
 
   /** A start this app's event asked for, kept to hold the limits. */
