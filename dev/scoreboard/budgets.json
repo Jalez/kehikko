@@ -184,13 +184,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 555.25,
+      "max": 551.46,
       "exact": 0.01,
       "set": {
-        "value": 554.25,
+        "value": 550.46,
         "noise": 1,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #942 on main 420ef005 (after #920, which carried the cut)"
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gate of #990 on main d854075e; 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -203,6 +203,11 @@
           "on": "2026-12-16",
           "max": 555.25,
           "why": "react-grid-layout imported from its own file, without WidthProvider and its ResizeObserver polyfill (-3.27 KB, landed with #920; the bar's fold added 1.59 KB)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 551.46,
+          "why": "Radix's __name() debug calls out of the build and four schemas the page never read out of it (-5.01 KB, #990)"
         }
       ]
     },
