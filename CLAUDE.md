@@ -672,11 +672,11 @@
 - It applies through `updateModule` (the press's path: `update()`, install,
   build, restart rules), one at a time, with `progress` set so the menu and
   What's new show "Preparing…". Not running → now; running off screen → now
-  (restarted); running on screen → when every window showing it says `spare`
-  (`src/shared/pageSpare.ts`: left alone, and its page says nothing unsaved or was never
-  used; no answer is never `spare`), off screen (`moved`) or at the next start; `keep` and running → when it stops; `holdsShells` (its manifest
+  (restarted); running on screen → when each window showing it says `spare`
+  (`src/shared/pageSpare.ts`: left alone, nothing unsaved;
+  silence is never `spare`), off screen (`moved`) or at the next start; `keep` and running → when it stops; `holdsShells` (its manifest
   says `holds: ['live-sessions']`) and running → when none of its sessions is busy,
-  on screen or not, asked each minute (`liveSessions.ts`); untold is never idle. Both are asked again once the download is in (`mayRestart`). Never: pinned containers, only releases needing a newer
+  on screen or not, asked each minute (`liveSessions.ts`); untold is never idle. Both asked again once downloaded (`mayRestart`). Never: pinned containers, only releases needing a newer
   Kehikot (`needsNewer`), a checkout somebody edits, a copy following `main`,
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
   No bundle yet, or a module that could not be stopped, is a WAIT (`waits`):

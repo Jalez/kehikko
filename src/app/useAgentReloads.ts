@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { fetchRestartMarks, onAgentRestartsChanged, restartMarkSeen } from '@/host/agentReloads.ts'
-import { answerPress, type FrameOrder } from '@/host/canvasesClient.ts'
-import { NOTHING_RELOADED } from '@/shared/frameReload.ts'
-import type { FrameOrderInputs, ReloadMarks } from './frameOrder.ts'
+import type { FrameOrder } from '@/host/canvasesClient.ts'
+import { carryOut, type FrameOrderInputs, type ReloadMarks } from './frameOrder.ts'
 
 export interface AgentReloadInputs extends FrameOrderInputs {
   /* Assigned here: an order about a frame, handed to this page by the stream. */
@@ -63,11 +62,7 @@ export function useAgentReloads({ uses, headersRef, byIdRef, openRef, expandedRe
     /* A page mid-reconnect hears an order on both its streams. One reload. */
     if (made.current.includes(order.id)) return
     made.current = [...made.current.slice(-31), order.id]
-    /* Rare, so what carries it out is fetched with the first order and not with the page. */
-    void import('./frameOrder.ts').then(
-      (code) => code.carryOut(order, { uses, headersRef, byIdRef, openRef, expandedRef, setGenerations, setMarks }),
-      () => answerPress(order.id, { ok: false, why: `The page could not fetch what it needs for this. ${NOTHING_RELOADED}` }),
-    )
+    void carryOut(order, { uses, headersRef, byIdRef, openRef, expandedRef, setGenerations, setMarks })
   }
 
   return { reloadMarks: marks, clearReloadMark: clearMark }
