@@ -265,7 +265,7 @@ const updatedSchema = z.object({
   restart: z.enum(['host']).nullable(),
   module: moduleOutcomeSchema.nullable().default(null),
   /** Nothing moved, and nothing failed: its download is not ready yet (`bundle`), or it goes in at the next restart. Absent from an older host. */
-  waits: z.object({ for: z.enum(['bundle', 'restart']) }).optional(),
+  waits: z.object({ for: z.string() }).optional(),
 })
 
 export type Updated = z.infer<typeof updatedSchema>
