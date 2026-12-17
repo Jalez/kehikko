@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { checkAddresses, checkedLine, resetAddressCheck, whyFramed } from '@/host/addressCheck.ts'
 import { addressOnly, areaOfMessage, formatLine, LINE_MAX, redact, REDACTED, timeOf } from '@/shared/logLine.ts'
-import { BATCH_LINES, capturePage, decide, flushPageLog, pendingPageLog, resetPageLog, type PageLine } from '@/host/pageLog.ts'
+import { BATCH_LINES, capturePage, decide, flushPageLog, pendingPageLog, postToHost, resetPageLog, type PageLine } from '@/host/pageLog.ts'
 import { PAGE_ONLY, own, refusal } from '../server/guard.ts'
 import { HostLog, lastLines, LogFile } from '../server/base/hostLog.ts'
 import { hostLogFile, logsDir, pageLogFile } from '../server/base/machineDirs.ts'
@@ -195,9 +195,9 @@ describe('the page’s log at the host', () => {
 })
 
 describe('the page’s side', () => {
-  test('lines wait, then go in batches; pagehide sends with keepalive', () => {
-    const sent: Array<{ lines: PageLine[]; keepalive: boolean }> = []
-    resetPageLog({ post: (lines, keepalive) => sent.push({ lines, keepalive }), now: () => AT.getTime() })
+  test('lines wait, then go in batches, and at once on pagehide', () => {
+    const sent: Array<{ lines: PageLine[] }> = []
+    resetPageLog({ post: (lines) => sent.push({ lines }), now: () => AT.getTime() })
     const listeners = new Map<string, (event: never) => void>()
     const printed: unknown[] = []
     const target = {
@@ -213,7 +213,6 @@ describe('the page’s side', () => {
     listeners.get('unhandledrejection')!({ reason: new Error('nobody caught') } as never)
     listeners.get('pagehide')!({} as never)
     expect(sent).toHaveLength(1)
-    expect(sent[0]!.keepalive).toBe(true)
     expect(sent[0]!.lines.map((one) => [one.level, one.area])).toEqual([
       ['warn', 'console'],
       ['error', 'console'],
@@ -223,7 +222,34 @@ describe('the page’s side', () => {
     expect(printed).toHaveLength(2)
     for (let n = 0; n < BATCH_LINES; n++) decide('x', `line ${n}`)
     expect(sent).toHaveLength(2)
-    expect(sent[1]!.keepalive).toBe(false)
+  })
+
+  test('every batch outlives the page, and one the browser will not take so is posted all the same', async () => {
+    const g = globalThis as Record<string, unknown>
+    const had = { window: g.window, fetch: globalThis.fetch }
+    const posts: string[] = []
+    let takes = true
+    try {
+      g.window = {}
+      globalThis.fetch = (async (url: string, init: RequestInit) => {
+        posts.push(`${url} ${init.body} ${init.keepalive ? 'outlives the page' : 'ordinary'}`)
+        if (init.keepalive && !takes) throw new TypeError('too much is out with keepalive')
+        return new Response('{}')
+      }) as unknown as typeof fetch
+      const lines: PageLine[] = [{ at: 1, level: 'info', area: 'page', message: 'a decision' }]
+      const said = `/host/log ${JSON.stringify({ lines })}`
+      postToHost(lines)
+      await Bun.sleep(0)
+      expect(posts.splice(0)).toEqual([`${said} outlives the page`])
+      takes = false
+      postToHost(lines)
+      await Bun.sleep(0)
+      expect(posts).toEqual([`${said} outlives the page`, `${said} ordinary`])
+    } finally {
+      if (had.window === undefined) delete g.window
+      else g.window = had.window
+      globalThis.fetch = had.fetch
+    }
   })
 })
 

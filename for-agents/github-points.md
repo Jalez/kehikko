@@ -1,0 +1,2 @@
+- To wait for CI, call `watch { about: { ref }, when: "checks" }` and end your turn, never `gh pr checks --watch`: each poll spends the person's hourly GitHub GraphQL limit, which all sessions share. To look yourself, `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` uses another limit.
+- A watch on a change that shows no CI for half an hour ends and says so.

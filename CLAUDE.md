@@ -253,8 +253,8 @@
 - A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
   says so. Never signal it, sample it or list its programs for one module; it is
   stopped by `child.stop` through the module host.
-- The watchdog (H4): a preload in each Worker answers a beat (every 10 s) with
-  its heap. A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
+- The watchdog (H4): a preload in each Worker answers a beat with its heap. Never make an idle round beat
+  (`roundAsks`, `watchdog.ts`). A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
   or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
   within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
   crash and says it once in the Inbox. Samples are in `status()`.
@@ -1740,7 +1740,7 @@
 - A scheduled read costs what changed, not the size of the project. Each source
   is probed first (`Adapter.changed`: a conditional request for its newest
   updated item, 304 when nothing moved, free of GitHub's limit); its ETag is kept
-  (`Probe.keep`) only once the read after it landed cleanly. Nothing moved: no
+  (`Probe.keep`, `frame.sqlite`) only once the read after it landed cleanly. Nothing moved: no
   listing. Otherwise a listing of only what changed since the last clean one
   (the default `reads`: open and `CLOSED_DEFAULT` days of closed, `since` on).
   A held ref is not read again by name on the schedule unless it is an open
@@ -2132,27 +2132,22 @@
 ## Kehikot's share of the person's GitHub limit
 
 - Every `gh` run goes through `account.run` (`server/git/githubAccount.ts`), never
-  `spawnRunner` directly: the trackers, the gateway's `gh`, feedback, proposals,
-  My modules. A new caller of `gh` takes `account.run`. Only github.com is
-  budgeted; GitLab's limit is only reported (`RateLimit-*` headers of `glab api`
-  REST calls already made).
+  `spawnRunner` directly. Only github.com is budgeted; GitLab's limit is only reported.
 - The rules are `decide`, pure, and what to test: a SHARE of 20% of each hourly
   limit (REST `core`, GraphQL points), counted in the account's own window; a
   FLOOR of 10% left, whoever spent it; and a wait when GitHub says so (403/429
   with nothing remaining → that limit until its reset; `retry-after` or a
   secondary limit's words → everything, a minute doubling). Background reads
   obey share and floor; a person's press (`pressed`, routes in
-  `pressedRequest`: Refresh, Check now, Update, feedback, proposals, My
-  modules) may pass the share, never the floor; a write (`gh issue create`)
-  only waits for GitHub. A held run is not run: `held: true` with the sentence
+  `pressedRequest`) may pass the share, never the floor; a write (`gh issue create`)
+  only waits for GitHub. A held run: `held: true` with the sentence
   in `err`, said as is by `trouble`/`ghTrouble`, and a `refused` row "held: …"
   in the record of traffic (`noteHeld`).
-- The account is read with `gh api rate_limit` (free) at most once a minute,
-  only while a Monitor reads traffic (`watch`), near the floor, stale, or before
-  the first call. Otherwise from the answers: `gh api` runs with `--include`
-  and the headers are taken off before the caller sees the output; a GraphQL
-  query asks its own `rateLimit { cost }` (`withCost`), taken out of the answer.
+- The account is read from the answers (headers, a query's own `rateLimit { cost }`),
+  and with `gh api rate_limit` at most once a minute when that is not enough.
   Never read an answer's data for limit words — only a failure's.
+- GraphQL points are paced over the hour (`githubPace.ts`); a read that waits is no error (`readGate.ts`). An idle
+  hour's cost has a budget (`githubPointsPerHour`). Why: `docs/connectors.md`.
 - What the share spent and any wait are kept in `github-account.json`
   (`githubAccountFile`). `traffic.read` says it in `limits` (protocol 2.24.0)
   and, for older readers, as rows in `budgets` (`budgetRows`: the anonymous

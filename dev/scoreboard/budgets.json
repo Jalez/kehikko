@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 1452.44,
+      "max": 513,
       "set": {
-        "value": 1262.99,
-        "noise": 189.45,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+        "value": 446,
+        "noise": 67,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst median of 3; the nine runs ranged 370–484"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -87,6 +87,11 @@
           "on": "2026-12-16",
           "max": 1452.44,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 513,
+          "why": "a quiet module host is not asked and collected every 10 s (about 500 a minute), no connection is left open to a module after its pass is checked (about 75), and the bench waits out its own last request (about 290 of the host's, never its idle)"
         }
       ]
     },
@@ -479,6 +484,28 @@
           "on": "2026-12-17",
           "max": 256,
           "why": "the first budget: 2 wakes; the rules before sent 20 in the same hour, 2323 tokens"
+        }
+      ]
+    },
+    {
+      "id": "github-points",
+      "name": "GitHub GraphQL points an idle hour costs the person (3 projects, replayed)",
+      "unit": "points/h",
+      "source": "static",
+      "reading": "githubPointsPerHour",
+      "max": 24,
+      "set": {
+        "value": 24,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/githubReplay.ts; the same hour cost 3,580 before"
+      },
+      "owner": "POLLING TO PUSH",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 24,
+          "why": "the first budget: 3,580 before conditional reads, remembered missing refs and one ask per merged branch"
         }
       ]
     },

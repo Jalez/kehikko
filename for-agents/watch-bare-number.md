@@ -1,0 +1,1 @@
+- `watch { about: { ref: "#12" } }` on a project that is only on GitHub now means `gh#12`. Elsewhere a bare `#12` is still GitLab's issue 12, and the refusal says how to spell the pull request.
