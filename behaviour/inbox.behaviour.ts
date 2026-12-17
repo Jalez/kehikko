@@ -23,7 +23,7 @@ feature(
       await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', ALPHA_SAYS)
     })
 
-    scenario('A finished item I have seen stays seen after a restart', [
+    scenario('A finished item I have seen stays seen after a restart', { covers: ['UC-INBOX-1'] }, [
       alpha,
       when<Kehikot>('I see "Tests pass"', (w) => w.person.inbox().see('Tests pass')),
       and<Kehikot>('the app restarts', (w) => w.host.restart()),
@@ -38,7 +38,7 @@ feature(
       }),
     ])
 
-    scenario('An item I dismiss leaves at once and stays away after a restart', [
+    scenario('An item I dismiss leaves at once and stays away after a restart', { covers: ['UC-INBOX-1'] }, [
       alpha,
       when<Kehikot>('I dismiss "Pick a colour"', (w) => w.person.inbox().dismiss('Pick a colour')),
       then<Kehikot>('"Pick a colour" is put away at once', async (w) => {

@@ -19,7 +19,7 @@ feature(
     const deleteIt = (path: Path, space = '<space>') =>
       when<Kehikot>(`an agent deletes ${space}, the person having said so`, (w) => w.agent.must('edit_space', { project: w.host.project, remove: { path, confirm: true } }))
 
-    outline('Deleting a space first says what is filed under it, and changes nothing', BELOW_ROOT, ({ path, name }) => [
+    outline('Deleting a space first says what is filed under it, and changes nothing', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path, name }) => [
       tree,
       when<Kehikot>('an agent asks to delete <space> without confirming', async (w) => {
         w.kept.set('answer', await w.agent.must('edit_space', { project: w.host.project, remove: { path } }))
@@ -35,7 +35,7 @@ feature(
       }),
     ])
 
-    outline('A deleted space leaves the tree and waits under Deleted', BELOW_ROOT, ({ path }) => [
+    outline('A deleted space leaves the tree and waits under Deleted', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path }) => [
       tree,
       deleteIt(path),
       then<Kehikot>('<space> is not in the tree', async (w) => {
@@ -46,7 +46,7 @@ feature(
       }),
     ])
 
-    outline('I restore a deleted space with one press, back where it was with what was under it', BELOW_ROOT, ({ path, name }) => [
+    outline('I restore a deleted space with one press, back where it was with what was under it', { covers: ['UC-SPACE-1'] }, BELOW_ROOT, ({ path, name }) => [
       tree,
       and<Kehikot>('<space> uses its own kehikko', async (w) => {
         w.kept.set('kehikko', await w.person.kehikkoOf(path))
@@ -67,7 +67,7 @@ feature(
       }),
     ])
 
-    scenario('A deleted space whose parent is gone comes back under Root', [
+    scenario('A deleted space whose parent is gone comes back under Root', { covers: ['UC-SPACE-1'] }, [
       tree,
       when<Kehikot>('an agent deletes Auth › Login › Errors, and then Auth › Login', async (w) => {
         await w.agent.must('edit_space', { project: w.host.project, remove: { path: ['auth', 'login', 'errors'], confirm: true } })
@@ -82,7 +82,7 @@ feature(
       }),
     ])
 
-    scenario('Only my own page restores a deleted space or deletes it for good', [
+    scenario('Only my own page restores a deleted space or deletes it for good', { covers: ['UC-SPACE-1'] }, [
       tree,
       deleteIt(['billing'], 'Billing'),
       when<Kehikot>('a request from anywhere but my page asks to restore Billing, or to delete it for good', async (w) => {
