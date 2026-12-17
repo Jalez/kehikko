@@ -3,9 +3,9 @@
  * which epic it was told, count presses of the button, and keep one header
  * toggle whose state the driver reads off `body[data-flag]`.
  */
-import { applyTheme, connect, keepInView } from 'kehikot-module-protocol/client'
+import { applyTheme, ask, connect, keepInView, onServerStanding, SERVER_DOWN, watchServer } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over, inbox, starts, reads, agentAfter } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: number; agentAfter: number } }).__standin
+const { id, origins, jump, activity, footer, over, inbox, starts, reads, agentAfter, cover } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: number; agentAfter: number; cover?: boolean } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -189,4 +189,25 @@ function readAll(context: { content?: unknown }) {
     await connection.request('spaces.tree', {}).catch(() => null)
     await connection.request('spaces.states', {}).catch(() => null)
   })()
+}
+
+/* `STANDIN_COVER`: its own server read through `ask` every second, as a module's page reads, and what the protocol says
+   of that server's standing, with the cover's own words while it is down. Every standing it was told, in order, for a
+   driver (`window.__standinStandings`): a blip it rode out never says `down`. */
+if (cover) {
+  const said = window as unknown as { __standinStandings: string[] }
+  said.__standinStandings = []
+  watchServer({ every: 1000 })
+  onServerStanding((standing) => {
+    said.__standinStandings.push(standing)
+    document.getElementById('standing')!.textContent = standing
+    document.getElementById('cover')!.textContent = standing === 'down' ? SERVER_DOWN : ''
+  })
+  setInterval(() => {
+    void ask<{ served: number; born: number }>('/api/served')
+      .then((read) => {
+        if (read.ok) document.getElementById('served')!.textContent = `${read.body.born}/${read.body.served}`
+      })
+      .catch(() => {})
+  }, 1000)
 }
