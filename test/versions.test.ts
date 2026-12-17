@@ -134,6 +134,39 @@ describe('ls-remote', () => {
     expect(await remoteOf('/x', runner)).toBeNull()
   })
 
+  test('a ready-built copy has no remote, and no git is started to say so', async () => {
+    const copy = scratch('bundle')
+    writeFileSync(join(copy, 'bundle.json'), '{}')
+    const asked: string[] = []
+    expect(await remoteOf(copy, async (argv) => (asked.push(argv.join(' ')), { ok: true, out: 'git@github.com:a/b.git' }))).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  test('programs asked for in one go are started one a turn of the event loop', async () => {
+    const real = Bun.spawn
+    let inTurn = 0
+    let most = 0
+    let turning = true
+    const turn = () => {
+      inTurn = 0
+      if (turning) setImmediate(turn)
+    }
+    setImmediate(turn)
+    ;(Bun as { spawn: unknown }).spawn = (...args: unknown[]) => {
+      most = Math.max(most, (inTurn += 1))
+      return (real as (...a: unknown[]) => unknown)(...args)
+    }
+    try {
+      const ran = await Promise.all(Array.from({ length: 12 }, (_, n) => run(['echo', String(n)])))
+      expect(ran.map((one) => one.ok && one.out)).toEqual(Array.from({ length: 12 }, (_, n) => String(n)))
+    } finally {
+      turning = false
+      ;(Bun as { spawn: unknown }).spawn = real
+    }
+    /* Two, where the first goes at once and the next turn's comes before this one is counted afresh. */
+    expect(most).toBeLessThanOrEqual(2)
+  })
+
   test('the real ls-remote, against a repository on disk', async () => {
     const repo = scratch('ls')
     const git = (...args: string[]) => Bun.spawnSync(['git', '-C', repo, ...args], { stdout: 'ignore', stderr: 'ignore' })

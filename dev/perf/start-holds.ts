@@ -320,9 +320,12 @@ const rows = Object.entries(results).map(([which, runs]) => {
   const longest = summary(runs.map((run) => Math.max(0, ...run.holds.map((hold) => hold.ms))))
   const ran = summary(runs.map((run) => Math.max(0, ...run.holds.map((hold) => hold.ranMs))))
   const over = summary(runs.map((run) => run.holds.filter((hold) => hold.ms > 100).length))
-  return `| ${which} | ${said(longest)} | ${said(ran)} | ${said(over, '')} |`
+  const within = (run: Heard) => run.holds.map((hold) => run.spawns.filter((one) => one.at >= hold.from && one.at <= hold.to))
+  const started = summary(runs.map((run) => Math.max(0, ...within(run).map((all) => all.length))))
+  const starting = summary(runs.map((run) => Math.max(0, ...within(run).map((all) => all.reduce((sum, one) => sum + one.ms, 0)))))
+  return `| ${which} | ${said(longest)} | ${said(ran)} | ${said(over, '')} | ${said(started, '')} | ${said(starting)} |`
 })
-const table = [`Longest event-loop hold of a start: ${official.length} modules, ${UPDATES} with a newer release, ${SESSIONS} agent sessions, ${RUNS} starts each, median (least–most).`, '', '| checkout | longest hold | longest run by the main thread | holds over 100 ms |', '|---|---:|---:|---:|', ...rows, ''].join('\n')
+const table = [`Longest event-loop hold of a start: ${official.length} modules, ${UPDATES} with a newer release, ${SESSIONS} agent sessions, ${RUNS} starts each, median (least–most).`, '', '| checkout | longest hold | longest run by the main thread | holds over 100 ms | most programs started in one hold | most time starting programs in one hold |', '|---|---:|---:|---:|---:|---:|', ...rows, ''].join('\n')
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 1))
 writeFileSync(join(OUT, 'summary.md'), table)
 console.log(table)
