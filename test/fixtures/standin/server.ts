@@ -38,6 +38,8 @@ const reads = Number(process.env.STANDIN_READS ?? 0) || 0
 const agentAfter = Number(process.env.STANDIN_AGENT_AFTER_MS) || 16_000
 const activity = process.env.STANDIN_ACTIVITY ? (JSON.parse(process.env.STANDIN_ACTIVITY) as unknown[]) : null
 /* `STANDIN_EVENTS=<events as JSON>`: the Inbox events this one declares (protocol 2.31.0), for the events drive. */
+/* `STANDIN_MESSAGES=1`: this one's page reads its messages (`agents:message`, `messages.mine`). */
+const messages = process.env.STANDIN_MESSAGES === '1'
 /* `STANDIN_FOOTER=<footer items as JSON>`: the footer this one declares (protocol 2.38.0) when the host
    says it draws one, for the footer and focus-mode drives. */
 const footer = process.env.STANDIN_FOOTER ? (JSON.parse(process.env.STANDIN_FOOTER) as unknown[]) : null
@@ -83,7 +85,7 @@ const manifest = manifestSchema.parse({
   ...(revealOver ? { reveal: 'over' } : {}),
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
+    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
     ...(jump ? { navigates: ['project', 'show'] } : {}),

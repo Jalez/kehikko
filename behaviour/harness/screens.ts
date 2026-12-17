@@ -133,6 +133,14 @@ export class Person {
   }
 
   /** The modules in the module list, by id. */
+  /** What a module's page reads of its messages (`messages.mine`), as the page relays its call. */
+  async modulesMail(module: string): Promise<{ messages: { body: string }[]; ended: { module: string; session: string; at: string }[] }> {
+    const project = await this.project()
+    const read = await body(await this.host.fetch('/host/call', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ module, method: 'messages.mine', params: {}, project: project.id }) }))
+    expect(read.ok, JSON.stringify(read)).toBe(true)
+    return read.data as { messages: { body: string }[]; ended: { module: string; session: string; at: string }[] }
+  }
+
   async modules(): Promise<string[]> {
     return ((await body(await this.host.fetch('/host/modules'))).presences as { id: string }[]).map((one) => one.id)
   }
