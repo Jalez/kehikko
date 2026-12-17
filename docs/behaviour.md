@@ -27,6 +27,15 @@ Feature: Agents and modules
     Then the message is sent
     And it can read the message back
 
+  @UC-AGENT-1
+  Scenario: Kehikot knows which conversation used a module’s tools
+    Given a conversation that the agent module Alpha placed in the project
+    And a module that shows who calls whom
+    When the conversation uses that module’s tools
+    Then the call is said to be from Alpha’s conversation
+    When someone uses them with a key Kehikot never gave
+    Then that call is said to be from no conversation
+
   @UC-AGENT-3
   Scenario: Adopting is a skill any agent conversation can use
     When an agent module installs Kehikot’s adopt skill

@@ -327,6 +327,16 @@ export class Agent {
     return answer.text
   }
 
+  /** One call of a tool of a module's own, at the module's door, with the key on its address. */
+  async usesModule(module: string, key: string): Promise<void> {
+    const response = await this.host.fetch(`/m/${module}/mcp?kehikot-place=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'noop', arguments: {} } }),
+    })
+    expect(response.status).toBe(200)
+  }
+
   /** The text of one of the host's own skills, as an agent module installs it. */
   async skill(name: string): Promise<string> {
     const response = await this.host.fetch(skillPath(name))

@@ -191,6 +191,7 @@ export class Host {
   /**
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
+   * `env`: what else the stand-in is to do; with `STANDIN_TRAFFIC` (`this.api`) it reads who called whom, as the Monitor does (`calls`).
    */
   async addModule(id: string, name: string, env: Record<string, string> = {}): Promise<void> {
     const port = freePort()
@@ -202,6 +203,10 @@ export class Host {
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
     writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
     this.origins_.set(id, `http://127.0.0.1:${port}`)
+    if (!env.STANDIN_TRAFFIC) return
+    /* A host that knows other modules refuses one registered since its last sweep, until the next (`moduleServerRoute`). */
+    const answered = () => fetch(`http://127.0.0.1:${port}/traffic`).then(async (one) => ((await one.json()) as { ok?: boolean }).ok === true, () => false)
+    while (Date.now() < until && !(await answered())) await Bun.sleep(25)
   }
 
   /**
@@ -233,6 +238,13 @@ export class Host {
     const said = (await issued.json()) as { ok?: boolean; error?: string; kehikkoSkills?: HandedSkill[] }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
     return said.kehikkoSkills ?? []
+  }
+
+  /** The calls at a module's door in the host's record, each with who made it, as a module that reads the record gets them. */
+  async calls(reader: string, door: string): Promise<{ path: string; caller?: { kind: string; name: string } }[]> {
+    const read = (await (await fetch(`${this.origins_.get(reader)}/traffic`)).json()) as { ok?: boolean; data?: { calls?: { path: string; caller?: { kind: string; name: string } }[] }; error?: string }
+    if (!read.data?.calls) throw new Error(`${reader} could not read the record: ${JSON.stringify(read).slice(0, 300)}`)
+    return read.data.calls.filter((one) => one.path.startsWith(`/m/${door}/mcp`))
   }
 
   /** What a stand-in module's own server asks the host (`STANDIN_NOTICES`): its answer's data, or an error with why not. */
