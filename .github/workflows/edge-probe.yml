@@ -1,0 +1,27 @@
+# TEMPORARY, this branch only: removed before review.
+name: edge-probe
+on:
+  push:
+    branches: [space/ui-improvements-2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        css: [before, fixed]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: bun install --frozen-lockfile
+      - if: matrix.css == 'before'
+        run: git checkout origin/main -- src/index.css
+      - run: swiftc -O dev/wk/driver.swift -o "$RUNNER_TEMP/driver" -framework AppKit -framework WebKit
+      - run: node dev/containers-scroll.drive.mjs
+        env:
+          WK_DRIVER: ${{ runner.temp }}/driver
