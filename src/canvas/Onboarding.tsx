@@ -27,9 +27,9 @@ import { useGuide } from './useGuide.ts'
  * `/host/onboarding`. A tour left running (the page reloaded part way) picks
  * up by itself; a paused one waits for Help → Continue tour.
  *
- * The windows and the tour are loaded when one is first needed (`OnboardingWindows.ts`).
+ * The windows and the tour are loaded when one is first needed (`Windows.ts`).
  */
-const windows = () => import('./OnboardingWindows.ts')
+const windows = () => import('./Windows.ts')
 const IntroDialog = lazyWindow(() => windows().then((module) => module.IntroDialog), windowSaid('Introduction'))
 const LayoutPicker = lazyWindow(() => windows().then((module) => module.LayoutPicker), windowSaid('New kehikko'))
 const SaveLayoutDialog = lazyWindow(() => windows().then((module) => module.SaveLayoutDialog), windowSaid('Save as a layout'))

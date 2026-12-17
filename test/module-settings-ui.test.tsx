@@ -35,6 +35,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let UI: typeof import('../src/canvas/ModuleSettings.tsx')
+let Opener: typeof import('../src/host/settingsFileOpener.ts')
 let Settings: typeof import('../src/canvas/Settings.tsx')
 let Box: typeof import('../src/canvas/Container.tsx')
 let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipProvider
@@ -48,6 +49,7 @@ beforeAll(async () => {
   ;({ createRoot } = await import('react-dom/client'))
   WIDTH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
   UI = await import('../src/canvas/ModuleSettings.tsx')
+  Opener = await import('../src/host/settingsFileOpener.ts')
   Settings = await import('../src/canvas/Settings.tsx')
   Box = await import('../src/canvas/Container.tsx')
   ;({ TooltipProvider } = await import('../src/components/ui/tooltip.tsx'))
@@ -66,7 +68,7 @@ afterEach(() => {
   act(() => unmount?.())
   unmount = null
   document.body.innerHTML = ''
-  UI.setSettingsFileOpener(null)
+  Opener.setSettingsFileOpener(null)
 })
 
 const FIELDS: SettingField[] = settingsDeclarationSchema.parse([
@@ -222,7 +224,7 @@ describe('open the file', () => {
   test('with an Editor, the page is asked to point it at the file, and the modal may close', async () => {
     const { api } = fakeApi({ file: { path: '/p/.kehikot/factory/settings.json', file: '.kehikot/factory/settings.json', text: '{}' } })
     const opened: string[] = []
-    UI.setSettingsFileOpener((path) => {
+    Opener.setSettingsFileOpener((path) => {
       opened.push(path)
       return true
     })

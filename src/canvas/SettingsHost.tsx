@@ -16,7 +16,7 @@ import type { TrackersDoor } from './TrackerSettings.tsx'
  * not: they are fetched when one is first opened. So this imports only their types, or they are back in the first
  * load (`dev/scoreboard/budgets.json`, page-bundle).
  */
-const SettingsDialog = lazyWindow(() => import('./Settings.tsx').then((module) => module.SettingsDialog), windowSaid('Settings'))
+const SettingsDialog = lazyWindow(() => import('./Windows.ts').then((module) => module.SettingsDialog), windowSaid('Settings'))
 
 /** Mounted once by the page: ⌘, and the window wherever one is asked for. */
 export function AgentSettingsHost({

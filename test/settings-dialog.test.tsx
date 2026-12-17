@@ -373,7 +373,8 @@ test('a choice shows at once, before the save is answered, and goes back with th
     />,
   )
   await act(async () => OpenSettings.openSettings('hook'))
-  await act(async () => {})
+  /* The window's file is fetched when it is first opened (`canvas/Windows.ts`): wait for it, not for a tick. */
+  for (let tries = 0; tries < 100 && !document.querySelector('[data-agent-starts]'); tries += 1) await act(async () => new Promise((done) => setTimeout(done, 10)))
   const radio = (value: string) => document.querySelector<HTMLInputElement>(`[data-agent-starts] input[value="${value}"]`)!
   expect(radio('limits').checked).toBe(true)
   await act(async () => radio('never').click())
