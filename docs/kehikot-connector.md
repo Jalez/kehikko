@@ -55,6 +55,8 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
   needs an answer, or it sends it to agents and nobody takes it (nobody there, or the start failed). Nothing an event
   says of itself raises it; `severity: "fyi"` lowers it. With no route it is news. A route's space that is gone, or that
   was picked in a project that is no longer the app's home, sends the event to Arrived, saying so.
+- **To agents** is to ONE conversation: the space's own (`Orchestration.spokesOf`), never every session in it or under
+  it. With nobody there, the route's `start` decides.
 - **A test event** (`kehikot.test`, or any event with `test: true`) lands where its route says, low in the Inbox,
   tells no agent, starts nothing, and clears itself after ten minutes. Anything that tries a relay out sends this.
 - **The old switch** (one per app, #979): one that was on is, once the host is updated, a `*` route that says only

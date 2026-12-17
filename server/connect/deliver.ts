@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ActivityItem, MessagePlace } from 'kehikot-module-protocol'
+import type { ActivityItem } from 'kehikot-module-protocol'
 
 import {
   ATTACHMENT_TYPES,
@@ -35,8 +35,10 @@ export interface DeliverDeps {
   /** The folder an app's attachments are kept in, in that project's `.kehikot/kehikko/`. */
   attachments(root: string, app: string): string | null
   report(project: number, items: ActivityItem[]): void
-  /** News to the agents at a place, from the host speaking for an app. */
-  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }): { ok: true } | { ok: false; why: string }
+  /** The one conversation a space's events go to: its own, or null when nobody is in it. Never one of a space under it. */
+  conversation(project: number, space: readonly string[]): Conversation | null
+  /** News to that conversation alone, about its space, from the host speaking for an app. */
+  tell(project: number, to: Conversation, space: string[], body: string, from: { module: string; name: string }): { ok: true } | { ok: false; why: string }
   clock?: () => number
   /** Starting a conversation in a space nobody is in (slice 2); absent, nothing is started. */
   starter?: Starter
@@ -44,9 +46,13 @@ export interface DeliverDeps {
   after?(ms: number, run: () => void): void
 }
 
-/** What starting a conversation for an app needs of the host: who is live, the person's rule and limits, the start. */
+export interface Conversation {
+  module: string
+  session: string
+}
+
+/** What starting a conversation for an app needs of the host: the person's rule and limits, the start. */
 export interface Starter {
-  liveIn(project: number, space: readonly string[]): readonly unknown[]
   /** Whether the person's rule is that agents never start agents. */
   never(): boolean
   /** This project's limits for space runs. */
@@ -67,7 +73,7 @@ export const START_BRIEF =
  */
 export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, at: { project: number; space: string[]; item: string }, files: readonly { path: string; region?: Region }[], count: number): string | null {
   const starter = deps.starter
-  if (!starter || starter.liveIn(at.project, at.space).length) return null
+  if (!starter) return null
   const now = (deps.clock ?? Date.now)()
   const hour = deps.store.startsSince(at.project, now - 3_600_000)
   const limits = starter.limits(at.project)
@@ -92,7 +98,12 @@ export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: Conne
   }
   deps.store.started(at.project, app.id, at.item)
   const brief = `${START_BRIEF}\n\n${agentBody(app, event, files, count)}`
-  void starter.start({ project: at.project, space: at.space, title: clip(CONNECT_SAYS.startTitle(app.name, event.title), 100), brief }).then((got) => (got.ok ? say(CONNECT_SAYS.starting(app.name)) : say(CONNECT_SAYS.notStarted(got.why), 'needs-you')))
+  void starter.start({ project: at.project, space: at.space, title: clip(CONNECT_SAYS.startTitle(app.name, event.title), 100), brief }).then((got) => {
+    if (!got.ok) return say(CONNECT_SAYS.notStarted(got.why), 'needs-you')
+    /* Its brief carries the event, so it has been told. */
+    deps.store.told(at.project, app.id, at.item)
+    say(CONNECT_SAYS.starting(app.name))
+  })
   return CONNECT_SAYS.starting(app.name)
 }
 
@@ -306,31 +317,30 @@ function severityAt(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, g
   if (asks) return 'needs-you'
   if (!place.start && !route?.to.includes('agents')) return 'fyi'
   if (!place.space) return route ? 'needs-you' : 'fyi'
-  if (!place.to.includes('agents') || deps.starter?.liveIn(project.id, place.space).length) return 'fyi'
+  if (!place.to.includes('agents') || deps.conversation(project.id, place.space)) return 'fyi'
   const waiting = deps.store.items(project.id).find((one) => one.item === item)?.severity === 'needs-you'
   return !place.start || waiting ? 'needs-you' : 'fyi'
 }
 
-/** The agents of one place told of its item, and a conversation started when its route says so; what came of it, in words. `asked`: the person's route sends it to them, so their not being told is the person's to know. */
+/** The one conversation of a place told of its item, or one started when nobody is there and its route says so; what came of it, in words. `asked`: the person's route sends it to them, so their not being told is the person's to know. */
 function toAgents(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, project: number, place: Destination, item: ConnectItem & { fresh: boolean }, files: readonly { path: string; region?: Region }[], asked: boolean): string[] {
   const now = (deps.clock ?? Date.now)()
   const { space } = place
   if (isTest(event) || !place.to.includes('agents') || !space?.length) return []
   if (!item.fresh && item.toldAt !== null && now - item.toldAt < CONNECT_LIMITS.RETELL_MS) return []
-  const notes: string[] = []
-  const told = deps.tell(project, placeOf(space) as MessagePlace, agentBody(app, event, files, item.count), {
-    module: CONNECT_FROM_MODULE,
-    name: `App · ${app.name}`,
-  })
-  if (told.ok) deps.store.told(project, app.id, item.item)
-  else {
-    const why = `The agents were not told: ${told.why}`
-    notes.push(why)
-    if (asked) deps.store.say(project, app.id, item.item, why, 'needs-you')
+  const to = deps.conversation(project, space)
+  if (!to) {
+    const started = place.start ? startIfNobody(deps, app, event, { project, space, item: item.item }, files, item.count) : null
+    return started ? [started] : []
   }
-  const started = place.start ? startIfNobody(deps, app, event, { project, space, item: item.item }, files, item.count) : null
-  if (started) notes.push(started)
-  return notes
+  const told = deps.tell(project, to, space, agentBody(app, event, files, item.count), { module: CONNECT_FROM_MODULE, name: `App · ${app.name}` })
+  if (told.ok) {
+    deps.store.told(project, app.id, item.item)
+    return []
+  }
+  const why = `The agents were not told: ${told.why}`
+  if (asked) deps.store.say(project, app.id, item.item, why, 'needs-you')
+  return [why]
 }
 
 /**

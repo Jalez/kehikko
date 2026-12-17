@@ -37,7 +37,8 @@ interface Said {
   reports: { project: number; items: ActivityItem[] }[]
   tells: {
     project: number
-    place: unknown
+    to: { module: string; session: string }
+    space: string[]
     body: string
     from: { module: string; name: string }
   }[]
@@ -63,8 +64,10 @@ function rig(now = { at: 1_000_000 }, before?: (db: Database) => void) {
     tree: () => TREE,
     attachments: (base, app) => join(base, '.kehikot', 'kehikko', 'arrivals', app),
     report: (project, items) => said.reports.push({ project, items }),
-    tell: (project, place, body, from) => {
-      said.tells.push({ project, place, body, from })
+    /* Somebody in every space: its own conversation, named after it. */
+    conversation: (_project, space) => ({ module: 'agent', session: space.join('/') }),
+    tell: (project, to, space, body, from) => {
+      said.tells.push({ project, to, space, body, from })
       return { ok: true }
     },
     clock: () => now.at,
@@ -212,7 +215,7 @@ describe('delivering an event', () => {
     expect(out.status).toBe(202)
     expect(out.body).toMatchObject({ space: ['game'], to: ['agents'] })
     const told = r.said.tells[0]!
-    expect(told.place).toEqual({ epic: 'game', space: ['game'] })
+    expect(told).toMatchObject({ to: { module: 'agent', session: 'game' }, space: ['game'] })
     expect(told.from).toEqual({
       module: 'kehikot.connect',
       name: 'App · Storefront',
@@ -421,7 +424,8 @@ describe('whether an event needs the person: the route says, never the app', () 
   function asking(live: unknown[] = [], start: () => Promise<{ ok: true } | { ok: false; why: string }> = async () => ({ ok: true }), limits = { atWork: 9, startsAnHour: 9 }) {
     const r = rig()
     r.store.hello(r.app.id, { name: 'Storefront', kinds: KINDS })
-    r.deps.starter = { liveIn: () => live, never: () => false, limits: () => limits, start }
+    r.deps.conversation = () => (live.length ? { module: 'agent', session: 's' } : null)
+    r.deps.starter = { never: () => false, limits: () => limits, start }
     const app = r.store.app(r.app.id)!
     const send = (over: Partial<ConnectEvent> = {}) => deliver(r.deps, app, event(over))
     const state = () => r.said.reports.at(-1)!.items[0]!.state
@@ -497,7 +501,7 @@ describe('a test event', () => {
     const r = rig()
     const starts: unknown[] = []
     const later: { ms: number; run: () => void }[] = []
-    r.deps.starter = { liveIn: () => [], never: () => false, limits: () => ({ atWork: 9, startsAnHour: 9 }), start: async (ask) => (starts.push(ask), { ok: true }) }
+    r.deps.starter = { never: () => false, limits: () => ({ atWork: 9, startsAnHour: 9 }), start: async (ask) => (starts.push(ask), { ok: true }) }
     r.deps.after = (ms, run) => void later.push({ ms, run })
     r.store.hello(r.app.id, { name: 'Storefront', kinds: [{ kind: 'bug.runtime', summary: 'An error', severity: 'needs-you' }] })
     const app = r.store.app(r.app.id)!
@@ -527,8 +531,8 @@ describe('a conversation started when nobody is in the space', () => {
   function starting(over: { live?: boolean; never?: boolean; limits?: { atWork: number; startsAnHour: number }; refuse?: string } = {}) {
     const r = rig()
     const starts: { space: readonly string[]; title: string; brief: string }[] = []
+    r.deps.conversation = () => (over.live ? { module: 'm', session: 's' } : null)
     r.deps.starter = {
-      liveIn: () => (over.live ? [{ module: 'm', session: 's' }] : []),
       never: () => over.never ?? false,
       limits: () => over.limits ?? { atWork: 3, startsAnHour: 6 },
       start: async (ask) => {
@@ -546,7 +550,7 @@ describe('a conversation started when nobody is in the space', () => {
     editRoutes(r.deps, { app: r.app.id, kind: 'bug.runtime', start: false })
     deliver(r.deps, r.app, event())
     deliver(r.deps, r.app, event({ id: 'other', kind: 'agent.request', target: 'kehikot:Storefront/space/game/bugs?to=agents' }))
-    expect(r.said.tells).toHaveLength(2)
+    expect(r.said.tells).toHaveLength(0)
     expect(r.starts).toHaveLength(0)
   })
 
@@ -620,8 +624,8 @@ describe('an app whose start switch was on before routes', () => {
   test('is a * route that says only start, so each event still goes where it named, and starts one there', () => {
     const r = old()
     const starts: unknown[] = []
+    r.deps.conversation = () => null
     r.deps.starter = {
-      liveIn: () => [],
       never: () => false,
       limits: () => ({ atWork: 9, startsAnHour: 9 }),
       start: async (ask) => {
@@ -710,7 +714,7 @@ describe('where a kind goes', () => {
     set(r, { kind: 'bug.runtime', spaces: ['shop'] })
     deliver(r.deps, r.app, event({ id: 'e2', group: 'g' }))
     expect(placesOf(r)).toEqual([['shop']])
-    expect(r.said.tells.map((one) => one.place)).toEqual([{ epic: 'game', space: ['game'] }, { epic: 'shop', space: ['shop'] }])
+    expect(r.said.tells.map((one) => one.space)).toEqual([['game'], ['shop']])
     deliver(r.deps, r.app, event({ id: 'e3', group: 'g' }))
     expect(r.said.tells).toHaveLength(2)
   })
@@ -726,7 +730,8 @@ describe('where a kind goes', () => {
     const r = rig()
     set(r, { kind: 'bug.runtime', spaces: ['game'], to: ['agents'] })
     let live: unknown[] = [{}]
-    r.deps.starter = { liveIn: () => live, never: () => false, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
+    r.deps.conversation = () => (live.length ? { module: 'agent', session: 's' } : null)
+    r.deps.starter = { never: () => false, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
     deliver(r.deps, r.app, event())
     expect(r.said.reports.at(-1)!.items[0]!.state).toBe('done')
     live = []
@@ -767,10 +772,22 @@ describe('where a kind goes', () => {
     expect(r.store.routes.of(r.app.id)).toEqual([])
   })
 
+  test('agents: one conversation is told, the space’s own; nobody is told of a space nobody is in, and who comes is', () => {
+    const r = rig()
+    const live = new Map([['game', { module: 'agent', session: 'own' }]])
+    r.deps.conversation = (_project, space) => live.get(space.join('/')) ?? null
+    set(r, { kind: 'bug.runtime', spaces: ['game', 'shop'], to: ['agents'] })
+    deliver(r.deps, r.app, event({ group: 'g' }))
+    expect(r.said.tells.map((one) => one.to)).toEqual([{ module: 'agent', session: 'own' }])
+    live.set('shop', { module: 'agent', session: 'came' })
+    deliver(r.deps, r.app, event({ id: 'e2', group: 'g' }))
+    expect(r.said.tells.map((one) => one.to.session)).toEqual(['own', 'came'])
+  })
+
   test('an agent’s door: the same writer, never a key, and no start while the person’s rule is never', () => {
     const r = rig()
     let never = true
-    r.deps.starter = { liveIn: () => [], never: () => never, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
+    r.deps.starter = { never: () => never, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
     const door = connectDoor(r.deps)
     const ask = { app: r.app.id, kind: 'bug.runtime', spaces: ['game'], to: ['agents'], start: true }
     expect(door.route(ask)).toMatchObject({ ok: false })

@@ -8,7 +8,7 @@ import { listProjects } from '../projects/projects.ts'
 import { readSpaces } from '../projects/spacesFile.ts'
 import type { Desk } from '../base/routes.ts'
 import { connectDesk } from './connectRoutes.ts'
-import { clearTests, type DeliverDeps, type Starter } from './deliver.ts'
+import { clearTests, type Conversation, type DeliverDeps, type Starter } from './deliver.ts'
 import { ConnectStore } from './connectStore.ts'
 import { editRoutes, shown, type RouteEdit, type RouteEdited } from './routing.ts'
 
@@ -17,7 +17,8 @@ export interface ConnectWiring {
   inbox: Pick<Inbox, 'report'>
   /** The page told a project's Inbox changed. */
   inboxChanged(project: number, rev: number): void
-  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }): { ok: true; id: number } | { ok: false; why: string }
+  conversation(project: number, space: readonly string[]): Conversation | null
+  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }, to: Conversation): { ok: true; id: number } | { ok: false; why: string }
   /** Where an app on this machine reaches this host, for the page's setup words. */
   address(): string
   /** Starting a conversation in a space nobody is in, for an app the person allowed to. */
@@ -44,7 +45,8 @@ export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectD
     /* In the project, under the host's own folder: `<project>/.kehikot/kehikko/arrivals/<app>/`. */
     attachments: (root, app) => hostPath(root, 'arrivals', app),
     report: (project, items) => deps.inboxChanged(project, deps.inbox.report(project, CONNECT_INBOX_MODULE, CONNECT_SAYS.by, items, { origin: 'host' }).rev),
-    tell: deps.tell,
+    conversation: deps.conversation,
+    tell: (project, to, space, body, from) => deps.tell(project, { epic: space[0]!, space }, body, from, to),
     starter: deps.starter,
     after: (ms, run) => void (setTimeout(run, ms) as { unref?: () => void }).unref?.(),
   }
