@@ -13,10 +13,10 @@ import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { open } from '../server/projects/canvases.ts'
 import { addProject, projectById, type Project } from '../server/projects/projects.ts'
 import { AGENT_REFRESH_REFUSED } from '../server/trackers/reading.ts'
+import type { Source } from '../server/trackers/sources.ts'
 import { judgeChecks, REF_WATCH, RefWatches, type RefWatchDeps } from '../server/answers/refWatches.ts'
 import { ANYWAY_MS, CiMoved } from '../server/trackers/ciMoved.ts'
 import type { HttpGet } from '../server/trackers/common.ts'
-import type { Source } from '../server/trackers/sources.ts'
 
 /** Jalez/kehikko#567: any conversation waits for a change's CI with one `watch`, and is woken once with the outcome. */
 
@@ -72,11 +72,12 @@ describe('RefWatches: any conversation, Root or any depth, is woken once', () =>
   let held: TrackerRow | undefined
   let refreshed: { refs: string[] }[]
   let declined: string | null
+  let sources: Source[]
   let messages: AgentMessages
   let said: { project: number; to: { module: string; session: string }; body: string }[]
 
   const trackers: ReturnType<RefWatchDeps['trackers']> = {
-    own: async () => [],
+    own: async () => sources,
     refresh: async (_root, scope) => {
       refreshed.push({ refs: 'refs' in scope ? [...scope.refs] : [] })
       return declined ? { outcome: 'declined' as const, at: null, why: declined } : { outcome: 'read' as const, at: new Date(clock).toISOString(), why: '' }
@@ -121,6 +122,7 @@ describe('RefWatches: any conversation, Root or any depth, is woken once', () =>
     held = row({ pipeline: 'success', pipelineAt: new Date(T0 - 10 * MIN).toISOString() })
     refreshed = []
     declined = null
+    sources = []
     messages = new AgentMessages(db, () => clock)
     said = []
   })
@@ -163,10 +165,25 @@ describe('RefWatches: any conversation, Root or any depth, is woken once', () =>
     expect(said.map((one) => one.body)).toEqual([expect.stringContaining('CI failed on !7')])
   })
 
+  test('a bare #7 is GitHub’s number 7 where the project is on GitHub alone, and GitLab’s issue 7 elsewhere', async () => {
+    const source = (tracker: 'github' | 'gitlab') => ({ tracker, host: `${tracker}.com`, repo: 'acme/widgets', default: true, listed: true }) as Source
+    const watches = make()
+    sources = [source('github'), source('gitlab')]
+    expect(await watches.watch(here(null), { about: { ref: '#7' } })).toEqual({ text: expect.stringContaining('gh#7'), failed: true })
+    sources = [source('github')]
+    const open = await watches.watch(here(null), { about: { ref: '#7' } })
+    expect(open).toEqual({ text: expect.stringContaining('gh#7, when its CI finishes'), failed: false })
+    expect(refreshed).toEqual([{ refs: ['gh#7'] }])
+    expect((await watches.watch(here(null), { about: { ref: 'gh#7' } })).text).toContain('is open already')
+    /* GitHub's own issue is still said to be one, once it is read. */
+    held = row({ ref: 'gh#8', kind: 'issue' })
+    expect((await watches.watch(here(null), { about: { ref: '#8' } })).text).toContain('gh#8 is an issue')
+  })
+
   test('refused in words: no place token, an issue, a malformed ref, a project read only on a press', async () => {
     const watches = make()
     expect((await watches.watch(here(null, 'x', null), { about: { ref: '!7' } })).text).toContain('no place token')
-    expect((await watches.watch(here(null), { about: { ref: '#7' } })).text).toContain('is an issue')
+    expect((await watches.watch(here(null), { about: { ref: '#7' } })).text).toContain('an issue has no CI')
     expect((await watches.watch(here(null), { about: { ref: 'seven' } })).text).toContain('about.ref is one ref')
     expect((await watches.watch(here(null), { about: { ref: '!7' }, when: 'done' })).text).toContain('when: checks')
     declined = 'Trackers are read only when you press Refresh in this project.'

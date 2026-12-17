@@ -209,7 +209,8 @@ export function serverAskDesk(deps: ServerAskDeps) {
     const control = new AbortController()
     const timer = setTimeout(() => control.abort(), VOUCH_MS)
     try {
-      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal })
+      /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
+      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
       if (!response.ok) return false
       const said = serverPassResult.safeParse(await response.json())
       return said.success && said.data.minted

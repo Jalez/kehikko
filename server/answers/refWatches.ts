@@ -92,6 +92,13 @@ export interface RefWatch {
 
 export type Judged = { fire: string } | { wait: true; saw: boolean; last: PipelineState | null }
 
+/**
+ * `#12` is GitLab's issue 12 as a reading spells it, and GitHub's number 12 as everybody writes it. Where the project is
+ * on GitHub alone only the second can be meant, so it is read as `gh#12`.
+ */
+const BARE = /^#(\d+)$/
+const onGithubAlone = (own: readonly { tracker: string }[]) => own.length > 0 && own.every((one) => one.tracker === 'github')
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 const titled = (row: TrackerRow) => (row.title.trim() ? ` — ${clip(row.title.replace(/\s+/g, ' ').trim(), 100)}` : '')
 
@@ -187,12 +194,14 @@ export class RefWatches {
     if (!me) {
       return { text: 'A watch on a ref wakes the conversation that asked, through the agent module that runs it: this call came from no conversation an agent module keeps (no place token). Nothing was watched.', failed: true }
     }
-    const ref = typeof (args.about as { ref?: unknown }).ref === 'string' ? ((args.about as { ref: string }).ref).trim() : ''
+    const asked = typeof (args.about as { ref?: unknown }).ref === 'string' ? ((args.about as { ref: string }).ref).trim() : ''
+    const trackers = this.deps.trackers()
+    const own = trackers && BARE.test(asked) ? await trackers.own(me.project.path).catch(() => []) : []
+    const ref = onGithubAlone(own) ? asked.replace(BARE, 'gh#$1') : asked
     const name = ref ? readTrackerRef(ref) : null
     if (!name) return { text: 'about.ref is one ref as read_tracker spells it (!12, gl!12, gh#41, gh:owner/repo#41). Nothing was watched.', failed: true }
-    if (name.kind === 'issue') return { text: `${ref} is an issue, which has no CI. Watch a merge request or pull request. Nothing was watched.`, failed: true }
+    if (name.kind === 'issue') return { text: `${ref} is how a GitLab issue is spelled, and an issue has no CI. Watch a merge request (${ref.replace('#', '!')}) or a pull request${BARE.test(ref) ? ` (gh${ref})` : ''}. Nothing was watched.`, failed: true }
     if (args.when !== undefined && args.when !== REF_WATCH_WHEN) return { text: `A watch on a ref takes when: ${REF_WATCH_WHEN} (its CI finishing), or no when. Nothing was watched.`, failed: true }
-    const trackers = this.deps.trackers()
     if (!trackers) return { text: 'This host has no tracker reading, so it cannot watch a ref. Nothing was watched.', failed: true }
     const mine = this.open({ project: me.project.id, module: me.module, session: me.session })
     const same = mine.find((one) => one.ref === ref)
