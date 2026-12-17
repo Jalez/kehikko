@@ -1,0 +1,33 @@
+# Throwaway: the Claude module's idle wakes before and after its stall log sleeps. Never merged.
+name: wake probe
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: claude module, main and branch
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
+          cd "$RUNNER_TEMP"
+          port=18010
+          for ref in main fix/stall-log-sleeps; do
+            dir="m$port"
+            git clone -q --depth 1 -b "$ref" https://github.com/Jalez/kehikko-claude "$dir"
+            (cd "$dir" && git log --oneline -1 && bun install --frozen-lockfile >/dev/null 2>&1 && (bun run build >/dev/null 2>&1 || echo "no build"))
+            mkdir -p "home$port"
+            (cd "$dir" && HOME="$RUNNER_TEMP/home$port" PORT=$port BUN_GC_TIMER_DISABLE=1 nohup bun serve.ts > "../log$port" 2>&1 & echo $! > "$RUNNER_TEMP/pid$port")
+            port=$((port + 1))
+          done
+          sleep 90
+          for port in 18010 18011; do echo "LOG $port"; head -5 "log$port"; curl -s -m 3 "http://127.0.0.1:$port/healthz" | cut -c1-120; echo; pgrep -f "bun serve.ts"; done
+          sleep 30
+          args=""; for pid in $(pgrep -f "bun serve.ts"); do echo "WHO $pid $(lsof -a -p $pid -d cwd -Fn | grep ^n)"; args="$args -pid $pid"; done
+          top -l 4 -s 60 -stats pid,idlew,csw,mem,command $args | grep -E '^[0-9]+[*+-]? .*bun' | sed 's/^/TOP /'
