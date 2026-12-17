@@ -63,7 +63,7 @@ export function heldLines(
   const { here } = ask
   if (!held || !here.module || !here.token) return lines
   /* The reader its own read_messages is (`readerOf`): what it lists is what it reads. */
-  const reports = subSpaceReports(held.messages(ask.project), { below: ask.space }, ask.now - DAY, readerOf(here, here.token), undefined, onceEach((module) => held.runsAgents?.(module) ?? true))
+  const reports = subSpaceReports(held.messages(ask.project), { below: ask.space }, ask.now - DAY, readerOf(here, here.token), onceEach((module) => held.runsAgents?.(module) ?? true))
   lines.push(`Reports from your sub-spaces in the last day that read_messages lists for you (${reports.length}):`)
   for (const one of reports.slice(-10)) lines.push(`- message #${one.id} from ${one.from} ${one.session} in ${ask.said(one.space)} (${one.space.join('/')})`)
   return lines

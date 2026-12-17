@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { heartbeatAfterMs, wakePace, type DigestFact } from 'kehikot-module-protocol'
+import { wakePace, type DigestFact } from 'kehikot-module-protocol'
 
-import { QUIET_MS, WakeFold, ofItsBudget, weigh, type MessageKind, type Weighed } from '../../server/agents/orchestrator/wakeRules.ts'
+import { QUIET_MS, WakeFold, ofItsBudget, weigh, type Weighed } from '../../server/agents/orchestrator/wakeRules.ts'
 import { isNews } from '../../server/agents/orchestrator/wakeNews.ts'
 
 /**
@@ -10,9 +10,8 @@ import { isNews } from '../../server/agents/orchestrator/wakeNews.ts'
  * test (`test/wake-diet.test.ts`) and the scoreboard's tokens an hour (`dev/scoreboard/static.ts`) read the same replay.
  */
 
-
 export interface LoggedFact extends DigestFact {
-  messageKind?: MessageKind | null
+  messageKind?: 'report' | 'question' | 'note' | null
   /** The watcher's event key, where the line alone does not give it (a sub-space's turn and its streak). */
   key?: string
 }
@@ -37,8 +36,6 @@ export interface Rules {
   weigh(items: readonly Weighed[], saidLately: (fact: DigestFact) => boolean): { facts: DigestFact[]; wakes: number }
   quietMs: number
   folds: boolean
-  /** Whether what rides along is sent with the heartbeat (`heartbeatAfterMs` after the last wake, never backing off here: the most it can send). */
-  heartbeat: boolean
 }
 
 /** The rules before this change: every run's event, every news kind wakes but a thread's message, nothing folded. */
@@ -47,16 +44,15 @@ export const BEFORE: Rules = {
   weigh: (items) => ({ facts: items.map((one) => one.fact), wakes: items.filter((one) => isNews(one.fact) && one.fact.kind !== 'thread-reply').length }),
   quietMs: 0,
   folds: false,
-  heartbeat: false,
 }
 
 /** The rules now: `ofItsBudget`, `weigh`, `WakeFold` — the watcher's own. */
 export const AFTER: Rules = {
-  told: (log, fact, at) => fact.start === undefined || ofItsBudget({ id: Number(fact.start), depth: log.depth[fact.start] ?? 1 }, new Set(Object.entries(log.closed).filter(([, when]) => when <= at).map(([id]) => Number(id)))),
+  /* A short streak (`child-repeat:`) was a line of the old rules: the watcher makes no such event now. */
+  told: (log, fact, at) => !fact.key?.startsWith('child-repeat:') && (fact.start === undefined || ofItsBudget({ id: Number(fact.start), depth: log.depth[fact.start] ?? 1 }, new Set(Object.entries(log.closed).filter(([, when]) => when <= at).map(([id]) => Number(id))))),
   weigh,
   quietMs: QUIET_MS,
   folds: true,
-  heartbeat: true,
 }
 
 /**
@@ -64,21 +60,14 @@ export const AFTER: Rules = {
  * what is weighed, the quiet period, then the protocol's pace (one a minute, twenty an hour). What did not wake waits
  * for the next wake. The wakes sent, with their lines.
  */
-export function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[]; heart: boolean }[] {
+export function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[] }[] {
   const fold = new WakeFold(rules.quietMs)
-  const sent: { at: number; facts: DigestFact[]; heart: boolean }[] = []
+  const sent: { at: number; facts: DigestFact[] }[] = []
   let pending: Weighed[] = []
   const look = (now: number): number | null => {
     const { facts, wakes } = rules.weigh(pending, (fact) => rules.folds && fold.saidLately(0, fact, now))
     if (!wakes) {
       fold.clear(0)
-      /* The heartbeat: what rode along goes once it is due, and only with news (`wakeNews.ts`). */
-      if (!rules.heartbeat || !facts.some(isNews)) return null
-      const due = (sent.at(-1)?.at ?? log.wakes[0]!.at) + heartbeatAfterMs(true, 0)!
-      if (now < due) return due
-      sent.push({ at: now, facts, heart: true })
-      fold.sent(0, facts, now)
-      pending = []
       return null
     }
     const gate = fold.gate(0, pending.map((one) => one.key), now)
@@ -87,7 +76,7 @@ export function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[
     const pace = wakePace({ lastWakeAt: sent.at(-1)?.at ?? null, wakesLastHour: hour.length, now })
     if (pace.act === 'merge') return pace.at
     if (pace.act === 'capped') return hour[0]!.at + 3_600_000 + 1
-    sent.push({ at: now, facts, heart: false })
+    sent.push({ at: now, facts })
     fold.sent(0, facts, now)
     pending = []
     return null
@@ -104,8 +93,8 @@ export function replay(log: Log, rules: Rules): { at: number; facts: DigestFact[
     const wake = log.wakes[i++]!
     for (const fact of wake.facts) {
       if (!rules.told(log, fact, wake.at)) continue
-      const { messageKind, ...digest } = fact
-      pending.push({ fact: digest, key: keyOf(fact), ...(messageKind ? { kind: messageKind } : {}) })
+      const { messageKind: _kind, ...digest } = fact
+      pending.push({ fact: digest, key: keyOf(fact) })
     }
     timer = look(wake.at)
   }

@@ -1,0 +1,1 @@
+- A ⟦Sub-spaces · wake⟧ says only what no message tells you: someone needed, a stall, a run that ended with no report, a merge, a failed start, a fired watch. Reports, questions and replies reach you as their own messages.

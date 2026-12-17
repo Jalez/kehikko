@@ -2553,16 +2553,16 @@
 - Stop is per parent and holds even where a program cannot stop: the tree's
   acting door calls are refused, and `withheld` keeps messages from reaching or
   leaving it (`messageRoutes.ts`). Keep both when you touch either path.
-- What wakes a parent is `server/agents/orchestrator/watch.ts`, and ONLY its
-  business: its tree's rows, its watches, replies to its conversation, its role
-  facts, and its DIRECT sub-spaces' conversations (`child-*`: finished, waits,
-  reported; never a grandchild's). The rule is the protocol's `concernsOf`;
-  never feed it other spaces' news, and never add a heartbeat without open
-  business. Every event has a key kept in `parent_seen` once told. A wake is
-  `hostSay` (`messageRoutes.ts`, from "Kehikot") to its live conversation, a
-  digest of structured facts only (`parentDigest`): never a message's,
-  report's or brief's text. Its parts are built in `orchestrator/wiring.ts`;
-  `server.ts` only wires triggers.
+- What wakes a parent is `server/agents/orchestrator/watch.ts`, and ONLY what
+  it cannot learn otherwise (`wakeRules.ts`), of its tree and DIRECT
+  sub-spaces (the protocol's `concernsOf`), never a grandchild's. NEVER a
+  message: its delivery shows it and wakes the parent, so a wake naming one
+  tells it twice. Never a turn that reported, never a heartbeat; the hour's
+  cap is a log line, never an Inbox item. Every event has a key kept in
+  `parent_seen` once told. A wake is `hostSay` (`messageRoutes.ts`), a digest
+  of structured facts only (`parentDigest`). Its parts are built in
+  `orchestrator/wiring.ts`; `server.ts` only wires triggers. Its cost is a
+  budget (`dev/scoreboard/wakeLoad.ts`).
 - Every space's own notes (its starts' outcomes, reports over an EXPLICIT
   shares link, its blocker done) are `orchestrator/spaces.ts`, the same rule:
   siblings sharing by rule get no delivery.
