@@ -26,7 +26,9 @@ export const TEXT_MOST = 1_000_000
 const FIELDS_MOST = 5_000
 const FIELD_MOST = 300
 const KEPT_MS = 10 * 60_000
-const LOOKUP_MS = 5_000
+/** How long `gh` has, then the public page: together less than the 12 s an agent's hook waits, the target's own lookup included. */
+const LOOKUP_MS = 3_000
+const PAGE_MS = 2_000
 /** Lines read before the host's other work gets a turn. */
 const LINES_AT_ONCE = 2_000
 
@@ -36,6 +38,8 @@ export interface PublicTextDeps {
   projects(): Promise<LocalProject[]>
   run: Runner
   ordinary?(words: readonly string[]): Promise<Set<string>>
+  /** Whether anybody may open this repository's page on github.com. False proves nothing: private, gone, or no answer. */
+  openPage?(slug: string): Promise<boolean>
   now?(): number
 }
 
@@ -54,14 +58,26 @@ export function readAsked(body: unknown): { target: string | null; fields: Field
   return { target: target ? (target as string).toLowerCase() : null, fields: read }
 }
 
-/** Whether a repository is public, as GitHub says it: true, false, or null when it did not say. */
-function visibilities(run: Runner, now: () => number) {
+/** The page as anybody sees it: no login and no API, so neither a spent limit nor a signed-out `gh` is in its way. */
+const openPageOnGitHub = (slug: string): Promise<boolean> =>
+  fetch(`https://github.com/${slug}`, { method: 'HEAD', credentials: 'omit', signal: AbortSignal.timeout(PAGE_MS) }).then(({ ok }) => ok, () => false)
+
+/**
+ * Whether a repository is public, as GitHub says it: true, false, or null when it did not say. When `gh` does not
+ * answer (slow, its limit spent), the public page is asked, then a "public" from before is taken, however old: that
+ * name has been public. A "private" from before is not: the place a text goes may have been opened since.
+ */
+function visibilities(run: Runner, openPage: (slug: string) => Promise<boolean>, now: () => number) {
   const kept = new Map<string, { at: number; open: boolean }>()
   return async (slug: string): Promise<boolean | null> => {
     const before = kept.get(slug)
     if (before && now() - before.at < KEPT_MS) return before.open
     const ran = await untraced(() => run(['gh', 'api', `repos/${slug}`, '--jq', '.visibility'], { timeoutMs: LOOKUP_MS }))
-    if (!ran.ok || !ran.out) return null
+    if (!ran.ok || !ran.out) {
+      if (!(await untraced(() => openPage(slug)))) return before?.open || null
+      kept.set(slug, { at: now(), open: true })
+      return true
+    }
     kept.set(slug, { at: now(), open: ran.out === 'public' })
     return ran.out === 'public'
   }
@@ -83,7 +99,7 @@ async function linesNaming(fields: readonly Field[], finds: readonly ReturnType<
 }
 
 export function publicTextDesk(deps: PublicTextDeps): Desk {
-  const isPublic = visibilities(deps.run, deps.now ?? Date.now)
+  const isPublic = visibilities(deps.run, deps.openPage ?? openPageOnGitHub, deps.now ?? Date.now)
   const ordinary = deps.ordinary ?? ordinaryWords
 
   async function judge(target: string | null, fields: readonly Field[]): Promise<{ field: string; line: number }[]> {
