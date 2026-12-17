@@ -9,7 +9,7 @@ import { readSpaces } from '../projects/spacesFile.ts'
 import type { Desk } from '../base/routes.ts'
 import { connectDesk } from './connectRoutes.ts'
 import { answerMade, connectApp, type AppConnected, type ConnectAppAsk, type ConnectAppDeps } from './connectApp.ts'
-import type { Starter } from './deliver.ts'
+import { clearTests, type Conversation, type Starter } from './deliver.ts'
 import { ConnectStore } from './connectStore.ts'
 import { editRoutes, shown, type RouteEdit, type RouteEdited } from './routing.ts'
 
@@ -17,8 +17,10 @@ export interface ConnectWiring {
   db: Database
   inbox: Pick<Inbox, 'report'>
   /** The page told a project's Inbox changed. */
-  inboxChanged(project: number, rev: number): void
-  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }): { ok: true; id: number } | { ok: false; why: string }
+  wakes: { inboxChanged(project: number, rev: number): void }
+  /** Which conversation speaks for a space. */
+  orchestration: { spokesOf(project: number, space: readonly string[]): Conversation | null }
+  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }, to: Conversation): { ok: true; id: number } | { ok: false; why: string }
   /** Where an app on this machine reaches this host, for the page's setup words. */
   address(): string
   /** Starting a conversation in a space nobody is in, for an app the person allowed to. */
@@ -49,10 +51,14 @@ export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectD
     },
     /* In the project, under the host's own folder: `<project>/.kehikot/kehikko/arrivals/<app>/`. */
     attachments: (root, app) => hostPath(root, 'arrivals', app),
-    report: (project, items) => deps.inboxChanged(project, deps.inbox.report(project, CONNECT_INBOX_MODULE, CONNECT_SAYS.by, items, { origin: 'host' }).rev),
-    tell: deps.tell,
+    report: (project, items) => deps.wakes.inboxChanged(project, deps.inbox.report(project, CONNECT_INBOX_MODULE, CONNECT_SAYS.by, items, { origin: 'host' }).rev),
+    conversation: (project, space) => deps.orchestration.spokesOf(project, space),
+    tell: (project, to, space, body, from) => deps.tell(project, { epic: space[0]!, space }, body, from, to),
     starter: deps.starter,
+    after: (ms, run) => void (setTimeout(run, ms) as { unref?: () => void }).unref?.(),
   }
+  /* A test sent before this start has no timer left: gone now, once the host is up. */
+  own.after!(0, () => clearTests(own, 0))
   return { desk: connectDesk(own, deps.address), door: connectDoor(own, deps.nameOf), answer: async (item, text) => answerMade(own, item, text) }
 }
 

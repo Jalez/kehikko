@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ActivityItem, MessagePlace } from 'kehikot-module-protocol'
+import type { ActivityItem } from 'kehikot-module-protocol'
 
 import {
   ATTACHMENT_TYPES,
@@ -18,6 +18,7 @@ import {
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import type { ConnectItem, ConnectStore } from './connectStore.ts'
 import { madeItems } from './madeByAgents.ts'
+import type { Route } from './routeRows.ts'
 import { pathSaid } from './routing.ts'
 import { spaceNow, type TreeNode } from './spaceNow.ts'
 
@@ -35,16 +36,24 @@ export interface DeliverDeps {
   /** The folder an app's attachments are kept in, in that project's `.kehikot/kehikko/`. */
   attachments(root: string, app: string): string | null
   report(project: number, items: ActivityItem[]): void
-  /** News to the agents at a place, from the host speaking for an app. */
-  tell(project: number, place: MessagePlace, body: string, from: { module: string; name: string }): { ok: true } | { ok: false; why: string }
+  /** The one conversation a space's events go to: its own, or null when nobody is in it. Never one of a space under it. */
+  conversation(project: number, space: readonly string[]): Conversation | null
+  /** News to that conversation alone, about its space, from the host speaking for an app. */
+  tell(project: number, to: Conversation, space: string[], body: string, from: { module: string; name: string }): { ok: true } | { ok: false; why: string }
   clock?: () => number
   /** Starting a conversation in a space nobody is in (slice 2); absent, nothing is started. */
   starter?: Starter
+  /** Runs something later, for a test event to clear itself; absent, it goes at the next start of the host. */
+  after?(ms: number, run: () => void): void
 }
 
-/** What starting a conversation for an app needs of the host: who is live, the person's rule and limits, the start. */
+export interface Conversation {
+  module: string
+  session: string
+}
+
+/** What starting a conversation for an app needs of the host: the person's rule and limits, the start. */
 export interface Starter {
-  liveIn(project: number, space: readonly string[]): readonly unknown[]
   /** Whether the person's rule is that agents never start agents. */
   never(): boolean
   /** This project's limits for space runs. */
@@ -65,7 +74,7 @@ export const START_BRIEF =
  */
 export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, at: { project: number; space: string[]; item: string }, files: readonly { path: string; region?: Region }[], count: number): string | null {
   const starter = deps.starter
-  if (!starter || starter.liveIn(at.project, at.space).length) return null
+  if (!starter) return null
   const now = (deps.clock ?? Date.now)()
   const hour = deps.store.startsSince(at.project, now - 3_600_000)
   const limits = starter.limits(at.project)
@@ -79,17 +88,23 @@ export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: Conne
         : atWork >= limits.atWork
           ? CONNECT_SAYS.overAtWork(atWork, limits.atWork)
           : null
-  const say = (detail: string) => {
-    deps.store.say(at.project, app.id, at.item, detail)
+  const say = (detail: string, severity?: 'needs-you') => {
+    deps.store.say(at.project, app.id, at.item, detail, severity)
     sayList(deps, at.project)
   }
   if (why) {
-    say(CONNECT_SAYS.notStarted(why))
+    /* One started within the hour had it: that is not nobody taking it. */
+    say(CONNECT_SAYS.notStarted(why), why === CONNECT_SAYS.startedLately ? undefined : 'needs-you')
     return CONNECT_SAYS.notStarted(why)
   }
   deps.store.started(at.project, app.id, at.item)
   const brief = `${START_BRIEF}\n\n${agentBody(app, event, files, count)}`
-  void starter.start({ project: at.project, space: at.space, title: clip(CONNECT_SAYS.startTitle(app.name, event.title), 100), brief }).then((got) => say(got.ok ? CONNECT_SAYS.starting(app.name) : CONNECT_SAYS.notStarted(got.why)))
+  void starter.start({ project: at.project, space: at.space, title: clip(CONNECT_SAYS.startTitle(app.name, event.title), 100), brief }).then((got) => {
+    if (!got.ok) return say(CONNECT_SAYS.notStarted(got.why), 'needs-you')
+    /* Its brief carries the event, so it has been told. */
+    deps.store.told(at.project, app.id, at.item)
+    say(CONNECT_SAYS.starting(app.name))
+  })
   return CONNECT_SAYS.starting(app.name)
 }
 
@@ -112,6 +127,17 @@ export type Delivered =
 interface Refused {
   status: 400 | 403 | 409 | 413 | 429
   body: { refused: string }
+}
+
+/** How long a test event's line stays in the Inbox before it clears itself. */
+export const TEST_MS = 10 * 60_000
+
+const TEST_KIND = 'kehikot.test'
+const isTest = (event: ConnectEvent): boolean => event.test === true || event.kind === TEST_KIND
+
+/** The test events whose time is up gone from the Inbox, and each list they were in said again. */
+export function clearTests(deps: DeliverDeps, olderThan = TEST_MS): void {
+  for (const project of deps.store.dropTests((deps.clock ?? Date.now)() - olderThan)) sayList(deps, project)
 }
 
 const refused = (status: Refused['status'], why: string): Refused => ({ status, body: { refused: why } })
@@ -159,6 +185,7 @@ function inboxItems(items: readonly ConnectItem[], names: (app: string) => strin
       label,
       detail: clip(item.detail, 200),
       since: item.lastAt,
+      ...(item.test ? { priority: 'low' } : {}),
       ...(item.space ? { place: placeOf(item.space) } : { group: CONNECT_SAYS.unplaced }),
     } as ActivityItem
   })
@@ -235,7 +262,8 @@ interface Placing {
   places: Destination[]
   /** Said on the item in place of the event's own words: why it is not where it was to be. */
   notes: string[]
-  routed: boolean
+  /** The person's route when it names spaces; null when the event's own target, or nothing, says where. */
+  route: Route | null
 }
 
 const ARRIVED: Destination = { space: null, to: ['inbox'], start: false }
@@ -254,8 +282,7 @@ function placed(space: string[], to: Delivery[], start: boolean, notes: string[]
  */
 function placing(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent): Placing | Refused {
   const route = deps.store.routes.for(app.id, event.kind)
-  const routed = !!route?.spaces.length
-  const target = !routed && event.target ? parseTarget(event.target) : null
+  const target = !route?.spaces.length && event.target ? parseTarget(event.target) : null
   if (target && !target.ok) return refused(400, `The target does not read: ${target.why}. Nothing was done.`)
   const named = target?.ok ? target.target : null
   const project = projectNamed(deps, app, named?.project ?? null)
@@ -263,34 +290,55 @@ function placing(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent): Pla
   if (project === null) return refused(409, 'This app has no project to deliver to: give it one in Settings › Connected apps. Nothing was done.')
   const notes: string[] = []
   const tree = deps.tree(project.path) ?? []
-  if (route && routed) {
+  if (route?.spaces.length) {
     const now = route.spaces.map((path) => (route.project === project.id ? spaceNow(tree, path) : null))
     const there = [...new Map(now.flatMap((path) => (path ? [[pathSaid(path), path] as const] : []))).values()]
     const gone = route.spaces.filter((_, n) => !now[n]).map(pathSaid)
     if (gone.length) notes.push(CONNECT_SAYS.routeGone(route.kind, gone.join(', ')))
-    return { project, routed, notes, places: there.length ? there.map((space) => placed(space, route.to, route.start, notes)) : [ARRIVED] }
+    return { project, route, notes, places: there.length ? there.map((space) => placed(space, route.to, route.start, notes)) : [ARRIVED] }
   }
   const space = named?.space ? spaceNow(tree, named.space) : null
   if (named?.space && !space) notes.push(CONNECT_SAYS.gone(app.name, named.space.join('/') || 'Root'))
-  return { project, routed, notes, places: [space ? placed(space, named?.to ?? ['inbox'], route?.start ?? false, notes) : ARRIVED] }
+  return { project, route: null, notes, places: [space ? placed(space, named?.to ?? ['inbox'], route?.start ?? false, notes) : ARRIVED] }
 }
 
-/** The agents of one place told of its item, and a conversation started when its route says so; what came of it, in words. */
-function toAgents(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, project: number, place: Destination, item: ConnectItem & { fresh: boolean }, files: readonly { path: string; region?: Region }[]): string[] {
+/**
+ * Whether an event needs the person at one place, or is news. The person's route says, never the app's event: it does
+ * when the route sends it to the Inbox and its kind asks for an answer, or sends it to agents and nobody is there to
+ * take it (its space is gone, nobody is in it and no start is asked for, or an earlier one of it is still waiting so).
+ * With no route, and for a test, it is news. A start that fails says so itself (`startIfNobody`).
+ */
+function severityAt(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, going: Placing, place: Destination, item: string): ConnectItem['severity'] {
+  if (isTest(event)) return 'fyi'
+  const { route, project } = going
+  const asks = !!route?.to.includes('inbox') && event.severity !== 'fyi' && app.kinds.find((one) => one.kind === event.kind)?.severity === 'needs-you'
+  if (asks) return 'needs-you'
+  if (!place.start && !route?.to.includes('agents')) return 'fyi'
+  if (!place.space) return route ? 'needs-you' : 'fyi'
+  if (!place.to.includes('agents') || deps.conversation(project.id, place.space)) return 'fyi'
+  const waiting = deps.store.items(project.id).find((one) => one.item === item)?.severity === 'needs-you'
+  return !place.start || waiting ? 'needs-you' : 'fyi'
+}
+
+/** The one conversation of a place told of its item, or one started when nobody is there and its route says so; what came of it, in words. `asked`: the person's route sends it to them, so their not being told is the person's to know. */
+function toAgents(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, project: number, place: Destination, item: ConnectItem & { fresh: boolean }, files: readonly { path: string; region?: Region }[], asked: boolean): string[] {
   const now = (deps.clock ?? Date.now)()
   const { space } = place
-  if (!place.to.includes('agents') || !space?.length) return []
+  if (isTest(event) || !place.to.includes('agents') || !space?.length) return []
   if (!item.fresh && item.toldAt !== null && now - item.toldAt < CONNECT_LIMITS.RETELL_MS) return []
-  const notes: string[] = []
-  const told = deps.tell(project, placeOf(space) as MessagePlace, agentBody(app, event, files, item.count), {
-    module: CONNECT_FROM_MODULE,
-    name: `App · ${app.name}`,
-  })
-  if (told.ok) deps.store.told(project, app.id, item.item)
-  else notes.push(`The agents were not told: ${told.why}`)
-  const started = place.start ? startIfNobody(deps, app, event, { project, space, item: item.item }, files, item.count) : null
-  if (started) notes.push(started)
-  return notes
+  const to = deps.conversation(project, space)
+  if (!to) {
+    const started = place.start ? startIfNobody(deps, app, event, { project, space, item: item.item }, files, item.count) : null
+    return started ? [started] : []
+  }
+  const told = deps.tell(project, to, space, agentBody(app, event, files, item.count), { module: CONNECT_FROM_MODULE, name: `App · ${app.name}` })
+  if (told.ok) {
+    deps.store.told(project, app.id, item.item)
+    return []
+  }
+  const why = `The agents were not told: ${told.why}`
+  if (asked) deps.store.say(project, app.id, item.item, why, 'needs-you')
+  return [why]
 }
 
 /**
@@ -303,7 +351,7 @@ export function deliver(deps: DeliverDeps, app: ConnectedApp, event: ConnectEven
   const before = deps.store.seen(app.id, event.id)
   const going = placing(deps, app, event)
   if ('status' in going) return going
-  const { project, places, notes, routed } = going
+  const { project, places, notes } = going
   if (before) {
     const item = deps.store.items(before.project).find((one) => one.item === before.item)
     return {
@@ -323,25 +371,28 @@ export function deliver(deps: DeliverDeps, app: ConnectedApp, event: ConnectEven
   const kept = keepFiles(deps, project.path, app.id, event)
   if (!kept.ok) return refused(kept.status, kept.why)
 
-  const severity = event.severity ?? app.kinds.find((one) => one.kind === event.kind)?.severity ?? 'needs-you'
-  const base = clip(`${app.id}~${short(event.group ?? event.id)}`, 100)
+  const test = isTest(event)
+  /* A test has an item of its own, so it neither counts up nor takes away a real one of its group. */
+  const base = clip(`${app.id}~${test ? 'test~' : ''}${short(event.group ?? event.id)}`, 100)
+  /* The first place keeps the group's own item, so an item follows its route; each other space has one of its own, by its id. */
+  const itemAt = (n: number) => (n === 0 ? base : `${base}~${short(places[n]!.space?.at(-1) ?? '/')}`)
   const items = deps.store.record(
     app.id,
     event,
     project.id,
-    places.map(({ space, to }, n) => ({
-      /* The first place keeps the group's own item, so an item follows its route; each other space has one of its own, by its id. */
-      item: n === 0 ? base : `${base}~${short(space?.at(-1) ?? '/')}`,
+    places.map((place, n) => ({
+      item: itemAt(n),
       kind: event.kind,
       label: clip(event.title, 100),
-      detail: notes[0] ?? (space ? (event.body?.split('\n')[0] ?? event.title) : CONNECT_SAYS.notPlacedDetail(app.name)),
-      space,
-      /* A route to agents only: a quiet line while somebody is there to have it; with nobody there it still needs the person. */
-      severity: routed && !to.includes('inbox') && space && deps.starter?.liveIn(project.id, space).length ? ('fyi' as const) : severity,
+      detail: notes[0] ?? (place.space ? (event.body?.split('\n')[0] ?? event.title) : CONNECT_SAYS.notPlacedDetail(app.name)),
+      space: place.space,
+      severity: severityAt(deps, app, event, going, place, itemAt(n)),
+      test,
     })),
   )
+  items.forEach((item, n) => notes.push(...toAgents(deps, app, event, project.id, places[n]!, item, kept.files, going.route !== null)))
   sayList(deps, project.id)
-  items.forEach((item, n) => notes.push(...toAgents(deps, app, event, project.id, places[n]!, item, kept.files)))
+  if (test) deps.after?.(TEST_MS, () => clearTests(deps))
   const spaces = places.flatMap(({ space }) => (space ? [space] : []))
   return {
     status: 202,

@@ -43,13 +43,13 @@ async function bodyOf(request: Request): Promise<{ ok: true; value: unknown } | 
 const said = (issue: { path: (string | number)[]; message: string } | undefined) =>
   issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'it does not read'
 
-/** A test event: the same road as an app's, into its home project, unplaced. */
+/** A test event: the same road as an app's, where its routes send it, and gone by itself (`TEST_MS`). */
 const testEvent = (now: number) => ({
   id: `kehikot-test-${now}`,
   kind: 'kehikot.test',
   title: CONNECT_SAYS.testTitle,
   body: CONNECT_SAYS.testBody,
-  severity: 'fyi' as const,
+  test: true,
 })
 
 type Asked = { act?: unknown; id?: unknown; name?: unknown; projects?: unknown }
