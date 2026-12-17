@@ -366,7 +366,6 @@ export const targetSchema = z
   })
   .strict()
 
-export type { PinEdit } from './pageEdits.ts'
 
 export const pinnedPlaceSchema = z.object({
   id: z.number(),

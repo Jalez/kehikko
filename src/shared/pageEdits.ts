@@ -1,14 +1,14 @@
 import { z } from 'zod'
 
-import { SPACES_SEEN, stepId } from './onboarding.ts'
+import { SPACES_SEEN, stepId, type OnboardingEdit } from './onboarding.ts'
 import { PINNED_MAX, targetSchema } from './pinnedPlaces.ts'
 import { readsSchema } from './trackerReads.ts'
 import { TRACKER_MODES, trackerNames } from './trackerSources.ts'
 
 /*
  * What the page may ask of the host, held to its shape. The server parses these; the page only builds them, so it
- * imports their TYPES (from the file each is about) and never this file. Beside the shapes the page does parse they
- * were in its first load with nothing reading them: a bundler cannot tell that a `z.object(…)` call does nothing.
+ * imports their TYPES and never a schema of this file. Beside the shapes the page does parse, they were in its first
+ * load with nothing reading them: a bundler cannot tell that a `z.object(…)` call does nothing.
  */
 
 /** A change the page asks for: pin a place, unpin one, repin a stale one to its nearest place, or put them in an order (every id, first first). */
@@ -56,7 +56,7 @@ export const trackerEditSchema = z.discriminatedUnion('kind', [
 export type TrackerEdit = z.infer<typeof trackerEditSchema>
 
 /** What may be changed in one POST: the introduction seen, and where the tour is. */
-export const onboardingEditSchema = z
+export const onboardingEditSchema: z.ZodType<OnboardingEdit> = z
   .object({
     intro: z.literal('seen').optional(),
     spaces: z.enum(SPACES_SEEN).optional(),
@@ -66,4 +66,3 @@ export const onboardingEditSchema = z
       .optional(),
   })
   .strict()
-export type OnboardingEdit = z.infer<typeof onboardingEditSchema>

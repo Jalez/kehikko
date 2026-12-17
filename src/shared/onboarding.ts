@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import type { OnboardingEdit } from './pageEdits.ts'
-
 
 /**
  * The introduction and the tour: whether the person has seen the one, and
@@ -63,7 +61,12 @@ export type Onboarding = z.infer<typeof onboardingSchema>
 
 export const NOT_STARTED: Onboarding = { intro: 0, spaces: 'unseen', tour: { step: null, paused: false, finished: false } }
 
-export type { OnboardingEdit }
+/** What may be changed in one POST: the introduction seen, and where the tour is. `onboardingEditSchema` (`pageEdits.ts`) holds a request to it. */
+export interface OnboardingEdit {
+  intro?: 'seen' | undefined
+  spaces?: SpacesSeen | undefined
+  tour?: { step: string | null; paused?: boolean | undefined; finished?: boolean | undefined } | undefined
+}
 
 /**
  * One edit applied. A tour edit says where the tour is now; `paused` and

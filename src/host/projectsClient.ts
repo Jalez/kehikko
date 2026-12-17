@@ -1,5 +1,6 @@
 import { LIMITS, dispositionSchema, mapSpaces, nodeAt, summaryRead, trackerRefreshResult, trackerSourceSchema, type Disposition, type SpaceNode, type TrackerRefreshResult, spaceTreeSchema } from 'kehikot-module-protocol'
-import { trackerEditedSchema, trackerListingSchema, type TrackerEdit, type TrackerEdited } from '../shared/trackerSources.ts'
+import type { TrackerEdit } from '../shared/pageEdits.ts'
+import { trackerEditedSchema, trackerListingSchema, type TrackerEdited } from '../shared/trackerSources.ts'
 import { z } from 'zod'
 import { readSinceSchema, SINCE_SHOWN } from '../shared/trackerAge.ts'
 import { baseBranchSchema, epicSchema, listingSchema, projectSchema, type BaseBranch, type BaseBranchSet, type Epics, type Listing, type Located, type Project, type TrackerState } from '../shared/projects.ts'

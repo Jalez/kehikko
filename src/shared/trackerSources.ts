@@ -219,7 +219,6 @@ export function listingText(listing: TrackerListing, now: number): string {
   ].join('\n')
 }
 
-export type { TrackerEdit } from './pageEdits.ts'
 
 /** The answer to an edit. */
 export const trackerEditedSchema = z.object({
