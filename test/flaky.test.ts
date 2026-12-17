@@ -36,6 +36,13 @@ describe('the failed tests of a run', () => {
     ])
   })
 
+  test('and as bun itself writes that group, which is what the runner reads (the log page shows it as ##[group])', () => {
+    expect(parseFailures('::group::test/focus-reveal-browser.test.ts:\n::error file=test/focus-reveal-browser.test.ts,line=28,col=24,title=error::x\n(fail) reveals on hover [86158.34ms]\n\n::endgroup::\n::group::./behaviour/spaces.behaviour.ts:\n(fail) moves [5.00ms]')).toEqual([
+      { file: 'test/focus-reveal-browser.test.ts', name: 'reveals on hover' },
+      { file: 'behaviour/spaces.behaviour.ts', name: 'moves' },
+    ])
+  })
+
   test('a run that failed with no (fail) line names none', () => {
     expect(parseFailures('src/x.ts(3,1): error TS2304: Cannot find name')).toEqual([])
   })
