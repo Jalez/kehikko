@@ -1,6 +1,7 @@
-import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, LayoutGrid, Sparkles } from 'lucide-react'
+import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
+import { lazyPage } from './lazyPage.tsx'
 
 import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
@@ -180,12 +181,19 @@ export type ModuleRef = {
   events?: readonly { id: string; says: string; state: 'working' | 'attention' | 'done'; sound?: string }[]
 }
 
+/* Connected apps is loaded when its page is opened: the page's first load does not carry it. */
+const ConnectedAppsPage = lazyPage(() => import('./ConnectedApps.tsx').then((module) => module.ConnectedAppsPage), {
+  failed: 'Connected apps could not be loaded: Kehikot may have been updated since this window opened.',
+  reload: 'Reload',
+})
+
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
   tools: { title: 'Module tools', icon: Plug },
   skills: { title: 'Skills', icon: Sparkles },
   hook: { title: 'Conversations', icon: MessagesSquare },
   notices: { title: 'Trackers', icon: Bell },
   modules: { title: 'Modules', icon: Blocks },
+  apps: { title: 'Connected apps', icon: PlugZap },
   computer: { title: 'This computer', icon: Laptop },
   development: { title: 'Development', icon: Hammer },
   appearance: { title: 'Appearance', icon: Palette },
@@ -219,7 +227,7 @@ export function pagesOf(
 ): SettingsSection[] {
   switch (scope) {
     case 'app':
-      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'computer', 'development', 'appearance', 'about']
+      return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'apps', 'computer', 'development', 'appearance', 'about']
     case 'project':
       return [...(project ? (['project'] as const) : []), ...(project && !project.home && !project.missing ? (['runs'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
     case 'kehikko':
@@ -501,6 +509,10 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? <ProjectParents project={project} /> : null
     case 'modules':
       return <ModulesPage answer={answer} onChange={onChange} />
+    case 'apps':
+      return shown === 'apps' ? (
+        <ConnectedAppsPage />
+      ) : null
     case 'computer':
       /* Only while it is shown: it reads the app's shell while it is on screen. */
       return shown === 'computer' ? <ComputerPage /> : null

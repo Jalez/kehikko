@@ -45,6 +45,7 @@ const RESOLVED_WHEN_READ: Record<string, string> = {
   parent_log: "the parent's log is history: what was done, where it was then",
   canvases: "a kehikko's subject follows by `followSubjects` (`canvases.ts`), tested in `canvas-subject` tests",
   link_marks: "a link's mark follows by `followSpaceLinks` with the links file (`spaceLinks.ts`)",
+  connect_items: "a connected app's item finds its space by id each time its list is said (`spaceNow` in `connect/deliver.ts`)",
 }
 
 const OLD = ['billing', 'invoices']

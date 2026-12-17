@@ -13,6 +13,7 @@ import {
   messageSendResult,
   messageTellParams,
   type AgentMessage,
+  type MessagePlace,
   type MessageTo,
 } from 'kehikot-module-protocol'
 import { TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
@@ -388,12 +389,13 @@ export function messageDesk(given: MessageDeps) {
    * hourly cap, the wake — stamped `TRACKER_NEWS_FROM`. Muted with the
    * "Messages to agents" switch under that id: then nothing is kept or woken.
    */
-  function hostTell(project: number, place: { epic: string; parts?: string[] }, body: string): { ok: true; id: number } | { ok: false; why: string } {
-    if (mutes.has(project, TRACKER_NEWS_FROM.module)) return { ok: false, why: MUTED_SAYS }
-    const sent = messages.tell(project, { ...TRACKER_NEWS_FROM }, place, body, { kind: 'report' })
+  /** News from the host to a place: the trackers' by default, or a connected app's (`connect/deliver.ts`). */
+  function hostTell(project: number, place: MessagePlace, body: string, from: { module: string; name: string } = TRACKER_NEWS_FROM): { ok: true; id: number } | { ok: false; why: string } {
+    if (mutes.has(project, from.module)) return { ok: false, why: MUTED_SAYS }
+    const sent = messages.tell(project, { ...from }, place, body, { kind: 'report' })
     if (sent.ok) {
       deps.changed(project)
-      wakeWhenDue(project, TRACKER_NEWS_FROM.module)
+      wakeWhenDue(project, from.module)
     }
     return sent
   }

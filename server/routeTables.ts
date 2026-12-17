@@ -6,6 +6,7 @@ import { ARRANGING_ROUTES } from './page/arranging.ts'
 import { CALL_ROUTES } from './answers/callRoutes.ts'
 import { CANVAS_ROUTES } from './projects/canvasRoutes.ts'
 import { CHECKOUT_ROUTES } from './trackers/checkouts.ts'
+import { CONNECT_ROUTES } from './connect/connectRoutes.ts'
 import { CARE_ROUTES } from './projects/checkoutCare.ts'
 import { DEVELOPMENT_ROUTES } from './modules/developmentRoutes.ts'
 import { HEADER_ROUTES } from './page/headers.ts'
@@ -52,6 +53,7 @@ import { UPDATE_ROUTES } from './modules/updateRoutes.ts'
  */
 export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   AGENT_VIEW_ROUTES,
+  CONNECT_ROUTES,
   AGENT_RELOAD_ROUTES,
   AGENT_RESTART_ROUTES,
   AGENT_ROUTES,

@@ -94,7 +94,7 @@ import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
 import { HOLD_CHECK_MS, HOLD_SAFETY_MS, holdTick, overSaid, RestartEnv, takeRestartReason, writeRestartReason, type RestartHold, type RestartWhy } from './modules/restartHold.ts'
-import { keyOf } from '../src/shared/spaces.ts'
+import { keyOf, keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { ManifestCache } from './modules/manifests.ts'
 import { gone, hostEnv, Nursery, originEnv, setHostOrigin, setPageOrigins, setRestartEnv } from './modules/launch.ts'
 import { ModuleBook, portOfUrl } from './modules/moduleBook.ts'
@@ -117,7 +117,6 @@ import { decidingDesk, unshownTeller } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
-import { keyOf as nodeKey } from '../src/shared/spaces.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { spaceStepsOf } from './projects/spaceSteps.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
@@ -185,6 +184,7 @@ import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { Contents, ContentWatch, folderSource } from './projects/content.ts'
 import { spaceStore } from './base/spaceStore.ts'
 import { epicFile } from './base/hostData.ts'
+import { connectWiring } from './connect/connectWiring.ts'
 import { filedUnder, treeSwitched } from './base/hostTree.ts'
 import { spaceTreeView, treeWrites } from './projects/spaces.ts'
 import { hearTreeNotices } from './projects/treeMigration.ts'
@@ -202,7 +202,6 @@ import { APP_ITEM } from '../src/shared/whatsNew.ts'
 import { githubGateway } from './git/github.ts'
 import { githubAccount, pressed, pressedRequest } from './git/githubAccount.ts'
 import { PageLog } from './base/pageLog.ts'
-import { logsDir } from './base/machineDirs.ts'
 import { answerOf, heardRead, questionOf, RepeatWatch, repeatLine } from './base/repeats.ts'
 import { frontOf } from './base/front.ts'
 import { because, fromThePage, needsLookup, noteFree, noteHeld, receivedRow, recordThisProcess, routeReason, tag, tagOf, TrafficRecord } from './base/traffic.ts'
@@ -213,7 +212,7 @@ import { parsePs, programsUnder, runQuiet } from './base/processTable.ts'
 import { exeName, type Found } from './base/callers.ts'
 import { HOST_REPO } from './modules/official.ts'
 import { catalogOf } from './modules/catalog.ts'
-import { githubAccountFile, githubCacheFile, installsDir, myModulesFile, versionsDir } from './base/machineDirs.ts'
+import { githubAccountFile, githubCacheFile, installsDir, logsDir, myModulesFile, versionsDir } from './base/machineDirs.ts'
 import { run as runQuietly, remoteOf, TagLister } from './git/versions.ts'
 import { BundleMaterialiser, FactsStore, SourceMaterialiser } from './modules/versionRuns.ts'
 import { pinSummary, Pins } from './modules/pins.ts'
@@ -1912,6 +1911,7 @@ inbox.onTurnEnded = (project, module, session) => {
   planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
+const connect = connectWiring({ db, inbox, inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}` })
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
    no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
    does not change after it is sent. Shared: never change what this returns. */
@@ -3172,8 +3172,8 @@ async function answerRequest(request: Request): Promise<Response> {
     const developmentAnswer = await developmentRoutes.route(request, url)
     if (developmentAnswer) return developmentAnswer
 
-    /* The official module list, installing from it, and proposing for it. */
-    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url))
+    /* The official module list, installing from it, and proposing for it; and connected apps' doors (`connect/`). */
+    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url)) ?? (await connect.route(request, url))
     if (officialAnswer) return officialAnswer
 
     /* Restarting a module that is kept, on a person's two presses. `anyway.ts`. */

@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 
 /**
  * A proxied answer that the API stopped in the middle ends for the page too.
@@ -44,8 +44,21 @@ export function endWithUpstream(
  * server — reading a registry and a set of canvases belonging to a process it
  * had nothing to do with, with nothing failing anywhere.
  */
+/*
+ * Vite wraps every dynamic import in its preload helper (≈0.3 KB gzip in the entry). With `modulePreload: false`
+ * (below) its list of files to preload is always empty, so all it does is call the import: this supplies exactly that,
+ * before Vite's own helper is loaded. Nothing here listens for `vite:preloadError`, the one thing it no longer sends.
+ */
+const PRELOAD_HELPER = '\0vite/preload-helper.js'
+const preloadIsImport: Plugin = {
+  name: 'kehikot:preload-is-import',
+  enforce: 'pre',
+  resolveId: (id) => (id === PRELOAD_HELPER ? id : null),
+  load: (id) => (id === PRELOAD_HELPER ? { code: 'export const __vitePreload = (load) => load()', moduleSideEffects: false } : null),
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [preloadIsImport, react(), tailwindcss()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
@@ -93,5 +106,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    /* A page loaded on demand imports only the entry, which is already loaded: nothing to preload, so no preload helper in the entry. */
+    modulePreload: false,
   },
 })
