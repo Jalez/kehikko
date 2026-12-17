@@ -12,7 +12,8 @@ import { lazyWindow, WindowMissing, windowSaid } from './lazyPage.tsx'
 import type { CopyTake, ElsewhereKehikko } from '@/shared/fromProject.ts'
 import { copyKehikko } from '@/host/fromProjectClient.ts'
 import { whenNoDialog } from '@/host/dialogs.ts'
-import type { Drawer, Guide } from './Tour.ts'
+import type { Drawer } from './Tour.ts'
+import { useGuide } from './useGuide.ts'
 
 /**
  * Everything a person meets on their way in: the introduction (shown by
@@ -21,7 +22,7 @@ import type { Drawer, Guide } from './Tour.ts'
  * the kehikko menu, the empty canvas, the introduction's last slide — and
  * held here, once, beside the rest of the app's windows.
  *
- * The tour is a `Guide` (`Tour.ts`) held for the page's life, told the app's
+ * The tour is a `Guide` (`Tour.ts`, `useGuide.ts`) held for the page's life, told the app's
  * facts whenever they change, and recording where it is through
  * `/host/onboarding`. A tour left running (the page reloaded part way) picks
  * up by itself; a paused one waits for Help → Continue tour.
@@ -76,53 +77,10 @@ export function OnboardingHost({
   const stateRef = useRef(state)
   stateRef.current = state
 
-  const factsRef = useRef(facts)
-  factsRef.current = facts
   const remember = useCallback((edit: OnboardingEdit) => {
     void postOnboarding(edit).then((got) => got && setState(got))
   }, [])
-  const guide = useRef<Guide | null>(null)
-  /* Whether the tour's file could not be loaded when it was asked for. */
-  const [missing, setMissing] = useState(false)
-  /* The last thing asked of the tour: what is loaded late does only that, and nothing once the page has let go. */
-  const asked = useRef(0)
-  const guided = useCallback(
-    (act: (guide: Guide) => void) => {
-      const mine = ++asked.current
-      if (guide.current) return act(guide.current)
-      void windows().then(
-        ({ Guide }) => {
-          if (mine !== asked.current) return
-          guide.current ??= new Guide({
-            facts: () => factsRef.current,
-            onStep: (step) => remember({ tour: { step } }),
-            onPause: (step) => remember({ tour: { step, paused: true } }),
-            onFinish: () => remember({ tour: { step: null, finished: true } }),
-            drawer,
-            layout,
-          })
-          act(guide.current)
-        },
-        () => mine === asked.current && setMissing(true),
-      )
-    },
-    [drawer, layout, remember],
-  )
-  const stopGuide = useCallback(() => {
-    asked.current += 1
-    guide.current?.stop()
-  }, [])
-  useEffect(
-    () => () => {
-      stopGuide()
-      guide.current = null
-    },
-    [stopGuide],
-  )
-  /* The facts moved — a project opened, an epic made: the tour looks again. */
-  useEffect(() => {
-    guide.current?.refresh()
-  }, [facts.project, facts.projects, facts.epic, facts.parts, facts.kehikko])
+  const { guided, stopGuide, missing, setMissing } = useGuide({ facts, remember, drawer, layout })
 
   const tour = useCallback(
     (from: TourStart) => {
