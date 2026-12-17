@@ -59,3 +59,52 @@ jobs:
           name: perf-wkwebview
           path: ${{ runner.temp }}/perf-wkwebview
           if-no-files-found: error
+
+  # The longest a start holds the host's event loop, with 26 modules installed, some with a release to update to, and
+  # agent sessions coming back (`dev/perf/start-holds.ts`): the merge base and this change in turns on one runner. A
+  # last start of each is profiled, and says what ran during its longest holds. Nothing is asked of GitHub.
+  start-holds:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - name: The merge base, beside it
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$(git merge-base HEAD origin/main)"
+          cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile
+
+      - name: Five starts of each
+        run: bun dev/perf/start-holds.ts
+        env:
+          COMPARE: ${{ runner.temp }}/base
+          RUNS: '5'
+          OUT: ${{ runner.temp }}/start-holds
+
+      - name: One of each, profiled
+        if: always()
+        run: bun dev/perf/start-holds.ts
+        env:
+          COMPARE: ${{ runner.temp }}/base
+          RUNS: '1'
+          PROFILE: '1'
+          OUT: ${{ runner.temp }}/start-holds/profiled
+
+      - if: always()
+        run: cat "$RUNNER_TEMP/start-holds/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: ./.github/actions/upload-artifact
+        if: always()
+        with:
+          name: start-holds
+          path: ${{ runner.temp }}/start-holds
+          if-no-files-found: error

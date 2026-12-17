@@ -8,6 +8,7 @@ import type { Job } from '../base/jobSteps.ts'
 import { streamed } from '../git/versions.ts'
 import type { Checkout, Incoming, Place, Reading, Swapped, Unreadable } from './updatePlaces.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { startTurn } from '../base/startTurn.ts'
 import { because } from '../base/traffic.ts'
 import { adoptedReadyBuilt, buildBun, markInstalled, type Built } from './moduleBuilds.ts'
 import { bundleRelease, isBundle } from './moduleBundles.ts'
@@ -76,6 +77,7 @@ function notUpdated(place: { name: string }, ran: { why: string; lock?: boolean 
 }
 
 async function git(dir: string, args: string[], timeout = LOCAL_TIMEOUT_MS, signal?: AbortSignal, retried = false): Promise<Ran> {
+  await startTurn()
   if (signal?.aborted) return { ok: false, why: CANCELLED }
   const child = Bun.spawn(['git', '-C', dir, ...args], {
     env: QUIET_ENV,
