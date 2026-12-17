@@ -83,7 +83,7 @@ export function WithLimitLink({ text, className, onRetry }: { text: string; clas
 export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; onRefresh(): void }) {
   const now = useNow(30_000)
   const [open, setOpen] = useState(false)
-  const listing = tracker.listing ?? null
+  const { listing } = tracker
 
   const { failed, wholeAt, said, empty, broken, label, short, room, since, tooltip } = stripWords(tracker, now)
   const kind = trackerKind((listing ?? tracker).sources)
@@ -186,10 +186,10 @@ function stripWords(tracker: TrackerState, now: number) {
   /* The whole read's time; an older host says only `at`. */
   const wholeAt = tracker.fullAt === undefined ? tracker.at : tracker.fullAt
   const said = ageSaid(tracker, now)
-  const listing = tracker.listing ?? null
-  const empty = listing !== null && listing.sources.length === 0 && !listing.broken
-  const broken = listing?.broken ?? null
-  const words = { refreshing: tracker.refreshing, broken: broken !== null, empty, failed: failed.length, age: said.age, since: said.since !== null, sources: tracker.sources.length }
+  const { listing } = tracker
+  const broken = !!listing?.broken
+  const empty = listing?.sources.length === 0 && !broken
+  const words = { refreshing: tracker.refreshing, broken, empty, failed: failed.length, age: said.age, since: !!said.since, sources: tracker.sources.length }
   const label = stateLabel(words)
   /* Only beside an age or "not read whole": the other words already say what matters more. */
   const since = said.since && !tracker.refreshing && !broken && !empty && !failed.length ? said.since : null
