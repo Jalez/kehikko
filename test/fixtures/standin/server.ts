@@ -52,6 +52,9 @@ const starts = process.env.STANDIN_STARTS ? (JSON.parse(process.env.STANDIN_STAR
 /* `STANDIN_COVER=1`: this one's page reads its own server through the protocol's `ask` every second and says what the
    protocol says of its server's standing, the cover's own sentence when it is down (`dev/server-blip.drive.mjs`). */
 const cover = process.env.STANDIN_COVER === '1'
+/* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
+   page does one or the other (`dev/containers-scroll.drive.mjs`). */
+const long = process.env.STANDIN_LONG ?? null
 let served = 0
 /* When this process started: a page's reads answered by a server started again are told apart by it. */
 const born = Date.now()
@@ -99,6 +102,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
   html.dark body { background: oklch(0.145 0 0); color: oklch(0.985 0 0) }
   #list { height: 120px; overflow: auto; border: 1px solid GrayText; margin: 6px }
   #list div { height: 24px }
+  ${long === 'list' ? '#list { position: fixed; inset: 0; height: auto; margin: 0 }' : long === 'page' ? '#list { height: auto; overflow: visible }' : ''}
 </style></head><body>
 <div style="padding:6px"><input id="field" placeholder="type here" autocomplete="off"> <button id="press">press</button>
 <span id="pressed">0</span> <span id="greeted">not greeted</span>${jump ? ' <button id="jump">jump</button> <span id="jumped"></span>' : ''}${activity ? ' <button id="report">report</button>' : ''}${starts ? ' <button id="start">start</button> <span id="asked"></span>' : ''}${inbox ? ' <span id="inbox"></span>' : ''}${cover ? ' <span id="standing">up</span> <span id="served">0</span> <span id="cover"></span>' : ''}</div>
