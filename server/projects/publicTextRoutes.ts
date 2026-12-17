@@ -69,7 +69,8 @@ const openPageOnGitHub = (slug: string): Promise<boolean> =>
  */
 function visibilities(run: Runner, openPage: (slug: string) => Promise<boolean>, now: () => number) {
   const kept = new Map<string, { at: number; open: boolean }>()
-  return async (slug: string): Promise<boolean | null> => {
+  const asking = new Map<string, Promise<boolean | null>>()
+  const look = async (slug: string): Promise<boolean | null> => {
     const before = kept.get(slug)
     if (before && now() - before.at < KEPT_MS) return before.open
     const ran = await untraced(() => run(['gh', 'api', `repos/${slug}`, '--jq', '.visibility'], { timeoutMs: LOOKUP_MS }))
@@ -80,6 +81,12 @@ function visibilities(run: Runner, openPage: (slug: string) => Promise<boolean>,
     }
     kept.set(slug, { at: now(), open: ran.out === 'public' })
     return ran.out === 'public'
+  }
+  /* A line names a repository twice over (`tarn` and `acme/tarn`): both wait for the one lookup. */
+  return (slug: string): Promise<boolean | null> => {
+    const asked = asking.get(slug) ?? look(slug).finally(() => asking.delete(slug))
+    asking.set(slug, asked)
+    return asked
   }
 }
 
