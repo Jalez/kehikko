@@ -38,7 +38,7 @@ export interface RouteRow {
   kind: string
   /** What is known of it, in words: how many came and when, or that none has. */
   said: string
-  /** Null: no route, so its own target or the Inbox under Arrived. */
+  /** Null: no route. No route, or one with no spaces: its own target, else the Inbox under Arrived. */
   route: { spaces: string[]; to: Delivery[]; start: boolean } | null
 }
 

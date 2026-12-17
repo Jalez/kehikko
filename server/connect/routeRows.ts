@@ -6,7 +6,7 @@ export interface Route {
   kind: string
   /** The project its spaces are in: the app's home when they were picked. */
   project: number
-  /** Paths of ids; `[]` in it is Root. None at all: the Inbox under "Arrived, not placed". */
+  /** Paths of ids; `[]` in it is Root. None at all: where the event's own target says, else the Inbox under "Arrived, not placed". */
   spaces: string[][]
   to: Delivery[]
   /** A conversation may be started in a space nobody is in, held to the limits of space runs. */
@@ -29,7 +29,7 @@ const routeOf = (row: Row): Route => ({
   start: row.start === 1,
 })
 
-/** The rows themselves. Only `editRoutes` calls `put` and `drop`. */
+/** The rows themselves. Only `editRoutes` calls `put` and `drop`, and the store once for an app's old start switch. */
 export class RouteRows {
   readonly #db: Database
 

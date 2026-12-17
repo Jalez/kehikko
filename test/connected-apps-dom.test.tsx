@@ -61,7 +61,7 @@ if (process.env.CONNECTED_APPS_DOM !== '1') {
     const row = (kind: string) => box.querySelector(`[data-route="${kind}"]`)!
     const tick = (kind: string, name: string) => [...row(kind).querySelectorAll('label')].find((one) => one.textContent === name)!.querySelector('input')!
     expect(row('agent.request').textContent).toContain('agent.request · not routed')
-    expect(row('*').textContent).toContain('* · not placed')
+    expect(row('*').textContent).toContain('* · its own target')
     expect(row('bug.runtime').textContent).toContain('Game › Bugs ×')
     expect(tick('agent.request', 'Agents').disabled).toBe(true)
     expect(tick('bug.runtime', 'Start when empty').disabled).toBe(false)

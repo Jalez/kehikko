@@ -501,14 +501,18 @@ describe('a conversation started when nobody is in the space', () => {
 })
 
 describe('an app whose start switch was on before routes', () => {
-  const target = 'kehikot:Storefront/space/game/bugs?to=inbox,agents'
-  function old(live = false) {
-    /* A database as the host before routes left it: the switch, a column of its own. */
-    const r = rig(undefined, (db) => db.exec('alter table connect_apps add column starts integer not null default 0'))
-    r.db.query('update connect_apps set starts = 1 where id = ?').run(r.app.id)
+  /* A database as the host before routes left it: the switch, a column of its own. */
+  const old = (and = '') =>
+    rig(undefined, (db) => {
+      db.exec('alter table connect_apps add column starts integer not null default 0')
+      db.exec(`insert into connect_apps (id, name, token, projects, created, starts) values ('old', 'Old', 'x', '[1]', 1, 1), ('off', 'Off', 'y', '[1]', 1, 0); ${and}`)
+    })
+
+  test('is a * route that says only start, so each event still goes where it named, and starts one there', () => {
+    const r = old()
     const starts: unknown[] = []
     r.deps.starter = {
-      liveIn: () => (live ? [{}] : []),
+      liveIn: () => [],
       never: () => false,
       limits: () => ({ atWork: 9, startsAnHour: 9 }),
       start: async (ask) => {
@@ -516,47 +520,24 @@ describe('an app whose start switch was on before routes', () => {
         return { ok: true }
       },
     }
-    return { ...r, starts }
-  }
-  const route = { kind: '*', project: 1, spaces: [['game', 'bugs']], to: ['inbox', 'agents'], start: true }
-
-  test('its next event for agents starts one as before, and the switch becomes its * route', () => {
-    const r = old()
-    expect(shown(r.deps, r.app).rows.at(-1)!.said).toContain('start switch')
-    deliver(r.deps, r.app, event({ target }))
-    expect(r.starts).toEqual([['game', 'bugs']])
-    expect(r.store.routes.of(r.app.id)).toEqual([route as never])
-    expect(r.store.oldStart(r.app.id)).toBe(false)
-    deliver(r.deps, r.app, event({ id: 'e2' }))
-    expect(r.starts).toHaveLength(2)
+    expect(r.store.routes.of('old')).toEqual([{ kind: '*', project: 1, spaces: [], to: ['inbox'], start: true }])
+    expect(r.store.routes.of('off')).toEqual([])
+    const app = r.store.app('old')!
+    const to = (id: string, space: string, deliveries: string) => (deliver(r.deps, app, event({ id, target: `kehikot:Storefront/space/${space}?to=${deliveries}` })).body as { space: string[] }).space
+    expect(to('1', 'game/bugs', 'inbox,agents')).toEqual(['game', 'bugs'])
+    expect(to('2', 'shop', 'agents')).toEqual(['shop'])
+    expect(to('3', 'game', 'inbox')).toEqual(['game'])
+    expect(starts).toEqual([['game', 'bugs'], ['shop']])
+    expect((deliver(r.deps, app, event({ id: '4' })).body as { space: null }).space).toBeNull()
   })
 
-  test('with somebody there it becomes the route too; an event for no agents leaves it waiting', () => {
-    const r = old(true)
-    deliver(r.deps, r.app, event())
-    deliver(r.deps, r.app, event({ id: 'e2', target: 'kehikot:Storefront/space/game' }))
-    expect(r.store.routes.of(r.app.id)).toEqual([])
-    expect(r.store.oldStart(r.app.id)).toBe(true)
-    deliver(r.deps, r.app, event({ id: 'e3', target }))
-    expect(r.store.routes.of(r.app.id)).toEqual([route as never])
-  })
-
-  test('a target in another of its projects goes on starting, with no route it could be', () => {
+  test('is carried once: a route the person takes away does not come back, and a * of theirs is kept', () => {
     const r = old()
-    r.store.setProjects(r.app.id, [1, 2])
-    const app = r.store.app(r.app.id)!
-    deliver(r.deps, app, event({ target: 'kehikot:Other/space/game?to=agents' }))
-    deliver(r.deps, app, event({ id: 'e2', target: 'kehikot:Other/space/game?to=agents' }))
-    expect(r.starts).toHaveLength(2)
-    expect(r.store.routes.of(app.id)).toEqual([])
-  })
-
-  test('the person’s own * route ends it, and taking that away does not bring it back', () => {
-    const r = old()
-    editRoutes(r.deps, { app: r.app.id, kind: '*', spaces: ['shop'] })
-    editRoutes(r.deps, { app: r.app.id, kind: '*', spaces: null })
-    deliver(r.deps, r.app, event({ target }))
-    expect(r.starts).toEqual([])
+    editRoutes(r.deps, { app: 'old', kind: '*', spaces: null })
+    expect(new ConnectStore(r.db).routes.of('old')).toEqual([])
+    editRoutes(r.deps, { app: 'old', kind: '*', spaces: ['shop'] })
+    r.db.exec("update connect_apps set starts = 1 where id = 'old'")
+    expect(new ConnectStore(r.db).routes.of('old')).toMatchObject([{ spaces: [['shop']], start: false }])
   })
 })
 
@@ -579,12 +560,13 @@ describe('where a kind goes', () => {
     expect(at('6', 'bug.runtime')).toEqual(['game'])
   })
 
-  test('a route that names no space: the Inbox under Arrived, whatever * says', () => {
+  test('a route that names no space wins over *, and leaves the place to the event: its target, else Arrived', () => {
     const r = rig()
     set(r, { kind: '*', spaces: ['game'] })
     set(r, { kind: 'bug.runtime', spaces: [] })
     deliver(r.deps, r.app, event())
-    expect(r.said.reports.at(-1)!.items[0]).toMatchObject({ group: CONNECT_SAYS.unplaced, detail: CONNECT_SAYS.routeToArrived('bug.runtime') })
+    expect(r.said.reports.at(-1)!.items[0]!.group).toBe(CONNECT_SAYS.unplaced)
+    expect(deliver(r.deps, r.app, event({ id: 'e2', target: 'kehikot:Storefront/space/shop' })).body).toMatchObject({ space: ['shop'] })
   })
 
   test('several spaces: one item in each, counted and told apart, and the same id is still one event', () => {

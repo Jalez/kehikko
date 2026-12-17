@@ -14,7 +14,7 @@ const none: Answer = { text: 'This host has no connected apps to answer about.',
 
 const routeSaid = ({ route }: Pick<RouteRow, 'route'>): string =>
   !route ? 'no route (the target it names, else the Inbox, not placed)'
-    : `${route.spaces.join(', ') || 'Inbox, not placed'} → ${route.to.join(' and ')}${route.start ? ', starts a conversation when nobody is there' : ''}`
+    : `${route.spaces.length ? `${route.spaces.join(', ')} → ${route.to.join(' and ')}` : 'no space (the target it names, else the Inbox, not placed)'}${route.start ? ', starts a conversation when nobody is there' : ''}`
 
 function readAt(door: Door): Answer {
   if (!door.connections) return none
@@ -32,7 +32,7 @@ function readAt(door: Door): Answer {
 export const readConnections = doorTool({
   name: 'read_connections',
   schema: {
-    description: 'The person’s connected apps: the kinds of event each sends, how many and when last, and where each kind goes. Never a key.',
+    description: 'The person’s connected apps: the kinds each sends, how many and when last, and where each goes. Never a key.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { title: 'Read the connected apps', readOnlyHint: true, openWorldHint: false },
   },
@@ -43,15 +43,15 @@ export const setConnectionRoute = doorTool({
   name: 'set_connection_route',
   schema: {
     description:
-      'Set where one kind of a connected app’s events goes, from its next event on. One kind per call; what is left out stays. A new key and a revoke are the person’s.',
+      'Set where one kind of a connected app’s events goes, from its next event. One kind per call; what is left out stays. A new key and a revoke are the person’s.',
     inputSchema: {
       type: 'object',
       properties: {
         app: { type: 'string', description: 'Its id, from read_connections.' },
         kind: { type: 'string', description: 'A kind it sends, or * for its other kinds.' },
-        spaces: { type: ['array', 'null'], items: { type: 'string' }, description: 'Spaces of the app’s project, as shop/checkout (/ is Root). []: the Inbox, not placed. null: no route.' },
+        spaces: { type: ['array', 'null'], items: { type: 'string' }, description: 'Spaces of the app’s project, as shop/checkout (/ is Root). []: the event’s own target, else the Inbox. null: no route.' },
         to: { type: 'array', items: { type: 'string', enum: ['inbox', 'agents'] } },
-        start: { type: 'boolean', description: 'Start a conversation when nobody is in the space, within the person’s limits.' },
+        start: { type: 'boolean', description: 'Start a conversation when nobody is there, within the person’s limits.' },
       },
       required: ['app', 'kind'],
     },
