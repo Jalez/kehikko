@@ -1,6 +1,6 @@
 import type { AppUpdateStatus } from './appUpdate.ts'
 import { STARTED_OUTSIDE } from './restartModule.ts'
-import { goesByItself, waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
+import { goesByItself, waitSaid, type AutoWait, type Live } from '../shared/autoUpdates.ts'
 import { fromSourceSaid, preparingSaid, unbuiltSaid, type BuildTold } from './moduleBuilds.ts'
 import { releaseSaid, releaseVersion, type ModuleRelease } from '../shared/moduleReleases.ts'
 import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type PinCount, type Preview, type Reading } from './updates.ts'
@@ -84,6 +84,8 @@ export interface UpdateRow {
   autoSaid?: string
   /** That wait is a failed automatic update, said as a failure is. */
   autoFailed?: boolean
+  /** What a restart of it would end now, when its module could say (`AutoWait.live`). */
+  live?: Live
 }
 
 /** What the server says about one module beyond its checkout. See `Check.progress` and `Check.stale`. */
@@ -147,6 +149,7 @@ function sayAutoWait(row: UpdateRow, wait: AutoWait | undefined): void {
   if (!wait || wait.until === 'app') return
   row.autoSaid = waitSaid(row.name, wait)
   if (wait.until === 'retry') row.autoFailed = true
+  if (wait.live) row.live = wait.live
 }
 
 /**
@@ -516,7 +519,10 @@ function clamp(progress: number | null): number | null {
  * press — there is no separate restart to decline any more, so this is where a
  * person learns that a shell or anything else it is running will end.
  */
-export function previewText(preview: Preview): string {
+export function previewText(preview: Preview, live?: Live): string {
+  if (live && (preview === 'restart' || preview === 'self')) {
+    return `Updating now restarts it, which ends ${live.sessions === 1 ? 'the 1 session' : `the ${live.sessions} sessions`} running in it. ${live.busy} busy now.`
+  }
   switch (preview) {
     case 'page':
       return 'Only its page changes; nothing is restarted.'
