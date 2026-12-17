@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 
-import { CONNECT_LIMITS, type ConnectedApp, type Hello } from '../../src/shared/connect.ts'
+import { ANY_KIND, CONNECT_LIMITS, type ConnectedApp, type Hello } from '../../src/shared/connect.ts'
 import { RouteRows } from './routeRows.ts'
 
 /**
@@ -120,8 +120,6 @@ export class ConnectStore {
   readonly #clock: () => number
   /** Where each app's kinds go (`routeRows.ts`): read here, written only by `editRoutes` (`routing.ts`). */
   readonly routes: RouteRows
-  /** Whether this database is from when an app had one start switch (`connect_apps.starts`), now each route's. */
-  readonly #hadSwitch: boolean
   /** Each app's events in the minute so far (`CONNECT_LIMITS.PER_MINUTE`). In memory: a restart forgives. */
   readonly #minute = new Map<string, { from: number; count: number }>()
 
@@ -179,7 +177,7 @@ export class ConnectStore {
       );
     `)
     this.routes = new RouteRows(db)
-    this.#hadSwitch = db.query<{ name: string }, []>('pragma table_info(connect_apps)').all().some((one) => one.name === 'starts')
+    this.#carrySwitch()
   }
 
   /** A new app, allowed the projects given (the first is its home). Its token, said once. */
@@ -200,14 +198,19 @@ export class ConnectStore {
     return changed ? token : null
   }
 
-  /** The app's old start switch, on and not yet carried into a route (`carried` in `deliver.ts`). */
-  oldStart(id: string): boolean {
-    return this.#hadSwitch && (this.#db.query<{ starts: number }, [string]>('select starts from connect_apps where id = ?').get(id)?.starts ?? 0) === 1
-  }
-
-  /** The old switch is a route now, or the person set the app's `*` themselves: it says nothing more. */
-  endOldStart(id: string): void {
-    if (this.#hadSwitch) this.#db.query('update connect_apps set starts = 0 where id = ?').run(id)
+  /**
+   * An app had one start switch (`connect_apps.starts`) before routes: one that was on is a `*` route that says only
+   * start, so each event still goes where its own target says. Done once, as the database is opened.
+   */
+  #carrySwitch(): void {
+    const had = this.#db.query<{ name: string }, []>('pragma table_info(connect_apps)').all().some((one) => one.name === 'starts')
+    if (!had) return
+    this.#db.transaction(() => {
+      for (const { id, projects } of this.#db.query<{ id: string; projects: string }, []>('select id, projects from connect_apps where starts = 1').all()) {
+        if (!this.routes.of(id).some((one) => one.kind === ANY_KIND)) this.routes.put(id, { kind: ANY_KIND, project: parsed<number[]>(projects, [])[0] ?? 0, spaces: [], to: ['inbox'], start: true })
+      }
+      this.#db.query('update connect_apps set starts = 0').run()
+    })()
   }
 
   /** A start this app's event asked for, kept to hold the limits. */

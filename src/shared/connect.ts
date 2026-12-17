@@ -225,7 +225,6 @@ export const CONNECT_SAYS = {
   testTitle: 'A test event from Kehikot',
   testBody: 'Pressed in Settings › Connected apps. If you can read this, the app’s events arrive here.',
   routeGone: (kind: string, spaces: string) => `Its route for ${kind} names ${spaces}, which this project does not have now, so it waits here unplaced.`,
-  routeToArrived: (kind: string) => `Its route for ${kind} names no space, so it waits here.`,
   startTitle: (app: string, title: string) => `${app}: ${title}`,
   starting: (app: string) => `Nobody was in the space, so Kehikot started a conversation for ${app}’s event.`,
   notStarted: (why: string) => `Nobody is in the space, and no conversation was started: ${why}`,

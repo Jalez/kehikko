@@ -38,7 +38,7 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
 | field | meaning |
 |---|---|
 | `kind` | an exact kind (`bug.runtime`), or `*` for the app's other kinds |
-| `spaces` | one or more spaces of the app's project, followed when moved (by last id, as now); `[]` = the Inbox under "Arrived, not placed" |
+| `spaces` | one or more spaces of the app's project, followed when moved (by last id, as now); `[]` = the event's own `target`, else the Inbox under "Arrived, not placed" |
 | `to` | `inbox`, `agents`, or both |
 | `start` | start a conversation when nobody is in the space (held to the space-run limits, one per item an hour: #979's rule, moved from the app to the route) |
 
@@ -48,13 +48,13 @@ A route belongs to an app: **kind → where**. It is read on every event, so a c
 - **On the page** (Settings › Connected apps, each app): a row per kind the app has said (`hello`) or sent. Each row
   has a space picker, Inbox and Agents toggles, and "start when empty". An unrouted kind shows as such.
 - **As built:** the store, the one writer and the page's rows are `server/connect/routing.ts`; where an event goes is
-  `placing` in `server/connect/deliver.ts`. `spaces` absent in an edit keeps them, `[]` is Arrived, `null` takes the
-  route away. Agents need a space with a conversation (not Root) and `start` needs agents: asking for one without the
+  `placing` in `server/connect/deliver.ts`. `spaces` absent in an edit keeps them, `null` takes the route
+  away, and `[]` names no space: the event goes where its own target says, else to Arrived. In a route's own spaces, agents need a conversation (not Root) and `start` needs agents: asking for one without the
   other is refused, and dropping one drops what needed it. A route to agents only leaves a quiet line in the Inbox
   while somebody is in the space, and one that needs the person when nobody is. A route's space that is gone, or that
   was picked in a project that is no longer the app's home, sends the event to Arrived, saying so.
-- **The old switch** (one per app, #979): an app that had it on keeps starting conversations, and at its next event
-  for a space's agents the switch becomes its `*` route, with the space and deliveries its target gave.
+- **The old switch** (one per app, #979): one that was on is, once the host is updated, a `*` route that says only
+  `start`. It names no space, so each event still goes where its own target says.
 - **Storage:** a `connect_routes` table in `frame.sqlite`. Its space paths are followed when a space moves, as
   `connect_items` is now. It has **one writer**, `editRoutes` (one edit per call, no change means no write), which
   the page (`POST /host/connect/routes`, PAGE_ONLY) and the door both use.

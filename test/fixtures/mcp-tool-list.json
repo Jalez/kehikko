@@ -1755,7 +1755,7 @@
     },
     {
       "name": "read_connections",
-      "description": "The person’s connected apps: the kinds of event each sends, how many and when last, and where each kind goes. Never a key.",
+      "description": "The person’s connected apps: the kinds each sends, how many and when last, and where each goes. Never a key.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -1768,7 +1768,7 @@
     },
     {
       "name": "set_connection_route",
-      "description": "Set where one kind of a connected app’s events goes, from its next event on. One kind per call; what is left out stays. A new key and a revoke are the person’s.",
+      "description": "Set where one kind of a connected app’s events goes, from its next event. One kind per call; what is left out stays. A new key and a revoke are the person’s.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1788,7 +1788,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Spaces of the app’s project, as shop/checkout (/ is Root). []: the Inbox, not placed. null: no route."
+            "description": "Spaces of the app’s project, as shop/checkout (/ is Root). []: the event’s own target, else the Inbox. null: no route."
           },
           "to": {
             "type": "array",
@@ -1802,7 +1802,7 @@
           },
           "start": {
             "type": "boolean",
-            "description": "Start a conversation when nobody is in the space, within the person’s limits."
+            "description": "Start a conversation when nobody is there, within the person’s limits."
           }
         },
         "required": [

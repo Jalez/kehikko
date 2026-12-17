@@ -47,7 +47,7 @@ function Route({ app, row: { kind, said, route }, run }: { app: ConnectedAppShow
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-route={kind}>
       <span title={said}>
         {kind}
-        {spaces.length ? '' : route ? ' · not placed' : ' · not routed'}
+        {spaces.length ? '' : route ? ' · its own target' : ' · not routed'}
       </span>
       {spaces.map((path) => (
         <Press key={path} onClick={() => set({ spaces: spaces.filter((one) => one !== path) })}>{`${app.spaces.find((one) => one.path === path)?.name ?? path} ×`}</Press>
@@ -69,7 +69,7 @@ function Route({ app, row: { kind, said, route }, run }: { app: ConnectedAppShow
       <Tick checked={agents} disabled={!spaces.length} onChange={(on) => toggle('agents', on)}>
         Agents
       </Tick>
-      <Tick checked={start} disabled={!agents} onChange={(on) => set({ start: on })}>
+      <Tick checked={start} disabled={!!spaces.length && !agents} onChange={(on) => set({ start: on })}>
         Start when empty
       </Tick>
     </div>
