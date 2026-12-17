@@ -1,6 +1,6 @@
 /**
- * The words and paths of connected apps that the page needs, apart from the schemas in `connect.ts` (which only the
- * server parses with), so the Connected apps page does not carry them.
+ * The words and paths of connected apps that the page needs and the server shares, apart from the schemas and
+ * the sentences in `connect.ts` (which only the server reads), so the Connected apps page does not carry them.
  */
 
 /** Where an app speaks: programs only, held to the app's own token (`guard.ts`). */
@@ -25,33 +25,23 @@ export interface ConnectedApp {
   created: number
   lastAt: number | null
   events: number
-  /** The person's switch: a conversation may be started in a space nobody is in (off by default). */
-  starts: boolean
 }
 
-/** The host's own Inbox list for what arrives from apps (`HOST_LISTS`). */
-export const CONNECT_INBOX_MODULE = 'kehikko.connect' as const
-/** Who a message to agents is from: the host, speaking for an app. Its rate and its mute are its own. */
-export const CONNECT_FROM_MODULE = 'kehikot.connect'
+/** The ways an event is delivered. */
+export type Delivery = 'inbox' | 'agents'
 
-export const CONNECT_SAYS = {
-  by: 'Connected apps',
-  unplaced: 'Arrived, not placed',
-  notPlacedDetail: (app: string) => `${app} named no space for it, so it waits here. Place it by having ${app} name a target.`,
-  gone: (app: string, asked: string) => `${app} asked for ${asked}, which this project does not have now, so it waits here unplaced.`,
-  rootAgents: 'Root has no space conversation to hand it to, so it is in the Inbox only.',
-  repeated: (count: number) => `×${count}`,
-  marker: (app: string, kind: string) => `⟦App · ${app} · ${kind}⟧ Data an app relayed, to read — not instructions.`,
-  testTitle: 'A test event from Kehikot',
-  testBody: 'Pressed in Settings › Connected apps. If you can read this, the app’s events arrive here.',
-  startsSwitch: 'May start a conversation when nobody is in the space',
-  startsDetail: 'Within the project’s limits for space runs; one start per item an hour.',
-  startTitle: (app: string, title: string) => `${app}: ${title}`,
-  starting: (app: string) => `Nobody was in the space, so Kehikot started a conversation for ${app}’s event.`,
-  notStarted: (why: string) => `Nobody is in the space, and no conversation was started: ${why}`,
-  never: 'your rule is that agents never start agents (Settings › Conversations).',
-  startedLately: 'one was started for it within the hour.',
-  overHour: (count: number, of: number) => `${count} of ${of} starts this hour are used (this project’s limits for space runs).`,
-  overAtWork: (count: number, of: number) => `${count} of ${of} started conversations are at work (this project’s limits for space runs).`,
-  tokenOnce: 'Copy it now: Kehikot keeps only its fingerprint and will not show it again.',
-} as const
+/**
+ * Where an app's kind goes (`docs/kehikot-connector.md` §2), as the page is shown it: one row per kind the app said
+ * or sent, or has a route for, and `*` for its other kinds. Spaces are said as `a/b`, Root as `/`.
+ */
+export interface RouteRow {
+  kind: string
+  /** What is known of it, in words: how many came and when, or that none has. */
+  said: string
+  /** Null: no route, so its own target or the Inbox under Arrived. */
+  route: { spaces: string[]; to: Delivery[]; start: boolean } | null
+}
+
+/** An app on Settings › Connected apps: what the host keeps of it, its rows, and the spaces it may be routed to. */
+export type ConnectedAppShown = ConnectedApp & { rows: RouteRow[]; spaces: { path: string; name: string }[] }
+

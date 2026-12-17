@@ -36,7 +36,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "space": {
             "type": [
@@ -190,7 +190,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -220,7 +220,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "name": {
             "type": "string",
@@ -243,7 +243,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -268,7 +268,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "scope": {
             "type": "string",
@@ -365,7 +365,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -412,7 +412,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -642,7 +642,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "url": {
             "type": "string",
@@ -670,7 +670,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -697,7 +697,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -806,7 +806,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "rename": {
             "type": "object",
@@ -845,7 +845,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "create": {
             "type": "object",
@@ -1191,7 +1191,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "from": {
             "type": [
@@ -1259,7 +1259,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "summary": {
             "type": "string",
@@ -1288,7 +1288,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "path": {
             "type": "array",
@@ -1322,7 +1322,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         }
       }
@@ -1354,7 +1354,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "title": {
             "type": "string",
@@ -1387,7 +1387,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "epic": {
             "type": "string",
@@ -1488,7 +1488,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1542,7 +1542,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -1560,7 +1560,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1615,7 +1615,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "refs": {
             "type": "array",
@@ -1682,7 +1682,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "action": {
             "type": "string",
@@ -1754,6 +1754,71 @@
       }
     },
     {
+      "name": "read_connections",
+      "description": "The person’s connected apps: the kinds of event each sends, how many and when last, and where each kind goes. Never a key.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Read the connected apps",
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_connection_route",
+      "description": "Set where one kind of a connected app’s events goes, from its next event on. One kind per call; what is left out stays. A new key and a revoke are the person’s.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Its id, from read_connections."
+          },
+          "kind": {
+            "type": "string",
+            "description": "A kind it sends, or * for its other kinds."
+          },
+          "spaces": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Spaces of the app’s project, as shop/checkout (/ is Root). []: the Inbox, not placed. null: no route."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "agents"
+              ]
+            }
+          },
+          "start": {
+            "type": "boolean",
+            "description": "Start a conversation when nobody is in the space, within the person’s limits."
+          }
+        },
+        "required": [
+          "app",
+          "kind"
+        ]
+      },
+      "annotations": {
+        "title": "Route a connected app’s events",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "module_versions",
       "description": "The versions a module on a kehikko can run: \"latest\" — the module’s own checkout, which is what every container runs unless pinned; for a module the app installed that is its newest release (or main, when its repository has no release yet), and this says which release it runs and the newest it can, and which Kehikot app versions each works with (or the protocol it needs, when the app versions cannot be read) — and the semver tags on its repository, newest first. Each tag says whether this host can speak to it (known once it has been prepared once), whether the data guard refuses it for this kehikko’s project (a version whose data format is older than the one the project’s data is already in), and whether it is already prepared or running. Also says which version this container is pinned to. Reads the tags from the repository, without a token.",
       "inputSchema": {
@@ -1765,7 +1830,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1789,7 +1854,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1821,7 +1886,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open, because two browser windows on two kehikot make \"the open one\" name two screens. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "fold": {
             "type": "array",

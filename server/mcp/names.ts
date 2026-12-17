@@ -18,6 +18,8 @@ export const TOOL_NAMES = [
   'mark_disposition',
   'read_tracker',
   'set_tracker_source',
+  'read_connections',
+  'set_connection_route',
   'module_versions',
   'pin_version',
   'fold_modules',

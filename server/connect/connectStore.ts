@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 
 import { CONNECT_LIMITS, type ConnectedApp, type Hello } from '../../src/shared/connect.ts'
+import { RouteRows } from './routeRows.ts'
 
 /**
  * The apps the person connected, what they said they send, and what they sent (`docs/app-connectors.md`). In
@@ -30,6 +31,9 @@ export interface ConnectItem {
   toldAt: number | null
 }
 
+/** What an event says of one item it opens or counts up. */
+export type NewItem = Pick<ConnectItem, 'item' | 'kind' | 'label' | 'detail' | 'space' | 'severity'>
+
 interface AppRow {
   id: string
   name: string
@@ -40,7 +44,6 @@ interface AppRow {
   created: number
   last_at: number | null
   events: number
-  starts: number
 }
 
 interface ItemRow {
@@ -73,7 +76,6 @@ const appOf = (row: AppRow): ConnectedApp => ({
   created: row.created,
   lastAt: row.last_at,
   events: row.events,
-  starts: row.starts === 1,
 })
 
 const itemOf = (row: ItemRow): ConnectItem => ({
@@ -116,6 +118,8 @@ function idFor(name: string, taken: (id: string) => boolean): string {
 export class ConnectStore {
   readonly #db: Database
   readonly #clock: () => number
+  /** Where each app's kinds go (`routeRows.ts`): read here, written only by `editRoutes` (`routing.ts`). */
+  readonly routes: RouteRows
   /** Each app's events in the minute so far (`CONNECT_LIMITS.PER_MINUTE`). In memory: a restart forgives. */
   readonly #minute = new Map<string, { from: number; count: number }>()
 
@@ -164,10 +168,15 @@ export class ConnectStore {
         item    text not null,
         at      integer not null
       );
+      create table if not exists connect_kinds (
+        app     text not null references connect_apps(id) on delete cascade,
+        kind    text not null,
+        events  integer not null,
+        last_at integer not null,
+        primary key (app, kind)
+      );
     `)
-    /* The person's switch, off until they turn it on (added after the table: an older table gets the column). */
-    const columns = db.query<{ name: string }, []>('pragma table_info(connect_apps)').all()
-    if (!columns.some((one) => one.name === 'starts')) db.exec('alter table connect_apps add column starts integer not null default 0')
+    this.routes = new RouteRows(db)
   }
 
   /** A new app, allowed the projects given (the first is its home). Its token, said once. */
@@ -188,11 +197,6 @@ export class ConnectStore {
     return changed ? token : null
   }
 
-  /** The person's switch: whether this app may have a conversation started when nobody is in the space. */
-  setStarts(id: string, on: boolean): boolean {
-    return this.#db.query('update connect_apps set starts = ? where id = ?').run(on ? 1 : 0, id).changes > 0
-  }
-
   /** A start this app's event asked for, kept to hold the limits. */
   started(project: number, app: string, item: string): void {
     this.#db.query('insert into connect_starts (project, app, item, at) values (?, ?, ?, ?)').run(project, app, item, this.#clock())
@@ -211,9 +215,7 @@ export class ConnectStore {
 
   /** The app gone, with its events and its items; its token stops working at once. */
   revoke(id: string): boolean {
-    this.#db.query('delete from connect_items where app = ?').run(id)
-    this.#db.query('delete from connect_events where app = ?').run(id)
-    this.#db.query('delete from connect_starts where app = ?').run(id)
+    for (const table of ['items', 'events', 'starts', 'kinds', 'routes']) this.#db.query(`delete from connect_${table} where app = ?`).run(id)
     return this.#db.query('delete from connect_apps where id = ?').run(id).changes > 0
   }
 
@@ -265,39 +267,45 @@ export class ConnectStore {
     )
   }
 
+  /** The kinds an app has sent, how many of each and when the last came: the last `KINDS` it sent. */
+  sent(app: string): { kind: string; events: number; lastAt: number }[] {
+    return this.#db.query<{ kind: string; events: number; lastAt: number }, [string]>('select kind, events, last_at as lastAt from connect_kinds where app = ? order by last_at desc').all(app)
+  }
+
   /**
-   * One event kept: its id remembered (so the same id again is a duplicate), and its item opened or counted up. The
-   * item as it is now, with `fresh` when it was not open before.
+   * One event kept: its id remembered (so the same id again is a duplicate), its kind counted, and its item in each
+   * place opened or counted up. The items as they are now, in order, each `fresh` when it was not open before.
    */
-  record(app: string, eventId: string, item: Omit<ConnectItem, 'count' | 'firstAt' | 'lastAt' | 'toldAt' | 'app'>): ConnectItem & { fresh: boolean } {
+  record(app: string, event: { id: string; kind: string }, project: number, items: readonly NewItem[]): (ConnectItem & { fresh: boolean })[] {
     const now = this.#clock()
-    const run = this.#db.transaction(() => {
-      this.#db.query('insert into connect_events (app, id, project, item, at) values (?, ?, ?, ?, ?)').run(app, eventId, item.project, item.item, now)
+    return this.#db.transaction(() => {
+      this.#db.query('insert into connect_events (app, id, project, item, at) values (?, ?, ?, ?, ?)').run(app, event.id, project, items[0]!.item, now)
       this.#db.query('update connect_apps set last_at = ?, events = events + 1 where id = ?').run(now, app)
-      const had = this.#db
-        .query<ItemRow, [number, string, string]>('select * from connect_items where project = ? and app = ? and item = ?')
-        .get(item.project, app, item.item)
-      if (had) {
-        this.#db
-          .query(
-            'update connect_items set count = count + 1, last_at = ?, label = ?, detail = ?, space = ?, severity = ? where project = ? and app = ? and item = ?',
-          )
-          .run(now, item.label, item.detail, item.space ? JSON.stringify(item.space) : null, item.severity, item.project, app, item.item)
-      } else {
-        this.#db
-          .query(
-            'insert into connect_items (project, app, item, kind, label, detail, space, severity, count, first_at, last_at) values (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
-          )
-          .run(item.project, app, item.item, item.kind, item.label, item.detail, item.space ? JSON.stringify(item.space) : null, item.severity, now, now)
-        this.#trim(item.project, app, item.item)
-      }
+      this.#db
+        .query('insert into connect_kinds (app, kind, events, last_at) values (?, ?, 1, ?) on conflict (app, kind) do update set events = events + 1, last_at = excluded.last_at')
+        .run(app, event.kind, now)
+      this.#db
+        .query('delete from connect_kinds where app = ? and kind not in (select kind from connect_kinds where app = ? order by last_at desc, rowid desc limit ?)')
+        .run(app, app, CONNECT_LIMITS.KINDS)
+      const kept = items.map((item) => this.#open(app, project, item, now))
+      this.#trim(project, app, items.map((item) => item.item))
       this.#trimEvents(app)
-      const row = this.#db
-        .query<ItemRow, [number, string, string]>('select * from connect_items where project = ? and app = ? and item = ?')
-        .get(item.project, app, item.item)!
-      return { ...itemOf(row), fresh: !had }
-    })
-    return run()
+      return kept
+    })()
+  }
+
+  /** One item opened, or counted up when it is open; put in another space, its agents there have not been told. */
+  #open(app: string, project: number, item: NewItem, now: number): ConnectItem & { fresh: boolean } {
+    const space = item.space ? JSON.stringify(item.space) : null
+    const row = this.#db
+      .query<ItemRow, (string | number | null)[]>(
+        `insert into connect_items (project, app, item, kind, label, detail, space, severity, count, first_at, last_at) values (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         on conflict (project, app, item) do update set count = count + 1, last_at = excluded.last_at, label = excluded.label, detail = excluded.detail, space = excluded.space, severity = excluded.severity,
+           told_at = case when space is excluded.space then told_at end
+         returning *`,
+      )
+      .get(project, app, item.item, item.kind, item.label, item.detail, space, item.severity, now, now)!
+    return { ...itemOf(row), fresh: row.count === 1 }
   }
 
   told(project: number, app: string, item: string): void {
@@ -317,13 +325,13 @@ export class ConnectStore {
       .map((row) => row.project)
   }
 
-  /** Past `OPEN_ITEMS` in one project, the app's oldest items close: never the one just said. */
-  #trim(project: number, app: string, keep: string): void {
+  /** Past `OPEN_ITEMS` in one project, the app's oldest items close: never the ones just said. */
+  #trim(project: number, app: string, keep: readonly string[]): void {
     this.#db
       .query(
-        'delete from connect_items where project = ? and app = ? and item != ? and item not in (select item from connect_items where project = ? and app = ? order by last_at desc, rowid desc limit ?)',
+        'delete from connect_items where project = ? and app = ? and item not in (select value from json_each(?)) and item not in (select item from connect_items where project = ? and app = ? order by last_at desc, rowid desc limit ?)',
       )
-      .run(project, app, keep, project, app, CONNECT_LIMITS.OPEN_ITEMS)
+      .run(project, app, JSON.stringify(keep), project, app, CONNECT_LIMITS.OPEN_ITEMS)
   }
 
   /** The ids remembered for dedupe: a week's, and at most 5000 an app. */

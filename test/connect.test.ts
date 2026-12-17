@@ -7,7 +7,10 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 
 import { connectDesk } from '../server/connect/connectRoutes.ts'
 import { ConnectStore } from '../server/connect/connectStore.ts'
-import { agentBody, deliver, spaceNow, type DeliverDeps, type TreeNode } from '../server/connect/deliver.ts'
+import { connectDoor } from '../server/connect/connectWiring.ts'
+import { agentBody, deliver, type DeliverDeps } from '../server/connect/deliver.ts'
+import { editRoutes, shown, type RouteEdit } from '../server/connect/routing.ts'
+import { spaceNow, type TreeNode } from '../server/connect/spaceNow.ts'
 import { own, refusal } from '../server/guard.ts'
 import { CONNECT_LIMITS, CONNECT_SAYS, parseTarget, type ConnectEvent } from '../src/shared/connect.ts'
 
@@ -50,7 +53,7 @@ function rig(now = { at: 1_000_000 }) {
   const deps: DeliverDeps = {
     store,
     projects: () => [
-      { id: 1, name: 'Kollekti', path: root, uid: 'uid-kollekti' },
+      { id: 1, name: 'Storefront', path: root, uid: 'uid-storefront' },
       { id: 2, name: 'Other', path: join(scratch, 'other'), uid: 'uid-other' },
     ],
     tree: () => TREE,
@@ -62,7 +65,7 @@ function rig(now = { at: 1_000_000 }) {
     },
     clock: () => now.at,
   }
-  const { app, token } = store.add('Kollekti', [1])
+  const { app, token } = store.add('Storefront', [1])
   return { db, store, deps, said, app: store.app(app.id)!, token, root, now }
 }
 
@@ -75,10 +78,10 @@ const event = (over: Partial<ConnectEvent> = {}): ConnectEvent => ({
 
 describe('a target, as an app writes it', () => {
   test('the project, a space path and the deliveries', () => {
-    expect(parseTarget('kehikot:Kollekti/space/game/bugs?to=inbox,agents')).toEqual({
+    expect(parseTarget('kehikot:Storefront/space/game/bugs?to=inbox,agents')).toEqual({
       ok: true,
       target: {
-        project: 'Kollekti',
+        project: 'Storefront',
         space: ['game', 'bugs'],
         to: ['inbox', 'agents'],
       },
@@ -94,7 +97,7 @@ describe('a target, as an app writes it', () => {
   })
 
   test('what does not read says why', () => {
-    for (const bad of ['kollekti', 'kehikot:', 'kehikot:k/spaces/x', 'kehikot:k/space/Bad_Id', 'kehikot:k?to=email', 'kehikot:k?where=x']) {
+    for (const bad of ['storefront', 'kehikot:', 'kehikot:k/spaces/x', 'kehikot:k/space/Bad_Id', 'kehikot:k?to=email', 'kehikot:k?where=x']) {
       const read = parseTarget(bad)
       expect(read.ok).toBe(false)
       if (!read.ok) expect(read.why.length).toBeGreaterThan(5)
@@ -134,7 +137,7 @@ describe('the store', () => {
 
   test('two apps of one name get two ids', () => {
     const { store } = rig()
-    expect(store.add('Kollekti', [1]).app.id).toBe('kollekti-2')
+    expect(store.add('Storefront', [1]).app.id).toBe('storefront-2')
   })
 })
 
@@ -152,7 +155,7 @@ describe('delivering an event', () => {
     expect(item.items).toHaveLength(1)
     expect(item.items[0]).toMatchObject({
       state: 'attention',
-      label: 'Kollekti: TypeError in level 3',
+      label: 'Storefront: TypeError in level 3',
       group: CONNECT_SAYS.unplaced,
     })
     expect(item.items[0]!.place).toBeUndefined()
@@ -168,7 +171,7 @@ describe('delivering an event', () => {
   })
 
   test('a bug that repeats is one item counting up, and its agents are told once an hour', () => {
-    const target = 'kehikot:Kollekti/space/game/bugs?to=inbox,agents'
+    const target = 'kehikot:Storefront/space/game/bugs?to=inbox,agents'
     deliver(r.deps, r.app, event({ id: 'a', group: 'TypeError@level3', target }))
     r.now.at += 60_000
     const second = deliver(r.deps, r.app, event({ id: 'b', group: 'TypeError@level3', target }))
@@ -191,7 +194,7 @@ describe('delivering an event', () => {
         title: 'The door here does not open',
         body: 'Click the door at the marked point.',
         data: { route: '/game/level/3', build: '1.4.2' },
-        target: 'kehikot:uid-kollekti/space/game?to=agents',
+        target: 'kehikot:uid-storefront/space/game?to=agents',
         attachments: [
           {
             name: 'view.png',
@@ -208,9 +211,9 @@ describe('delivering an event', () => {
     expect(told.place).toEqual({ epic: 'game', space: ['game'] })
     expect(told.from).toEqual({
       module: 'kehikot.connect',
-      name: 'App · Kollekti',
+      name: 'App · Storefront',
     })
-    expect(told.body).toStartWith(CONNECT_SAYS.marker('Kollekti', 'agent.request'))
+    expect(told.body).toStartWith(CONNECT_SAYS.marker('Storefront', 'agent.request'))
     expect(told.body).toContain('route: /game/level/3')
     expect(told.body).toContain('the point x=120, y=80 (of 1280×720)')
     const path = /Image: (\S+)/.exec(told.body)![1]!
@@ -240,14 +243,14 @@ describe('delivering an event', () => {
   })
 
   test('a space that is gone: unplaced, and the item says what was asked', () => {
-    const out = deliver(r.deps, r.app, event({ target: 'kehikot:Kollekti/space/shop/old?to=agents' }))
+    const out = deliver(r.deps, r.app, event({ target: 'kehikot:Storefront/space/shop/old?to=agents' }))
     expect(out.body).toMatchObject({ space: null, to: ['inbox'] })
-    expect(r.said.reports.at(-1)!.items[0]!.detail).toBe(CONNECT_SAYS.gone('Kollekti', 'shop/old'))
+    expect(r.said.reports.at(-1)!.items[0]!.detail).toBe(CONNECT_SAYS.gone('Storefront', 'shop/old'))
     expect(r.said.tells).toHaveLength(0)
   })
 
   test('a space that moves takes its items with it: the list finds it again by id', () => {
-    deliver(r.deps, r.app, event({ target: 'kehikot:Kollekti/space/game/bugs' }))
+    deliver(r.deps, r.app, event({ target: 'kehikot:Storefront/space/game/bugs' }))
     expect(r.said.reports.at(-1)!.items[0]!.place).toEqual({ epic: 'game', space: ['game', 'bugs'] })
     r.deps.tree = () => [{ id: 'shop', children: [{ id: 'bugs', children: [] }] }]
     deliver(r.deps, r.app, event({ id: 'other' }))
@@ -302,7 +305,7 @@ describe('the doors', () => {
       post(
         '/connect/v1/hello',
         {
-          name: 'kollekti',
+          name: 'storefront',
           kinds: [
             {
               kind: 'agent.request',
@@ -407,7 +410,7 @@ describe('the guard', () => {
 })
 
 describe('a conversation started when nobody is in the space', () => {
-  const target = 'kehikot:Kollekti/space/game/bugs?to=agents'
+  const route: RouteEdit = { kind: 'bug.runtime', spaces: ['game/bugs'], to: ['agents'], start: true }
   function starting(over: { live?: boolean; never?: boolean; limits?: { atWork: number; startsAnHour: number }; refuse?: string } = {}) {
     const r = rig()
     const starts: { space: readonly string[]; title: string; brief: string }[] = []
@@ -420,73 +423,208 @@ describe('a conversation started when nobody is in the space', () => {
         return over.refuse ? { ok: false, why: over.refuse } : { ok: true }
       },
     }
-    r.store.setStarts(r.app.id, true)
+    expect(editRoutes(r.deps, { app: r.app.id, ...route }).ok).toBe(true)
     return { ...r, starts, app: r.store.app(r.app.id)! }
   }
   const lastDetail = (r: ReturnType<typeof rig>) => r.said.reports.at(-1)!.items[0]!.detail
 
-  test('off by default: nothing is started', () => {
+  test('off by default: a route without start, and an app’s own target, start nothing', () => {
     const r = starting()
-    r.store.setStarts(r.app.id, false)
-    deliver(r.deps, r.store.app(r.app.id)!, event({ target }))
+    editRoutes(r.deps, { app: r.app.id, kind: 'bug.runtime', start: false })
+    deliver(r.deps, r.app, event())
+    deliver(r.deps, r.app, event({ id: 'other', kind: 'agent.request', target: 'kehikot:Storefront/space/game/bugs?to=agents' }))
+    expect(r.said.tells).toHaveLength(2)
     expect(r.starts).toHaveLength(0)
   })
 
   test('on, and nobody there: one start in the space, the event as data after how to see and fix it', async () => {
     const r = starting()
-    const out = deliver(r.deps, r.app, event({ target, data: { route: '/game/level/3' } }))
+    const out = deliver(r.deps, r.app, event({ data: { route: '/game/level/3' } }))
     expect(r.starts).toHaveLength(1)
     expect(r.starts[0]!.space).toEqual(['game', 'bugs'])
-    expect(r.starts[0]!.title).toBe('Kollekti: TypeError in level 3')
+    expect(r.starts[0]!.title).toBe('Storefront: TypeError in level 3')
     expect(r.starts[0]!.brief).toContain('open_address')
     expect(r.starts[0]!.brief).toContain('never edit the copy the person runs')
     expect(r.starts[0]!.brief).toContain('route: /game/level/3')
-    expect((out.body as { notes: string[] }).notes).toContain(CONNECT_SAYS.starting('Kollekti'))
+    expect((out.body as { notes: string[] }).notes).toContain(CONNECT_SAYS.starting('Storefront'))
     await Promise.resolve()
-    expect(lastDetail(r)).toBe(CONNECT_SAYS.starting('Kollekti'))
+    expect(lastDetail(r)).toBe(CONNECT_SAYS.starting('Storefront'))
   })
 
   test('somebody is there: they are told, nothing is started', () => {
     const r = starting({ live: true })
-    deliver(r.deps, r.app, event({ target }))
+    deliver(r.deps, r.app, event())
     expect(r.starts).toHaveLength(0)
     expect(r.said.tells).toHaveLength(1)
   })
 
   test('at most one start per item an hour, and the item says why', () => {
     const r = starting()
-    deliver(r.deps, r.app, event({ id: 'a', group: 'g', target }))
+    deliver(r.deps, r.app, event({ id: 'a', group: 'g' }))
     r.now.at += CONNECT_LIMITS.RETELL_MS - 1
-    deliver(r.deps, r.app, event({ id: 'b', group: 'g', target }))
+    deliver(r.deps, r.app, event({ id: 'b', group: 'g' }))
     expect(r.starts).toHaveLength(1)
   })
 
   test('the person’s rule never, and the limits, refuse in words on the item', () => {
     const never = starting({ never: true })
-    deliver(never.deps, never.app, event({ target }))
+    deliver(never.deps, never.app, event())
     expect(never.starts).toHaveLength(0)
     expect(lastDetail(never)).toBe(CONNECT_SAYS.notStarted(CONNECT_SAYS.never))
     const full = starting({ limits: { atWork: 1, startsAnHour: 6 } })
-    deliver(full.deps, full.app, event({ id: 'x', group: 'one', target }))
-    deliver(full.deps, full.app, event({ id: 'y', group: 'two', target }))
+    deliver(full.deps, full.app, event({ id: 'x', group: 'one' }))
+    deliver(full.deps, full.app, event({ id: 'y', group: 'two' }))
     expect(full.starts).toHaveLength(1)
     expect(full.said.reports.at(-1)!.items.some((one) => one.detail === CONNECT_SAYS.notStarted(CONNECT_SAYS.overHour(1, 6)) || one.detail === CONNECT_SAYS.notStarted(CONNECT_SAYS.overAtWork(1, 1)))).toBe(true)
   })
 
   test('a start the agent module refuses is said on the item', async () => {
     const r = starting({ refuse: 'no agent is picked for this kehikko' })
-    deliver(r.deps, r.app, event({ target }))
+    deliver(r.deps, r.app, event())
     await Promise.resolve()
     await Promise.resolve()
     expect(lastDetail(r)).toBe(CONNECT_SAYS.notStarted('no agent is picked for this kehikko'))
   })
 
-  test('the page turns the switch on and off', async () => {
+  test('only the kind whose route says so starts one', () => {
+    const r = starting()
+    editRoutes(r.deps, { app: r.app.id, kind: '*', spaces: ['game'], to: ['agents'] })
+    deliver(r.deps, r.app, event({ kind: 'deploy.done' }))
+    expect(r.starts).toHaveLength(0)
+    deliver(r.deps, r.app, event({ id: 'e2' }))
+    expect(r.starts).toHaveLength(1)
+  })
+})
+
+describe('where a kind goes', () => {
+  const placesOf = (r: ReturnType<typeof rig>) => r.said.reports.at(-1)!.items.map((one) => (one.place as { space?: string[] } | undefined)?.space ?? null)
+  const set = (r: ReturnType<typeof rig>, edit: RouteEdit) => editRoutes(r.deps, { app: r.app.id, ...edit })
+
+  test('the exact kind, then *, then the event’s own target, then Arrived', () => {
     const r = rig()
-    const post = (body: unknown) =>
-      new Request('http://127.0.0.1:4180/host/connect/apps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    const on = await connectDesk(r.deps).route(post({ act: 'starts', id: r.app.id, on: true }), new URL('http://127.0.0.1:4180/host/connect/apps'))
-    expect(on!.status).toBe(200)
-    expect(r.store.app(r.app.id)!.starts).toBe(true)
+    const target = 'kehikot:Storefront/space/shop'
+    const at = (id: string, kind: string, over = {}) => (deliver(r.deps, r.app, event({ id, kind, ...over })).body as { space: string[] | null }).space
+    expect(at('1', 'bug.runtime')).toBeNull()
+    expect(at('2', 'bug.runtime', { target })).toEqual(['shop'])
+    set(r, { kind: '*', spaces: ['game'] })
+    expect(at('3', 'bug.runtime', { target })).toEqual(['game'])
+    set(r, { kind: 'bug.runtime', spaces: ['game/bugs'] })
+    expect(at('4', 'bug.runtime', { target })).toEqual(['game', 'bugs'])
+    expect(at('5', 'deploy.done')).toEqual(['game'])
+    set(r, { kind: 'bug.runtime', spaces: null })
+    expect(at('6', 'bug.runtime')).toEqual(['game'])
+  })
+
+  test('a route that names no space: the Inbox under Arrived, whatever * says', () => {
+    const r = rig()
+    set(r, { kind: '*', spaces: ['game'] })
+    set(r, { kind: 'bug.runtime', spaces: [] })
+    deliver(r.deps, r.app, event())
+    expect(r.said.reports.at(-1)!.items[0]).toMatchObject({ group: CONNECT_SAYS.unplaced, detail: CONNECT_SAYS.routeToArrived('bug.runtime') })
+  })
+
+  test('several spaces: one item in each, counted and told apart, and the same id is still one event', () => {
+    const r = rig()
+    set(r, { kind: 'bug.runtime', spaces: ['game/bugs', 'shop'], to: ['inbox', 'agents'] })
+    const out = deliver(r.deps, r.app, event({ group: 'g' }))
+    expect(out.body).toMatchObject({ space: ['game', 'bugs'], spaces: [['game', 'bugs'], ['shop']], count: 1 })
+    expect(deliver(r.deps, r.app, event({ group: 'g' })).body).toMatchObject({ duplicate: true })
+    deliver(r.deps, r.app, event({ id: 'e2', group: 'g' }))
+    expect(placesOf(r).map((one) => one!.join('/')).sort()).toEqual(['game/bugs', 'shop'])
+    expect(r.said.reports.at(-1)!.items.every((one) => one.label.endsWith('×2'))).toBe(true)
+    expect(r.said.tells).toHaveLength(2)
+    expect(r.store.app(r.app.id)!.events).toBe(2)
+  })
+
+  test('a space that moves keeps its routes; one that is gone says so and the event arrives unplaced', () => {
+    const r = rig()
+    set(r, { kind: 'bug.runtime', spaces: ['game/bugs'] })
+    r.deps.tree = () => [{ id: 'shop', children: [{ id: 'bugs', children: [] }] }]
+    deliver(r.deps, r.app, event())
+    expect(placesOf(r)).toEqual([['shop', 'bugs']])
+    expect(shown(r.deps, r.app).rows.find((one) => one.kind === 'bug.runtime')!.route!.spaces).toEqual(['shop/bugs'])
+    r.deps.tree = () => []
+    deliver(r.deps, r.app, event({ id: 'e2' }))
+    expect(r.said.reports.at(-1)!.items.some((one) => one.detail === CONNECT_SAYS.routeGone('bug.runtime', 'game/bugs'))).toBe(true)
+  })
+
+  test('a route changed within the hour: the same item moves, and the new space’s agents are told', () => {
+    const r = rig()
+    set(r, { kind: 'bug.runtime', spaces: ['game'], to: ['inbox', 'agents'] })
+    deliver(r.deps, r.app, event({ group: 'g' }))
+    set(r, { kind: 'bug.runtime', spaces: ['shop'] })
+    deliver(r.deps, r.app, event({ id: 'e2', group: 'g' }))
+    expect(placesOf(r)).toEqual([['shop']])
+    expect(r.said.tells.map((one) => one.place)).toEqual([{ epic: 'game', space: ['game'] }, { epic: 'shop', space: ['shop'] }])
+    deliver(r.deps, r.app, event({ id: 'e3', group: 'g' }))
+    expect(r.said.tells).toHaveLength(2)
+  })
+
+  test('an app given another home: a route’s spaces are not looked for in the wrong project', () => {
+    const r = rig()
+    set(r, { kind: 'bug.runtime', spaces: ['game/bugs'] })
+    r.store.setProjects(r.app.id, [2])
+    expect(deliver(r.deps, r.store.app(r.app.id)!, event()).body).toMatchObject({ project: 'Other', space: null })
+  })
+
+  test('agents only: a quiet line while somebody is there, one that needs the person when nobody is', () => {
+    const r = rig()
+    set(r, { kind: 'bug.runtime', spaces: ['game'], to: ['agents'] })
+    let live: unknown[] = [{}]
+    r.deps.starter = { liveIn: () => live, never: () => false, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
+    deliver(r.deps, r.app, event())
+    expect(r.said.reports.at(-1)!.items[0]!.state).toBe('done')
+    live = []
+    r.now.at += 1
+    deliver(r.deps, r.app, event({ id: 'e2' }))
+    expect(r.said.reports.at(-1)!.items[0]!.state).toBe('attention')
+  })
+
+  test('the one writer: no change writes nothing, what is left out stays, and what cannot be is refused in words', () => {
+    const r = rig()
+    expect(set(r, { kind: 'bug.runtime', spaces: ['game'], to: ['inbox', 'agents'], start: true })).toMatchObject({ ok: true, changed: true })
+    expect(set(r, { kind: 'bug.runtime', spaces: ['game'] })).toMatchObject({ ok: true, changed: false })
+    expect(set(r, { kind: 'bug.runtime', spaces: ['shop'] })).toMatchObject({ route: { spaces: [['shop']], to: ['inbox', 'agents'], start: true } })
+    /* What no longer fits goes with what it needed. */
+    expect(set(r, { kind: 'bug.runtime', to: ['inbox'] })).toMatchObject({ route: { start: false } })
+    const before = r.store.routes.of(r.app.id)
+    const bad: RouteEdit[] = [{ spaces: ['nowhere'] }, { spaces: ['shop/old'] }, { spaces: 'shop' }, { to: [] }, { to: ['email'] }, { start: true }, { start: 'yes' }, { spaces: ['/'], to: ['agents'] }, { kind: 'Bad Kind' }, { app: 'nobody' }]
+    for (const edit of bad) {
+      const done = set(r, { kind: 'bug.runtime', ...edit })
+      expect([edit, done.ok]).toEqual([edit, false])
+      if (!done.ok) expect(done.why).toEndWith('Nothing was changed.')
+    }
+    expect(r.store.routes.of(r.app.id)).toEqual(before)
+  })
+
+  test('the page’s rows: every kind said, sent or routed, then *; revoking takes the routes too', async () => {
+    const r = rig()
+    r.store.hello(r.app.id, { name: 'k', kinds: [{ kind: 'agent.request', summary: 'Ask an agent' }] })
+    deliver(r.deps, r.app, event())
+    const post = (body: unknown) => connectDesk(r.deps).route(new Request('http://127.0.0.1:4180/host/connect/routes', { method: 'POST', body: JSON.stringify(body) }), new URL('http://127.0.0.1:4180/host/connect/routes'))
+    expect((await post({ app: r.app.id, kind: 'deploy.done', spaces: ['/'] }))!.status).toBe(200)
+    expect((await post({ app: r.app.id, kind: 'deploy.done', spaces: ['x'] }))!.status).toBe(400)
+    const page = shown(r.deps, r.store.app(r.app.id)!)
+    expect(page.rows.map((one) => [one.kind, one.route?.spaces ?? null])).toEqual([['agent.request', null], ['bug.runtime', null], ['deploy.done', ['/']], ['*', null]])
+    expect(page.rows[1]!.said).toStartWith('1 sent')
+    expect(page.spaces.map((one) => one.path)).toEqual(['/', 'game', 'game/levels', 'game/bugs', 'shop'])
+    r.store.revoke(r.app.id)
+    expect(r.store.routes.of(r.app.id)).toEqual([])
+  })
+
+  test('an agent’s door: the same writer, never a key, and no start while the person’s rule is never', () => {
+    const r = rig()
+    let never = true
+    r.deps.starter = { liveIn: () => [], never: () => never, limits: () => ({ atWork: 1, startsAnHour: 1 }), start: async () => ({ ok: true }) }
+    const door = connectDoor(r.deps)
+    const ask = { app: r.app.id, kind: 'bug.runtime', spaces: ['game'], to: ['agents'], start: true }
+    expect(door.route(ask)).toMatchObject({ ok: false })
+    expect(r.store.routes.of(r.app.id)).toEqual([])
+    never = false
+    expect(door.route(ask)).toMatchObject({ ok: true, project: 'Storefront' })
+    const said = JSON.stringify(door.list())
+    const kept = r.db.query<{ token: string }, []>('select token from connect_apps').get()!.token
+    expect(said).not.toContain(kept)
+    expect(said).not.toContain(r.token)
   })
 })

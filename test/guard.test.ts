@@ -224,6 +224,7 @@ describe('the routes that are the page’s alone', () => {
       '/host/arranging',
       '/host/base-branch',
       '/host/connect/apps',
+      '/host/connect/routes',
       '/host/connections',
       '/host/development',
       '/host/frame-code',
