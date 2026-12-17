@@ -2550,6 +2550,11 @@
   told. A wake is `hostSay`, structured facts only (`parentDigest`). Built in
   `orchestrator/wiring.ts`; `server.ts` only wires triggers. Its cost is a
   budget (`dev/scoreboard/wakeLoad.ts`).
+- A module's notice to one session (`messages.notify`) can be taken back while
+  that session was not handed it (`messages.withdraw`,
+  `server/messages/withdraw.ts`): its own notices only, check and delete in one
+  statement, and an id already gone still counts. What a session read itself
+  starts no turn: a budget of 0 (`dev/scoreboard/reportWakes.ts`).
 - Every space's own notes (its starts' outcomes, reports over an EXPLICIT
   shares link, its blocker done) are `orchestrator/spaces.ts`, the same rule:
   siblings sharing by rule get no delivery.

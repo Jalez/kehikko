@@ -295,6 +295,43 @@ describe('reading and updating an installed bundle', () => {
     expect(checked.release?.target).toBe('v1.1.0')
   })
 
+  test('a need kept as none by a host that read signed out only is read again; one kept since is believed', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0'), protocol: '2.900.0' } })
+    await installed(root, gh, 'v1.0.0')
+    const kept = { releases: { [`https://github.com/${REPO}.git`]: ['v1.1.0', 'v1.0.0'] }, needs: { [`${REPO}\u0000v1.1.0`]: null } }
+    const targetAfter = async (more: object) => {
+      writeFileSync(join(root, '.releases.json'), JSON.stringify({ ...kept, ...more }))
+      const reading = await readCheckout(placeIn(root, gh), true)
+      return 'error' in reading ? reading.error : reading.release?.target
+    }
+    expect(await targetAfter({})).toBeNull()
+    expect(await targetAfter({ privateRead: true })).toBe('v1.1.0')
+  })
+
+  test('a private release’s need with no login is a guess: not kept, and read once there is a login', async () => {
+    const root = fresh()
+    const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })
+    await installed(root, gh, 'v1.0.0')
+    let login: string | null = null
+    const place = { id: ID, name: 'Sample', dir: join(root, ID) }
+    const start = () =>
+      desk(root, gh, {
+        login: async () => login,
+        fetch: async (url) =>
+          url.startsWith('https://api.github.com/') && login
+            ? Response.json({ dependencies: { 'kehikot-module-protocol': 'git+https://x#v2.900.0' } })
+            : new Response(null, { status: 404 }),
+      })
+    const targetOf = async () => {
+      const reading = await readCheckout({ ...place, bundles: start() }, true)
+      return 'error' in reading ? reading.error : reading.release?.target
+    }
+    expect(await targetOf()).toBe('v1.1.0')
+    login = 'a-login'
+    expect(await targetOf()).toBeNull()
+  })
+
   test('a kept list that is unreadable is no list: the first look reads the installed release, as before', async () => {
     const root = fresh()
     const gh = github({ 'v1.0.0': { archive: archiveOf('1.0.0') }, 'v1.1.0': { archive: archiveOf('1.1.0') } })

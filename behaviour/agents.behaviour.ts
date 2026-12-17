@@ -76,7 +76,7 @@ feature(
         await w.host.addModule('kehikot.alpha', 'Alpha')
         await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
       }),
-      and<Kehikot>('a module that shows who calls whom', (w) => w.host.addModule('kehikot.watcher', 'Watcher', true)),
+      and<Kehikot>('a module that shows who calls whom', (w) => w.host.addModule('kehikot.watcher', 'Watcher', { STANDIN_TRAFFIC: w.host.api })),
       when<Kehikot>('the conversation uses that module’s tools', (w) => w.agent.usesModule('kehikot.watcher', KEY)),
       then<Kehikot>('the call is said to be from Alpha’s conversation', async (w) => {
         const [call] = await w.host.calls('kehikot.watcher', 'kehikot.watcher')

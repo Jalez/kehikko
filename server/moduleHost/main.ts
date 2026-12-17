@@ -36,6 +36,8 @@ delete process.env[MODULE_HOST_ENV]
 /* Started as a module is (`launch.ts` `moduleEnv`), it is handed the launch secret and a start token too: it needs neither. */
 delete process.env[LAUNCH_SECRET_ENV]
 delete process.env[START_TOKEN_ENV]
+/* Read by the allocator as this process started; a program a module starts must not inherit it (`allocatorEnv.ts`). */
+delete process.env.MIMALLOC_SCAVENGER
 
 if (!stdio && (!socket || !token)) {
   console.error(`[module host] needs ${MODULE_HOST_ENV}=stdio, or KEHIKOT_MODULE_HOST_SOCKET and KEHIKOT_MODULE_HOST_TOKEN`)
