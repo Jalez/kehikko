@@ -211,6 +211,8 @@ export interface Launch {
  *    checks how it reaches this host.
  *  - `/host/connect/apps` — the person's connected apps (`connect/connectRoutes.ts`): adding one mints a
  *    token that opens `/connect/v1/…`, so a program that could add one would make itself a door.
+ *  - `/host/connect/routes` — where an app's events go, as the person sets it; an agent's edit is the door's
+ *    `set_connection_route`, held to the rules of the door.
  *  - `/host/frame-code` — a fresh frame code for a frame the page opens or
  *    reloads (`moduleRoutes.ts`): it opens the module's page with its ticket,
  *    so only the page, with its session, is handed one.

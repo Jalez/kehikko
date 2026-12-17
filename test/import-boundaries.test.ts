@@ -47,7 +47,7 @@ const SERVER: Record<string, readonly string[]> = {
   agents: ['base', 'inbox', 'messages', 'modules', 'projects', 'settings'],
   /* Connected apps: what an app relays, delivered to a project's Inbox and its spaces' agents. */
   connect: ['base', 'inbox', 'messages', 'projects'],
-  mcp: ['answers', 'base', 'inbox', 'messages', 'modules', 'notices', 'page', 'projects', 'trackers'],
+  mcp: ['answers', 'base', 'connect', 'inbox', 'messages', 'modules', 'notices', 'page', 'projects', 'trackers'],
 }
 
 /** The files that put the server together, or are run by name (`claim.ts`, by `run.sh`). */

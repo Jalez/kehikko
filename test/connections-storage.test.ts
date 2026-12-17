@@ -144,7 +144,8 @@ describe('read_canvas', () => {
     expect(read.text).toContain('[on]  passage: Paper follows the passage Notes points at.')
     expect(read.text).toContain('[off] parts: Notes shows the whole space here, whatever sub-spaces are picked.')
     /* There is no tool for it: the person decides. */
-    const names: readonly string[] = TOOL_NAMES
+    /* The two about the person's connected apps are another subject (`connect/`). */
+    const names = TOOL_NAMES.filter((name) => name !== 'read_connections' && name !== 'set_connection_route')
     expect(names.some((name) => /connection/.test(name))).toBe(false)
   })
 })

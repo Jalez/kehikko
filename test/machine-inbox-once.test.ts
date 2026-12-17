@@ -37,6 +37,7 @@ const SCOPES: Record<(typeof HOST_LISTS)[number], Scope> = {
   'kehikko.uninstalls': { scope: 'machine', why: 'an agent module uninstalled from this computer: one item with Reinstall, in one home (`agentUninstalls.ts`)' },
   'kehikko.batches': { scope: 'project', why: 'a batch of the project’s tracker items' },
   'kehikko.connect': { scope: 'project', why: 'what a connected app delivered to the project (`connect/deliver.ts`)' },
+  'kehikko.decisions': { scope: 'project', why: 'the open decisions of the project’s plans (`planDecisions.ts`)' },
 }
 
 const repo = join(import.meta.dir, '..')

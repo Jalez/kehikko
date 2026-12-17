@@ -78,10 +78,15 @@ describe('how many files were fetched, said as a sentence says it', () => {
 /** A conversation over a frame that answers only when told to. */
 function aFrame(options: { behind?: boolean; quietForMs?: number } = {}) {
   const said: string[] = []
+  /** When each was said, on this clock: what a test judges by, never by how long its own sleeps took. */
+  const when: number[] = []
   const counts = { retries: 0, behind: 0, asked: 0 }
   const watcher: ConversationWatcher = {
     ready: () => {},
-    silent: (line) => said.push(line),
+    silent: (line) => {
+      said.push(line)
+      when.push(performance.now())
+    },
     fault: () => {},
     height: () => {},
     filters: () => {},
@@ -108,7 +113,12 @@ function aFrame(options: { behind?: boolean; quietForMs?: number } = {}) {
   })
   /** The page answers the next greeting. */
   const answer = () => conversation.receive({ source: contentWindow, origin: 'null', data: { type: 'kehikot.ready', id: ID, protocol: 2 } })
-  return { conversation, said, counts, answer }
+  return { conversation, said, when, counts, answer }
+}
+
+/** Until `met` is, looked at every 5 ms; after 4 s it goes on, and the test says what is missing. */
+async function until(met: () => boolean): Promise<void> {
+  for (const end = performance.now() + 4000; !met() && performance.now() < end; ) await Bun.sleep(5)
 }
 
 /** The host's server, as `/host/quiet` answers, for the frames below. */
@@ -126,18 +136,20 @@ describe('a page that is only slow is not complained about', () => {
   test('quiet with everything loading: one reload, then nothing said until QUIET_FOR_MS', async () => {
     const asked = { n: 0 }
     const restore = serving(() => ({ kind: 'module', line: 'Example serves its page and the page has not answered.' }), asked)
-    const at = aFrame()
+    const at = aFrame({ quietForMs: 300 })
     try {
+      const greeted = performance.now()
       at.conversation.greet(context)
-      await Bun.sleep(60)
       /* The one reload, for a page loaded before its module listened. */
+      await until(() => at.counts.retries > 0)
       expect(at.counts.retries).toBe(1)
       at.conversation.greet(context)
-      await Bun.sleep(80)
-      expect(at.said).toEqual([])
-      await Bun.sleep(200)
-      /* Past the last resort: said, as what it is, and never a restart. */
+      await until(() => at.said.length > 0)
+      /* Past the last resort, counted from the first greeting, and not before: said, as what it is, and never a
+         restart. (A timer may fire a millisecond early on this clock.) */
       expect(at.said).toHaveLength(1)
+      expect(at.when[0]! - greeted).toBeGreaterThanOrEqual(298)
+      expect(at.counts.retries).toBe(1)
       expect(at.said[0]).toContain('has said nothing for')
       expect(at.said[0]).toContain('Reload the page')
     } finally {
@@ -149,14 +161,15 @@ describe('a page that is only slow is not complained about', () => {
   test('a slow page that answers inside the last resort is never said to be quiet', async () => {
     const asked = { n: 0 }
     const restore = serving(() => ({ kind: 'module', line: 'quiet' }), asked)
-    const at = aFrame()
+    /* Room enough that a loaded machine's late timers still answer inside it. */
+    const at = aFrame({ quietForMs: 1500 })
     try {
       at.conversation.greet(context)
-      await Bun.sleep(60)
+      await until(() => at.counts.retries > 0)
       at.conversation.greet(context)
       await Bun.sleep(100)
       at.answer()
-      await Bun.sleep(250)
+      await Bun.sleep(1600)
       expect(at.said).toEqual([])
     } finally {
       restore()
@@ -177,7 +190,7 @@ describe('a page that is only slow is not complained about', () => {
     const at = aFrame()
     try {
       at.conversation.greet(context)
-      await Bun.sleep(60)
+      await until(() => at.counts.behind > 0)
       expect(at.counts.behind).toBe(1)
       expect(at.counts.retries).toBe(0)
       expect(at.said).toEqual([])
@@ -193,7 +206,7 @@ describe('a page that is only slow is not complained about', () => {
     const at = aFrame({ behind: false })
     try {
       at.conversation.greet(context)
-      await Bun.sleep(60)
+      await until(() => at.said.length > 0)
       expect(at.said).toEqual(['Example was started again since this container loaded its page.'])
     } finally {
       restore()

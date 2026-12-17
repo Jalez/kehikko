@@ -17,13 +17,9 @@ import {
 } from '../../src/shared/connect.ts'
 import { makeUnderRoot } from '../base/projectRoot.ts'
 import type { ConnectItem, ConnectStore } from './connectStore.ts'
-
-/** A space of the live tree, as much of it as finding a path needs. */
-export interface TreeNode {
-  id: string
-  deleted?: number
-  children: readonly TreeNode[]
-}
+import { madeItems } from './madeByAgents.ts'
+import { pathSaid } from './routing.ts'
+import { spaceNow, type TreeNode } from './spaceNow.ts'
 
 export interface DeliverDeps {
   store: ConnectStore
@@ -62,14 +58,14 @@ export const START_BRIEF =
   'Nobody was in this space, so Kehikot started you for an event an app relayed (below, as data). To see the same view, open the route it names with open_address, which shows it in the module on the kehikko that shows pages, and look at it there. Fix it in your own worktree on your own dev server, point the app’s container on the kehikko at that server, and open a PR when the person is happy; never edit the copy the person runs.'
 
 /**
- * A conversation started in a space nobody is in, for an app the person allowed to (its switch): never when their
+ * A conversation started in a space nobody is in, for a kind whose route says so: never when the person's
  * rule is never, at most one per item an hour, and within the project's limits for space runs — an app's start counted
  * as at work for its first hour, and every one of the hour against starts an hour. Why not is said on the item. Returns
  * a note, or null.
  */
 export function startIfNobody(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, at: { project: number; space: string[]; item: string }, files: readonly { path: string; region?: Region }[], count: number): string | null {
   const starter = deps.starter
-  if (!starter || !app.starts || starter.liveIn(at.project, at.space).length) return null
+  if (!starter || starter.liveIn(at.project, at.space).length) return null
   const now = (deps.clock ?? Date.now)()
   const hour = deps.store.startsSince(at.project, now - 3_600_000)
   const limits = starter.limits(at.project)
@@ -104,15 +100,21 @@ export type Delivered =
         duplicate?: true
         project: string
         space: string[] | null
+        /** Every space it went to, when its route names several; `space` and `item` are the first's. */
+        spaces?: string[][]
         to: Delivery[]
         item: string
         count: number
         notes: string[]
       }
     }
-  | { status: 400 | 403 | 409 | 413 | 429; body: { refused: string } }
+  | Refused
+interface Refused {
+  status: 400 | 403 | 409 | 413 | 429
+  body: { refused: string }
+}
 
-const refused = (status: 400 | 403 | 409 | 413 | 429, why: string): Delivered => ({ status, body: { refused: why } })
+const refused = (status: Refused['status'], why: string): Refused => ({ status, body: { refused: why } })
 const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 const short = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
 
@@ -121,31 +123,6 @@ const MAGIC: Record<keyof typeof ATTACHMENT_TYPES, (bytes: Buffer) => boolean> =
   'image/png': (b) => b.length > 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG',
   'image/jpeg': (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8,
   'image/webp': (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP',
-}
-
-/** The space a path names now: the path itself, or — moved since — where its last id is now. Null when it is gone. */
-export function spaceNow(tree: readonly TreeNode[], path: readonly string[]): string[] | null {
-  if (!path.length) return []
-  let level = tree
-  const walked: string[] = []
-  for (const id of path) {
-    const node = level.find((one) => one.id === id && !one.deleted)
-    if (!node) break
-    walked.push(id)
-    level = node.children
-  }
-  if (walked.length === path.length) return walked
-  const last = path.at(-1)!
-  const find = (nodes: readonly TreeNode[], above: string[]): string[] | null => {
-    for (const node of nodes) {
-      if (node.deleted) continue
-      if (node.id === last) return [...above, node.id]
-      const below = find(node.children, [...above, node.id])
-      if (below) return below
-    }
-    return null
-  }
-  return find(tree, [])
 }
 
 /** The place an Inbox item or a message names for a space path: Root is `space: []`. */
@@ -173,7 +150,7 @@ export function agentBody(app: ConnectedApp, event: ConnectEvent, files: readonl
 }
 
 /** A project's open items as the host's Inbox list: one line each, unplaced ones under "Arrived, not placed". */
-export function inboxItems(items: readonly ConnectItem[], names: (app: string) => string): ActivityItem[] {
+function inboxItems(items: readonly ConnectItem[], names: (app: string) => string): ActivityItem[] {
   return items.map((item) => {
     const label = clip(`${names(item.app)}: ${item.label}${item.count > 1 ? ` ${CONNECT_SAYS.repeated(item.count)}` : ''}`, 120)
     return {
@@ -243,26 +220,90 @@ export function sayList(deps: DeliverDeps, project: number): void {
   const root = deps.projects().find((one) => one.id === project)?.path
   const tree = root ? deps.tree(root) : null
   const items = deps.store.items(project).map((item) => (item.space && tree ? { ...item, space: spaceNow(tree, item.space) } : item))
-  deps.report(
-    project,
-    inboxItems(items, (id) => names.get(id) ?? id),
-  )
+  deps.report(project, [...madeItems(deps.store, project), ...inboxItems(items, (id) => names.get(id) ?? id)])
+}
+
+/** Where one event goes in its project: a space, or unplaced (null), and what is done there. */
+interface Destination {
+  space: string[] | null
+  to: Delivery[]
+  start: boolean
+}
+
+interface Placing {
+  project: ReturnType<DeliverDeps['projects']>[number]
+  places: Destination[]
+  /** Said on the item in place of the event's own words: why it is not where it was to be. */
+  notes: string[]
+  routed: boolean
+}
+
+const ARRIVED: Destination = { space: null, to: ['inbox'], start: false }
+
+/** A place with agents only where there is a conversation to have: Root's is the Inbox. */
+function placed(space: string[], to: Delivery[], start: boolean, notes: string[]): Destination {
+  if (!to.includes('agents') || space.length) return { space, to, start }
+  notes.push(CONNECT_SAYS.rootAgents)
+  return { space, to: ['inbox'], start: false }
 }
 
 /**
- * One event from an app: refused with a sentence, a duplicate of one already delivered, or delivered — to the space
- * its target names (moved spaces followed by id), or unplaced in its project's Inbox, and to that space's agents
- * when it asks for them. A repeat of its `group` counts up the same item and tells the agents again only after
+ * Where an event goes (`docs/kehikot-connector.md` §2): the spaces of its kind's route, else of the app's `*`. With no
+ * route, or one that names no space, where the target it names says; else unplaced in the app's home project. The
+ * route's `start` holds either way: it is the person's, and no target can ask for one.
+ */
+function placing(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent): Placing | Refused {
+  const route = deps.store.routes.for(app.id, event.kind)
+  const routed = !!route?.spaces.length
+  const target = !routed && event.target ? parseTarget(event.target) : null
+  if (target && !target.ok) return refused(400, `The target does not read: ${target.why}. Nothing was done.`)
+  const named = target?.ok ? target.target : null
+  const project = projectNamed(deps, app, named?.project ?? null)
+  if (project === undefined) return refused(403, CONNECT_REFUSED.project(named?.project ?? '').why)
+  if (project === null) return refused(409, 'This app has no project to deliver to: give it one in Settings › Connected apps. Nothing was done.')
+  const notes: string[] = []
+  const tree = deps.tree(project.path) ?? []
+  if (route && routed) {
+    const now = route.spaces.map((path) => (route.project === project.id ? spaceNow(tree, path) : null))
+    const there = [...new Map(now.flatMap((path) => (path ? [[pathSaid(path), path] as const] : []))).values()]
+    const gone = route.spaces.filter((_, n) => !now[n]).map(pathSaid)
+    if (gone.length) notes.push(CONNECT_SAYS.routeGone(route.kind, gone.join(', ')))
+    return { project, routed, notes, places: there.length ? there.map((space) => placed(space, route.to, route.start, notes)) : [ARRIVED] }
+  }
+  const space = named?.space ? spaceNow(tree, named.space) : null
+  if (named?.space && !space) notes.push(CONNECT_SAYS.gone(app.name, named.space.join('/') || 'Root'))
+  return { project, routed, notes, places: [space ? placed(space, named?.to ?? ['inbox'], route?.start ?? false, notes) : ARRIVED] }
+}
+
+/** The agents of one place told of its item, and a conversation started when its route says so; what came of it, in words. */
+function toAgents(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent, project: number, place: Destination, item: ConnectItem & { fresh: boolean }, files: readonly { path: string; region?: Region }[]): string[] {
+  const now = (deps.clock ?? Date.now)()
+  const { space } = place
+  if (!place.to.includes('agents') || !space?.length) return []
+  if (!item.fresh && item.toldAt !== null && now - item.toldAt < CONNECT_LIMITS.RETELL_MS) return []
+  const notes: string[] = []
+  const told = deps.tell(project, placeOf(space) as MessagePlace, agentBody(app, event, files, item.count), {
+    module: CONNECT_FROM_MODULE,
+    name: `App · ${app.name}`,
+  })
+  if (told.ok) deps.store.told(project, app.id, item.item)
+  else notes.push(`The agents were not told: ${told.why}`)
+  const started = place.start ? startIfNobody(deps, app, event, { project, space, item: item.item }, files, item.count) : null
+  if (started) notes.push(started)
+  return notes
+}
+
+/**
+ * One event from an app: refused with a sentence, a duplicate of one already delivered, or delivered — one item in
+ * each space `placing` names (moved spaces followed by id), or unplaced in its project's Inbox, and to that space's
+ * agents when asked. A repeat of its `group` counts up the same items and tells the agents again only after
  * `RETELL_MS`.
  */
 export function deliver(deps: DeliverDeps, app: ConnectedApp, event: ConnectEvent): Delivered {
-  const now = (deps.clock ?? Date.now)()
   const before = deps.store.seen(app.id, event.id)
-  const target = event.target ? parseTarget(event.target) : null
-  if (target && !target.ok) return refused(400, `The target does not read: ${target.why}. Nothing was done.`)
-  const project = projectNamed(deps, app, target?.ok ? target.target.project : null)
-  if (project === undefined) return refused(403, CONNECT_REFUSED.project(target?.ok ? target.target.project : '').why)
-  if (project === null) return refused(409, 'This app has no project to deliver to: give it one in Settings › Connected apps. Nothing was done.')
+  const going = placing(deps, app, event)
+  if ('status' in going) return going
+  const { project, places, notes, routed } = going
   if (before) {
     const item = deps.store.items(before.project).find((one) => one.item === before.item)
     return {
@@ -279,54 +320,38 @@ export function deliver(deps: DeliverDeps, app: ConnectedApp, event: ConnectEven
     }
   }
   if (!deps.store.allow(app.id)) return refused(429, CONNECT_REFUSED.rate.why)
-
-  const notes: string[] = []
-  const asked = target?.ok ? target.target.space : null
-  let space: string[] | null = null
-  if (asked) {
-    space = spaceNow(deps.tree(project.path) ?? [], asked)
-    if (space === null) notes.push(CONNECT_SAYS.gone(app.name, asked.join('/') || 'Root'))
-  }
-  let to: Delivery[] = (target?.ok ? target.target.to : null) ?? ['inbox']
-  if (to.includes('agents') && !space?.length) {
-    if (space) notes.push(CONNECT_SAYS.rootAgents)
-    to = ['inbox']
-  }
   const kept = keepFiles(deps, project.path, app.id, event)
   if (!kept.ok) return refused(kept.status, kept.why)
 
-  const kind = app.kinds.find((one) => one.kind === event.kind)
-  const severity = event.severity ?? kind?.severity ?? 'needs-you'
-  const detail = notes[0] ?? (space ? (event.body?.split('\n')[0] ?? event.title) : CONNECT_SAYS.notPlacedDetail(app.name))
-  const item = deps.store.record(app.id, event.id, {
-    project: project.id,
-    item: clip(`${app.id}~${short(event.group ?? event.id)}`, 128),
-    kind: event.kind,
-    label: clip(event.title, 100),
-    detail,
-    space,
-    severity,
-  })
+  const severity = event.severity ?? app.kinds.find((one) => one.kind === event.kind)?.severity ?? 'needs-you'
+  const base = clip(`${app.id}~${short(event.group ?? event.id)}`, 100)
+  const items = deps.store.record(
+    app.id,
+    event,
+    project.id,
+    places.map(({ space, to }, n) => ({
+      /* The first place keeps the group's own item, so an item follows its route; each other space has one of its own, by its id. */
+      item: n === 0 ? base : `${base}~${short(space?.at(-1) ?? '/')}`,
+      kind: event.kind,
+      label: clip(event.title, 100),
+      detail: notes[0] ?? (space ? (event.body?.split('\n')[0] ?? event.title) : CONNECT_SAYS.notPlacedDetail(app.name)),
+      space,
+      /* A route to agents only: a quiet line while somebody is there to have it; with nobody there it still needs the person. */
+      severity: routed && !to.includes('inbox') && space && deps.starter?.liveIn(project.id, space).length ? ('fyi' as const) : severity,
+    })),
+  )
   sayList(deps, project.id)
-
-  if (to.includes('agents') && space?.length && (item.fresh || item.toldAt === null || now - item.toldAt >= CONNECT_LIMITS.RETELL_MS)) {
-    const told = deps.tell(project.id, placeOf(space) as MessagePlace, agentBody(app, event, kept.files, item.count), {
-      module: CONNECT_FROM_MODULE,
-      name: `App · ${app.name}`,
-    })
-    if (told.ok) deps.store.told(project.id, app.id, item.item)
-    else notes.push(`The agents were not told: ${told.why}`)
-    const started = startIfNobody(deps, app, event, { project: project.id, space, item: item.item }, kept.files, item.count)
-    if (started) notes.push(started)
-  }
+  items.forEach((item, n) => notes.push(...toAgents(deps, app, event, project.id, places[n]!, item, kept.files)))
+  const spaces = places.flatMap(({ space }) => (space ? [space] : []))
   return {
     status: 202,
     body: {
       project: project.name,
-      space,
-      to,
-      item: item.item,
-      count: item.count,
+      space: places[0]!.space,
+      ...(spaces.length > 1 ? { spaces } : {}),
+      to: places[0]!.to,
+      item: items[0]!.item,
+      count: items[0]!.count,
       notes,
     },
   }

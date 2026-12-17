@@ -87,9 +87,9 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { epicsIn, listEpics, readStepsAnswer } from './projects/holdings.ts'
+import { epicsIn, listEpics } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
-import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
+import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
@@ -118,7 +118,8 @@ import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
-import { spaceStepsOf } from './projects/spaceSteps.ts'
+import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
+import { DECISIONS_MODULE, PlanDecisions } from './agents/planDecisions.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
@@ -544,6 +545,7 @@ const stepNews = new StepNews((root, source, epic) => {
   void contents.announce(root, source, epic)
   /* `spaces.states` says the loose steps' turns too (protocol 2.138.0). */
   spacesNews.moved(root, null)
+  planDecisions.look(root)
 }, Date.now)
 /**
  * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
@@ -554,12 +556,7 @@ const recordNews = new StepNews((root, source, epic) => void contents.announce(r
 const stepRecords = new StepRecords({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   epicsOf: (root) => {
     const dir = epicsIn(root)
     return dir ? listEpics(dir).map((one) => one.slug) : []
@@ -608,6 +605,12 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
+/* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
+const planDecisions = new PlanDecisions(
+  { db, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) },
+  (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  (project, items) => wakes.inboxChanged(project, inbox.report(project, DECISIONS_MODULE, 'Kehikot', items, { origin: 'host' }).rev),
+)
 
 /**
  * The `.kehikot/` of every project a screen is standing in, watched for the
@@ -1625,7 +1628,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
   retiredOffers: () => retiredOffers,
-  agentUninstalls: () => agentUninstalls,
+  agentUninstalls: () => agentUninstalls, connectedApp: (item, text) => connect.answer(item, text),
 })
 
 /*
@@ -1912,7 +1915,7 @@ inbox.onTurnEnded = (project, module, session) => {
   planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
-const connect = connectWiring({ db, inbox, inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { liveIn: (project, space) => orchestration.liveIn(project, space), never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
+const connect = connectWiring({ db, inbox, nameOf: (module) => spokenName(module), inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { liveIn: (project, space) => orchestration.liveIn(project, space), never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
    no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
    does not change after it is sent. Shared: never change what this returns. */
@@ -1971,6 +1974,8 @@ wakes.listen((news) => {
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
+/* Each project's once, a moment apart, after the start's own reads. */
+listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => planDecisions.look(one.path)), 5_000 + at * 500).unref?.())
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -2724,12 +2729,7 @@ const stepPageRoutes = stepPageDesk({
     const at = projectById(db, project)
     return at && !at.missing ? at.path : null
   },
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   modules: () => lastManifests(),
   /* Through the tracker reading, held to the project's own sources: a ref a module names is never a reason to read another repository. */
   links: async (root, refs) => {
@@ -2867,7 +2867,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* A session re-filed under another space by its module, asked here: set_my_place's own, move_session's for a parent (#817). `refile.ts`. */
-    refile: refiles,
+    refile: refiles, connections: connect.door,
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -3175,7 +3175,7 @@ async function answerRequest(request: Request): Promise<Response> {
     if (developmentAnswer) return developmentAnswer
 
     /* The official module list, installing from it, and proposing for it; and connected apps' doors (`connect/`). */
-    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url)) ?? (await connect.route(request, url))
+    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url)) ?? (await connect.desk.route(request, url))
     if (officialAnswer) return officialAnswer
 
     /* Restarting a module that is kept, on a person's two presses. `anyway.ts`. */

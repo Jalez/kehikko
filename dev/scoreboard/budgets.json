@@ -407,7 +407,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39654,
+      "max": 39550,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -420,6 +420,16 @@
           "on": "2026-12-16",
           "max": 39654,
           "why": "the first budget: today’s number"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 39611,
+          "why": "the kehikko argument said shorter in 29 tools, which pays for read_connections and set_connection_route (-43)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 39550,
+          "why": "the project argument said shorter in 29 tools, which pays for connect_app (-61)"
         }
       ]
     },

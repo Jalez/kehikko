@@ -1,6 +1,6 @@
 # App connectors — design, and slice 1 as built
 
-The person's own apps (kollekti, innoviumais triage, any app) **decide what they relay** into Kehikot, and may
+The person's own apps (any app) **decide what they relay** into Kehikot, and may
 **name where it goes**. Kehikot **receives, validates and delivers**: to the named target when there is one, by its
 own routing when there is not, and never silently drops anything. No app and no vendor is known to the host; an app
 describes itself.
@@ -9,7 +9,7 @@ Part of CONNECTORS (`docs/connectors.md`): the same rules hold — nothing inbou
 offline, no added cost at rest, secrets never in a project, the host names no vendor.
 
 **Decided (Root, for the person):** design A; server apps through an SSE feed the app serves; unplaced events in
-the Inbox; agents propose routes, never place them. Pilot app: kollekti. **Slice 1 is built** (§6).
+the Inbox; agents propose routes, never place them. Pilot app: storefront. **Slice 1 is built** (§6).
 
 ## 1. The contract an app speaks
 
@@ -17,7 +17,7 @@ the Inbox; agents propose routes, never place them. Pilot app: kollekti. **Slice
 
 ```http
 POST /connect/v1/hello            Authorization: Bearer <app token>
-{ "app": "kollekti", "name": "Kollekti", "version": "3.2.0",
+{ "app": "storefront", "name": "Storefront", "version": "3.2.0",
   "kinds": [
     { "kind": "order.failed", "summary": "An order could not be fulfilled", "severity": "needs-you",
       "fields": { "orderId": "string", "customer": "string", "reason": "string" } },
@@ -37,8 +37,8 @@ POST /connect/v1/events           Authorization: Bearer <app token>
   "title": "Order 81723 failed: card declined",   // one line, text only
   "body": "…",                                    // optional, text only, capped
   "data": { "orderId": "81723", "customer": "…", "reason": "card_declined" },  // capped JSON
-  "link": "https://kollekti.example/orders/81723",  // optional, shown as text the person may open
-  "target": "kehikot:kollekti/space/checkout/payments?to=inbox" }  // optional
+  "link": "https://storefront.example/orders/81723",  // optional, shown as text the person may open
+  "target": "kehikot:storefront/space/checkout/payments?to=inbox" }  // optional
 ```
 
 Answers `202 { delivered: [ …where it went… ] }`, or `200` for a duplicate `id`, or a refusal saying why in one
@@ -73,7 +73,7 @@ searchable, nobody told).
 ### Safety of what arrives
 
 - Every string an app sends is **text**: never rendered as markup, never a link Kehikot opens by itself, never an
-  instruction to an agent (delivered under a marker the way module notices are, ⟦App · kollekti · order.failed⟧).
+  instruction to an agent (delivered under a marker the way module notices are, ⟦App · storefront · order.failed⟧).
 - Sizes capped (title 200, body 4 KB, data 16 KB); rate-limited per app (burst, then held and counted, never
   dropped: the app is told 429 with `Retry-After` and resends by `id`).
 - The local endpoint refuses browser origins (no CORS, `Origin` must be absent), so a web page cannot post into it.
@@ -95,7 +95,7 @@ The host decides each event's place in this order, and records **why** it went t
 
 1. **A target the app named** and its token may reach → there. A space path that moved is followed through the move
    log (every `SpaceChange` is kept per project: old path → new path, so a target written last month still lands).
-   A target that no longer exists → **Arrivals**, marked "kollekti asked for checkout/payments, which is gone".
+   A target that no longer exists → **Arrivals**, marked "storefront asked for checkout/payments, which is gone".
 2. **A rule** (below) that matches → there.
 3. Otherwise → **Arrivals**: one place per project (and one machine-wide for an app not yet allowed a project),
    shown as an Inbox section "Arrived, not placed" — never a silent drop.
@@ -106,11 +106,11 @@ A rule is `{ app, kind, when?, → place, delivery }`, where `when` is an option
 (`reason = card_declined`). Rules are made in three ways, all in the UI, all shown in place and editable:
 
 - **Placing an arrival.** The person presses Place… on an unplaced event, picks a space (the tree, with search) and
-  a delivery kind. "Always send *order.failed* from *kollekti* here" is ticked by default — that tick is the rule.
+  a delivery kind. "Always send *order.failed* from *storefront* here" is ticked by default — that tick is the rule.
 - **A space says what it wants to hear.** In a space: Hears… lists every app's declared kinds (from their hello),
   with the latest real example of each; ticking one makes the rule from the space's side.
 - **An agent proposes, the person keeps.** An agent in a space may call `propose_route`; it appears as a one-line
-  Inbox item "Send kollekti › order.failed to Checkout › Payments? [Keep] [No]". Nothing is routed by an agent
+  Inbox item "Send storefront › order.failed to Checkout › Payments? [Keep] [No]". Nothing is routed by an agent
   without the person's Keep (or a standing "agents may route for this space" switch the person sets).
 
 Rules live in `frame.sqlite` per project, keyed by space path, and are a **space follower** (`spaceFollowers`):
@@ -119,24 +119,24 @@ They are never written by hand and never by more than one writer (one `editRoute
 
 ### Seeing and correcting deliveries
 
-- Every delivered item carries a by-line: "from **kollekti** · order.failed · placed by *your rule* / *kollekti's
+- Every delivered item carries a by-line: "from **storefront** · order.failed · placed by *your rule* / *storefront's
   target* / *you*". Pressing it shows the rule and lets the person change it there.
 - **Move** on any delivered item re-delivers it and asks "and from now on?" — yes edits the rule that put it there.
-- Settings › Connected apps › kollekti: its kinds, the last events of each, where each went and why, its rules, its
+- Settings › Connected apps › storefront: its kinds, the last events of each, where each went and why, its rules, its
   token (rotate / revoke), and its health (last event, feed connected, retries).
 
 ## 4. Three designs, the UX walked through
 
 ### A. Arrivals + learned rules (recommended)
 
-1. Settings › Connected apps › **Add an app** → name "Kollekti" → pick projects it may reach → Kehikot shows the
+1. Settings › Connected apps › **Add an app** → name "Storefront" → pick projects it may reach → Kehikot shows the
    token once, a one-page snippet (curl, and the SSE feed for a server), and **Send a test event**.
 2. Test pressed → "Arrived, not placed" in the Inbox lights up within a second with the test event.
 3. Real events start. The first *order.failed* lands in Arrivals. The person presses **Place…** → picks Checkout ›
    Payments, delivery *Inbox: needs me*, leaves "Always" ticked → the item moves there; the space now shows
-   "Hears: kollekti › order.failed".
+   "Hears: storefront › order.failed".
 4. Next *order.failed* goes straight to Checkout › Payments. The space is later moved under Shop → the rule follows.
-5. Kollekti starts sending `target: …/space/deploys?to=agents` for deploys → those go to the Deploys space's agents
+5. Storefront starts sending `target: …/space/deploys?to=agents` for deploys → those go to the Deploys space's agents
    with no rule at all.
 
 *Cost:* host endpoint + store + router + move log (~4 PRs), UI: Connected apps, Arrivals, Place…, Hears… (~3 PRs),
@@ -164,7 +164,7 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 2. **Server apps: the SSE feed served by the app** (no third party, recommended) **or the relay** (hosting, ~$0–5/mo)?
 3. **Default delivery for an unplaced event:** Inbox "Arrived, not placed" (recommended) or quiet log only?
 4. **May agents route?** Propose only (recommended), or a per-space switch letting them place directly.
-5. **First app to pilot**, and 2–3 of its events — kollekti or innoviumais triage — so the first slice is built
+5. **First app to pilot**, and 2–3 of its events — the first app — so the first slice is built
    against real events, end to end: hello → event → Arrivals → Place → rule.
 
 ## 6. Slice 1, as built
@@ -176,7 +176,8 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 | Delivery: target → project → space (moved spaces followed by id) → Inbox / agents | `server/connect/deliver.ts` |
 | Doors: `POST /connect/v1/hello`, `POST /connect/v1/events` (app token); `GET/POST /host/connect/apps` (page) | `server/connect/connectRoutes.ts` |
 | The guard's rule 2a: programs only, POST, JSON, no launch secret (the app's token instead) | `server/guard.ts` |
-| Settings › Connected apps: add (token once), test, new token, revoke | `src/canvas/ConnectedApps.tsx` |
+| Settings › Connected apps: add (token once), where each kind goes, test, new token, revoke | `src/canvas/ConnectedApps.tsx` |
+| Where each kind goes: routes, changed live (`docs/kehikot-connector.md` §2) | `server/connect/routing.ts` |
 
 - **Token:** `kc_…`, shown once, kept as SHA-256 only. Revoke or a new token stops the old one at once.
 - **Dedupe:** the same `id` again answers 200 `duplicate` and does nothing. A `group` repeated is ONE Inbox item
@@ -189,7 +190,7 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
   as a path with its point or region — never inline.
 - **Limits:** request ≤ 6 MB, 60 events a minute an app (429, resend by id), 50 open items an app per project.
 
-### The pilot's two events (kollekti)
+### The pilot's two events (storefront)
 
 **An agent is asked about a view** — goes to the space's agents (and its Inbox line):
 
@@ -199,7 +200,7 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
   "data": { "route": "/game/level/3", "build": "1.4.2", "consoleErrors": ["…"] },
   "attachments": [{ "name": "view.png", "type": "image/png", "data": "<base64>",
                     "region": { "x": 120, "y": 80, "width": 40, "height": 30, "of": { "width": 1280, "height": 720 } } }],
-  "target": "kehikot:kollekti/space/<space>?to=inbox,agents" }
+  "target": "kehikot:storefront/space/<space>?to=inbox,agents" }
 ```
 
 **A runtime bug** — one Inbox item counting up per `group`:
@@ -208,22 +209,22 @@ a chatty app. Kept in A as an **optional** proposer (`propose_route`), never as 
 { "id": "<unique per occurrence>", "kind": "bug.runtime", "title": "TypeError: x is undefined",
   "group": "<error name + message + top frame>", "severity": "needs-you",
   "data": { "stack": "…", "route": "/game/level/3", "build": "1.4.2", "url": "…" },
-  "target": "kehikot:kollekti/space/<space>?to=inbox" }
+  "target": "kehikot:storefront/space/<space>?to=inbox" }
 ```
 
 ### Next slices
 
-1. **Place… and rules** — the person places an arrival once and it becomes a rule (`connect_rules`, a space follower).
+1. ~~Place… and rules~~ — routes per kind, set on the page or by an agent (`docs/kehikot-connector.md` §2).
 2. ~~Wake or start~~ — built (§7).
 3. **The SSE feed** for apps on a server; **hello kinds** in a space's Hears….
 
 ## 7. Slice 2: a conversation started when nobody is in the space
 
-Decided (Root): a per-app switch, **off by default** — "May start a conversation when nobody is in the space" in
-Settings › Connected apps — held to the project's existing limits for space runs, at most one start per item an hour.
+Decided (Root): **off by default**, set per route — "Start when empty" on a kind's row in Settings › Connected apps
+(it was one switch per app; an event with no route starts nothing) — held to the project's existing limits for space runs, at most one start per item an hour.
 
 - `to=agents` and somebody is live in the space: they are told (slice 1); nothing is started.
-- Nobody live, the switch on: ONE conversation is started in the space by the host's own start
+- Nobody live, and the route says start: ONE conversation is started in the space by the host's own start
   (`ServiceCalls.byHost`, the kehikko's agent, the space's own worktree), so it shows like any start, with Cancel.
 - Its brief: how to see the same view (`open_address` on the route the event names, in the module that shows pages), to fix it in its own
   worktree on its own dev server with the app's container pointed there, a PR when the person is happy, never the copy
