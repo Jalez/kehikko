@@ -10,7 +10,7 @@ import { PAGE_ONLY, refusal, type Own } from '../server/guard.ts'
 import { editKehikkoSettings, readKehikkoSettings, takesNewsAt } from '../server/projects/kehikkoSettings.ts'
 import { messageDesk } from '../server/messages/messageRoutes.ts'
 import { addProject } from '../server/projects/projects.ts'
-import { choiceDue, kehikkoLinkOf, NO_SETTINGS, PRIMARY_SAID, routingPrimary, shownPrimary, takesPlaceNews } from '../src/shared/kehikkoSettings.ts'
+import { choiceDue, kehikkoLinkOf, NO_SETTINGS, PRIMARY_SAID, primaryLine, routingPrimary, shownPrimary, takesPlaceNews } from '../src/shared/kehikkoSettings.ts'
 
 /**
  * Which agent module is a kehikko's primary one, and what that changes: news to a place (a module's
@@ -54,6 +54,13 @@ describe('the rule', () => {
     expect(choiceDue([A, B], later)).toBe(false)
     expect(choiceDue([A, B, OTHER], later)).toBe(true)
     expect(takesPlaceNews(A, [A, B], later)).toBe(true)
+  })
+
+  test('the kehikko menu says this kehikko’s own primary, or that none is chosen', () => {
+    const agents = [{ id: A, name: 'Alpha', icon: null }, { id: B, name: 'Beta', icon: null }]
+    expect(primaryLine({ agents, primary: B })).toBe('primary agent: Beta')
+    expect(primaryLine({ agents, primary: null })).toBe('primary agent: none chosen')
+    expect(primaryLine({ agents: [], primary: null })).toBeNull()
   })
 
   test('the words say what is routed', () => {

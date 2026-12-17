@@ -380,6 +380,34 @@ Feature: A conversation is not told again what it already read
     Then the conversation is told of the other run, once
 ```
 
+## Each kehikko has its own primary agent
+
+`behaviour/primary.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: Each kehikko has its own primary agent
+  When a kehikko has more than one agent on it, I choose which one is its primary: work started there and the news to that place go to it. Another kehikko of the same project keeps its own choice, or none.
+
+  @UC-AGENT-4
+  Scenario: Each start and each piece of news goes to its own kehikko’s primary agent
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    And the space Auth uses Review, and Billing uses Build
+    Then a start I press on Build goes to Alpha, and one on Review to Beta
+    And work started in Auth › Login goes to Beta, and in Billing › Invoices to Alpha
+    When a module tells every session in Auth some news
+    Then on Build only Alpha’s session is handed it, and on Review only Beta’s
+
+  @UC-AGENT-4
+  Scenario: A kehikko with no primary never borrows another kehikko’s
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Review has none
+    And the space Auth uses Review, and Billing uses Build
+    Then a start I press on Review asks me which agent, Alpha or Beta
+    And so does work started in Auth
+    And a start on Build still goes to Alpha
+```
+
 ## Updating a module from a private repository
 
 `behaviour/private-modules.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
