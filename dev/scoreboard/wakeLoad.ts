@@ -13,7 +13,7 @@ import { OrchestratorWatcher, type RunLook } from '../../server/agents/orchestra
 import { AgentMessages } from '../../server/messages/agentMessages.ts'
 import { ensureDoorPlaces } from '../../server/messages/doorPlaces.ts'
 import { open } from '../../server/projects/canvases.ts'
-import { addProject } from '../../server/projects/projects.ts'
+import { addProject, type Project } from '../../server/projects/projects.ts'
 import { ensureSettings } from '../../server/settings/agentSettings.ts'
 import type { Entry } from '../../src/shared/inbox.ts'
 
@@ -50,6 +50,83 @@ export interface WakeLoad {
   tokens: number
 }
 
+/** What can happen in the hour: a run's turn changes, a run writes to the parent, the person's conversation changes. */
+interface Acts {
+  turn(n: number, state: 'working' | 'finished' | 'waits'): void
+  send(n: number, kind: 'report' | 'question'): void
+  person(state: 'working' | 'done', label: string): void
+}
+
+/** The hour, as it happens: each act at its time, in order. */
+function happenings({ turn, send, person }: Acts): { at: number; act: () => void }[] {
+  const events: { at: number; act: () => void }[] = []
+  const then = (ms: number, act: () => void) => void events.push({ at: START + ms, act })
+  for (let n = 0; n < RUNS; n += 1) {
+    then(0, () => turn(n, 'working'))
+    for (let k = 0; k < 3; k += 1) {
+      const end = k * 20 * MINUTE + (n + 1) * 100 * SECOND
+      const silent = n === RUNS - 1 || (n === RUNS - 2 && k === 2)
+      if (!silent) then(end - 5 * SECOND, () => send(n, 'report'))
+      then(end, () => turn(n, 'finished'))
+      /* The parent answers, and it goes on; one that said nothing goes on later, when somebody looks at it. */
+      then(end + (silent ? 8 : 3) * MINUTE, () => turn(n, 'working'))
+    }
+  }
+  for (const [n, minute] of [[0, 12], [3, 33], [6, 52]] as const) then(minute * MINUTE, () => send(n, 'question'))
+  then(10 * MINUTE, () => turn(1, 'waits'))
+  then(18 * MINUTE, () => turn(1, 'working'))
+  then(30 * MINUTE, () => turn(2, 'waits'))
+  then(30 * MINUTE + 30 * SECOND, () => turn(2, 'working'))
+  for (let k = 0; k < 10; k += 1) {
+    then(k * 6 * MINUTE, () => person('working', 'With the person'))
+    then(k * 6 * MINUTE + 4 * MINUTE, () => person('done', `Turn ${k}`))
+  }
+  return events.sort((a, b) => a.at - b.at)
+}
+
+/** A clock of the hour's own, and the watcher's timers on it. */
+class HourClock {
+  now = START
+  #timers: { at: number; run: () => void }[] = []
+  readonly timers = {
+    set: (run: () => void, ms: number) => {
+      const one = { at: this.now + ms, run }
+      this.#timers.push(one)
+      return one
+    },
+    clear: (handle: unknown) => void (this.#timers = this.#timers.filter((one) => one !== handle)),
+  }
+
+  /** Every event and every timer due within the hour, in order, with `after` run after each. */
+  async run(events: { at: number; act: () => void }[], after: () => Promise<unknown>): Promise<void> {
+    for (;;) {
+      const timer = this.#timers.reduce<{ at: number; run: () => void } | null>((first, one) => (first === null || one.at < first.at ? one : first), null)
+      const event = events[0]
+      const next = Math.min(timer?.at ?? Infinity, event?.at ?? Infinity)
+      if (next > START + HOUR) return
+      this.now = next
+      if (event && event.at === next) events.shift()!.act()
+      else {
+        this.timers.clear(timer)
+        timer!.run()
+      }
+      await after()
+    }
+  }
+}
+
+/** The parent starts a run in sub-space `n`: its start's id. */
+function started(starts: AgentStarts, project: Project, parent: number, n: number): number {
+  const got = starts.byConversation(
+    { project: project.id, module: AGENT, asker: ROOT, agent: { module: AGENT, name: 'Agent' }, title: `Run ${n}`, brief: `Brief ${n}`, place: { epic: spaceId(n), parts: [], kehikko: null, space: [spaceId(n)] }, folder: project.path, step: null, parent: { id: parent, depth: 1 } },
+    new Map(),
+    { running: 100, hour: 100, top: [] },
+  )
+  if (!got.ok) throw new Error(got.why)
+  starts.answered(got.row.id, `c-run-${n}`, false)
+  return got.row.id
+}
+
 export async function wakeLoad(): Promise<WakeLoad> {
   const folder = mkdtempSync(join(tmpdir(), 'wake-load-'))
   const db = open(join(folder, 'frame.sqlite'))
@@ -63,15 +140,14 @@ export async function wakeLoad(): Promise<WakeLoad> {
     if (!added.ok) throw new Error(added.why)
     const project = added.project
 
-    let now = START
-    const clock = () => now
+    const hour = new HourClock()
+    const clock = () => hour.now
     const starts = new AgentStarts(db, clock)
     const store = new ParentStore(db, clock)
     const messages = new AgentMessages(db, clock)
     const looks = new Map<number, RunLook>()
     const entries = new Map<string, Entry>()
     const wakes: WakeLoad['wakes'] = []
-    let timers: { at: number; run: () => void }[] = []
 
     const parent = store.of(project.id, [])
     store.seen(parent.id, ROOT.module, ROOT.session, 'tok')
@@ -93,7 +169,7 @@ export async function wakeLoad(): Promise<WakeLoad> {
       reported: (id, space, since, to) => reportedTo(messages.all(id), space, since, to && reader(to)),
       toldParent: (id, who, since, to) => toldParent(messages.all(id), who, since, reader(to)),
       say: (_p, _to, body) => {
-        wakes.push({ at: now - START, body: withBlocked(body, (start) => blockedOf(openNow(), starts.get(Number(start))!)) })
+        wakes.push({ at: hour.now - START, body: withBlocked(body, (start) => blockedOf(openNow(), starts.get(Number(start))!)) })
         return { ok: true, id: wakes.length }
       },
       moduleUp: () => true,
@@ -102,75 +178,22 @@ export async function wakeLoad(): Promise<WakeLoad> {
       rule: () => 'limits',
       changed: () => {},
       now: clock,
-      timers: {
-        set: (run, ms) => {
-          const one = { at: now + ms, run }
-          timers.push(one)
-          return one
-        },
-        clear: (handle) => void (timers = timers.filter((one) => one !== handle)),
-      },
+      timers: hour.timers,
     })
 
     const entry = (session: string, space: number, state: Entry['state'], label: string) =>
-      void entries.set(session, { module: AGENT, name: 'Agent', id: session, label, state, priority: 'normal', refs: [], place: { epic: spaceId(space), parts: [], space: [spaceId(space)] }, session, entered: now, opened: now, closed: null, how: null, seen: null, dismissed: null, origin: 'module' } as unknown as Entry)
+      void entries.set(session, { module: AGENT, name: 'Agent', id: session, label, state, priority: 'normal', refs: [], place: { epic: spaceId(space), parts: [], space: [spaceId(space)] }, session, entered: hour.now, opened: hour.now, closed: null, how: null, seen: null, dismissed: null, origin: 'module' } as unknown as Entry)
     const send = (n: number, kind: 'report' | 'question') => {
       const sent = messages.send(project.id, { module: AGENT, session: `c-run-${n}`, name: 'Agent', epic: spaceId(n), parts: [], space: [spaceId(n)], kehikko: null }, 'What was done, what is left and what is needed.', { session: ROOT }, null, { kind })
       if (!sent.ok) throw new Error(sent.why)
     }
-    const runs = Array.from({ length: RUNS }, (_, n) => {
-      const got = starts.byConversation(
-        { project: project.id, module: AGENT, asker: ROOT, agent: { module: AGENT, name: 'Agent' }, title: `Run ${n}`, brief: `Brief ${n}`, place: { epic: spaceId(n), parts: [], kehikko: null, space: [spaceId(n)] }, folder: project.path, step: null, parent: { id: parent.id, depth: 1 } },
-        new Map(),
-        { running: 100, hour: 100, top: [] },
-      )
-      if (!got.ok) throw new Error(got.why)
-      starts.answered(got.row.id, `c-run-${n}`, false)
-      return got.row.id
-    })
+    const runs = Array.from({ length: RUNS }, (_, n) => started(starts, project, parent.id, n))
     const turn = (n: number, state: 'working' | 'finished' | 'waits') => {
       looks.set(runs[n]!, state === 'waits' ? { state, waits: 'permission' } : { state })
       entry(`c-run-${n}`, n, state === 'working' ? 'working' : state === 'finished' ? 'done' : 'attention', state === 'waits' ? 'waiting for your permission to use Bash: git push origin HEAD' : `Run ${n}`)
     }
 
-    /* The hour, as it happens. */
-    const events: { at: number; act: () => void }[] = []
-    const then = (ms: number, act: () => void) => void events.push({ at: START + ms, act })
-    for (let n = 0; n < RUNS; n += 1) {
-      then(0, () => turn(n, 'working'))
-      for (let k = 0; k < 3; k += 1) {
-        const end = k * 20 * MINUTE + (n + 1) * 100 * SECOND
-        const silent = n === RUNS - 1 || (n === RUNS - 2 && k === 2)
-        if (!silent) then(end - 5 * SECOND, () => send(n, 'report'))
-        then(end, () => turn(n, 'finished'))
-        /* The parent answers, and it goes on; one that said nothing goes on later, when somebody looks at it. */
-        then(end + (silent ? 8 : 3) * MINUTE, () => turn(n, 'working'))
-      }
-    }
-    for (const [n, minute] of [[0, 12], [3, 33], [6, 52]] as const) then(minute * MINUTE, () => send(n, 'question'))
-    then(10 * MINUTE, () => turn(1, 'waits'))
-    then(18 * MINUTE, () => turn(1, 'working'))
-    then(30 * MINUTE, () => turn(2, 'waits'))
-    then(30 * MINUTE + 30 * SECOND, () => turn(2, 'working'))
-    for (let k = 0; k < 10; k += 1) {
-      then(k * 6 * MINUTE, () => entry('c-person', RUNS, 'working', 'With the person'))
-      then(k * 6 * MINUTE + 4 * MINUTE, () => entry('c-person', RUNS, 'done', `Turn ${k}`))
-    }
-    events.sort((a, b) => a.at - b.at)
-
-    for (;;) {
-      const timer = timers.reduce<(typeof timers)[number] | null>((first, one) => (first === null || one.at < first.at ? one : first), null)
-      const event = events[0]
-      const next = Math.min(timer?.at ?? Infinity, event?.at ?? Infinity)
-      if (next > START + HOUR) break
-      now = next
-      if (event && event.at === next) events.shift()!.act()
-      else {
-        timers = timers.filter((one) => one !== timer)
-        timer!.run()
-      }
-      await watcher.look(project.id)
-    }
+    await hour.run(happenings({ turn, send, person: (state, label) => entry('c-person', RUNS, state, label) }), () => watcher!.look(project.id))
     return { wakes, tokens: wakes.reduce((sum, one) => sum + Math.ceil(Buffer.byteLength(one.body) / 4), 0) }
   } finally {
     watcher?.close()
