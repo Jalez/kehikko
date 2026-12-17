@@ -1,6 +1,6 @@
 import type { AppUpdateStatus } from './appUpdate.ts'
 import { STARTED_OUTSIDE } from './restartModule.ts'
-import { waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
+import { goesByItself, waitSaid, type AutoWait } from '../shared/autoUpdates.ts'
 import { fromSourceSaid, preparingSaid, unbuiltSaid, type BuildTold } from './moduleBuilds.ts'
 import { releaseSaid, releaseVersion, type ModuleRelease } from '../shared/moduleReleases.ts'
 import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type PinCount, type Preview, type Reading } from './updates.ts'
@@ -25,7 +25,7 @@ import { hasUpdate, isCheckout, runsReleases, type Outcome, type Phase, type Pin
  * | `failed`    | `failed` + its error      | unreadable, unreachable, an update failed, or left on old code |
  * | `blocked`   | —                         | behind, but refused: uncommitted changes… |
  * | `pinned`    | —                         | containers are pinned to a tagged version |
- * | `scheduled` | —                         | the switch takes it when it is off screen or stops (`autoUpdates.ts`) |
+ * | `scheduled` | —                         | the switch takes it when it is off screen, stops, or its download is ready (`goesByItself`) |
  * | `previous`  | —                         | updated, but kept running on the version before: restart to update |
  */
 export type UpdateState =
@@ -191,6 +191,8 @@ export function moduleRow(
     row.autoSaid = waitSaid(reading.name, told.auto)
     if (told.auto.until === 'retry') row.autoFailed = true
   }
+  /* This page's own press found nothing to put in place yet: the same state, until the release is in. */
+  if (outcome?.kind === 'waiting' && hasUpdate(reading)) return { ...row, state: 'scheduled', reason: outcome.note, autoSaid: outcome.note }
   if (told.holds) row.holds = true
   /* "Restart now" only while the server says it is kept AND running now (`told.kept`): a press this page
      remembers is about the moment it was made, and a kept module that has since stopped is started by
@@ -226,7 +228,7 @@ export function moduleRow(
   }
   if (hasUpdate(reading)) {
     /* The switch puts it in place once it is off screen or stops: not a press waiting for anybody. */
-    if (reading.blocked === null && (told.auto?.until === 'off-screen' || told.auto?.until === 'stopped')) {
+    if (reading.blocked === null && told.auto && goesByItself(told.auto)) {
       return { ...row, state: 'scheduled', reason: row.autoSaid ?? null }
     }
     return reading.blocked === null ? { ...row, state: 'available' } : { ...row, state: 'blocked', reason: reading.blocked }

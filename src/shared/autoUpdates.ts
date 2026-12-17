@@ -35,6 +35,8 @@ import { releaseVersion, type ModuleRelease } from './moduleReleases.ts'
  * | a checkout somebody registered (not installed)   | never                                       |
  * | refused by `update` (changes of its own…)        | never: it says why                          |
  * | failed at this release                           | at the next check, not before               |
+ * | newer release's ready-built bundle not up yet    | once it is, asked every                     |
+ * |                                                  | `BUNDLE_ASK_EVERY_MS`                       |
  *
  * A major version jump (1.x → 2.0) is taken like any other — a release is
  * what its author published as working — and What's new says it prominently.
@@ -60,6 +62,13 @@ export const AUTO_UPDATES_DEFAULT = true
  */
 export const RETRY_AFTER_MS = 25 * 60_000
 
+/**
+ * How often a release whose ready-built bundle is not up yet is asked for it again. A release's tag is
+ * out minutes before its bundle; between two asks nothing looks, however often a check, a stop or a
+ * start comes by. A person's press always asks (`quietUntil` in `server/modules/moduleBundles.ts`).
+ */
+export const BUNDLE_ASK_EVERY_MS = 10 * 60_000
+
 /** Why an update the switch would take is not being put in place now. */
 export type Until =
   /** On the kehikko somebody has open: when they leave it, or at the next restart. */
@@ -74,6 +83,8 @@ export type Until =
   | 'held'
   /** The last try failed: at the next check. */
   | 'retry'
+  /** Its ready-built bundle is not up yet: once it is. */
+  | 'bundle'
 
 export interface AutoWait {
   until: Until
@@ -91,7 +102,7 @@ export interface AutoWait {
   major?: boolean
 }
 
-/** One update the switch made. */
+/** One update the switch made: kept only once it has happened, and once per module and version. */
 export interface AutoDone {
   id: string
   name: string
@@ -136,9 +147,20 @@ export interface Candidate {
   busy: boolean
   /** The last automatic try that failed, at which release and when. */
   failed: { target: string; at: number; why: string } | null
+  /**
+   * The last try changed nothing and is not a failure: the release's bundle is not up yet
+   * (`bundle`), or its module could not be stopped (`stopped`). Not tried again before `again`.
+   */
+  paused?: Paused | null
   /** Whether this is a check (which may retry a failure) rather than a re-decision on a move. */
   checking: boolean
   now: number
+}
+
+export interface Paused {
+  target: string
+  until: 'bundle' | 'stopped'
+  again: number
 }
 
 export type Decision =
@@ -186,6 +208,9 @@ export function decide(c: Candidate): Decision {
   }
   if (c.running && (c.holdsShells || c.kept)) return { do: 'wait', until: 'stopped', target, detail: null, shells: c.holdsShells, major }
   if (c.running && c.onScreen) return { do: 'wait', until: 'off-screen', target, detail: null, major }
+  if (c.paused && c.paused.target === target && c.now < c.paused.again && (c.paused.until === 'bundle' || c.running)) {
+    return { do: 'wait', until: c.paused.until, target, detail: null, ...(c.paused.until === 'stopped' ? { shells: c.holdsShells } : {}), major }
+  }
   return { do: 'now', target, major }
 }
 
@@ -212,6 +237,11 @@ export function holdsShells(module: { id: string; holds?: readonly string[] | nu
   return module.holds == null && HELD_SESSIONS_BEFORE_2_33.has(module.id)
 }
 
+/** Whether a wait ends with the switch putting the release in by itself: nothing for a person to press, or to be counted as waiting for them. */
+export function goesByItself(wait: Pick<AutoWait, 'until'>): boolean {
+  return wait.until === 'off-screen' || wait.until === 'stopped' || wait.until === 'bundle'
+}
+
 /** The sentence for a module whose update waits: "Terminal updates when its sessions end". */
 export function waitSaid(name: string, wait: AutoWait): string {
   const to = wait.target ? releaseVersion(wait.target) : null
@@ -226,6 +256,8 @@ export function waitSaid(name: string, wait: AutoWait): string {
       return `${name} is pinned to ${wait.detail ?? 'a version'}, so it is not updated automatically`
     case 'held':
       return `${name} is not updated automatically: ${wait.detail ?? 'its copy has changes of its own'}`
+    case 'bundle':
+      return `${name} updates${to ? ` to ${to}` : ''} once its download is ready`
     case 'retry':
       return `${name} could not be updated${to ? ` to ${to}` : ''}${wait.detail ? `: ${wait.detail.replace(/[.\s]+$/, '')}` : ''}. It will try again at the next check.`
   }

@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, type SettingsAnswer } from '../src/shared/agentSettin
  */
 
 const inChild = process.env.AUTO_UPDATES_DOM === '1'
-const TESTS = 9
+const TESTS = 11
 
 if (!inChild) {
   test('automatic module updates, rendered in a process of their own', () => {
@@ -212,6 +212,40 @@ describe.skipIf(!inChild)('the Updates menu', () => {
     expect(rows.map((one) => one.getAttribute('data-module'))).toEqual(['kehikot.journeys'])
     expect(rows[0]!.textContent).toContain('Journeys 1.5.0 → 1.6.0')
     expect(rows[0]!.textContent).toContain('just now')
+  })
+
+  test('one whose module still runs the version before says it needs a restart, and restarts it from there', async () => {
+    let old = true
+    answer = async (url) => {
+      if (url.startsWith('/host/updates'))
+        return { ...checkWith({ on: true, waiting: {}, updated: updated() }, [copy('kehikot.journeys', 'Journeys', { release: release({ installed: 'v1.6.0', target: null }), behind: 0 })]), ...(old ? { stale: { 'kehikot.journeys': 'it was not stopped' } } : {}) }
+      if (url === '/host/start') old = false
+      return {}
+    }
+    const host = await mount()
+    await press(host)
+    await settle()
+    const row = () => document.querySelector('[data-testid="updates-auto-row"]')!
+    expect(row().textContent).toContain('needs a restart')
+    const button = row().querySelector<HTMLButtonElement>('[data-testid="updates-auto-restart"]')!
+    expect(button.textContent).toBe('Restart')
+    await act(async () => button.click())
+    await settle()
+    expect(posts).toEqual([{ url: '/host/start', body: { module: 'kehikot.journeys' } }])
+    expect(row().textContent).not.toContain('needs a restart')
+  })
+
+  test('an update waiting for its download is a state in its row: not counted, and not listed as made', async () => {
+    answer = async (url) =>
+      url.startsWith('/host/updates')
+        ? checkWith({ on: true, waiting: { 'kehikot.journeys': { until: 'bundle', target: 'v1.6.0', detail: null } }, updated: [] }, [copy('kehikot.journeys', 'Journeys')])
+        : {}
+    const host = await mount()
+    await press(host)
+    await settle()
+    expect(waits()).toEqual(['Journeys updates to 1.6.0 once its download is ready'])
+    expect(indicatorText()).not.toContain('update')
+    expect(document.querySelector('[data-testid="updates-auto-updated"]')).toBeNull()
   })
 
   test('off: the menu is as it was — the update waits for a press, and nothing says it is automatic', async () => {

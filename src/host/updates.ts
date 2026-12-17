@@ -1,6 +1,7 @@
 import { decide } from './pageLog.ts'
 import { z } from 'zod'
 
+import { autoToldSchema } from './autoUpdatesRead.ts'
 import { buildDetailsSchema, buildToldSchema, type BuildDetails, type BuildTold } from './moduleBuilds.ts'
 import type { ModuleRelease } from '../shared/moduleReleases.ts'
 import type { WorksWith } from '../shared/worksWith.ts'
@@ -205,25 +206,6 @@ export async function fetchUpdates(fetch: boolean, signal?: AbortSignal, app?: s
   }
 }
 
-const autoWaitSchema = z.object({
-  until: z.enum(['off-screen', 'stopped', 'app', 'pinned', 'held', 'retry']),
-  target: z.string().nullable(),
-  detail: z.string().nullable(),
-  shells: z.boolean().optional(),
-  major: z.boolean().optional(),
-})
-
-/** Mirrors `AutoTold` in `autoUpdates.ts`. A wait a later host words differently is dropped. */
-const autoToldSchema = z.object({
-  on: z.boolean(),
-  waiting: z.record(z.string(), autoWaitSchema.nullable().catch(null)).transform((all) =>
-    Object.fromEntries(Object.entries(all).filter((one): one is [string, z.infer<typeof autoWaitSchema>] => one[1] !== null)),
-  ),
-  updated: z
-    .array(z.object({ id: z.string(), name: z.string(), from: z.string().nullable(), to: z.string(), at: z.string(), major: z.boolean(), back: z.boolean().optional() }))
-    .default([]),
-}) satisfies z.ZodType<AutoTold, z.ZodTypeDef, unknown>
-
 /**
  * Turn "Keep modules up to date automatically" on or off — the same setting as
  * Settings › Modules (`POST /host/settings`, `{ updates: { auto } }`). The
@@ -282,6 +264,8 @@ const updatedSchema = z.object({
   /** Only ever the host's own checkout: a module is restarted by the update itself. */
   restart: z.enum(['host']).nullable(),
   module: moduleOutcomeSchema.nullable().default(null),
+  /** Nothing moved, and nothing failed: its download is not ready yet (`bundle`), or it goes in at the next restart. Absent from an older host. */
+  waits: z.object({ for: z.enum(['bundle', 'restart']) }).optional(),
 })
 
 export type Updated = z.infer<typeof updatedSchema>
@@ -549,6 +533,8 @@ async function reason(response: Response): Promise<string> {
  * module that was updated and did not come back, which can be started again.
  */
 export type Outcome =
+  /** Pressed, and nothing moved yet: the release's download is not ready. Not an update made, and not a failure. */
+  | { kind: 'waiting'; note: string }
   | { kind: 'updated'; note: string; restart: 'host' | null; installFailed: string | null }
   | { kind: 'failed'; why: string; detail?: string[]; retry?: boolean; /** Refused because it is kept: "Restart anyway" is offered. */ kept?: boolean; /** Not a failure: updated, and kept running on the version before (`previous`). */ previous?: boolean }
 

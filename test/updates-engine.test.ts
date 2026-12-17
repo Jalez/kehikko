@@ -11,6 +11,7 @@ import {
   type EngineAction,
   type EngineState,
 } from '../src/host/updatesEngine.ts'
+import { moduleRow } from '../src/host/updateModel.ts'
 
 /*
  * The update engine's reducer (`host/updatesEngine.ts`): every transition the
@@ -212,6 +213,14 @@ describe('what an update came to', () => {
       detail: ['x'],
       retry: true,
     })
+  })
+
+  test('a press on a release whose download is not ready is a wait, never "Updated", and leaves when the release is in', () => {
+    const was = { ...start(), check: checkOf([behind('a')]) }
+    const waited = play(was, { type: 'updateDone', id: 'a', done: done(behind('a'), { changed: [], module: { ran: 'page' }, waits: { for: 'bundle' } }) })
+    expect(waited.outcomes.a).toEqual({ kind: 'waiting', note: expect.stringContaining('once its download is ready') })
+    expect(moduleRow(behind('a'), waited.outcomes.a, null)).toMatchObject({ state: 'scheduled' })
+    expect(moduleRow(one('a'), waited.outcomes.a, null)).toMatchObject({ state: 'uptodate' })
   })
 
   test('commits that cancel out restart nothing', () => {

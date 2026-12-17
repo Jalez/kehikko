@@ -15,7 +15,7 @@ import { behindCheckout, type Staleness } from '../modules/stale.ts'
 import { proveListener, systemProcesses } from '../modules/takeover.ts'
 import type { Checkout, Place, Reading } from '../modules/updatePlaces.ts'
 import type { Phase, UpdateStep } from '../modules/updateRoutes.ts'
-import { hasUpdate, incomingFiles, LOCAL_AT_ONCE, readCheckout, update } from '../modules/updates.ts'
+import { hasUpdate, incomingFiles, LOCAL_AT_ONCE, readCheckout, update, type Updated } from '../modules/updates.ts'
 import { mapAtOnce } from '../base/atOnce.ts'
 import { ANSWERS_WITHIN_UPDATE_MS, type Restarts, type Viewed } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
@@ -64,13 +64,13 @@ export interface ModuleUpdateDeps {
   restarts: Pick<Restarts, 'haltForRestart' | 'bringUpSettled' | 'rollBack' | 'settleSwap' | 'unsettled'>
   /** Why the module's next process started, for the module (`restartHold.ts`). */
   restartEnv: Pick<RestartEnv, 'note'>
-  jobSteps: Pick<JobSteps, 'begin' | 'slots'>
+  jobSteps: Pick<JobSteps, 'begin' | 'forget' | 'slots'>
   /** What an update has reached, per checkout, for a page that was not there when it began. */
   progress: Map<string, UpdateStep>
   /** The last sweep, or null when nothing was swept yet. */
   sweeper: { readonly seen: Promise<Viewed> | null }
   wakes: { registryChanged(): void; updatesChanged(): void }
-  readonly auto: Pick<AutoUpdates, 'pending' | 'movedBack'>
+  readonly auto: Pick<AutoUpdates, 'pending' | 'landed'>
   readonly releases: Pick<ReleaseWaits, 'waiting' | 'applying' | 'apply' | 'hold'>
   readonly builds: Pick<ModuleBuilds, 'owes' | 'stopped'>
   sweep(): Promise<Viewed>
@@ -101,6 +101,26 @@ async function isRunning(deps: Pick<ModuleUpdateDeps, 'nursery' | 'startable'>, 
   return kind === 'ours' || kind === 'held'
 }
 
+/** What an automatic update came to, from what the update itself says. */
+function appliedFrom(done: { checkout: Reading; module: ModuleOutcome; waits?: Updated['waits'] }): Applied {
+  /* Nothing moved: a wait, never an update made. */
+  if (done.waits) return done.waits.for === 'bundle' ? { ok: 'waits', until: 'bundle', again: done.waits.again } : { ok: 'waits', until: 'stopped' }
+  /* Moved, but it did not come back on the new code: said on its container; the next check finds nothing to retry. */
+  if (done.module.ran === 'failed') return { ok: false, why: done.module.why }
+  return { ok: true, checkout: done.checkout }
+}
+
+/** How an update's job ends, from what it came to. */
+function endJob(job: Job, jobSteps: Pick<JobSteps, 'forget'>, place: Place, said: unknown): void {
+  const { error, done } = said as { error?: string; done?: { installFailed?: string | null; module?: ModuleOutcome; waits?: Updated['waits'] } }
+  if (error !== undefined) job.fail(error)
+  else if (done?.installFailed) job.fail(`${place.name} was updated, but its dependencies could not be installed: ${done.installFailed}`, 'installing')
+  else if (done?.module?.ran === 'failed') job.fail(done.module.why)
+  else job.done()
+  /* Nothing was put in place: "Done" would say it was. */
+  if (done?.waits) jobSteps.forget(place.id)
+}
+
 export function moduleUpdates(deps: ModuleUpdateDeps) {
   const { states, nursery, registered, manifests, staleness, restarts, restartEnv, jobSteps, progress, sweeper, wakes } = deps
   const { sweep, govern, neededNow, registrationOf, startable, installedPlace, readyBuilt } = deps
@@ -120,7 +140,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
    * exits the process — and that changes nothing: it is not answering, so it is
    * started, and what starts now runs the checkout as it is now.
    */
-  async function updateModule(place: Place, signal: AbortSignal, phase: Phase): Promise<unknown> {
+  async function updateModule(place: Place, signal: AbortSignal, phase: Phase, pressed = true): Promise<unknown> {
     const job = jobSteps.begin(place.id, place.name, 'update')
     /* Its turn first: a few updates and installs run at once, the rest say how many are ahead. */
     let release: () => void
@@ -133,13 +153,8 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     try {
       /* Reading the checkout as it is now comes first, and is part of moving it. */
       job.say('checkout')
-      const said = await updateModuleNow(place, AbortSignal.any([signal, job.signal]), phase, job)
-      const error = (said as { error?: string }).error
-      const done = (said as { done?: { installFailed?: string | null; module?: ModuleOutcome } }).done
-      if (error !== undefined) job.fail(error)
-      else if (done?.installFailed) job.fail(`${place.name} was updated, but its dependencies could not be installed: ${done.installFailed}`, 'installing')
-      else if (done?.module?.ran === 'failed') job.fail(done.module.why)
-      else job.done()
+      const said = await updateModuleNow(place, AbortSignal.any([signal, job.signal]), phase, job, pressed)
+      endJob(job, jobSteps, place, said)
       return said
     } catch (error) {
       job.fail((error as Error).message)
@@ -149,7 +164,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     }
   }
 
-  async function updateModuleNow(place: Place, signal: AbortSignal, phase: Phase, job: Job): Promise<unknown> {
+  async function updateModuleNow(place: Place, signal: AbortSignal, phase: Phase, job: Job, pressed: boolean): Promise<unknown> {
     const id = place.id
     const registration = await registrationOf(id)
     const can = startable(registration)
@@ -200,6 +215,7 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
         installing: () => phase('installing'),
         preparing: () => phase('preparing'),
         job,
+        pressed,
       })
       if (!done.ok) return { error: done.why }
 
@@ -306,10 +322,12 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     }
     if (!hasUpdate(reading) || reading.blocked) return
     const done = await update(place)
+    /* Its bundle is not up yet: nothing moved, and it is said where it was found. */
+    if (done.ok && done.waits) return
     /* Swapped in while stopped: settled or rolled back at the start that follows. */
     if (done.ok && done.swapped) restarts.unsettled.set(place.id, done.swapped)
-    /* A step back put in place on its own (`moduleReleases.ts`): the person is told. */
-    if (done.ok && reading.release?.back && reading.release.target) deps.auto.movedBack(place.id, place.name, reading.release.installed, reading.release.target)
+    /* A release that went in on its own: the person is told, once (`landed`). */
+    if (done.ok && reading.release?.target) deps.auto.landed(place.id, place.name, reading.release.installed, reading.release.target)
     console.log(
       done.ok
         ? `kehikko: brought ${place.id} to ${reading.release?.target ?? reading.upstream} while it was stopped (${done.changed.length} files changed)`
@@ -359,13 +377,11 @@ export function moduleUpdates(deps: ModuleUpdateDeps) {
     progress.set(id, 'updating')
     wakes.updatesChanged()
     try {
-      const said = (await updateModule(place, new AbortController().signal, (now) => progress.set(id, now))) as
+      const said = (await updateModule(place, new AbortController().signal, (now) => progress.set(id, now), false)) as
         | { error: string }
-        | { done: { checkout: Reading; module: ModuleOutcome } }
+        | { done: { checkout: Reading; module: ModuleOutcome; waits?: Updated['waits'] } }
       if ('error' in said) return { ok: false, why: said.error }
-      /* Moved, but it did not come back on the new code: said on its container; the next check finds nothing to retry. */
-      if (said.done.module.ran === 'failed') return { ok: false, why: said.done.module.why }
-      return { ok: true, checkout: said.done.checkout }
+      return appliedFrom(said.done)
     } finally {
       progress.delete(id)
     }

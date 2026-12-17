@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { CloudDownload, ScrollText } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -7,7 +7,8 @@ import { Switch } from '@/components/ui/switch.tsx'
 import { useHeldBehindMenus } from '@/lib/menus'
 import { AUTO_UPDATES, changelogLabel, doneSaid, type AutoTold } from '@/shared/autoUpdates.ts'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
-import { ago, type Checkout } from '@/host/updates.ts'
+import { ago, isCheckout, type Checkout } from '@/host/updates.ts'
+import { moduleRow, rowPresses, rowShows } from '@/host/updateModel.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
@@ -17,7 +18,7 @@ import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { StepList } from './StepProgress.tsx'
 import { IconButton } from './IconButton.tsx'
 import { UpdatesProvider, useUpdates, type UpdatesEngine } from './useUpdatesEngine.tsx'
-import { AppRow, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
+import { AppRow, RestartNow, UpdateAllButton, UpdateRows } from './UpdateRow.tsx'
 import { backTo, FoldAnchor, type FoldedAt } from './foldAnchor.tsx'
 
 /* The engine (`useUpdatesEngine.tsx`), one update row (`UpdateRow.tsx`) and each module's update in the
@@ -272,7 +273,7 @@ function PanelResults({ engine }: { engine: UpdatesEngine }) {
       {/* Each module's update is in its own row of the module list ("Kehikko modules"): said here, with Show. */}
       <ModulesToUpdate engine={engine} onShow={() => onOpenChange(false)} />
 
-      {check?.auto?.updated.length ? <UpdatedAutomatically updated={check.auto.updated} now={now} onNotes={(one, opener) => setMoved({ one, repo: repoOf(checkouts, one.id), opener })} /> : null}
+      {check?.auto?.updated.length ? <UpdatedAutomatically updated={check.auto.updated} now={now} onNotes={(one, opener) => setMoved({ one, repo: repoOf(checkouts, one.id), opener })} restartOf={(id) => <RestartToRun engine={engine} id={id} />} /> : null}
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <Button
@@ -353,17 +354,20 @@ export function UpdatedAutomatically({
   updated,
   now,
   onNotes,
+  restartOf,
 }: {
   updated: AutoTold['updated']
   now: Date
   onNotes?(one: AutoTold['updated'][number], opener: HTMLElement): void
+  /** What the row says and offers while the module still runs the version before (`RestartToRun`). */
+  restartOf?(id: string): ReactNode
 }) {
   return (
     <section aria-label="Updated automatically" className="rounded-md border px-3 py-2 text-xs" data-testid="updates-auto-updated">
       <p className="text-muted-foreground pb-1">Updated automatically</p>
       <ul className="space-y-0.5">
-        {updated.map((one) => (
-          <li key={`${one.id}-${one.at}`} className="flex items-center gap-2" data-testid="updates-auto-row" data-module={one.id}>
+        {updated.map((one, at) => (
+          <li key={`${one.id}-${one.at}`} className="flex flex-wrap items-center gap-x-2" data-testid="updates-auto-row" data-module={one.id}>
             <ModuleIcon id={one.id} name={one.name} className="text-muted-foreground size-3" />
             <span className="min-w-0 flex-1 truncate">{doneSaid(one)}</span>
             {one.major ? (
@@ -378,10 +382,41 @@ export function UpdatedAutomatically({
             ) : null}
             <span className="text-muted-foreground shrink-0 text-[11px]">{ago(new Date(one.at), now)}</span>
             <ChangelogButton name={one.name} disabled={!one.to || !onNotes} onShow={(opener) => onNotes?.(one, opener)} />
+            {/* Newest first: what a module runs now is about its newest row alone. */}
+            {updated.findIndex((other) => other.id === one.id) === at ? restartOf?.(one.id) : null}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/**
+ * An update that went in while its module kept running the version before: that it needs a restart, and
+ * the restart — the same press its row in the module list offers (`rowPresses`). Read from what is true
+ * now, so it goes once the module runs the new version. Nothing for a module that does.
+ */
+function RestartToRun({ engine, id }: { engine: UpdatesEngine; id: string }) {
+  const { checkouts, outcomes, told, pins, retryingIds, armed, retry, restartAnyway } = engine
+  const reading = checkouts.find((one) => one.id === id)
+  const said = Object.hasOwn(told, id) ? told[id] : undefined
+  if (!reading || !isCheckout(reading) || !(said?.stale || said?.older)) return null
+  const retrying = retryingIds.includes(id)
+  const row = moduleRow(reading, outcomes[id], null, Object.hasOwn(pins, id) ? pins[id] : undefined, said)
+  const presses = rowPresses(row, rowShows(row, outcomes[id], reading), outcomes[id])
+  const held = armed?.id === id ? armed.sentence : null
+  if (!retrying && !presses.includes('retry') && !presses.includes('anyway')) return null
+  return (
+    <div className="flex basis-full flex-wrap items-center gap-x-2 pl-5" data-testid="updates-auto-needs-restart">
+      <span className="text-foreground min-w-0 flex-1">{retrying ? 'Restarting…' : (held ?? 'It needs a restart to run the new version.')}</span>
+      {retrying ? null : presses.includes('anyway') ? (
+        <RestartNow row={row} armed={held} onAnyway={() => void restartAnyway(id)} />
+      ) : (
+        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" data-testid="updates-auto-restart" onClick={() => void retry(id)}>
+          Restart
+        </Button>
+      )}
+    </div>
   )
 }
 

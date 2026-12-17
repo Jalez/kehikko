@@ -335,6 +335,12 @@ export interface Updated {
    * when it does (`moduleBundles.ts`).
    */
   swapped?: Swapped & { from: string | null; bytes: number | null }
+  /**
+   * Nothing changed, and nothing failed: the release's bundle is not up yet (asked for again at
+   * `again`), or its module could not be stopped and the release goes in at its next restart.
+   * Never said as an update made.
+   */
+  waits?: { for: 'bundle'; again: number } | { for: 'restart' }
 }
 
 export type Updating = Updated | { ok: false; why: string; status: number }
@@ -365,6 +371,8 @@ export type Updating = Updated | { ok: false; why: string; status: number }
  * starts.
  */
 export interface UpdateHooks {
+  /** A person pressed for it: a release last found with no bundle is asked again now, not when it is next due (`quietUntil`). */
+  pressed?: boolean
   /**
    * `'hold'` from a swap (`how.swap`): the module could not be stopped, so its new version is not
    * put in place under it — it waits (`ReleaseWaits.hold`) for the next restart, which puts it in.
@@ -491,6 +499,10 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
   const source = desk.sourceOf(place.id)
   const bundled = isBundle(place.dir)
   if (!source) return bundled ? { ok: false, why: `${place.name} was not updated: it is on no module list, so where its releases are is not known.`, status: 409 } : null
+  const still = async (waits: Updated['waits']): Promise<Updated> => ({ ok: true, checkout: await readCheckout(place, false), changed: [], installed: false, installFailed: null, lockfileReset: false, waits })
+  /* Found with no bundle a moment ago: not asked again for every check, stop and start that comes by. */
+  const quiet = hooks.pressed ? null : desk.quietUntil(source, target)
+  if (quiet !== null) return still({ for: 'bundle', again: quiet })
   let staged: { ok: true; dir: string; bytes: number | null } | { ok: false; why: string }
   const got = await desk.stage(source, target, hooks.job ?? null, signal)
   if (got.ok) staged = { ok: true, dir: got.dir, bytes: got.bytes }
@@ -500,7 +512,7 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
        bundles. Only a release whose bundle never comes (`BUNDLE_WAIT_MS`) goes the git way. Read in
        that gap, an update used to install from git, and the module ran as its own process (H6). */
     console.log(`kehikko: ${place.id} ${target} has no ready-built bundle yet; its update waits for it rather than going the git way`)
-    return { ok: true, checkout: await readCheckout(place, false), changed: [], installed: false, installFailed: null, lockfileReset: false }
+    return still({ for: 'bundle', again: desk.quietUntil(source, target) ?? 0 })
   } else if (got.none && !bundled) return null
   else if (got.none && place.gitCopy) {
     const copy = await place.gitCopy(place, target, hooks.job ?? null, signal)
@@ -516,7 +528,7 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
      `.previous/` — the version before, said nowhere once the host restarted. */
   if ((await hooks.merged?.(SWAP_CHANGED, { swap: true })) === 'hold') {
     desk.sweepIncoming(place.id)
-    return { ok: true, checkout: await readCheckout(place, false), changed: [], installed: false, installFailed: null, lockfileReset: false }
+    return still({ for: 'restart' })
   }
   let moved: Swapped
   try {
