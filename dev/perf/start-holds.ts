@@ -16,19 +16,25 @@
  * `WATCH_MS` after, and how much of it the main thread ran. `results.json` has them all, `summary.md` the table.
  */
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { Database } from 'bun:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { BUNDLE_FORMAT, BUNDLE_FORMAT_VERSION, bundleArchiveName, bundleRunScript, checksumLine, sha256, unpackBundle, writeTarGz, type BundleInfo, type TarFile } from 'kehikot-module-protocol/bundle'
 
 import type { CpuProfile } from '../../server/base/cpuProfile.ts'
+import { writeAutoUpdates } from '../../server/modules/autoUpdates.ts'
 import { bundleServe } from '../fixtures/bundle-serve.mjs'
 import { freePort, owns, stopInside } from '../scratch-host.mjs'
 import { said, summary } from './stats.mjs'
 
 const HERE = join(import.meta.dir, '..', '..')
 const RUNS = Number(process.env.RUNS ?? 5)
-const SESSIONS = Number(process.env.SESSIONS ?? 40)
+/** Agent sessions, each with a connection to the host's own door and to every module's; spread over `PROGRAMS` processes. */
+const SESSIONS = Number(process.env.SESSIONS ?? 60)
+const PROGRAMS = Math.min(SESSIONS, Number(process.env.PROGRAMS ?? 10))
+/** How long a module takes to answer once started: a real one reads a megabyte of code and its data first. */
+const START_MS = Number(process.env.START_MS ?? 1_500)
 const UPDATES = Number(process.env.UPDATES ?? 6)
 const ON_SCREEN = Number(process.env.ON_SCREEN ?? 5)
 const ANSWER_MS = Number(process.env.ANSWER_MS ?? 250)
@@ -69,7 +75,7 @@ function bundleOf(one: { id: string; name: string }, version: string): Uint8Arra
     declares: { protocol: '>=2 <3', uses: [], storage: true, prompt: false }, health: '/healthz',
   }
   const base = { id: one.id, version, commit: sha256(`${one.id}${version}`).slice(0, 40), entry: 'serve.ts' }
-  const files: TarFile[] = [{ path: 'serve.ts', data: bytes(bundleServe(manifest, one.name)) }, { path: 'run.sh', data: bytes(bundleRunScript(base)), executable: true }, ...filler]
+  const files: TarFile[] = [{ path: 'serve.ts', data: bytes(`await Bun.sleep(${START_MS})\n${bundleServe(manifest, one.name)}`) }, { path: 'run.sh', data: bytes(bundleRunScript(base)), executable: true }, ...filler]
   const info: BundleInfo = {
     format: BUNDLE_FORMAT, formatVersion: BUNDLE_FORMAT_VERSION, ...base, protocol: '2.102.0', builtAt: '2026-12-01T00:00:00.000Z', bun: Bun.version, platforms: null, native: [],
     files: Object.fromEntries(files.map((file) => [file.path, { sha256: sha256(file.data), size: file.data.length, ...(file.executable ? { executable: true } : {}) }])),
@@ -188,27 +194,45 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
     stopInside([inRun('installed')])
   }
 
-  /* A first life, to arrange a kehikko, with the automatic updates off so that every module is still on its first release. */
+  /* A first life, to arrange a kehikko, with the automatic updates off so that every module is
+     still on its first release; and to read what has come out since, as a host has by the time it is restarted: the next
+     start then puts those releases in place while the agents wait for the modules. */
   const first = boot()
   try {
     await healthy(first)
     await ask('POST', '/host/settings', { updates: { auto: false } })
     const { canvases } = await ask('GET', '/host/canvases')
     await ask('PATCH', `/host/canvases/${canvases[0].id}`, { placements: official.slice(0, ON_SCREEN).map((one, k) => ({ i: one.id, x: (k % 3) * 8, y: Math.floor(k / 3) * 20, w: 8, h: 20 })) })
-    await ask('POST', '/host/settings', { updates: { auto: true } })
+    /* Asked until what the next start reads (`.releases.json`) has every one: a host that has just begun has no modules yet. */
+    const known = () => {
+      const kept = Bun.file(inRun('installed/.releases.json'))
+      return kept.json().then((one: { needs?: object }) => official.slice(0, UPDATES).every((each) => `${each.repo}\u0000v1.1.0` in (one.needs ?? {})), () => false)
+    }
+    for (let tries = 0; !(await known()); tries += 1) {
+      if (tries > 40) throw new Error(`the host did not learn of the releases; see ${run}`)
+      await ask('GET', '/host/updates?fetch=1')
+      await sleep(500)
+    }
   } finally {
     await stop(first)
   }
+  /* Turned on again while nothing runs: turned on in a running host, the updates begin there and not in the start measured. */
+  const db = new Database(inRun('frame.sqlite'))
+  writeAutoUpdates(db, true)
+  db.close()
   rmSync(inRun('host.log'))
   rmSync(inRun('heard.json'), { force: true })
 
   /* The agent sessions are there before the host is, trying again, as they are when it restarts. */
-  const doors = ['/mcp', ...official.slice(0, 12).map((one) => `/m/${one.id}/mcp`)].join(',')
+  const doors = ['/mcp', ...official.map((one) => `/m/${one.id}/mcp`)].join(',')
   const child = boot()
   const began = performance.now()
-  const agents = SESSIONS ? Bun.spawn(['bun', join(HERE, 'dev/perf/start-holds-agents.ts'), origin, String(SESSIONS), doors], { stdout: 'ignore', stderr: 'ignore', env: { ...env, BUN_CONFIG_MAX_HTTP_REQUESTS: '1024' } }) : null
+  const agents = Array.from({ length: PROGRAMS }, (_, k) => {
+    const its = Math.floor(SESSIONS / PROGRAMS) + (k < SESSIONS % PROGRAMS ? 1 : 0)
+    return Bun.spawn(['bun', join(HERE, 'dev/perf/start-holds-agents.ts'), origin, String(its), doors], { stdout: 'ignore', stderr: 'ignore', env: { ...env, BUN_CONFIG_MAX_HTTP_REQUESTS: '2048' } })
+  })
   let agentsMs: number | null = null
-  void agents?.exited.then(() => (agentsMs = performance.now() - began))
+  void Promise.all(agents.map((one) => one.exited)).then(() => (agentsMs = performance.now() - began))
   const stream = new AbortController()
   try {
     await healthy(child)
@@ -234,12 +258,16 @@ async function start(which: keyof typeof checkouts, n: number): Promise<Heard & 
     await sleep(200)
     const heard = JSON.parse(readFileSync(env.START_HOLDS_OUT, 'utf8')) as Heard
     if (PROFILE) cpSync(`${env.START_HOLDS_OUT}.cpuprofile`, join(OUT, `${which}-${n}.cpuprofile`))
-    writeFileSync(join(OUT, `${which}-${n}-host.log`), readFileSync(inRun('host.log')))
+    const printed = readFileSync(inRun('host.log'), 'utf8')
+    writeFileSync(join(OUT, `${which}-${n}-host.log`), printed)
+    /* A start in which nothing was updated is not the start this measures. */
+    const versions = official.slice(0, UPDATES).map((one) => (JSON.parse(readFileSync(inRun(`installed/${one.id}/bundle.json`), 'utf8')) as BundleInfo).version)
+    log(`${which} ${n}: ${versions.filter((version) => version === '1.1.0').length} of ${UPDATES} modules updated in this start`)
     const listening = mark('listening') ?? 0
     return { ...heard, holds: heard.holds.filter((one) => one.from >= listening), listening, upAt: mark('open kehikko up'), checksAt: mark('held release checks run'), agentsMs }
   } finally {
     stream.abort()
-    agents?.kill()
+    for (const one of agents) one.kill()
     await stop(child)
     if (process.env.KEEP !== '1') rmSync(run, { recursive: true, force: true })
   }
