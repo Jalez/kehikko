@@ -257,7 +257,8 @@ export function App() {
     () =>
       watchClicks(document, window, (event) => {
         sawPress(event)
-        if (event.kind === 'frame') frameUses.used(event.id)
+        if (event.kind === 'frame') frameUses.entered(event.id)
+        else if (event.kind === 'chrome' || event.kind === 'outside') frameUses.left()
         onClickMove(event)
       }),
     [onClickMove],
