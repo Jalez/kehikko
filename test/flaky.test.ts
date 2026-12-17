@@ -43,6 +43,11 @@ describe('the failed tests of a run', () => {
     ])
   })
 
+  test('bun’s own list of the failures at the end names no file: nothing is put on the file it ran last', () => {
+    const run = '::group::test/slow.test.ts:\n(fail) a page > is slow [283.74ms]\n::endgroup::\n::group::test/zod.test.ts:\n(pass) fine [0.10ms]\n::endgroup::\n\n\n1 tests failed:\n(fail) a page > is slow [283.74ms]\n\n 1 pass\n 1 fail'
+    expect(parseFailures(run)).toEqual([{ file: 'test/slow.test.ts', name: 'a page > is slow' }])
+  })
+
   test('a run that failed with no (fail) line names none', () => {
     expect(parseFailures('src/x.ts(3,1): error TS2304: Cannot find name')).toEqual([])
   })
