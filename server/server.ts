@@ -405,7 +405,6 @@ const spaceCheckouts = new SpaceCheckouts({
   projectById: (id) => projectById(db, id),
   home: homedir(),
   log: (line) => console.log(line),
-  /* A new piece of work is on no branch a change was on (`nextBranch`). */
   changeBranches: (root, main) => branchesOfChanges(trackers.rowsHeld(root), main, spawnRunner),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
