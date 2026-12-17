@@ -9,7 +9,7 @@ import { keep, syncProject } from './kehikot.ts'
 import { addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, projectNamedAnswer, locateProject, projectAt, projectById, shareKehikot } from './projects.ts'
 import { nearbyProjects } from './nearbyProjects.ts'
 import { publicTextDesk } from './publicTextRoutes.ts'
-import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
+import { inTurn, json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 
 /**
  * The projects, and what each is about:
@@ -270,5 +270,5 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       return json({ listing: browsed.listing, roots })
     },
   })
-  return { route: async (request, url) => (await desk.route(request, url)) ?? publicText.route(request, url) }
+  return inTurn(desk, publicText)
 }
