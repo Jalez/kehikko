@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { LEAVE_WITHIN_MS } from '../server/modules/leaving.ts'
 import { EXIT_BACKOFF_MS, MIN_RUN_MS, THEIRS_TO_RESTART_MS } from '../server/modules/lifecycle.ts'
 
 /**
@@ -185,9 +186,20 @@ beforeAll(async () => {
   if (!(await until(() => answers('kehikot.theirs'), 10000))) throw new Error('theirs did not come up')
 }, 40000)
 
+/** How long the host may take to leave: its modules get `LEAVE_WITHIN_MS`, and it takes 60 ms when none of them hangs. */
+const LEAVES_WITHIN_MS = LEAVE_WITHIN_MS + 1_000
+
+/** What a host that did not leave is doing: each thread's state and what it waits for, and the last it said. */
+function stuck(pid: number): string {
+  const threads = process.platform === 'linux' ? ['ps', '-L', '-o', 'tid,stat,wchan:32,comm', '-p', String(pid)] : ['ps', '-M', '-p', String(pid)]
+  return `the host had not left ${LEAVES_WITHIN_MS} ms after SIGTERM\n${Bun.spawnSync(threads).stdout}\nit last said:\n${log.slice(-1500)}`
+}
+
 afterAll(async () => {
   host?.kill('SIGTERM')
-  await host?.exited
+  const left = host ? await Promise.race([host.exited.then(() => true), Bun.sleep(LEAVES_WITHIN_MS).then(() => false)]) : true
+  const why = left ? null : stuck(host!.pid)
+  if (why) host!.kill('SIGKILL')
   for (const child of ours) child.kill('SIGKILL')
   /* Anything still running that a module script started, by its pid. */
   for (const id of IDS) for (const run of runs(id)) {
@@ -198,6 +210,7 @@ afterAll(async () => {
     }
   }
   rmSync(ROOT, { recursive: true, force: true })
+  if (why) throw new Error(why)
 })
 
 describe('the supervisor, from outside', () => {

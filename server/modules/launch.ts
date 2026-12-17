@@ -584,8 +584,8 @@ export type Stopped = 'stopped' | 'not-ours' | 'already-gone'
 
 export class Nursery {
   #held = new Map<string, Held>()
-  /** What `stop` has signalled and has not been seen to exit, by id. Waited for by `ended`; never signalled from here. */
-  #ending = new Map<string, Set<Held['child']>>()
+  /** What `stop` has signalled and has not been seen to exit, by id. Waited for by `ended`, and handed to `leaving` by `releaseEnding`; never signalled from here. */
+  #ending = new Map<string, Set<Held>>()
   readonly #signal: (pid: number, signal: NodeJS.Signals | 0) => void
   readonly #after: (ms: number, run: () => void) => void
 
@@ -677,7 +677,7 @@ export class Nursery {
       }
     }
     const ending = this.#ending.get(id) ?? new Set()
-    this.#ending.set(id, ending.add(held.child))
+    this.#ending.set(id, ending.add(held))
     this.#after(TERM_GRACE_MS, () => {
       /* Asked again, of the same handle, for the same reason: between the two
          signals the child may have exited and its number been reused, and the
@@ -703,7 +703,7 @@ export class Nursery {
     const until = performance.now() + within
     for (;;) {
       const ending = this.#ending.get(id)
-      for (const child of ending ?? []) if (!child.alive()) ending!.delete(child)
+      for (const held of ending ?? []) if (!held.child.alive()) ending!.delete(held)
       if (!ending?.size) {
         this.#ending.delete(id)
         return true
@@ -728,6 +728,21 @@ export class Nursery {
     const held = this.#alive(id)
     if (held) this.#held.delete(id)
     return held
+  }
+
+  /**
+   * Hand over what `stop` has signalled and is still there, to be stopped by `leaving`. Its SIGKILL is
+   * on a timer of this process: a host that goes before it would leave a module that ignores SIGTERM
+   * running, hung, with nobody to end it.
+   */
+  releaseEnding(): Map<string, Held[]> {
+    const left = new Map<string, Held[]>()
+    for (const [id, ending] of this.#ending) {
+      const there = [...ending].filter((held) => held.child.alive())
+      if (there.length) left.set(id, there)
+    }
+    this.#ending.clear()
+    return left
   }
 
   /**

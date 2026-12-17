@@ -169,6 +169,21 @@ describe('Processes.leave', () => {
     expect(w.ended).toEqual([])
   })
 
+  test('takes with it a module already being stopped that has not gone: its SIGKILL would have been this process’s to send', async () => {
+    const stopped: Held[][] = []
+    const w = world({ leaving: async (held) => void stopped.push([...held]) })
+    w.processes.run('kehikot.a', RUNNABLE)
+    w.processes.run('kehikot.gone', { ...RUNNABLE, id: 'kehikot.gone' } as Runnable)
+    w.processes.halt('kehikot.a')
+    w.processes.halt('kehikot.gone')
+    w.end(1, 0)
+    /* Started again beside the one still going. */
+    w.processes.run('kehikot.a', RUNNABLE)
+    await w.processes.leave('SIGTERM', () => false)
+    expect(stopped[0]!.map((one) => one.child.pid)).toEqual([103, 101])
+    expect(w.said).toEqual(['kehikko: SIGTERM — the app is stopping this host; stopping the modules it started: kehikot.a; waiting for those already being stopped: kehikot.a'])
+  })
+
   test('with nothing to stop, it says that', async () => {
     const w = world({ leaving: async () => {} })
     await w.processes.leave('SIGHUP', () => false)
