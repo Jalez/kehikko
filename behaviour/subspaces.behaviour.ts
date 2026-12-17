@@ -18,7 +18,7 @@ feature(
     world: kehikot,
   },
   ({ outline }) => {
-    outline('Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces', AT_EVERY_DEPTH, ({ path }) => [
+    outline('Start sub-spaces becomes Stop, and Stop becomes Start sub-spaces', { covers: ['UC-SPACE-3'] }, AT_EVERY_DEPTH, ({ path }) => [
       given<Kehikot>(`the project’s spaces are ${STARTING_TREE}`, (w) => w.startingTree()),
       /* Linked into one chain with the sub-spaces it already has: a roadmap, which is what Start runs (unlinked, the header offers Organize). */
       and<Kehikot>('<space> has a sub-space Next, in one chain with its other sub-spaces', async (w) => {

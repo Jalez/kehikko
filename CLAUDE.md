@@ -2572,7 +2572,7 @@
 
 ## Behaviour, and "is this done?"
 
-- `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, types, the unit tests and
+- `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, use cases and test files, types, the unit tests and
   the behaviour suite — cheapest first, stopping at the first failure, replaying a step that passed on this
   exact tree. CI runs it on every pull request. Run it through the queue.
 - The behaviour suite (`behaviour/*.behaviour.ts`) is the app's specification: each scenario is
@@ -2581,3 +2581,6 @@
   A behaviour about spaces is an outline over Root, depth 1 and a deep space (`AT_EVERY_DEPTH`): one rule at
   every depth. The screens tier (a real browser) runs on bee only: `bun run verify --screens`.
 - `docs/behaviour.md` is generated from the scenarios (`bun run behaviour:doc`); never edit it by hand.
+- A new test is a scenario that names the use case it covers (`covers`, ids and writing rules in
+  `docs/use-cases.md`); a new test file fails `bun run check:test-files`. `test/test-files.json` and
+  `behaviour/uncovered.json` only shrink: take entries off, never add one.

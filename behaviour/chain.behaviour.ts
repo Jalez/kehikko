@@ -26,7 +26,7 @@ feature(
         w.kept.set('linked', await w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Build', summary: 'Compiles and packages it', follows: 'design' } }))
       })
 
-    outline('An agent places a new sub-space after the one it follows', AT_EVERY_DEPTH, ({ path }) => [
+    outline('An agent places a new sub-space after the one it follows', { covers: ['UC-SPACE-3'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       chain(path),
       then<Kehikot>('Build comes after Design, as an agent’s link I can take back', (w) => {
@@ -37,7 +37,7 @@ feature(
       }),
     ])
 
-    outline('Its conversation is told which sub-space is next up', AT_EVERY_DEPTH, ({ path }) => [
+    outline('Its conversation is told which sub-space is next up', { covers: ['UC-SPACE-3'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       chain(path),
       then<Kehikot>('my_place says which sub-space of <space> is next up — never Build, which waits for Design — and where to read how to structure them', async (w) => {
@@ -49,7 +49,7 @@ feature(
       }),
     ])
 
-    outline('A sub-space linked to no sibling is said, with where it would fit', AT_EVERY_DEPTH, ({ path }) => [
+    outline('A sub-space linked to no sibling is said, with where it would fit', { covers: ['UC-SPACE-3'] }, AT_EVERY_DEPTH, ({ path }) => [
       tree,
       chain(path),
       when<Kehikot>('the conversation makes Docs without placing it in the chain', async (w) => {

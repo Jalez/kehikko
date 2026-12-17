@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 import { hiddenFrame } from '@/canvas/Frames.tsx'
-import { boxStyle, keeper, seenStyle, UNMEASURED } from '@/host/frameBox.ts'
+import { boxStyle, keeper, scrollsAgain, seenStyle, UNMEASURED } from '@/host/frameBox.ts'
 
 /*
  * A page scrolled down whose wrapper is hidden with `visibility` and then shown is composited empty in WebKit until
@@ -47,15 +47,30 @@ describe('where a page is drawn', () => {
   })
 
   test('hidden by opacity, never visibility', () => {
-    expect(seenStyle(true)).toEqual({ opacity: 1 })
-    expect(seenStyle(false)).toEqual({ opacity: 0 })
+    expect(seenStyle(true)).toEqual({ opacity: 1, clipPath: 'none' })
+    expect(seenStyle(false)).toEqual({ opacity: 0, clipPath: 'inset(100%)' })
+  })
+
+  /* Both found by `dev/containers-scroll.drive.mjs` in a real WKWebView, which is what proves them. */
+  test('hidden, it is clipped out of the wheel’s way; fading out of a glide, it is still drawn', () => {
+    expect(seenStyle(false, true).clipPath).toBe('none')
+    expect(seenStyle(true, true).clipPath).toBe('none')
+  })
+
+  test('given back to the pointer, its iframe is laid out again and left able to scroll', () => {
+    const said: string[] = []
+    const frame = { setAttribute: (name: string, value: string) => said.push(`${name}=${value}`), get offsetWidth() { said.push('laid out'); return 1 } }
+    scrollsAgain(frame as unknown as HTMLIFrameElement)
+    expect(said).toEqual(['scrolling=no', 'laid out', 'scrolling=auto'])
+    expect(() => scrollsAgain(null)).not.toThrow()
+    expect(readFileSync('src/canvas/Frames.tsx', 'utf8')).toContain('if (reached) scrollsAgain(')
   })
 
   test('every page goes through the one wrapper and the one rule, and nothing nudges its paint', () => {
     const src = readFileSync('src/canvas/Frames.tsx', 'utf8')
     expect(src).toContain('<FrameBox')
     expect(src).toContain('useRef(keeper()).current(rect)')
-    expect(src).toContain('...seenStyle(seen)')
+    expect(src).toContain('...seenStyle(seen, glide !== null)')
     expect(src).not.toMatch(/rect\?\.(width|height) \?\? 0/)
     expect(src).not.toMatch(/visibility:/)
     expect(src).not.toContain('Repaint')
@@ -67,7 +82,8 @@ describe('a page under a loading cover or hidden', () => {
     expect(hiddenFrame(false)).toEqual({ inert: true, 'aria-hidden': true })
     expect(hiddenFrame(true)).toEqual({})
     const src = readFileSync('src/canvas/Frames.tsx', 'utf8')
-    expect(src).toContain("pointerEvents: seen && moving === null && !still ? 'auto' : 'none'")
+    expect(src).toContain('const reached = seen && moving === null && !still')
+    expect(src).toContain("pointerEvents: reached ? 'auto' : 'none'")
     expect(src).toContain('{...hiddenFrame(seen && !still)}')
   })
 })
