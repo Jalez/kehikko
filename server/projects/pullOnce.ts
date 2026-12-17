@@ -18,7 +18,7 @@ const MOST = 500
 export function pullWithin(run: Runner, held: () => readonly TrackerRow[]): ClearDeps['pull'] {
   return pullOf(async (argv, options) => {
     const ran = await run([...argv], { timeout: options?.timeoutMs, cwd: options?.cwd })
-    return { ok: ran.code === 0, code: ran.code, out: ran.out, err: ran.err }
+    return ran.code === 0 ? { ok: true, out: ran.out } : { ok: false, err: ran.err }
   }, held)
 }
 

@@ -2629,7 +2629,7 @@ const keeperDeps = {
   originOf: async (module: string) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
 }
 /* Finish and Reopen on a space, the worktrees this host made (`checkouts.list`), and the Inbox line of quiet work. `checkoutCare.ts`. */
-const clearing = clearingWith(account.run, (root) => trackers.rowsHeld(root))
+const judging = clearingWith(account.run, (root) => trackers.rowsHeld(root))
 const checkoutCare = checkoutCareDesk({
   db,
   finished: finishedSpaces,
@@ -2643,7 +2643,7 @@ const checkoutCare = checkoutCareDesk({
   trackers,
   /* What finishing reads a space's worktrees from, and removes the safe ones with (issue #611). `finishWorktrees.ts`. */
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
-  clearing: clearing.pressed,
+  clearing: judging.pressed,
   keeper: keeperDeps,
   remake: async (project, space, repository) => {
     const made = await spaceCheckouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
@@ -2657,7 +2657,7 @@ const checkoutCare = checkoutCareDesk({
 const mergedWorktrees = new MergedWorktrees({
   projectById: (id) => projectById(db, id),
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
-  clearing: clearing.onRead,
+  clearing: judging.onRead,
   removed: (project) => checkoutCare.sweepProject(project),
   log: (line) => console.log(line),
 })

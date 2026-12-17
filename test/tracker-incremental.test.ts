@@ -63,7 +63,7 @@ describe('GitHub: a scheduled read costs what changed', () => {
     expect(trackers.rowsHeld(folder)).toHaveLength(held)
   })
 
-  test('five changed: one small listing of what changed, merged in', async () => {
+  test('three changed: one query of those three, merged in', async () => {
     const { f, read, later, row } = setUp('github')
     await read()
     const at = later(15 * MIN)
@@ -74,8 +74,7 @@ describe('GitHub: a scheduled read costs what changed', () => {
     f.reset()
     await read()
     expect(graphql(f)).toHaveLength(1)
-    expect(graphql(f)[0]).toContain('orderBy: { field: UPDATED_AT, direction: DESC }')
-    expect(graphql(f)[0]).toContain('first: 10')
+    expect([...graphql(f)[0]!.matchAll(/n(\d+): issue\(number/g)].map((m) => Number(m[1])).sort((a, b) => a - b)).toEqual([open[0]!.number, open[1]!.number, made.number].sort((a, b) => a - b))
     expect(row(`gh#${open[0]!.number}`)?.state).toBe('closed')
     expect(row(`gh#${made.number}`)?.state).toBe('open')
   })
@@ -232,7 +231,7 @@ describe('a merge request made while a read is running (#407)', () => {
 describe('nothing made during a read is skipped, whichever clock is ahead (#407)', () => {
   /* The listing of what changed, as each tracker is asked it. */
   const listsChanges = (tracker: 'github' | 'gitlab', line: string) =>
-    tracker === 'gitlab' ? line.includes('merge_requests') && line.includes('updated_after=') && !line.includes(' -i ') : line.includes('pullRequests(') && line.includes('UPDATED_AT')
+    tracker === 'gitlab' ? line.includes('merge_requests') && line.includes('updated_after=') && !line.includes(' -i ') : line.includes('sort=updated') && line.includes('since=')
 
   test.each(['github', 'gitlab'] as const)('%s: this computer’s clock five minutes ahead of the tracker’s, a change made just after the listing answered is listed by the next scheduled read', async (tracker) => {
     const setup = setUp(tracker)
