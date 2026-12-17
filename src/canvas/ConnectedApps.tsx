@@ -32,9 +32,16 @@ export function setupSnippet(address: string, token: string | null): string {
   return [
     `curl -X POST ${address}${CONNECT_PATHS.events} \\`,
     `  -H 'authorization: Bearer ${bearer}' -H 'content-type: application/json' \\`,
-    `  -d '{"id":"first-1","kind":"hello.world","title":"Hello from my app"}'`,
+    `  -d '{"id":"1","kind":"hello","title":"Hello"}'`,
   ].join('\n')
 }
+
+/** The page's small outline press. */
+const Press = ({ onClick, children }: { onClick(): void; children: string }) => (
+  <Button size="sm" variant="outline" onClick={onClick}>
+    {children}
+  </Button>
+)
 
 type Run = (body: Record<string, unknown>, done?: (answer: Answer) => void) => Promise<void>
 
@@ -69,10 +76,15 @@ function AppRow({
       </div>
       <p className="text-muted-foreground text-xs">
         Delivers to {app.projects.map(projectName).join(', ') || 'no project'} · {app.events} events, last {when(app.lastAt)} ·{' '}
-        {app.kinds.length ? `sends ${app.kinds.map((one) => one.kind).join(', ')}` : 'has not said hello'}
+        {app.kinds.length ? `sends ${app.kinds.map((one) => one.kind).join(', ')}` : 'no hello yet'}
       </p>
       <label className="flex items-start gap-2 text-xs" data-app-starts>
-        <input type="checkbox" className="mt-0.5" checked={app.starts} onChange={(event) => void run({ act: 'starts', id: app.id, on: event.target.checked })} />
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={app.starts}
+          onChange={(event) => void run({ act: 'starts', id: app.id, on: event.target.checked })}
+        />
         <span>
           {CONNECT_SAYS.startsSwitch}
           <span className="text-muted-foreground block">{CONNECT_SAYS.startsDetail}</span>
@@ -82,27 +94,15 @@ function AppRow({
         <div className="space-y-1" data-fresh-token>
           <p className="text-xs">{CONNECT_SAYS.tokenOnce}</p>
           <pre className="bg-muted overflow-x-auto rounded p-2 text-[11px] select-all">{setupSnippet(address, fresh)}</pre>
-          <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(fresh)}>
-            Copy the token
-          </Button>
+          <Press onClick={() => void navigator.clipboard?.writeText(fresh)}>Copy the token</Press>
         </div>
       ) : null}
       <div className="flex flex-wrap gap-1.5">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            void run({ act: 'test', id: app.id }, () => onSaid(`A test event from ${app.name} is in the Inbox, under “${CONNECT_SAYS.unplaced}”.`))
-          }
-        >
-          Send a test event
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => void run({ act: 'rotate', id: app.id }, (answer) => answer.token && onFresh(answer.token))}>
-          New token
-        </Button>
+        <Press onClick={() => void run({ act: 'test', id: app.id }, () => onSaid(`A test event from ${app.name} is in the Inbox.`))}>Send a test event</Press>
+        <Press onClick={() => void run({ act: 'rotate', id: app.id }, (answer) => answer.token && onFresh(answer.token))}>New token</Press>
         {revoking ? (
           <Button size="sm" variant="destructive" onClick={() => void run({ act: 'revoke', id: app.id })}>
-            Revoke {app.name}: its token stops now
+            Revoke: its token stops now
           </Button>
         ) : (
           <Button size="sm" variant="ghost" onClick={() => setRevoking(true)}>
@@ -134,7 +134,7 @@ function AddApp({ projects, run, onFresh }: { projects: readonly Project[]; run:
       <p className="text-sm font-medium">Add an app</p>
       <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Its name, e.g. Kollekti" maxLength={80} aria-label="The app’s name" />
       <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-        <legend className="text-muted-foreground mb-1">Projects it may deliver to (the first is where its unplaced events arrive)</legend>
+        <legend className="text-muted-foreground mb-1">Its projects (unplaced events arrive in the first)</legend>
         {projects.map((project) => (
           <label key={project.id} className="flex items-center gap-1">
             <input
@@ -170,7 +170,7 @@ export function ConnectedAppsPage() {
   }, [])
 
   useEffect(() => {
-    void read().catch(() => setTrouble('Kehikot did not answer with the connected apps.'))
+    void read().catch(() => setTrouble('Kehikot did not answer.'))
     void fetchProjects()
       .then((all) => setProjects(all.map((one) => ({ id: one.id, name: one.name }))))
       .catch(() => {})
@@ -192,7 +192,7 @@ export function ConnectedAppsPage() {
     <>
       <Heading
         id="apps"
-        lead="Your own apps that hand Kehikot what they choose to relay: a bug, a request for an agent. An app sends from a program on this computer with its own token; nothing reaches this Mac from outside."
+        lead="Your own apps, relaying a bug or a request for an agent. Each sends from this computer with its own token; nothing reaches this Mac from outside."
       >
         Connected apps
       </Heading>
