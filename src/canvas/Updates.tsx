@@ -7,8 +7,7 @@ import { Switch } from '@/components/ui/switch.tsx'
 import { useHeldBehindMenus } from '@/lib/menus'
 import { AUTO_UPDATES, changelogLabel, doneSaid, type AutoTold } from '@/shared/autoUpdates.ts'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
-import { ago, isCheckout, type Checkout } from '@/host/updates.ts'
-import { moduleRow, rowPresses, rowShows } from '@/host/updateModel.ts'
+import { ago, type Checkout } from '@/host/updates.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
@@ -393,29 +392,20 @@ export function UpdatedAutomatically({
 
 /**
  * An update that went in while its module kept running the version before: that it needs a restart, and
- * the restart — the same press its row in the module list offers (`rowPresses`). Read from what is true
+ * the restart: for a module kept running the two presses its row takes (`restartAnyway`), else one. Read from what is true
  * now, so it goes once the module runs the new version. Nothing for a module that does.
  */
 function RestartToRun({ engine, id }: { engine: UpdatesEngine; id: string }) {
-  const { checkouts, outcomes, told, pins, retryingIds, armed, retry, restartAnyway } = engine
-  const reading = checkouts.find((one) => one.id === id)
-  const said = Object.hasOwn(told, id) ? told[id] : undefined
-  if (!reading || !isCheckout(reading) || !(said?.stale || said?.older)) return null
+  const { told, retryingIds, armed, retry, restartAnyway } = engine
+  const said = told[id]
+  /* Somebody's own copy answers (`outside`): a restart from here is only refused. */
+  if (!(said?.stale || said?.older) || said.outside) return null
   const retrying = retryingIds.includes(id)
-  const row = moduleRow(reading, outcomes[id], null, Object.hasOwn(pins, id) ? pins[id] : undefined, said)
-  const presses = rowPresses(row, rowShows(row, outcomes[id], reading), outcomes[id])
   const held = armed?.id === id ? armed.sentence : null
-  if (!retrying && !presses.includes('retry') && !presses.includes('anyway')) return null
   return (
-    <div className="flex basis-full flex-wrap items-center gap-x-2 pl-5" data-testid="updates-auto-needs-restart">
-      <span className="text-foreground min-w-0 flex-1">{retrying ? 'Restarting…' : (held ?? 'It needs a restart to run the new version.')}</span>
-      {retrying ? null : presses.includes('anyway') ? (
-        <RestartNow row={row} armed={held} onAnyway={() => void restartAnyway(id)} />
-      ) : (
-        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" data-testid="updates-auto-restart" onClick={() => void retry(id)}>
-          Restart
-        </Button>
-      )}
+    <div className="flex basis-full items-center gap-2 pl-5" data-testid="updates-auto-needs-restart">
+      <span className="min-w-0 flex-1">{retrying ? 'Restarting…' : (held ?? 'It needs a restart to run the new version.')}</span>
+      {retrying ? null : <RestartNow row={said} armed={held} onAnyway={() => void (said.kept ? restartAnyway : retry)(id)} />}
     </div>
   )
 }

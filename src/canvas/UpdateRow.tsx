@@ -443,7 +443,7 @@ function RowFailed({
 }
 
 /** "Restart now", the kept module's one restart: the first press arms, the second restarts (`anyway.ts`). */
-export function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+export function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'armed' | 'onAnyway'> & { row: Pick<UpdateRow, 'holds'> }) {
   /* One button for both presses, as `ClearButton` is: the words and `aria-pressed` say which of the two this press is. */
   return (
     <Button

@@ -227,8 +227,8 @@ describe.skipIf(!inChild)('the Updates menu', () => {
     await settle()
     const row = () => document.querySelector('[data-testid="updates-auto-row"]')!
     expect(row().textContent).toContain('needs a restart')
-    const button = row().querySelector<HTMLButtonElement>('[data-testid="updates-auto-restart"]')!
-    expect(button.textContent).toBe('Restart')
+    const button = row().querySelector<HTMLButtonElement>('[data-testid="updates-auto-needs-restart"] button')!
+    expect(button.textContent).toBe('Restart now')
     await act(async () => button.click())
     await settle()
     expect(posts).toEqual([{ url: '/host/start', body: { module: 'kehikot.journeys' } }])
