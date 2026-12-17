@@ -70,6 +70,8 @@ const IDLE_HTTP_MS = Number(process.env.IDLE_HTTP_MS ?? 20_000)
  * wakes is mostly the start's garbage-collection tail (a module wakes ~186 times a minute 7–27 s after its start, ~12
  * at 60–100 s), not what it costs at rest.
  */
+/** How long after the bench's own last request the host is left before a window begins: past `STALL_ARMED_MS` (5 s). */
+const OWN_READ_MS = 6_000
 const IDLE_AFTER_MS = Number(process.env.IDLE_AFTER_MS ?? 60_000)
 /** Sleep until `IDLE_AFTER_MS` after `t0`, and at least `SETTLE_MS`. */
 const untilRest = (t0) => sleep(Math.max(SETTLE_MS, t0 + IDLE_AFTER_MS - Date.now()))
@@ -885,7 +887,7 @@ async function coldHttp(ids, ports, n) {
     await place()
     const kehikko = (await get('/host/canvases')).canvases.find((one) => one.name === 'Bench')?.id
     const stream = new AbortController()
-    void fetch(`${ORIGIN}/host/watch?page=perf&kehikko=${kehikko}`, { headers: PAGE_HEADERS, signal: stream.signal }).then((answer) => answer.body?.getReader().read()).catch(() => null)
+    void fetch(`${ORIGIN}/host/watch?page=perf&kehikko=${kehikko}`, { headers: PAGE_HEADERS, signal: stream.signal }).then((answer) => answer.body?.pipeTo(new WritableStream())).catch(() => null)
     const asked = Date.now()
     await get('/host/modules')
     await send('POST', '/host/open', { page: 'perf', kehikko })
@@ -928,6 +930,8 @@ async function coldHttp(ids, ports, n) {
 async function idleHttp(t0) {
   await untilRest(t0)
   await trafficRows()
+  /* That read is this bench's own, and the host listens for stalls a while after any request (`loopStalls.ts`, 50 ms ticks): not its idle. */
+  await sleep(OWN_READ_MS)
   const before = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })
   await sleep(IDLE_HTTP_MS)
   const after = sample({ host: host.pid, installs: INSTALLS, exclude: [TRAFFIC_PID] })

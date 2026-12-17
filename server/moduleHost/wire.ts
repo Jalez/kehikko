@@ -57,15 +57,19 @@ export const STOP_GRACE_MS = 2500
  * answer that is also a keepalive from its event loop. A round that finds the last one unanswered is a
  * miss and marks it `suspect`; unanswered for `hungMs` (two missed rounds by default, so a blocked loop
  * is ended within 30 s), or past `heapBytes`, it is terminated and its exit says why, so the host starts
- * it again as after a crash. Its cost is one message each way per Worker per round.
+ * it again as after a crash. Its cost is one message each way per Worker per round, and a quiet module
+ * host does not pay it: a round asks only when there is something to find (`roundAsks` in `supervisor.ts`),
+ * and at least every `restMs`.
  */
 export interface Watch {
   everyMs: number
   heapBytes: number
   hungMs: number
+  /** The longest a Worker goes unasked while the module host is quiet. */
+  restMs: number
 }
 
-export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000 }
+export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000, restMs: 60_000 }
 
 /** The watchdog's ceilings from the module host's env: `KEHIKOT_WORKER_HEAP_MB`, `KEHIKOT_WORKER_HUNG_S`, `KEHIKOT_WORKER_SAMPLE_S`. */
 export function watchFrom(env: Record<string, string | undefined>): Watch {
@@ -77,6 +81,7 @@ export function watchFrom(env: Record<string, string | undefined>): Watch {
     everyMs: positive(env.KEHIKOT_WORKER_SAMPLE_S, 1000, WATCH_DEFAULTS.everyMs),
     heapBytes: positive(env.KEHIKOT_WORKER_HEAP_MB, 1024 * 1024, WATCH_DEFAULTS.heapBytes),
     hungMs: positive(env.KEHIKOT_WORKER_HUNG_S, 1000, WATCH_DEFAULTS.hungMs),
+    restMs: WATCH_DEFAULTS.restMs,
   }
 }
 
