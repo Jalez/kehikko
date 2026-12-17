@@ -8,7 +8,7 @@ import { ORCHESTRATION, type ActivityItem, type AgentMessage, type SpaceNode, ty
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { SPACE_SAYS, SpaceConcerns } from '../server/agents/orchestrator/spaces.ts'
 import { ParentStore, type ParentRow } from '../server/agents/orchestrator/store.ts'
-import { OrchestratorWatcher, WATCH_SAYS, type Looked, type ReportSeen, type RunLook, type ThreadNews, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
+import { OrchestratorWatcher, WATCH_SAYS, type Looked, type RunLook, type WatchedLink } from '../server/agents/orchestrator/watch.ts'
 import { changeOf } from '../server/agents/orchestrator/wiring.ts'
 import { parentConversationOf } from '../server/agents/orchestrator/orchestration.ts'
 import { AgentMessages } from '../server/messages/agentMessages.ts'
@@ -19,16 +19,16 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, stackedOf } from '../server/projects/spaceLinks.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { closeRun, closedRuns } from '../server/agents/runCloses.ts'
-import { SILENT_AFTER_MS, toldParent } from '../server/agents/orchestrator/silentRuns.ts'
-import { parentReader } from '../server/agents/orchestrator/subSpaceReports.ts'
+import { SILENT_AFTER_MS, speakerOf, toldParent } from '../server/agents/orchestrator/silentRuns.ts'
+import { parentReader, reportedTo, type Reported } from '../server/agents/orchestrator/subSpaceReports.ts'
 import { QUIET_MS, SAME_NEWS_MS } from '../server/agents/orchestrator/wakeRules.ts'
 import type { Entry } from '../src/shared/inbox.ts'
 import { baseSaid } from '../src/shared/spaceCheckout.ts'
 
 /**
- * The parents' watcher, part by part (protocol 2.128.0): pace and the hour's cap, the heartbeat and its backoff, a
+ * The parents' watcher, part by part (protocol 2.128.0): pace and the hour's cap, what no message says and only that, a
  * module down, no live conversation (no wake, nothing started, told quietly) and a new one (what waits told again),
- * its direct sub-spaces' news and never a grandchild's, replies counted and never waking alone, a watch fired once, an
+ * its direct sub-spaces' news and never a grandchild's, a watch fired once, an
  * act taken back on the Map; every space's own concerns; and a blocks link's stacked mark. Scratch databases and
  * folders, a fake clock, fake timers.
  */
@@ -64,20 +64,20 @@ let liveBy: Map<string, { module: string; session: string }[]>
 let drained: number
 let links: WatchedLink[]
 let states: Map<string, SpaceState>
-let threads: ThreadNews[]
-let reports: Map<string, ReportSeen[]>
-/** Who each direct sub-space's reports were asked for (#688): the parent's live conversation and its space. */
-let reportsFor: unknown[]
+/** What came of a watch for a report (`reportedTo`), and who it was asked for. */
+let reported: Reported | null
+let reportedFor: unknown[]
+let logged: string[]
 let entries: Entry[]
 let watcher: OrchestratorWatcher
-/** The runs whose conversation told its parent something (`toldParent`); null: this host cannot say. */
-let spoke: Set<number> | null = null
+/** What conversations told the parent (`toldParent`): each session, and when. */
+let spoke: { session: string; at: number }[]
 /** How many looks asked the rule: once a look. */
 let lookCount = 0
 
 beforeEach(() => {
   lookCount = 0
-  spoke = null
+  spoke = []
   quietMs = 0
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'parents-watch-')))
   db = open(join(folder, 'frame.sqlite'))
@@ -99,9 +99,9 @@ beforeEach(() => {
   drained = 0
   links = []
   states = new Map()
-  threads = []
-  reports = new Map()
-  reportsFor = []
+  reported = null
+  reportedFor = []
+  logged = []
   entries = []
   parent = store.of(project.id, ['auth'])
   store.seen(parent.id, AGENT, 'c-auth', 'tok')
@@ -139,12 +139,11 @@ function make(): OrchestratorWatcher {
     links: () => links,
     closed: () => closedRuns(db),
     quietMs,
-    threadNews: (_p, _self, _space, after) => threads.filter((one) => one.id > after),
-    reports: (_p, space, _since, exact, to) => {
-      if (exact) reportsFor.push(to)
-      return reports.get(space.join('/')) ?? []
+    reported: (_p, _space, _since, to) => {
+      reportedFor.push(to)
+      return reported
     },
-    ...(spoke ? { toldParent: (_p: number, row: { id: number }) => spoke!.has(row.id) } : {}),
+    toldParent: (_p, who, since) => spoke.some((one) => who.sessions.includes(one.session) && one.at >= since),
     say: (_p, to, body) => {
       said.push({ to, body })
       return { ok: true, id: said.length }
@@ -161,6 +160,7 @@ function make(): OrchestratorWatcher {
       return 'limits'
     },
     changed: () => {},
+    log: (line) => void logged.push(line),
     now: () => now,
     timers: {
       set: (run, ms) => {
@@ -196,7 +196,9 @@ function entry(session: string, space: string[], state: Entry['state'], id = `e-
 /** One look, as Auth's part of it. */
 const look = async (): Promise<Looked> => (await watcher.look(project.id)).find((one) => one.parent === parent.id)!
 const later = (ms: number) => void (now += ms)
-/** A run that waits for the person's answer: news that wakes its parent, where a finished turn only rides along. */
+/** A conversation reports to the parent now. */
+const tells = (session: string) => void spoke.push({ session, at: now })
+/** A run that waits for the person's answer: news that wakes its parent. */
 const ASKS: RunLook = { state: 'waits', waits: 'answer' }
 
 describe('pokes come in bursts (#625)', () => {
@@ -244,10 +246,8 @@ describe('pace: one wake a minute, twenty an hour', () => {
   const HOUR_MS = 3_600_000
   const boundary = Math.ceil(Date.now() / HOUR_MS) * HOUR_MS
   const starting = [0, 1_000, 60_000, 10 * 60_000, 21 * 60_000, 22 * 60_000, 30 * 60_000].map((before) => boundary - before).concat([boundary + 1, Date.now(), Date.now() + 2 * HOUR_MS, Date.now() - 30 * 24 * HOUR_MS])
-  test.each(starting)('past twenty in an hour: one Inbox line naming the space, and the rest waits for the next hour (starting at %d)', async (start) => {
+  test.each(starting)('past twenty in an hour: the rest waits for the next hour, said in the log and never in the person’s Inbox (starting at %d)', async (start) => {
     now = start
-    /* The parent was made in beforeEach on the real clock; a heartbeat counts from it, so it is made again at this start. */
-    db.query('update space_parents set at = ? where id = ?').run(start, parent.id)
     const ids = Array.from({ length: 22 }, (_, n) => run(`r${n}`, { state: 'working' }))
     await look()
     for (const id of ids.slice(0, 20)) {
@@ -261,8 +261,8 @@ describe('pace: one wake a minute, twenty an hour', () => {
     looks.set(ids[21]!, ASKS)
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).woke).toBeNull()
-    expect(inboxed).toHaveLength(1)
-    expect(inboxed[0]![0]!.label).toBe(WATCH_SAYS.capped('Auth').label)
+    expect(inboxed).toEqual([])
+    expect(logged.filter((line) => line === WATCH_SAYS.capped('Auth'))).toHaveLength(1)
     later(3_600_000)
     const resumed = await look()
     expect(resumed.woke).toBe(21)
@@ -270,79 +270,26 @@ describe('pace: one wake a minute, twenty an hour', () => {
   })
 })
 
-describe('the heartbeat: only while business is open, only with news, and backing off when it comes to nothing', () => {
-  test('no news, no wake (#697): past the heartbeat’s time with runs at work and starts queued, nothing is sent', async () => {
-    run('long', { state: 'working' })
+describe('no heartbeat: time alone wakes nobody', () => {
+  test('no news, no wake (#697): hours with runs at work and turns ending with a report, nothing is sent', async () => {
+    const id = run('long', { state: 'working' })
     run('other', { state: 'working' })
     expect((await look()).open).toBe(true)
-    for (let n = 0; n < 4; n += 1) {
-      later(ORCHESTRATION.HEARTBEAT_MOST_MS)
-      const beat = await look()
-      expect(beat.woke).toBeNull()
-      expect(beat.heart).toBe(false)
+    for (let n = 0; n < 6; n += 1) {
+      looks.set(id, { state: 'working' })
+      entry('s-login', ['auth', 'login'], 'working')
+      later(ORCHESTRATION.HEARTBEAT_MS)
+      expect((await look()).woke).toBeNull()
+      tells('c-long')
+      looks.set(id, { state: 'finished' })
+      entry('s-login', ['auth', 'login'], 'done', 'e-s-login', `step ${n} done`)
+      later(ORCHESTRATION.HEARTBEAT_MS)
+      expect((await look()).woke).toBeNull()
     }
     expect(said).toEqual([])
   })
 
-  test('30 minutes after the last wake, carrying the replies counted since; after three idle wakes it doubles; an act resets it', async () => {
-    run('long', { state: 'working' })
-    const first = await look()
-    expect(first.woke).toBeNull()
-    expect(first.open).toBe(true)
-    const gaps: number[] = []
-    let last = store.get(parent.id)!.at
-    for (let n = 0; n < 6; n += 1) {
-      later(ORCHESTRATION.LOOK_EVERY_MS)
-      /* A reply counted, which never wakes alone: the heartbeat carries it. */
-      threads.push({ id: 100 + n, thread: 100 + n, from: 'Login' })
-      expect((await look()).woke).toBeNull()
-      now = Math.max(...timers.map((one) => one.at))
-      const beat = await look()
-      expect(beat.heart).toBe(true)
-      gaps.push(now - last)
-      last = now
-    }
-    const half = ORCHESTRATION.HEARTBEAT_MS
-    expect(gaps.map((one) => Math.round(one / half))).toEqual([1, 1, 1, 1, 2, 4])
-    watcher.acted(parent.id)
-    later(ORCHESTRATION.LOOK_EVERY_MS)
-    threads.push({ id: 200, thread: 200, from: 'Login' })
-    expect((await look()).heart).toBe(false)
-    expect(Math.max(...timers.map((one) => one.at)) - last).toBe(half)
-  })
-
-  /* Seen live on 2026-12-15 (Community portal, wakes #208–#210): a sub-space's session kept ending turns, and three heartbeats 30 minutes apart each said "… finished its turn" again, the same line. */
-  test('a heartbeat says only what no wake said: the same finished turn once, then nothing until something new', async () => {
-    run('long', { state: 'working' })
-    await look()
-    const beat = async () => {
-      now = Math.max(now + ORCHESTRATION.LOOK_EVERY_MS, ...timers.map((one) => one.at))
-      return look()
-    }
-    const woke: { heart: boolean; kinds: string[] }[] = []
-    for (let n = 0; n < 4; n += 1) {
-      entry('s-login', ['auth', 'login'], 'working')
-      await look()
-      entry('s-login', ['auth', 'login'], 'done', 'e-s-login', `step ${n} done`) // new words each turn: not a stall, so "finished its turn" each time
-      for (let tries = 0; tries < 2; tries += 1) {
-        const got = await beat()
-        if (got.woke !== null) woke.push({ heart: got.heart, kinds: got.facts.map((one) => one.kind) })
-      }
-    }
-    expect(woke).toEqual([{ heart: true, kinds: ['child-finished'] }])
-    expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(1)
-    /* Something new rides along: a heartbeat carries it, and not the turn said already. */
-    threads.push({ id: 300, thread: 300, from: 'Login' })
-    const hearts: boolean[] = []
-    for (let tries = 0; tries < 3; tries += 1) {
-      const got = await beat()
-      if (got.woke !== null) hearts.push(got.heart)
-    }
-    expect(hearts).toEqual([true])
-    expect(said.at(-1)!.body).not.toContain('finished its turn')
-  })
-
-  test('no open business, no heartbeat and no poll', async () => {
+  test('no open business, no poll', async () => {
     run('done', { state: 'finished', change: 'merged', turn: 'done' })
     expect((await look()).woke).toBe(1)
     later(ORCHESTRATION.WAKE_EVERY_MS)
@@ -392,48 +339,28 @@ describe('when it has no live conversation', () => {
 })
 
 describe('its direct sub-spaces report to it, never a grandchild', () => {
-  test('one finished its turn or waits: told once; a grandchild and a sibling branch are not its news', async () => {
+  test('one waits: told once; a finished turn, a grandchild and a sibling branch are not its news', async () => {
     await look()
     entry('s-login', ['auth', 'login'], 'done')
     entry('s-form', ['auth', 'login', 'form'], 'attention')
     entry('s-ci', ['ci'], 'attention')
-    const finished = await look()
-    expect(finished.facts.map((one) => [one.kind, one.session])).toEqual([['child-finished', 's-login']])
-    expect(finished.woke).toBeNull() // a turn's end alone rides along (`wakeRules.ts`)
+    expect((await look()).facts).toEqual([])
     entry('s-store', ['auth', 'store'], 'attention')
     const got = await look()
-    expect(got.facts.map((one) => [one.kind, one.session ?? one.space?.at(-1)?.id])).toEqual([['child-finished', 's-login'], ['child-waits', 'store']])
-    expect(said[0]!.body).toContain('- One s-login in your sub-space Auth › Login finished its turn.')
+    expect(got.facts.map((one) => [one.kind, one.space?.at(-1)?.id])).toEqual([['child-waits', 'store']])
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).woke).toBeNull()
-  })
-
-  test('a report from a direct sub-space, by message id and never its text', async () => {
-    await look()
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
-    const got = await look()
-    expect(got.facts).toEqual([expect.objectContaining({ kind: 'child-report', message: 77, session: 's-store' })])
-    expect(said[0]!.body).toContain('- One s-store in your sub-space Auth › Session store reported (message #77); read_messages to read it.')
-    /* Asked only of what its live conversation, standing in Auth, may read and was not handed (#688). */
-    expect(reportsFor.at(-1)).toEqual({ self: { module: AGENT, session: 'c-auth' }, space: ['auth'] })
-  })
-
-  test('the first look tells nothing of what finished or was reported before it', async () => {
-    entry('s-login', ['auth', 'login'], 'done')
-    reports.set('auth/store', [{ id: 5, from: 'One', session: 's-store' }])
-    expect((await look()).woke).toBeNull()
-    expect(said).toEqual([])
   })
 
   test('the root is the parent of the top-level spaces when a conversation is placed at the project', async () => {
     liveBy.set('', [{ module: AGENT, session: 'c-root' }])
     store.seen(store.of(project.id, []).id, AGENT, 'c-root', 'tok-root')
     await watcher.look(project.id)
-    entry('s-ci', ['ci'], 'done')
+    entry('s-ci', ['ci'], 'attention')
     const all = await watcher.look(project.id)
     const root = all.find((one) => one.space.length === 0)!
     expect(root.to).toEqual({ module: AGENT, session: 'c-root' })
-    expect(root.facts.map((one) => [one.kind, one.session])).toEqual([['child-finished', 's-ci']])
+    expect(root.facts.map((one) => [one.kind, one.space?.at(-1)?.id])).toEqual([['child-waits', 'ci']])
   })
 })
 
@@ -469,28 +396,9 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
     expect(said.filter((one) => one.body.includes('Session store waits for someone'))).toHaveLength(1)
   })
 
-  test('the same finished turn is told once; a later turn, after it worked again and says something new, is told again', async () => {
-    await look()
-    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'login form done')
-    expect((await look()).woke).toBeNull() // rides along, and is not a repeat of itself when looked at again
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
-    expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished', 'child-report'])
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'login form done')
-    expect((await look()).woke).toBeNull()
-    entry('s-login', ['auth', 'login'], 'working')
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    await look()
-    entry('s-login', ['auth', 'login'], 'done', 'e-s-login', 'tests added')
-    reports.set('auth/store', [{ id: 78, from: 'One', session: 's-store' }])
-    later(SAME_NEWS_MS)
-    expect((await look()).facts.map((one) => one.kind)).toEqual(['child-finished', 'child-report'])
-    expect(said.filter((one) => one.body.includes('Auth › Login finished its turn'))).toHaveLength(2)
-  })
-
   /* #794: a conversation with its doors down was woken about once a minute and ended each turn at once; its parent was
      told and woken every time. Turns that finish saying the same thing are told once, and counted. */
-  test('turn after turn finished with nothing new: told once, the parent woken once, the turns counted', async () => {
+  test('turn after turn finished with nothing new: the parent woken once, the turns counted', async () => {
     await look()
     let wakes = 0
     for (let n = 0; n < 11; n += 1) {
@@ -501,7 +409,7 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
       later(ORCHESTRATION.WAKE_EVERY_MS)
       if ((await look()).woke !== null) wakes += 1
     }
-    /* The first turn rides along (`wakeRules.ts`); woken once, at the fifth, to hear the streak (2.173.0): never per turn. */
+    /* Woken once, at the fifth, to hear the streak (2.173.0): never per turn. */
     expect(wakes).toBe(1)
     const lines = said.filter((one) => one.body.includes('s-support'))
     expect(lines).toHaveLength(1)
@@ -509,26 +417,18 @@ describe('a wait or a turn’s end is told once for as long as it lasts (#549)',
     expect(watcher.repeats.turns(parent.id, AGENT, 's-support')?.turns).toBe(11)
   })
 
-  test('a short streak rides along with the parent’s next wake, waking nothing by itself', async () => {
+  test('a short streak is not said; nor is one whose conversation reported meanwhile: that is progress', async () => {
     await look()
-    for (let n = 0; n < 3; n += 1) {
-      entry('s-support', ['auth', 'login'], 'working', 'e-support', 'blocked')
+    for (let n = 0; n < 8; n += 1) {
+      entry('s-support', ['auth', 'login'], 'working', 'e-support', 'Support')
       later(ORCHESTRATION.WAKE_EVERY_MS)
       await look()
-      entry('s-support', ['auth', 'login'], 'done', 'e-support', 'blocked')
+      if (n === 3) tells('s-support')
+      entry('s-support', ['auth', 'login'], 'done', 'e-support', 'Support')
       later(ORCHESTRATION.WAKE_EVERY_MS)
-      await look()
+      expect((await look()).facts).toEqual([])
     }
-    const before = said.length
-    /* Something else wakes it: the streak's line, and a turn's end, come with it. */
-    entry('s-login', ['auth', 'login'], 'done', 'e-login', 'login form done')
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    const got = await look()
-    expect(got.woke).not.toBeNull()
-    const body = said.slice(before).map((one) => one.body).join('\n')
-    expect(body).toContain('s-login in your sub-space Auth › Login finished its turn.')
-    expect(body).toMatch(/s-support in your sub-space Auth › Login finished 3 turns without progress/)
+    expect(said).toEqual([])
   })
 })
 
@@ -545,19 +445,6 @@ describe('the budget a wake says (#666)', () => {
 })
 
 describe('only its business, each told once', () => {
-  test('a reply is counted in the next wake and never wakes it alone', async () => {
-    const id = run('a', { state: 'working' })
-    await look()
-    threads = [{ id: 41, thread: 40, from: 'One' }]
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    expect((await look()).woke).toBeNull()
-    looks.set(id, ASKS)
-    const woke = await look()
-    expect(woke.woke).toBe(1)
-    expect(woke.facts.map((one) => one.kind).sort()).toEqual(['run-waits', 'thread-reply'])
-    expect(said[0]!.body).toContain('thread #40 (message #41)')
-  })
-
   test('a watch fires once, then ends', async () => {
     store.watch(parent.id, 'w1', { space: ['auth', 'docs'] }, 'unblocked', 'docs after login', new Date(now + 3_600_000).toISOString(), 1)
     expect((await look()).woke).toBeNull()
@@ -568,6 +455,36 @@ describe('only its business, each told once', () => {
     expect(store.openWatches(parent.id)).toEqual([])
     later(ORCHESTRATION.WAKE_EVERY_MS)
     expect((await look()).woke).toBeNull()
+  })
+
+  test('a watch for a report ends with no wake when the report itself reaches the parent; one it is not told of wakes it', async () => {
+    const watch = (id: string) => store.watch(parent.id, id, { space: ['auth', 'store'] }, 'report', 'the store', new Date(now + 3_600_000).toISOString(), 1)
+    watch('w1')
+    expect((await look()).woke).toBeNull()
+    expect(store.openWatches(parent.id)).toHaveLength(1)
+    expect(reportedFor.at(-1)).toEqual({ self: { module: AGENT, session: 'c-auth' }, space: ['auth'] })
+    reported = 'delivered'
+    expect((await look()).woke).toBeNull()
+    expect(store.openWatches(parent.id)).toEqual([])
+    reported = 'unseen'
+    watch('w2')
+    const got = await look()
+    expect(got.woke).toBe(1)
+    expect(got.facts).toEqual([expect.objectContaining({ kind: 'report', watch: 'w2' })])
+    expect(store.openWatches(parent.id)).toEqual([])
+  })
+
+  test('which reports a parent is told of by their own delivery: its own or its place’s, never one to everybody or to somebody else', () => {
+    const self = { module: AGENT, session: 'c-auth' }
+    const one = (to: Record<string, unknown>) =>
+      [{ id: 1, at: '2026-12-17T09:35:52Z', kind: 'report', body: 'x', thread: null, replyTo: null, to, from: { module: AGENT, name: 'One', session: 's-store', place: { epic: 'auth', parts: ['store'], kehikko: null, space: ['auth', 'store'] } } }] as unknown as AgentMessage[]
+    const of = (to: Record<string, unknown>, space = ['auth', 'store']) => reportedTo(one(to), space, 0, parentReader(self, ['auth'], []))
+    expect(of({ session: self })).toBe('delivered')
+    expect(of({ place: { epic: 'auth', space: ['auth'] } })).toBe('delivered')
+    expect(of({ project: true })).toBe('unseen')
+    expect(of({ session: { module: AGENT, session: 'c-else' } })).toBe('unseen')
+    expect(of({ session: self }, ['ci'])).toBeNull()
+    expect(reportedTo(one({ session: self }), ['auth', 'store'], 0, null)).toBe('unseen')
   })
 
   test('a link of its the person removed on the Map is told once, as taken back', async () => {
@@ -623,15 +540,6 @@ describe('the host’s word reaches one session', () => {
     expect(source).not.toContain('roleOf')
   })
 
-  test('the server hands the acts to the watcher, by parent', () => {
-    /* The orchestration is made in the agents' wiring; the watcher is made in `server.ts` and reached through `deps.watching`. */
-    const wiring = readFileSync(join(import.meta.dir, '..', 'server', 'agentsWiring.ts'), 'utf8')
-    expect(wiring).toContain('acted: (parent) => deps.watching()?.watcher.acted(parent)')
-    const server = readFileSync(join(import.meta.dir, '..', 'server', 'server.ts'), 'utf8')
-    expect(server).toContain('watching: () => watching,')
-    const mcp = readFileSync(join(import.meta.dir, '..', 'server', 'mcp', 'mcp.ts'), 'utf8')
-    expect(mcp).toContain('ORCHESTRATOR_TOOLS[name].acts && !answer.failed) door.orchestration?.acted?.(caller.parent)')
-  })
 })
 
 describe('every space hears only its own business', () => {
@@ -743,7 +651,7 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     expect(said).toEqual([])
   })
 
-  test('rule 1 (#885): a closed run that finishes turn after turn wakes nobody; its new report still does', async () => {
+  test('rule 1 (#885): a closed run that finishes turn after turn wakes nobody', async () => {
     const id = run('profiles', { state: 'working' })
     await look()
     looks.set(id, { state: 'finished' })
@@ -757,34 +665,60 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
       const got = await look()
       expect([got.woke, got.facts]).toEqual([null, []])
     }
+    later(SILENT_AFTER_MS)
+    expect((await look()).facts).toEqual([])
     expect(said).toEqual([])
-    /* New output from its conversation is a report, not the run's turn: it wakes the parent, with no line of the run. */
-    reports.set('auth/login', [{ id: 90, from: 'One', session: 'c-profiles' }])
-    const report = await look()
-    expect(report.woke).toBe(1)
-    expect(report.facts.map((one) => one.kind)).toEqual(['child-report'])
   })
 
-  test('rule 2: a run’s finished turn alone wakes nobody, and rides along with the next wake', async () => {
-    const a = run('a', { state: 'working' })
+  test('rule 2: a turn that ended with a report is never said, however often the run takes another', async () => {
+    const a = run('a', { state: 'working' }), b = run('b', { state: 'working' })
+    await look()
+    for (let turn = 0; turn < 4; turn += 1) {
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      looks.set(a, { state: 'finished' })
+      await look()
+      tells('c-a') // the report may come a moment after its module says the turn ended
+      later(SILENT_AFTER_MS)
+      expect((await look()).facts).toEqual([])
+      looks.set(a, { state: 'working' })
+      later(SAME_NEWS_MS)
+      await look()
+    }
+    looks.set(a, { state: 'finished' })
+    tells('c-a')
+    looks.set(b, ASKS)
+    const got = await look()
+    expect(got.facts.map((one) => [one.kind, one.start])).toEqual([['run-waits', String(b)]])
+    expect(said).toHaveLength(1)
+  })
+
+  test('rule 2: a later turn with no report rides along with the next wake, once', async () => {
+    const a = run('a', { state: 'working' }), b = run('b', { state: 'working' })
+    await look()
+    tells('c-a')
+    looks.set(a, { state: 'finished' })
+    later(1_000)
+    await look()
+    later(1_000)
+    looks.set(a, { state: 'working' })
     await look()
     looks.set(a, { state: 'finished' })
-    expect((await look()).woke).toBeNull()
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    expect((await look()).woke).toBeNull()
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
+    await look()
+    later(SILENT_AFTER_MS)
+    const alone = await look()
+    expect([alone.woke, alone.facts.map((one) => one.start)]).toEqual([null, [String(a)]])
+    looks.set(b, ASKS)
     const got = await look()
     expect(got.woke).toBe(1)
-    expect(got.facts.map((one) => one.kind)).toEqual(['run-finished', 'child-report'])
-    expect(said[0]!.body).toStartWith('⟦Sub-spaces · wake #1⟧ 2 things in your sub-spaces.')
+    expect(said[0]!.body).toContain(`the run ${a} in Auth › Login ended its turn without a report`)
+    looks.set(b, { state: 'working' })
+    later(SAME_NEWS_MS)
+    await look()
+    looks.set(b, ASKS)
+    expect((await look()).facts.map((one) => one.start)).toEqual([String(b)])
   })
 
   describe('a run that ended and told its parent nothing (`silentRuns.ts`)', () => {
-    beforeEach(() => {
-      spoke = new Set()
-      watcher.close()
-      watcher = make()
-    })
     const lines = () => said.at(-1)!.body.split('\n').filter((line) => line.startsWith('- '))
 
     test('wakes its parent once, a while after its turn ended, by a timer of its own', async () => {
@@ -826,7 +760,7 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     test('one that reported, went back to work in time, or was done before this came wakes nobody', async () => {
       const old = run('old', { state: 'finished' }), spoken = run('spoken', { state: 'working' }), back = run('back', { state: 'working' })
       await look()
-      spoke!.add(spoken)
+      tells('c-spoken')
       looks.set(spoken, { state: 'finished' })
       looks.set(back, { state: 'finished' })
       await look()
@@ -844,7 +778,7 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
       const to = { module: AGENT, session: 'c-auth' }
       const one = (over: Record<string, unknown>, session = 'c-run') =>
         ({ id: 1, at: '2026-12-17T09:35:52Z', kind: 'question', body: 'x', thread: null, replyTo: null, to: { session: to }, from: { module: AGENT, name: 'One', session, place: { epic: 'auth', parts: ['login'], kehikko: null, space: ['auth', 'login'] } }, ...over }) as unknown as AgentMessage
-      const told = (message: AgentMessage) => toldParent([message], row, parentReader(to, ['auth'], []))
+      const told = (message: AgentMessage) => toldParent([message], speakerOf(row), row.at, parentReader(to, ['auth'], []))
       expect(told(one({}))).toBe(true)
       expect(told(one({ kind: 'report' }))).toBe(true)
       expect(told(one({ kind: 'note' }))).toBe(false)
@@ -854,99 +788,47 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     })
   })
 
-  test('rule 2: a sub-space’s turn that ended after a plain reply wakes nobody; a report or question in its thread does', async () => {
-    await look()
-    entry('s-login', ['auth', 'login'], 'done')
-    threads = [{ id: 300, thread: 299, from: 'Login', kind: 'note' }]
-    expect((await look()).woke).toBeNull()
-    threads.push({ id: 301, thread: 299, from: 'Login', kind: 'question' })
-    later(ORCHESTRATION.WAKE_EVERY_MS)
-    const got = await look()
-    expect(got.woke).toBe(1)
-    expect(got.facts.map((one) => [one.kind, one.message ?? one.session])).toEqual([['child-finished', 's-login'], ['thread-reply', 300], ['thread-reply', 301]])
-  })
-
-  test('rule 3: a report is one line, not again as its thread’s message', async () => {
-    await look()
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
-    threads = [{ id: 77, thread: 77, from: 'One', kind: 'report' }]
-    const got = await look()
-    expect(got.facts.map((one) => one.kind)).toEqual(['child-report'])
-    expect(said[0]!.body.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(1)
-  })
-
-  test('rule 3: news waits for a quiet moment, so a report and the turn’s end after it are one wake', async () => {
+  test('rule 3: news waits for a quiet moment, so what comes close together is one wake, and a prompt answered meanwhile none', async () => {
     quietMs = QUIET_MS
     watcher.close()
     watcher = make()
-    const a = run('a', { state: 'working' })
+    const a = run('a', { state: 'working' }), b = run('b', { state: 'working' })
     await look()
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
+    looks.set(a, ASKS)
     expect((await look()).woke).toBeNull()
     expect(timers.some((one) => one.at === now + QUIET_MS)).toBe(true)
-    later(5_000)
-    looks.set(a, { state: 'finished' })
+    later(QUIET_MS / 2)
+    looks.set(b, ASKS)
     expect((await look()).woke).toBeNull()
     later(QUIET_MS)
     const got = await look()
     expect(got.woke).toBe(1)
-    expect(got.facts.map((one) => one.kind).sort()).toEqual(['child-report', 'run-finished'])
+    expect(got.facts.map((one) => one.start)).toEqual([String(a), String(b)])
+    expect(said).toHaveLength(1)
+    looks.set(a, { state: 'working' })
+    later(SAME_NEWS_MS)
+    await look()
+    looks.set(a, ASKS)
+    expect((await look()).woke).toBeNull()
+    later(QUIET_MS / 2)
+    looks.set(a, { state: 'working' })
+    expect((await look()).woke).toBeNull()
+    later(QUIET_MS)
+    expect((await look()).woke).toBeNull()
     expect(said).toHaveLength(1)
   })
 
-  /*
-   * Jalez/kehikko#885, replayed: Root closed run 74 (close_run said "closed already" the second time), its report
-   * #3541 was handled, and then "the run 74 … finished its turn" came again as #3544, #3545 and #3546 with nothing
-   * new in between. A closed run's turns are nobody's news, by either path (its run, or its conversation's own Inbox
-   * line); only something new from it, a report, wakes its parent.
-   */
-  test('#885: a closed run that keeps finishing turns wakes nobody, until it says something new', async () => {
-    const r74 = run('run74', { state: 'working' })
-    await look()
-    looks.set(r74, { state: 'finished' })
-    entry('c-run74', ['auth', 'login'], 'done')
-    reports.set('auth/login', [{ id: 3541, from: 'One', session: 'c-run74' }])
-    const handled = await look()
-    expect(handled.woke).toBe(1)
-    expect(closeRun(db, r74, parent.id, now)).toBe(true)
-    expect(closeRun(db, r74, parent.id, now)).toBe(false) // "Start 74 was closed already"
-    const before = said.length
-    for (let turn = 0; turn < 3; turn++) {
-      later(ORCHESTRATION.WAKE_EVERY_MS)
-      looks.set(r74, { state: 'working' })
-      entry('c-run74', ['auth', 'login'], 'working')
-      await look()
-      later(60_000)
-      looks.set(r74, { state: 'finished' })
-      entry('c-run74', ['auth', 'login'], 'done', undefined, `turn ${turn}`)
-      const got = await look()
-      expect(got.woke).toBeNull()
-      expect(got.facts).toEqual([])
-    }
-    expect(said).toHaveLength(before)
-    /* Its new output still reaches the parent, as that report alone. */
-    later(SAME_NEWS_MS)
-    reports.set('auth/login', [{ id: 3541, from: 'One', session: 'c-run74' }, { id: 3550, from: 'One', session: 'c-run74' }])
-    const news = await look()
-    expect(news.woke).not.toBeNull()
-    expect(news.facts.map((one) => [one.kind, one.message])).toEqual([['child-report', 3550]])
-  })
-
   test('rule 3: the same line within minutes is said once', async () => {
-    const a = run('a', { state: 'working' })
-    await look()
-    looks.set(a, { state: 'finished' })
-    reports.set('auth/store', [{ id: 77, from: 'One', session: 's-store' }])
-    expect((await look()).facts.map((one) => one.kind)).toEqual(['run-finished', 'child-report'])
-    /* It answers the parent and finishes again: the same line, two minutes later, with a new report. */
+    const a = run('a', ASKS), b = run('b', { state: 'working' })
+    expect((await look()).woke).toBe(1)
     later(60_000)
     looks.set(a, { state: 'working' })
     await look()
     later(60_000)
-    looks.set(a, { state: 'finished' })
-    reports.set('auth/store', [{ id: 78, from: 'One', session: 's-store' }])
+    looks.set(a, ASKS)
+    looks.set(b, ASKS)
     const got = await look()
     expect(got.woke).toBe(2)
-    expect(got.facts.map((one) => [one.kind, one.message ?? one.start])).toEqual([['child-report', 78]])
+    expect(got.facts.map((one) => one.start)).toEqual([String(b)])
   })
 })

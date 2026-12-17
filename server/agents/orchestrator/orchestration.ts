@@ -125,8 +125,6 @@ export interface OrchestrationDeps {
   changed(project: number): void
   /** One line for the host log. */
   log?(line: string): void
-  /** An acting door call of a parent's came: the watcher counts it against that parent's idle wakes (`watch.ts`). */
-  acted?(parent: number): void
   /** The host's own Inbox list of parents (`PARENT_INBOX_MODULE`), said whole: their acts and the watcher's lines. */
   inbox?(project: number, items: ActivityItem[]): void
   /** `hostSay`: the host's word to one session (Start sub-spaces tells the space's conversation). */
@@ -283,11 +281,6 @@ export class Orchestration {
     const rows = this.deps.store.all().filter((row) => row.token === token)
     if (!this.deps.store.release(token)) return
     for (const project of new Set(rows.map((row) => row.project))) this.deps.changed(project)
-  }
-
-  /** An acting door call of a parent's came (`call` in `mcp.ts`): the watcher's backoff is reset. */
-  acted(parent: number): void {
-    this.deps.acted?.(parent)
   }
 
   /** Whether messages to or from this session are held: a run of a stopped parent's tree. */
