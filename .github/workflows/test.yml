@@ -78,6 +78,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # The checkout is this change merged with its base as the run began, but `origin/<base>` is the base now: a job
+      # that waited half an hour for a runner read a budget main had gained since as one this change removed.
+      - name: The base is the one this was merged with
+        if: github.event_name == 'pull_request'
+        run: git update-ref "refs/remotes/origin/${{ github.base_ref }}" HEAD^1
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
