@@ -257,7 +257,7 @@ describe('the door', () => {
     db.run("insert into projects values (1, '/p')")
     const waited: Request[] = []
     const trackers = { shots: { list: declined, open: declined, one: declined } }
-    const desk = callDesk({ db, callers: new Set(['kehikot.x']), sweep: async () => {}, declared: () => true, trackers, patient: (one: Request) => void waited.push(one) } as unknown as CallRouteDeps)
+    const desk = callDesk({ db, known: async (id: string) => id === 'kehikot.x', callers: new Set(['kehikot.x']), declared: () => true, trackers, patient: (one: Request) => void waited.push(one) } as unknown as CallRouteDeps)
     const call = async (module: string, method: string, params: unknown) => {
       const request = new Request('http://127.0.0.1/host/call', { method: 'POST', body: JSON.stringify({ module, method, params, project: 1 }) })
       const answer = (await (await desk.route(request, new URL(request.url)))!.json()) as { ok: boolean }

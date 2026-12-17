@@ -827,6 +827,15 @@ const previewDeps: PreviewDeps = {
  */
 const book = new ModuleBook()
 const { callers, registered, lastPresences, declared, registrationOf } = book
+/**
+ * THE way an id that came in is resolved to a module registered here: what the last sweep read, and on disk for one
+ * registered since (`newcomers.ts`). Every route that refuses a module it does not know asks this, never `callers`.
+ */
+const registeredNow = newcomers({
+  has: (id) => callers.has(id),
+  onDisk: async (id) => (await readRegistrations()).registrations.some((one) => one.id === id),
+  sweep: () => sweepSince(Date.now()),
+})
 /** Look again at the retired modules still installed (`retired.ts`); set once the offer exists. */
 let offerRetired: () => void = () => {}
 /** Say what an update changed for agents, after a sweep (`agentNews.ts`); set once the messages can be sent. */
@@ -1610,6 +1619,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
 const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, runningSaid, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes } = agentsWiring({
   db,
   book,
+  registeredNow,
   inbox,
   wakes,
   trackerNotices,
@@ -1843,7 +1853,7 @@ const messageRoutes = messageDesk({
     knocker.knock(project, 'messages', whom)
   },
   hasProject: (project) => projectById(db, project) !== null,
-  known: (module) => callers.has(module),
+  known: registeredNow,
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
@@ -1963,6 +1973,7 @@ const noticeRoutes = noticeDesk({
     return presence?.module?.name ?? presence?.name ?? null
   },
   known: (module) => callers.has(module),
+  registered: registeredNow,
   quiet: (module) => moduleQuiet.is(module),
   hasProject: (project) => projectById(db, project) !== null,
   projects: () => listProjects(db).map((one) => one.id),
@@ -2118,11 +2129,6 @@ wakes.listen((news) => {
  * and answered by the page's own `answer`. See `serverAsk.ts`.
  */
 /* Protocol 2.179.0: the feed a module's server follows news on (`/host/news`), behind the same pass as a question. */
-const registeredNow = newcomers({
-  has: (id) => callers.has(id),
-  onDisk: async (id) => (await readRegistrations()).registrations.some((one) => one.id === id),
-  sweep: () => sweepSince(Date.now()),
-})
 const newsRoutes = newsDesk({
   ledger: wakes.news,
   known: registeredNow,
@@ -2548,7 +2554,7 @@ const spaceMap = new SpaceMap({
 /* What a page and a module's server ask of the spaces: the map, read, and one edit of a space's sections (protocol 2.158.0) or summary
    (2.159.0); the runs spaces started (2.161.0, `spaceRuns.ts`), and the person's cancel of a waiting start on their press. */
 const spaceAnswers = { tree: (root: string) => spaceMap.tree(root), links: (root: string) => spaceMap.links(root), states: (root: string, space?: readonly string[]) => spaceMap.states(root, space), sections: spacesSections, describe: spacesDescribeAt((root) => spaceMap.projectAt(root), spacesEdited), runs: (root: string, space?: readonly string[]) => spaceRuns.read(root, space), runsEverywhere: (root: string | null) => spaceRuns.everywhere(root) }
-const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: (id) => callers.has(id), may: declared, projectOf: (id) => projectById(db, id) })
+const spaceMapRoutes = spaceMapDesk({ map: spaceMap, unqueue: (project, params) => spaceRuns.unqueue(project, params), known: registeredNow, may: declared, projectOf: (id) => projectById(db, id) })
 /* What a module reading the spaces' map follows (`CONTENT_SPACES`), told at most once a second per project when what it is read
    from moved: a link or a parent (`map`), the tree (`epics`), which conversations are open where (`onTurned`), the steps' turns. */
 const spacesNews = new StepNews((root, source, epic) => void contents.announce(root, source, epic), Date.now, CONTENT_SPACES)
@@ -2681,8 +2687,8 @@ const callRoutes = callDesk({
   /* Protocol 2.179.0: a module's page said one of its sessions' place or facts moved. */
   factsTold: (module, token) => noticeRoutes.factsTold(module, token),
   db,
+  known: registeredNow,
   callers,
-  sweep,
   declared,
   messageRoutes,
   wakes,

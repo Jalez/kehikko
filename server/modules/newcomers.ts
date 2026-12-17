@@ -1,6 +1,8 @@
 /**
- * Whether a module is registered here, for a module's server that asks: one registered a moment ago is looked for
- * on disk before it is told no.
+ * Whether a module is registered here: one registered a moment ago is looked for on disk before it is told no.
+ * `server.ts` makes ONE of these (`registeredNow`), and every route that refuses an id it does not know asks it — a
+ * module's server (`/host/server-ask`, `/host/news`), the page relaying a frame (`/host/call`), messages, the
+ * spaces' edits, notices and service calls (#1087). A route that checks `callers` alone brings this race back.
  *
  * What the host knows is what its last sweep read, and the next comes when the registry's watch has settled
  * (`registryWatch.ts`), later still on macOS. A module asks as soon as it is up, so one just installed was told

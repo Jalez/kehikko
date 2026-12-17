@@ -24,10 +24,10 @@ export const CALL_ROUTES = {
 
 export interface CallRouteDeps {
   db: Database
-  /** The modules the registry names, by id. */
-  callers: { has(id: string): boolean; readonly size: number }
-  /** Sweep the registry and ask every registered program what it is. */
-  sweep(): Promise<unknown>
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  known(id: string): Promise<boolean>
+  /** The modules the last sweep read, by id: once `known` said yes, the one asking is among them. */
+  callers: { has(id: string): boolean }
   /** Whether a module's last manifest declared a capability. */
   declared(module: string, capability: string): boolean
   messageRoutes: { pageAnswer(module: string, method: 'messages.mine' | 'messages.post', params: unknown, project: number | null): Promise<unknown> }
@@ -55,7 +55,7 @@ export interface CallRouteDeps {
 }
 
 export function callDesk(deps: CallRouteDeps): Desk {
-  const { db, callers, sweep, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsSet, spacesCreate, trafficReading, servicesHere } = deps
+  const { db, callers, declared, messageRoutes, wakes, trackers, contentWatch, contents, partsSet, spacesCreate, trafficReading, servicesHere } = deps
 
   /** The open project's folder, when the call named a project this host has. */
   function rootOf(project: unknown): string | null {
@@ -118,16 +118,17 @@ export function callDesk(deps: CallRouteDeps): Desk {
          reason; reading and noting traffic is not recorded (a loop). */
       tag(request, { by: named, via: 'page', reason: body.method, ...(body.method.startsWith('traffic.') ? { skip: true } : {}) })
 
-      /* If nothing has swept yet — a module framed by a page that was already
-         open when this server restarted — sweep once so the answer is about the
-         registry rather than about the host having just started. */
-      if (!callers.size) await sweep()
+      /* Whether the registry names it, asked once and of the one lookup every
+         route uses: a module registered a moment ago — or one framed by a page
+         that was open when this server restarted, before any sweep — is looked
+         for on disk before it is told `unknown-module`, which means "never". */
+      const registered = await deps.known(named)
 
       /* A module's page reading its own mail and posting in its own name
          (protocol 2.50.0): held to the manifest like every call, then answered
          from the record. `messages.say` is NOT here: it is the person's, and
          goes only through `/host/messages/say` (`messageRoutes.ts`). */
-      if ((body.method === 'messages.mine' || body.method === 'messages.post') && callers.has(named)) {
+      if ((body.method === 'messages.mine' || body.method === 'messages.post') && registered) {
         const held = hold(body.method, (capability) => declared(named, capability))
         if (held.held) {
           return json(body.method === 'messages.post' ? { ok: true, data: { outcome: 'declined', id: null, why: held.why } } : { ok: false, reason: 'failed', error: held.why })
@@ -137,9 +138,9 @@ export function callDesk(deps: CallRouteDeps): Desk {
 
       const method = body.method
       /* The download is ended by its own limit (`trackers/pictures.ts`), which is longer than the idle one. */
-      if (method === 'tracker.shotsOpen' && callers.has(named)) deps.patient?.(request)
+      if (method === 'tracker.shotsOpen' && registered) deps.patient?.(request)
       const answering: AnswerDeps = {
-        knownModule: (id) => callers.has(id),
+        knownModule: (id) => (id === named ? registered : callers.has(id)),
         /* Protocol 2.51.0: for the container — the module on the kehikko the
            module names, else the one its frame stands on (`kehikko`, from the
            page). Module-wide only when nothing says which. Since 2.133.0 the
