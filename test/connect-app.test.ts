@@ -37,6 +37,7 @@ function rig() {
     store,
     projects: () => [project],
     tree: () => [],
+    conversation: () => null,
     attachments: () => null,
     report: (id, items) => reports.push({ project: id, items }),
     tell: () => ({ ok: true }),

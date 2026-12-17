@@ -180,6 +180,18 @@ describe('told to the sessions at the epic', () => {
     expect(store.deliver(project, elsewhere).messages).toEqual([])
   })
 
+  test('news for one conversation is handed to it alone, not to others in its space or under it', () => {
+    const knocked: (readonly { module: string }[] | undefined)[] = []
+    desk = messageDesk({ db, messages: store, resolve: async () => ({ here: null }), nameOf: () => null, changed: (_id, whom) => knocked.push(whom), setTimer: () => null })
+    const own: Reader = { ...atAuth, space: ['auth'] }
+    const beside: Reader = { ...own, session: 's3' }
+    const under: Reader = { ...own, session: 's4', space: ['auth', 'login'] }
+    expect(desk.hostTell(project, { epic: 'auth', space: ['auth'] }, 'an app’s event', { module: 'kehikot.connect', name: 'App' }, { module: own.module, session: own.session })).toMatchObject({ ok: true })
+    expect(knocked.map((whom) => whom?.map((one) => one.module))).toEqual([[own.module]])
+    expect([beside, under, elsewhere].flatMap((one) => store.deliver(project, one).messages)).toEqual([])
+    expect(store.deliver(project, own).messages.map((one) => one.body)).toEqual(['an app’s event'])
+  })
+
   test('whatever the Inbox’s own tracker notices are set to', () => {
     writeNotices(db, { ...DEFAULT_NOTICES, on: false })
     land([gh(1)])
