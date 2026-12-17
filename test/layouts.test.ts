@@ -19,7 +19,8 @@ import {
   toInstall,
   type Layout,
 } from '../src/shared/layouts.ts'
-import { continuable, edited, INTRO_VERSION, introDue, metBefore, NOT_STARTED, onboardingEditSchema, onboardingSchema, seenEdit, spacesDue, spacesNews, underway } from '../src/shared/onboarding.ts'
+import { continuable, edited, INTRO_VERSION, introDue, metBefore, NOT_STARTED, onboardingSchema, seenEdit, spacesDue, spacesNews, underway } from '../src/shared/onboarding.ts'
+import { onboardingEditSchema } from '../src/shared/pageEdits.ts'
 import { COLUMNS } from '../src/shared/canvases.ts'
 import { CANVAS_ROWS } from '../src/shared/fit.ts'
 

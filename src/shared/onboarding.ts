@@ -35,7 +35,7 @@ export const SPACES_SEEN = ['news', 'taught'] as const
 export type SpacesSeen = (typeof SPACES_SEEN)[number]
 
 /** A tour step's id, as `src/host/tour.ts` names them. Kept as a string so a step added later reads in an older row. */
-const stepId = z.string().regex(/^[a-z][a-z-]{0,39}$/)
+export const stepId = z.string().regex(/^[a-z][a-z-]{0,39}$/)
 
 export const tourStateSchema = z
   .object({
@@ -61,18 +61,12 @@ export type Onboarding = z.infer<typeof onboardingSchema>
 
 export const NOT_STARTED: Onboarding = { intro: 0, spaces: 'unseen', tour: { step: null, paused: false, finished: false } }
 
-/** What may be changed in one POST: the introduction seen, and where the tour is. */
-export const onboardingEditSchema = z
-  .object({
-    intro: z.literal('seen').optional(),
-    spaces: z.enum(SPACES_SEEN).optional(),
-    tour: z
-      .object({ step: stepId.nullable(), paused: z.boolean().optional(), finished: z.boolean().optional() })
-      .strict()
-      .optional(),
-  })
-  .strict()
-export type OnboardingEdit = z.infer<typeof onboardingEditSchema>
+/** What may be changed in one POST: the introduction seen, and where the tour is. `onboardingEditSchema` (`pageEdits.ts`) holds a request to it. */
+export interface OnboardingEdit {
+  intro?: 'seen' | undefined
+  spaces?: SpacesSeen | undefined
+  tour?: { step: string | null; paused?: boolean | undefined; finished?: boolean | undefined } | undefined
+}
 
 /**
  * One edit applied. A tour edit says where the tour is now; `paused` and

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { pinnedPlaceSchema, type PinEdit, type PinnedPlace } from '../shared/pinnedPlaces.ts'
+import type { PinEdit } from '../shared/pageEdits.ts'
+import { pinnedPlaceSchema, type PinnedPlace } from '../shared/pinnedPlaces.ts'
 
 /** The page's requests about pinned places. The rules are `pinnedPlaces.ts`. */
 

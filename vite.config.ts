@@ -108,5 +108,8 @@ export default defineConfig({
     emptyOutDir: true,
     /* A page loaded on demand imports only the entry, which is already loaded: nothing to preload, so no preload helper in the entry. */
     modulePreload: false,
+    /* Radix's build calls `__name(fn, 'fn')` on every function it has, only to keep the name for a debugger, and a
+       bundler keeps each call with the function it names, used or not. Nothing reads those names: 4.8 KB gzip. */
+    rollupOptions: { treeshake: { manualPureFunctions: ['__name'] } },
   },
 })

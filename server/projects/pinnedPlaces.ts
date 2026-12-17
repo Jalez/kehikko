@@ -7,13 +7,13 @@ import {
   normalTarget,
   PINNED_MAX,
   sameTarget,
-  type PinEdit,
   type PinFacts,
   type PinNames,
   type PinnedPlace,
   type PinTarget,
   type StoredPin,
 } from '../../src/shared/pinnedPlaces.ts'
+import type { PinEdit } from '../../src/shared/pageEdits.ts'
 import { listCanvases } from './canvases.ts'
 import { listProjects, type Project } from './projects.ts'
 import { spaceTreeView } from './spaces.ts'

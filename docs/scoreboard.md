@@ -126,6 +126,12 @@ A pull request's checks list a neutral **scoreboard summary** whose title says i
 openKehikkoUpMs 649→1042` (worse than its base), or that nothing is. A gate red only on a budget main is already over,
 with the base the same, is merged (Root, 2026-12-16).
 
+The page's two sizes are `exact` in `budgets.json`: one commit builds the same bytes every time, so there is no noise
+for a change to hide in. Over such a budget, a change that adds 0.01 KB or more is never "base same": the line says
+`over: pageGzipKb 555.38>555.25 (base 555.31, adds 0.07)`, and it is not merged until it adds nothing. That holds for
+the change that first takes main over as well. (Three changes added 0.25 KB in one night, each "base same" within the
+gate's 1 KB.)
+
 <!-- budgets:start — written by `node dev/scoreboard/budgets.mjs board`; edit dev/scoreboard/budgets.json -->
 
 | number | budget | trend (each budget it has had) | held by | lowered by |
@@ -138,7 +144,7 @@ with the base the same, is merged (Root, 2026-12-16).
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip (the entry and its static imports) | 555 KB | 556 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | The page’s lazy chunks, gzip (fetched when first opened) | 2.29 KB | 4 → 2.29 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (all kept) | 0.298 ms | 0.319 → 0.298 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |

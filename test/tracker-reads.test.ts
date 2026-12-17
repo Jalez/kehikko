@@ -25,7 +25,8 @@ import {
   readsSaid,
   writtenReads,
 } from '../src/shared/trackerReads.ts'
-import { listingText, trackerEditSchema } from '../src/shared/trackerSources.ts'
+import { trackerEditSchema } from '../src/shared/pageEdits.ts'
+import { listingText } from '../src/shared/trackerSources.ts'
 
 /**
  * Jalez/kehikko#318: a person chooses what a tracker source reads — kinds,

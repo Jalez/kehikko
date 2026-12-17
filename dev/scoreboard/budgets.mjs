@@ -11,6 +11,8 @@
  *
  * A number is over when it is above its `max`. For a number a runner measures, `max` is the value it was set from with
  * that number's noise on top (`set.value`, `set.noise`): a slow runner does not fail a change, a real step up does.
+ * A budget with `exact` is of a number the runner does not move (a size): over it, any step of `exact` or more above
+ * the base is the change's own.
  *
  * Only down: a budget is never removed, its `max` never rises, and each new `max` is a line of its `history` (the
  * board's trend). A file over `fileLimitKb` keeps its own ceiling in `files`; a file not listed may not pass the limit,
@@ -60,14 +62,18 @@ export function judge(budgets, source, measured) {
 /**
  * The rows over their budget in one line, each with its base when one was measured: `over: pageGzipKb 555.91>555.67
  * (base same)`. "base same" when the base was within the noise the gate allows that reading (`scoreboard.json`), so a
- * change that only inherits main's overshoot says so; '' when nothing is over.
+ * change that only inherits main's overshoot says so; '' when nothing is over. An `exact` reading has no noise to hide
+ * in: a change that adds `exact` or more says what it adds, `(base 555.31, adds 0.07)`, and is never "base same".
  */
 export function overLine({ rows }, base = null, gates = []) {
   const over = rows.filter((row) => row.verdict !== 'within' && !row.file).map((row) => {
     if (row.verdict === 'unmeasured') return `${row.reading} not measured`
     const was = base?.[row.reading]
     const gate = gates.find((one) => one.reading === row.reading)
-    const noise = gate ? Math.max(gate.abs ?? 0, (gate.rel ?? 0) * Math.abs(was ?? 0)) : 0
+    const added = typeof was === 'number' ? row.value - was : 0
+    /* The small allowance is for 0.01 itself, which a float may hold as 0.00999…. */
+    if (row.exact && added >= row.exact - 1e-6) return `${row.reading} ${exact(row.value)}>${exact(row.max)} (base ${exact(was)}, adds ${exact(added)})`
+    const noise = row.exact ? row.exact : gate ? Math.max(gate.abs ?? 0, (gate.rel ?? 0) * Math.abs(was ?? 0)) : 0
     const said = typeof was !== 'number' ? '' : Math.abs(row.value - was) <= noise ? ' (base same)' : ` (base ${exact(was)})`
     return `${row.reading} ${exact(row.value)}>${exact(row.max)}${said}`
   })

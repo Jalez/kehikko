@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 import { compareReleases, isRelease, releaseVersion, type Follows } from './moduleReleases.ts'
 import { compareVersions } from './worksWith.ts'
 
@@ -16,13 +14,12 @@ import { compareVersions } from './worksWith.ts'
 
 export const APP_ITEM = 'kehikot'
 
-export const positionSchema = z.object({
+export interface Position {
   /** The release tag the copy is on (`v1.6.0`), or null when it is on `main`. */
-  release: z.string().max(64).nullable(),
+  release: string | null
   /** The commit, for a copy that follows `main`; null when not known. */
-  commit: z.string().max(64).nullable(),
-})
-export type Position = z.infer<typeof positionSchema>
+  commit: string | null
+}
 
 /** One installed module as the server reads it for "What's new". */
 export interface InstalledModule {

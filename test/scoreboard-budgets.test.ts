@@ -186,6 +186,26 @@ describe('the one line a pull request shows', () => {
     expect(overLine(judge(budgets, 'bench', { pageGzipKb: 1, idleWakesPerMin: 1 }), null, gates)).toBe('')
   })
 
+  /* #974, #925 and #966 added 0.09, 0.07 and 0.09 KB to the first load, each said "base same" inside the gate's 1 KB. */
+  test('an exact reading over its budget is "base same" only when the change adds nothing: 0.01 is said', () => {
+    const budgets = list([budget({ source: 'bench', reading: 'pageGzipKb', max: 555.25, unit: 'KB', exact: 0.01 })])
+    const gates = [{ reading: 'pageGzipKb', abs: 1, rel: 0.002 }]
+    const line = (base: number, head: number) => overLine(judge(budgets, 'bench', { pageGzipKb: head }), { pageGzipKb: base }, gates)
+    expect(line(555.307, 555.375)).toBe('over: pageGzipKb 555.38>555.25 (base 555.31, adds 0.07)')
+    expect(line(555.3, 555.31)).toBe('over: pageGzipKb 555.31>555.25 (base 555.3, adds 0.01)')
+    /* The change that takes it over the budget is the first to say so. */
+    expect(line(555.219, 555.307)).toBe('over: pageGzipKb 555.31>555.25 (base 555.22, adds 0.09)')
+    /* A byte or two is index.html naming another chunk; and a change that makes it smaller adds nothing. */
+    expect(line(555.375, 555.376)).toBe('over: pageGzipKb 555.38>555.25 (base same)')
+    expect(line(555.46, 555.3)).toBe('over: pageGzipKb 555.3>555.25 (base 555.46)')
+    expect(line(555.2, 555.24)).toBe('')
+  })
+
+  test('the sizes of the page are exact readings', () => {
+    const exact = loadBudgets().budgets.filter((one: { exact?: number }) => one.exact).map((one: { reading: string; exact: number }) => [one.reading, one.exact])
+    expect(exact).toEqual([['pageGzipKb', 0.01], ['lazyGzipKb', 0.01]])
+  })
+
   test('worse: each reading worse than its base beyond its noise', () => {
     const verdict = gateJudge({ openKehikkoUpMs: 649 }, { openKehikkoUpMs: 1042 }, [{ reading: 'openKehikkoUpMs', abs: 80, rel: 0.15, quality: 'q', unit: 'ms' }])
     expect(worseLine(verdict)).toBe('worse: openKehikkoUpMs 649→1042')

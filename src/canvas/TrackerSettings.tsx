@@ -34,11 +34,11 @@ import {
   sourceName,
   trackerModeOf,
   type ListedSource,
-  type TrackerEdit,
   type TrackerMode,
   type TrackerEdited,
   type TrackerListing,
 } from '@/shared/trackerSources.ts'
+import type { TrackerEdit } from '@/shared/pageEdits.ts'
 import { useNow, WithLimitLink } from './TrackerReading.tsx'
 import { ChoiceRow, Rows, SubSection, SwitchRow } from './settingsKit.tsx'
 

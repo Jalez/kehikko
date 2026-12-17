@@ -355,7 +355,7 @@ export function resolvePin(stored: StoredPin, facts: PinFacts): PinnedPlace {
 
 /* ---- The wire ---- */
 
-const targetSchema = z
+export const targetSchema = z
   .object({
     project: z.number().int().positive(),
     kehikko: z.string().min(1).max(200).nullable(),
@@ -366,14 +366,6 @@ const targetSchema = z
   })
   .strict()
 
-/** A change the page asks for: pin a place, unpin one, repin a stale one to its nearest place, or put them in an order (every id, first first). */
-export const pinEditSchema = z.union([
-  z.object({ pin: targetSchema }).strict(),
-  z.object({ unpin: z.number().int().positive() }).strict(),
-  z.object({ repin: z.number().int().positive() }).strict(),
-  z.object({ order: z.array(z.number().int().positive()).max(PINNED_MAX) }).strict(),
-])
-export type PinEdit = z.infer<typeof pinEditSchema>
 
 export const pinnedPlaceSchema = z.object({
   id: z.number(),
