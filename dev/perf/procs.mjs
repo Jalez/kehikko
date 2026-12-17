@@ -42,6 +42,7 @@ function wakesOf(pid) {
   let total = 0
   let read = false
   const threads = {}
+  const names = {}
   try {
     for (const task of readdirSync(`/proc/${pid}/task`)) {
       try {
@@ -50,11 +51,12 @@ function wakesOf(pid) {
           total += count
           threads[task] = count
           read = true
+          names[task] = task === String(pid) ? 'main' : readFileSync(`/proc/${pid}/task/${task}/comm`, 'utf8').trim()
         }
       } catch {}
     }
   } catch {}
-  return read ? { total, threads } : null
+  return read ? { total, threads, names } : null
 }
 
 /** Every process: pid, parent, CPU ms so far, resident KB, working folder (or null), wakes so far (Linux). */
@@ -80,7 +82,7 @@ function table() {
         /* When it started, in ms since boot (`starttime`, field 22): a process started between two readings woke only inside them. */
         const startedMs = (Number(fields[19]) * 1000) / TICK
         const woke = wakesOf(name)
-        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: woke?.total ?? null, threads: woke?.threads ?? null, startedMs })
+        rows.set(Number(name), { pid: Number(name), ppid, cpu, rss, cwd, command, wakes: woke?.total ?? null, threads: woke?.threads ?? null, names: woke?.names ?? null, startedMs })
       } catch {}
     }
     return rows
@@ -89,7 +91,7 @@ function table() {
   for (const line of listed.split('\n')) {
     const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
     if (!pid) continue
-    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null, threads: null, startedMs: null })
+    rows.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), cpu: cpuMs(time), rss: Number(rss), cwd: null, command: command.join(' '), wakes: null, threads: null, names: null, startedMs: null })
   }
   let cwds = ''
   try {
@@ -182,7 +184,7 @@ export function sample({ host, installs, browserRoot = process.pid, exclude = []
       rss += row.rss
       if (wakes !== null && row.wakes !== null) wakes += row.wakes
     }
-    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, threads: row.threads, startedMs: row.startedMs, kind: kindOf(row.command ?? '') })) }
+    return { cpu, rss, wakes, pids: [...pids], each: [...pids].map((pid) => rows.get(pid)).filter(Boolean).map((row) => ({ pid: row.pid, cpu: row.cpu, wakes: row.wakes, threads: row.threads, names: row.names, startedMs: row.startedMs, kind: kindOf(row.command ?? '') })) }
   }
   return {
     at,
@@ -214,9 +216,24 @@ export function usage(before, after) {
     }
     return (woke / wall) * 60_000
   }
+  /* The same wakes by thread, named as the system names them (`main`, Bun's `HTTP Client`, its GC's helpers), a minute. */
+  const byThread = (a, b) => {
+    if (!a || !b || b.wakes === null) return null
+    const out = {}
+    for (const now of b.each ?? []) {
+      const was = (a.each ?? []).find((one) => one.pid === now.pid)
+      if (!was?.threads || !now.threads) continue
+      for (const [tid, count] of Object.entries(now.threads)) {
+        const woke = ((count - (was.threads[tid] ?? 0)) / wall) * 60_000
+        const name = now.names?.[tid] ?? '?'
+        if (woke > 0) (out[name] ??= []).push(Math.round(woke))
+      }
+    }
+    return out
+  }
   /* Processes of a row started after the first reading: a module that was started again while nobody did anything. */
   const startedBetween = (a, b) => (b?.each ?? []).filter((now) => !(a?.each ?? []).some((one) => one.pid === now.pid)).length
-  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, wakesPerMin: wokeBetween(a, b), processes: b?.pids.length ?? 0, startedBetween: startedBetween(a, b) })
+  const one = (a, b) => ({ cpu: b && a ? Math.max(0, ((b.cpu - a.cpu) / wall) * 100) : null, rss: b ? b.rss / 1024 : null, wakesPerMin: wokeBetween(a, b), wakesByThread: byThread(a, b), processes: b?.pids.length ?? 0, startedBetween: startedBetween(a, b) })
   /* Each kind of browser process's share of the CPU between the readings. */
   const kinds = {}
   for (const now of after.browser.each ?? []) {
