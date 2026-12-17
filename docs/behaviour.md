@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-34 behaviours, 74 tests. `bun run verify` runs them (with the type check, the unit tests and the
+35 behaviours, 75 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -289,6 +289,15 @@ Feature: Updating a module from a private repository
     And Sample 1.1.0 is published there, with its download
     When Kehikot looks for updates
     Then Sample is 1.1.0
+
+  @UC-MOD-4
+  Scenario: A private module’s release that needs a newer Kehikot is held back
+    Given the module Sample 1.0.0 is installed from a private repository
+    And Sample 1.1.0 is published there, with its download
+    And Sample 1.1.0 needs a newer Kehikot than mine
+    When Kehikot looks for updates
+    Then Sample is still 1.0.0
+    And I am told 1.1.0 needs a newer Kehikot
 
   @UC-MOD-4
   Scenario: With no login it does not wait for a download it cannot see

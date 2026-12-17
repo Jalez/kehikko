@@ -131,14 +131,15 @@ export function sizeSaid(bytes: number): string {
  * repository it lists, otherwise the remote's tags (`TagLister`) and each tag's `package.json`.
  * Both kept, so an answer is not asked for twice.
  */
-function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, now: () => number, keptAt: string | null = null) {
-  const needs = new Map<string, { need: string | null; at: number; ok: boolean }>()
+function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, privates: ReturnType<typeof privateReleases>, now: () => number, keptAt: string | null = null) {
+  /* `guess`: taken as none because no login here reads it. Good enough to update by, asked again after `NEED_RETRY_MS`, never kept. */
+  const needs = new Map<string, { need: string | null; at: number; ok: boolean; guess?: boolean }>()
   const releasesOf = new Map<string, string[]>()
 
   /* What a host before this one read: a list that cannot be read is no list, and the first look reads as before. */
   if (keptAt) {
     try {
-      const kept = JSON.parse(readFileSync(keptAt, 'utf8')) as { releases?: unknown; needs?: unknown }
+      const kept = JSON.parse(readFileSync(keptAt, 'utf8')) as { releases?: unknown; needs?: unknown; privateRead?: unknown }
       if (kept.releases && typeof kept.releases === 'object') {
         for (const [url, list] of Object.entries(kept.releases)) {
           if (Array.isArray(list)) releasesOf.set(url, releasesNewestFirst(list.filter((tag): tag is string => typeof tag === 'string' && isRelease(tag))))
@@ -146,7 +147,8 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, now: (
       }
       if (kept.needs && typeof kept.needs === 'object') {
         for (const [key, need] of Object.entries(kept.needs)) {
-          if (need === null || typeof need === 'string') needs.set(key, { need, at: now(), ok: true })
+          /* "None" from a host that read signed out only may be a private release's 404: read again. */
+          if ((need === null && kept.privateRead === true) || typeof need === 'string') needs.set(key, { need, at: now(), ok: true })
         }
       }
     } catch {
@@ -160,7 +162,8 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, now: (
     if (!keptAt) return
     const text = `${JSON.stringify({
       releases: Object.fromEntries(releasesOf),
-      needs: Object.fromEntries([...needs].filter(([, one]) => one.ok).map(([key, one]) => [key, one.need])),
+      privateRead: true,
+      needs: Object.fromEntries([...needs].filter(([, one]) => one.ok && !one.guess).map(([key, one]) => [key, one.need])),
     })}\n`
     if (text === keptText) return
     /* Beside the copies, in the folder a bundle was installed into: never made here. */
@@ -174,19 +177,22 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, now: (
     }
   }
 
-  /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS) and kept. */
+  /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS; a private repository's with the login) and kept. */
   async function needOf(source: Source, tag: string): Promise<string | null> {
     const fed = deps.feed?.releasesOf(source.repo)?.find((one) => one.tag === tag)
     if (fed) return fed.protocol
     const key = `${source.repo}\u0000${tag}`
     const known = needs.get(key)
-    if (known && (known.ok || now() - known.at < NEED_RETRY_MS)) return known.need
+    if (known && ((known.ok && !known.guess) || now() - known.at < NEED_RETRY_MS)) return known.need
     try {
       const response = await getHttps(get, `https://raw.githubusercontent.com/${source.repo}/${tag}/package.json`, { timeoutMs: SMALL_TIMEOUT_MS })
       if (!response.ok) {
         await response.body?.cancel()
-        needs.set(key, { need: null, at: now(), ok: response.status === 404 })
-        return null
+        const theirs = response.status === 404 ? await privates.packageOf(source.repo, tag) : null
+        const need = theirs && typeof theirs === 'object' ? protocolPin(theirs.text.slice(0, 256 * 1024)) : null
+        needs.set(key, { need, at: now(), ok: theirs !== null, guess: theirs === 'unreadable' })
+        keep()
+        return need
       }
       const need = protocolPin((await response.text()).slice(0, 256 * 1024))
       needs.set(key, { need, at: now(), ok: true })
@@ -239,8 +245,8 @@ export function bundleDesk(deps: BundleDeps) {
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases, known, knows } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
   const privates = privateReleases(get, deps.login, now)
+  const { needOf, releases, known, knows } = releaseReader(deps, get, privates, now, join(deps.root, KEPT_RELEASES))
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
