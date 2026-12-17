@@ -244,7 +244,7 @@ export class Inbox {
   }
 
   /** What a module's page tells the Inbox: its whole list. */
-  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; place?: { epic: string; parts?: string[]; space: string[] } }[]): Promise<void> {
+  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; place?: { epic: string; parts?: string[]; space: string[] }; question?: { text: string; to: { module: string; session: string } } }[]): Promise<void> {
     const project = await this.person.project()
     const done = await body(
       await this.host.fetch('/host/inbox/report', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, name, items }) }),

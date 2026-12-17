@@ -89,6 +89,7 @@ function world(over: Partial<ModuleUpdateDeps> = {}) {
     waiting: null as string | null,
     owes: false,
     pending: false,
+    mayRestart: true,
     applying: false,
     installed: true,
     stop: (): Promise<void> => Promise.resolve(),
@@ -135,7 +136,7 @@ function world(over: Partial<ModuleUpdateDeps> = {}) {
       },
     },
     wakes: { registryChanged: () => void did.push('wake'), updatesChanged: () => void did.push('updates') },
-    auto: { pending: () => control.pending, landed: (id, name, from, to) => void did.push(`landed ${id} ${name} ${from} ${to}`) },
+    auto: { pending: () => control.pending, landed: (id, name, from, to) => void did.push(`landed ${id} ${name} ${from} ${to}`), mayRestart: async () => control.mayRestart },
     releases: {
       waiting: () => control.waiting,
       applying: () => control.applying,
@@ -496,6 +497,14 @@ describe('an automatic update', () => {
     expect(await kept.updates.applyAutomatically(ID)).toEqual({ ok: 'waits', until: 'stopped' })
     expect(kept.did).toContain('hold')
     expect(kept.did).not.toContain('swap')
+  })
+
+  test('whose module came into use while its version was fetched touches nothing', async () => {
+    const w = world()
+    w.bundled()
+    w.control.mayRestart = false
+    expect(await w.updates.applyAutomatically(ID)).toEqual({ ok: 'waits', until: 'use' })
+    expect(w.did.filter((one) => one.startsWith('halt') || one === 'swap' || one === 'hold')).toEqual([])
   })
 
   test('is a press’s, with its step kept for a page that was not there', async () => {

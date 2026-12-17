@@ -36,6 +36,15 @@ Feature: Agents and modules
     When someone uses them with a key Kehikot never gave
     Then that call is said to be from no conversation
 
+  @UC-AGENT-2 @UC-INBOX-1
+  Scenario: A message does not answer a permission prompt: only I do
+    Given a conversation of the agent module Alpha is stopped at a permission prompt
+    When another conversation sends it a message
+    Then the sender is told that only I can answer the prompt
+    And the prompt still needs me
+    When I answer the prompt, and the conversation works on
+    Then nothing is said to wait for me any more
+
   @UC-AGENT-3
   Scenario: Adopting is a skill any agent conversation can use
     When an agent module installs Kehikot’s adopt skill
@@ -378,6 +387,46 @@ Feature: A conversation is not told again what it already read
     When the app restarts
     And Beta takes back the first, and asks again because that answer was lost too
     Then the conversation is told of the other run, once
+```
+
+## Updating a module I have on screen
+
+`behaviour/on-screen-updates.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: Updating a module I have on screen
+  A module on screen is updated by itself once I leave it alone, and never when that would lose something I typed in it.
+
+  @UC-MOD-4
+  Scenario: A module I have not touched is updated at once
+    Given the module Sample on my screen
+    When Kehikot finds a new version of it
+    Then it is updated
+
+  @UC-MOD-4
+  Scenario: A module I just used is updated when I have left it alone
+    Given the module Sample on my screen
+    Given I have just used it, and it holds nothing unsaved
+    When Kehikot finds a new version of it
+    Then it is not updated, and I am told when it will be
+    When I leave it alone for a few minutes, and Kehikot looks again
+    Then it is updated
+
+  @UC-MOD-4
+  Scenario: A module holding text I have not saved is not updated
+    Given the module Sample on my screen
+    Given I have typed in it and not saved
+    When Kehikot finds a new version of it
+    When I leave it alone for a few minutes, and Kehikot looks again
+    Then it is not updated, and I am told why
+
+  @UC-MOD-4
+  Scenario: A module I have used that cannot say whether anything is unsaved is not updated
+    Given the module Sample on my screen
+    Given I have used it, and it does not say what it holds
+    When Kehikot finds a new version of it
+    When I leave it alone for a few minutes, and Kehikot looks again
+    Then it is not updated, and I am told why
 ```
 
 ## Updating a module from a private repository

@@ -9,6 +9,7 @@ const autoWaitSchema = z.object({
   target: z.string().nullable(),
   detail: z.string().nullable(),
   shells: z.boolean().optional(),
+  page: z.enum(['spare', 'in-use', 'unsaved']).optional(),
   live: z.object({ sessions: z.number(), busy: z.number() }).optional(),
   major: z.boolean().optional(),
 }) satisfies z.ZodType<AutoWait>

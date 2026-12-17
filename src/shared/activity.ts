@@ -189,6 +189,6 @@ export interface ActivityRow {
   /** The question it asks the person (protocol 2.55.0), answered in their Inbox. */
   question?: string
   choices?: string[]
-  /** The person answered that question. */
-  answered?: boolean
+  /** That question was answered, and in words by whom (`answeredBySaid`): not always the person. */
+  answered?: string
 }

@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 
+import type { PageSays } from '../src/shared/pageSpare.ts'
 import { WORK_QUEUE } from 'kehikot-module-protocol'
 
 import { holdsShells } from '../src/shared/autoUpdates.ts'
@@ -72,6 +73,8 @@ export interface SupervisorWiringDeps extends Pick<Catalog, 'development' | 'bun
   stopping?: (id: string) => void
   /** This host started a module's process: the runs a restart of it ended stop counting at work, and that is news (#790). */
   moduleStarted?: (id: string) => void
+  /** Whether the windows showing a module let its page be loaded again now (`headersDesk`). */
+  pageSays?: (id: string) => Promise<PageSays>
   restartEnv: RestartEnv
   wakes: Wakes
   jobSteps: JobSteps
@@ -430,6 +433,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     },
     /* Only its own process says which programs are its: not one it shares. */
     live: (id) => liveSessions({ url: registered.get(id)?.url ?? null, pid: nursery.shares(id) ? null : nursery.pidOf(id) }),
+    ...(deps.pageSays ? { page: deps.pageSays } : {}),
     apply: (id) => because('auto-update puts a release in place', () => moduleUpdate.applyAutomatically(id)),
     changed: () => wakes.updatesChanged(),
     steppedBack: (_id, name, to) => tellSteppedBack(name, to),

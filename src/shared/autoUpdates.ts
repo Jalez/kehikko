@@ -1,3 +1,4 @@
+import type { PageSays } from './pageSpare.ts'
 import { holdsLiveSessions } from 'kehikot-module-protocol'
 
 import { releaseVersion, type ModuleRelease } from './moduleReleases.ts'
@@ -86,7 +87,7 @@ export interface Live {
 
 /** Why an update the switch would take is not being put in place now. */
 export type Until =
-  /** On the kehikko somebody has open: when they leave it, or at the next restart. */
+  /** On the kehikko somebody has open: when they leave its page alone and it loses nothing, when they leave the kehikko, or at the next restart. */
   | 'off-screen'
   /** Holding busy sessions: when none is busy. Kept by its registration, or its sessions cannot be told: when it next stops. */
   | 'stopped'
@@ -116,6 +117,8 @@ export interface AutoWait {
   /** For `stopped`, when it could be told: the sessions a restart would end, and how many are busy. */
   live?: Live
   /** The move is to a new major version. */
+  /** For `off-screen`: what the windows showing it said of its page. */
+  page?: PageSays
   major?: boolean
 }
 
@@ -160,6 +163,8 @@ export interface Candidate {
   holdsShells: boolean
   /** What a restart of it would end, as it was last told; absent or null when it was not, or cannot be. */
   live?: Live | null
+  /** What the windows showing it say of its page (`pageSpare.ts`); absent or null when they were not asked. */
+  page?: PageSays | null
   /** Its registration says `keep`: this host never stops it. */
   kept: boolean
   /** A person's update, or another, is running on it now. */
@@ -230,7 +235,7 @@ export function decide(c: Candidate): Decision {
     return { do: 'wait', until: 'stopped', target, detail: null, shells: c.holdsShells, ...(c.live && !c.kept ? { live: c.live } : {}), major }
   }
   /* An idle one is not held back for being on screen: an agent's module is on screen all day. */
-  if (c.running && c.onScreen && !idle) return { do: 'wait', until: 'off-screen', target, detail: null, major }
+  if (c.running && c.onScreen && !idle && c.page !== 'spare') return { do: 'wait', until: 'off-screen', target, detail: null, ...(c.page ? { page: c.page } : {}), major }
   if (c.paused && c.paused.target === target && c.now < c.paused.again && (c.paused.until === 'bundle' || c.running)) {
     return { do: 'wait', until: c.paused.until, target, detail: null, ...(c.paused.until === 'stopped' ? { shells: c.holdsShells } : {}), major }
   }
@@ -270,7 +275,8 @@ export function waitSaid(name: string, wait: AutoWait): string {
   const to = wait.target ? releaseVersion(wait.target) : null
   switch (wait.until) {
     case 'off-screen':
-      return `${name} updates when you leave its kehikko`
+      if (wait.page === 'in-use') return `${name} updates once you have left it alone for a few minutes`
+      return wait.page === 'unsaved' ? `${name} updates when you leave its kehikko: its page may hold something you have not saved` : `${name} updates when you leave its kehikko`
     case 'stopped':
       if (wait.live) return `${name} updates as soon as its sessions are idle: ${wait.live.busy} of ${wait.live.sessions} busy now`
       return wait.shells ? `${name} updates when its sessions end` : `${name} updates when it next stops`

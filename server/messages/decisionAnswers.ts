@@ -1,5 +1,6 @@
 import { toolSeen, type ToolSeen } from './toolReports.ts'
 import { isHostEntry } from '../../src/shared/hostIds.ts'
+import { promptWords } from '../../src/shared/conversationPrompt.ts'
 import { isAnswered, isOpen, type Entry } from '../../src/shared/inbox.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Database } from 'bun:sqlite'
@@ -25,6 +26,9 @@ import type { AgentMessages, SessionKey } from './agentMessages.ts'
  *  - the sender is told, in `send_message`'s answer and in `read_messages`, that it waits at the person's decision, and
  *    once `DECISION_WAKE_MS` has passed with nothing shown, that it was not woken for it and is shown only when the
  *    person opens that conversation (`decisionSaid`).
+ *
+ * A program's permission prompt is no such question (`isPermissionPrompt`): it takes the person's Yes or No and no
+ * message, so nothing is marked and the sender is told that only the person can answer it.
  *
  * Who counts as a conversation: a message with a sending session (a token's, or an outside conversation's address),
  * never the person's own (`person`, which its module types in as theirs) and never a module's or the host's notice
@@ -163,6 +167,10 @@ export function unshownSaid(one: DecisionReach, waitedMs: number, now = Date.now
 export function decisionSaid(one: DecisionReach, waitedMs: number): string | null {
   if (one.shown || !one.decides) return null
   const question = one.decides.length > 80 ? `${one.decides.slice(0, 79)}…` : one.decides
+  /* Its program's permission prompt takes Yes or No from the person and nothing else: no message answers it, and none is shown while it is open. */
+  if (promptWords(one.decides)) {
+    return `not shown it yet: its program is stopped at a permission prompt (“${question}”), which no message answers. Only the person can, in that conversation, and the message is shown after they do; their Inbox still says it waits for them`
+  }
   if (waitedMs < DECISION_WAKE_MS) {
     return `not shown it yet: it waits at the person’s decision (“${question}”), so this is its answer — the person’s Inbox says so, and its module wakes it with it at its prompt`
   }

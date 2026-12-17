@@ -258,7 +258,7 @@ export function App() {
     () =>
       watchClicks(document, window, (event) => {
         sawPress(event)
-        if (event.kind === 'frame') frameUses.used(event.id)
+        frameUses.clicked(event)
         onClickMove(event)
       }),
     [onClickMove],

@@ -14,7 +14,7 @@ import { spaceTree } from '../../projects/spaces.ts'
 import type { Door } from '../door.ts'
 import { doorTool } from '../tool.ts'
 import { SETTINGS_JUMP_PROPERTY, jumpToSettings } from './jumpSettings.ts'
-import { INBOX_JUMP_PROPERTY, jumpToInboxLine } from './jumpInbox.ts'
+import { INBOX_JUMP_PROPERTY, jumpToInboxLine, waitingThere } from './jumpInbox.ts'
 import { listWords, missingSaid, same, spacesText, trimmedPath } from '../words.ts'
 
 export const jump = doorTool({
@@ -28,18 +28,18 @@ export const jump = doorTool({
       + 'they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go '
       + '(another project with the same calm switch), on the page on screen; with no Kehikot page open nothing '
       + 'moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than '
-      + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a '
-      + 'walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or '
+      + 'the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto); the '
+      + 'answer names those that follow. Name the space with space: its path of ids or '
       + 'one id; [] or "/" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). '
       + 'Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that '
       + 'exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko ("Jumped here '
-      + 'by an agent") with Go back, which restores exactly where the person was — project, kehikko, space and '
-      + 'step; tell the person where you took them and that Go back undoes it. A jump to where the person already '
-      + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does '
-      + 'not follow the jump; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
+      + 'by an agent") with Go back, which restores exactly where the person was; '
+      + 'tell them where you took them and that Go back undoes it. A jump to where the person already '
+      + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s place (my_place) does '
+      + 'not follow; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
       + 'instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set. inbox: { module, id } instead '
-      + 'opens the person’s Inbox at one of Kehikot’s own lines that waits for their press (Move it, Clear them), its '
-      + 'buttons lit — when they asked to do it: only they press it.',
+      + 'goes to the conversation that asks or is at a permission prompt (a space may open on another of its '
+      + 'conversations), or opens their Inbox at a Kehikot line that waits for their press — when they asked; only they answer or press.',
     annotations: {
       title: 'Jump the view',
       /* It changes what the person sees, never any material. */
@@ -508,6 +508,7 @@ async function jumpOn(args: Record<string, unknown>, door: Door): Promise<{ text
       + (step != null ? ` ${toldWords(came.told ?? [], (id) => names.get(id) ?? id)}` : '')
       + (unchecked ? ` ${epic}'s steps are kept where this host cannot read them, so step ${step} was not checked here; the containers said whether they have it.` : '')
       + ` The page says "${step != null && where.length === 1 ? `Moved to step ${step}` : 'Jumped here'} by ${JUMP_SIGNED}" with Go back, which restores where the person was. Tell the person where you took them and that Go back undoes it.`
+      + waitingThere(door.inbox?.open(project.id) ?? [], targetSpaceIds(door, target))
       + ` ${placed}`
       + ' No data and no arrangement changed.',
     failed: false,
