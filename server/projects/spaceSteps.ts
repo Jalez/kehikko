@@ -42,3 +42,11 @@ export function spaceStepsOf(root: string, space: readonly string[]): StatusStep
   if (said === null) return null
   return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
 }
+
+/** The steps of one epic's plans, epic-keyed, as a step's record reads them; null when the project has none to read. */
+export function epicStepsOf(root: string, epic: string): StatusStep[] | null {
+  const dir = epicsIn(root)
+  const said = dir ? readStepsAnswer(dir, epic) : null
+  if (said === null) return null
+  return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
+}

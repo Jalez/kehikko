@@ -87,9 +87,9 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { epicsIn, listEpics, readStepsAnswer } from './projects/holdings.ts'
+import { epicsIn, listEpics } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
-import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
+import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
@@ -118,7 +118,7 @@ import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
-import { spaceStepsOf } from './projects/spaceSteps.ts'
+import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
 import { DECISIONS_MODULE, PlanDecisions } from './agents/planDecisions.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
@@ -556,12 +556,7 @@ const recordNews = new StepNews((root, source, epic) => void contents.announce(r
 const stepRecords = new StepRecords({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   epicsOf: (root) => {
     const dir = epicsIn(root)
     return dir ? listEpics(dir).map((one) => one.slug) : []
@@ -2734,12 +2729,7 @@ const stepPageRoutes = stepPageDesk({
     const at = projectById(db, project)
     return at && !at.missing ? at.path : null
   },
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   modules: () => lastManifests(),
   /* Through the tracker reading, held to the project's own sources: a ref a module names is never a reason to read another repository. */
   links: async (root, refs) => {
