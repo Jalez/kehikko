@@ -19,8 +19,7 @@ export const KEHIKKO_PROPERTY = {
     type: 'number',
     description:
       'Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on '
-      + 'the one a page of this host currently has open — which only works when exactly one page has one open, '
-      + 'because two browser windows on two kehikot make "the open one" name two screens. Every answer says '
-      + 'which kehikko it acted on.',
+      + 'the one a page of this host currently has open — which only works when exactly one page has one open. '
+      + 'Every answer says which kehikko it acted on.',
   },
 } as const

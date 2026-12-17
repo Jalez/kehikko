@@ -2867,7 +2867,7 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     /* Adopting at the door (`read_unadopted`, `adopt_item`, the `/kehikko-spaces` skill): the person undoes each from its line. `adoption.ts`. */
     adoption: adoptionDoor(adoption, (project, ref) => trackerNotices.idOfRef(project, ref)),
     /* A session re-filed under another space by its module, asked here: set_my_place's own, move_session's for a parent (#817). `refile.ts`. */
-    refile: refiles,
+    refile: refiles, connections: connect.door,
     /* An agent's offer filed in a project's Inbox (`offer_jump`): every page reads it again. */
     inboxChanged: (project, rev) => wakes.inboxChanged(project, rev),
     /* How many messages between agent sessions a project keeps (protocol 2.41.0), for my_place. Never their words. */
@@ -3175,7 +3175,7 @@ async function answerRequest(request: Request): Promise<Response> {
     if (developmentAnswer) return developmentAnswer
 
     /* The official module list, installing from it, and proposing for it; and connected apps' doors (`connect/`). */
-    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url)) ?? (await connect.route(request, url))
+    const officialAnswer = (await installs.route(request, url)) ?? (await proposals.route(request, url)) ?? (await mine.route(request, url)) ?? (await connect.desk.route(request, url))
     if (officialAnswer) return officialAnswer
 
     /* Restarting a module that is kept, on a person's two presses. `anyway.ts`. */

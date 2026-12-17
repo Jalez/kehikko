@@ -46,6 +46,7 @@ const RESOLVED_WHEN_READ: Record<string, string> = {
   canvases: "a kehikko's subject follows by `followSubjects` (`canvases.ts`), tested in `canvas-subject` tests",
   link_marks: "a link's mark follows by `followSpaceLinks` with the links file (`spaceLinks.ts`)",
   connect_items: "a connected app's item finds its space by id each time its list is said (`spaceNow` in `connect/deliver.ts`)",
+  connect_routes: "a connected app's route finds its spaces by id each time it is read (`placing` in `connect/deliver.ts`, `shown` in `connect/routing.ts`)",
 }
 
 const OLD = ['billing', 'invoices']

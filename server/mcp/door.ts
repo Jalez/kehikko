@@ -1,3 +1,4 @@
+import type { ConnectDoor } from '../connect/connectWiring.ts'
 import type { LateDoors } from './lateDoors.ts'
 import type { Database } from 'bun:sqlite'
 import type { FooterItem, HeaderItem, InboxAdoptResult, SharedAddress, SharedLocation, SpaceNode, SpacesLinkResult, SpacesLinksResult, SpacesStatesResult, StepsStatusResult } from 'kehikot-module-protocol'
@@ -342,6 +343,8 @@ export interface Door {
   checkouts?(project: Project): Promise<Checkouts | null>
   /** The shared tracker reading, for `read_tracker`. Absent, the tool says so. */
   trackers?: AgentTrackers
+  /** Connected apps, for `read_connections` and `set_connection_route`. Absent: the tools say so. */
+  connections?: ConnectDoor
   /** A module's versions and a container's pin, for `module_versions` and `pin_version`. See `pins.ts`. */
   versions?: {
     list(module: string, kehikko: number): Promise<VersionListing | { why: string; status: number }>

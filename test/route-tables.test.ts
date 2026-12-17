@@ -159,7 +159,7 @@ describe('PAGE_ONLY and the route tables say the same', () => {
     /* Byte for byte what `PAGE_ONLY` held as a literal list before the tables: 65 paths, and the ones added since. */
     expect([...PAGE_ONLY].sort()).toEqual(
       [
-        '/host/sessions/move', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/agent-reload', '/host/agent-restart', '/host/agent-restarts/seen', '/host/arranging', '/host/base-branch', '/host/connect/apps',
+        '/host/sessions/move', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/agent-reload', '/host/agent-restart', '/host/agent-restarts/seen', '/host/arranging', '/host/base-branch', '/host/connect/apps', '/host/connect/routes',
         '/host/connections', '/host/development', '/host/frame-code', '/host/headers',
         '/host/inbox/act', '/host/inbox/afters', '/host/inbox/answer', '/host/inbox/clearing/undo',
         '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report', '/host/inbox/retrack',
