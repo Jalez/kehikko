@@ -187,6 +187,31 @@ jobs:
           path: ${{ runner.temp }}/frames-wkwebview
           if-no-files-found: error
 
+  # The wheel scrolls the module it is over, in the desktop app's engine (`dev/containers-scroll.drive.mjs`): a scratch
+  # host's page in a WKWebView (`dev/wk/driver.swift`), a trackpad's and a mouse wheel's turn at five points of every
+  # container of a busy kehikko, after a load, a switch, a drag, a resize let go outside the window, a menu, a move of
+  # the focus, and while and after a module is not answering. On macOS because no other WebKit picks what a wheel
+  # scrolls as the app's does.
+  frames-scroll:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: swiftc -O dev/wk/driver.swift -o "$RUNNER_TEMP/driver" -framework AppKit -framework WebKit
+
+      - run: node dev/containers-scroll.drive.mjs
+        env:
+          WK_DRIVER: ${{ runner.temp }}/driver
+
   # A kehikko fits the app (`kehikko-fits`, docs/ui-rules.md): a typical kehikko and one of twelve narrow columns at
   # 1280 × 823, on short windows (1280 × 520 and 1280 × 360, where the gap between rows gives way) and at 380, 280 and
   # 200 pixels wide, in Chromium and WebKit (`dev/fill-to-bottom.drive.mjs`, FITS=only). Fails when a container lies

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import type { CanvasControls } from '@/host/ask.ts'
 import type { ConversationWatcher } from '@/host/conversation.ts'
 import type { EventBus } from '@/host/events.ts'
-import { boxStyle, keeper, seenStyle } from '@/host/frameBox.ts'
+import { boxStyle, keeper, scrollsAgain, seenStyle } from '@/host/frameBox.ts'
 import type { Framing, Rect } from '@/host/framing.ts'
 import type { Glide } from '@/host/glide.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -209,6 +209,8 @@ export function Frames({
         const visible = shown && !!rect
         /* Drawn: visible, and not under a loading cover. */
         const seen = visible && !veiled
+        /* Taking the pointer, the wheel and the keyboard. */
+        const reached = seen && moving === null && !still
         return (
         <FrameBox
           rect={rect}
@@ -216,6 +218,7 @@ export function Frames({
           live={raised === module.id ? null : live}
           id={module.id}
           seen={seen}
+          reached={reached}
           glide={glide}
           /* The entry is in the key, so a page whose container switched version
              — a different address, on the version's own port — is a new
@@ -231,9 +234,9 @@ export function Frames({
             /* Opacity, not `visibility` or `display` (`frameBox.ts`): in WebKit
                a page scrolled down that was hidden with `visibility` comes back
                composited empty until it is scrolled. Out of reach while hidden
-               by `pointerEvents` and `hiddenFrame`. */
-            ...seenStyle(seen),
-            pointerEvents: seen && moving === null && !still ? 'auto' : 'none',
+               by `pointerEvents` and `hiddenFrame`, and of the wheel's by the clip. */
+            ...seenStyle(seen, glide !== null),
+            pointerEvents: reached ? 'auto' : 'none',
             ...(raised === module.id ? { zIndex: 41 } : {}),
           }}
         >
@@ -268,13 +271,16 @@ export function Frames({
  * a page kept at its size and hidden by opacity is composited whole when it is shown again (`frameBox.ts`
  * has the measurement).
  */
-function FrameBox({ rect: given, live, id, seen, glide, style, children, ...rest }: { rect: Rect | null; live: LiveRects | null; id: string; seen: boolean; glide: Glide | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
+function FrameBox({ rect: given, live, id, seen, reached, glide, style, children, ...rest }: { rect: Rect | null; live: LiveRects | null; id: string; seen: boolean; reached: boolean; glide: Glide | null; style: CSSProperties; children: ReactNode } & React.HTMLAttributes<HTMLDivElement> & Record<string, unknown>) {
   /* Only a page that is shown follows a held gesture; a hidden one stays where it is. */
   const held = useHeldRect(live, id, given)
   const rect = given ? held : given
   const box = useRef(keeper()).current(rect)
   const element = useRef<HTMLDivElement>(null)
   useBoxGlide(element, box, seen, glide)
+  useLayoutEffect(() => {
+    if (reached) scrollsAgain(element.current?.querySelector('iframe') ?? null)
+  }, [reached])
   return (
     <div {...rest} ref={element} style={{ ...boxStyle(box), ...style }}>
       {children}
