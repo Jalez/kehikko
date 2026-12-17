@@ -297,6 +297,9 @@ describe('a database written before a column existed still opens', () => {
     rmSync(file, { force: true })
 
     const before = new Database(file, { create: true })
+    /* Written to be read once: nothing here has to survive a power cut. Synced, this was 16 of the test's 21
+       waits for the disk, and on a CI runner whose disk took a quarter of a second for each, all of its time. */
+    before.exec('pragma synchronous = off')
     before.exec(`
       create table canvases (
         id integer primary key autoincrement, name text not null,
