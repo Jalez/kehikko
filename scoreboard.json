@@ -268,8 +268,8 @@
           "when": "2026-12-14"
         },
         {
-          "value": 0.36,
-          "where": "CI ubuntu, the host's share of the door's p95 (door-bench, 2000 calls, the fastest of 5 rounds), the worst of 4 runs",
+          "value": 0.72,
+          "where": "CI ubuntu, the host's share of the door's p95 (door-bench, 3200 calls, the fastest of 8 rounds), the worst of 12 runs on runners of two speeds",
           "when": "2026-12-17"
         }
       ],

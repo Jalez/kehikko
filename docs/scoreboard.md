@@ -154,7 +154,7 @@ gate's 1 KB.)
 | Idle CPU, every process | 1 % of a core | 1 | scoreboard gate (runner) | PERFORMANCE |
 | Host start to answering, the host alone | 321 ms | 321 | scoreboard gate (runner) | PERFORMANCE |
 | Module start: started to answering | 658 ms | 658 | scoreboard gate (runner) | PERFORMANCE |
-| Door call: the host's share of its p95 | 0.51 ms | 0.51 | scoreboard gate (runner) | PERFORMANCE › Door calls |
+| Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
