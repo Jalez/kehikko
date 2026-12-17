@@ -31,7 +31,7 @@ feature(
         w.kept.set('place', await w.agent.must('my_place'))
       })
 
-    outline('A conversation is told its place as its space’s path, Root as Root', AT_EVERY_DEPTH, ({ path, space }) => [
+    outline('A conversation is told its place as its space’s path, Root as Root', { covers: ['UC-AGENT-1'] }, AT_EVERY_DEPTH, ({ path, space }) => [
       tree,
       placed(path),
       then<Kehikot>('it is told it belongs to <space>, in the same words at every depth', (w) => {
@@ -43,7 +43,7 @@ feature(
       }),
     ])
 
-    outline('A conversation in a space is told its parent space', FAMILIES, ({ path, parentSaid }) => [
+    outline('A conversation in a space is told its parent space', { covers: ['UC-AGENT-1'] }, FAMILIES, ({ path, parentSaid }) => [
       tree,
       placed(path),
       then<Kehikot>('it is told its parent is <parent>', (w) => {
@@ -51,7 +51,7 @@ feature(
       }),
     ])
 
-    outline('A conversation in a space is told its sub-spaces', FAMILIES, ({ path, childrenSaid }) => [
+    outline('A conversation in a space is told its sub-spaces', { covers: ['UC-AGENT-1'] }, FAMILIES, ({ path, childrenSaid }) => [
       tree,
       placed(path),
       then<Kehikot>('it is told its sub-spaces are <children>', (w) => {

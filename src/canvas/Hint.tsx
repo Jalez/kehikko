@@ -1,4 +1,5 @@
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactElement, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx'
 
@@ -208,7 +209,9 @@ export function Hint({
    *
    * So the control is drawn alone, always in the same place in the tree — arming a tooltip around it would make it a
    * new element, and a focused button that is made again loses the focus — and the tooltip is drawn beside it only
-   * while it is open: Radix's own, anchored to an empty box laid exactly over the control. The opening and closing
+   * while it is open: Radix's own, anchored to an empty box laid exactly over the control. The box is in the body, not
+   * beside the control: a container on the grid is moved by a transform, and a `fixed` box under one is placed from
+   * the container's corner and not the window's, so every container's tooltips stood off by where it was. The opening and closing
    * Radix's trigger did is done on the control here, the same way: after the delay while the pointer stays (at once
    * when another tooltip has just closed), at once on focus unless the pointer is down or the focus is quiet, closed by
    * a leave, a press, a click, a blur or a scroll, and Escape through Radix's content.
@@ -218,9 +221,12 @@ export function Hint({
       {trigger}
       {shown && at ? (
         <Tooltip disableHoverableContent open onOpenChange={(next) => (next ? show() : close.current())}>
-          <TooltipTrigger asChild>
-            <span aria-hidden style={{ position: 'fixed', left: at.left, top: at.top, width: at.width, height: at.height, pointerEvents: 'none' }} />
-          </TooltipTrigger>
+          {createPortal(
+            <TooltipTrigger asChild>
+              <span aria-hidden style={{ position: 'fixed', left: at.left, top: at.top, width: at.width, height: at.height, pointerEvents: 'none' }} />
+            </TooltipTrigger>,
+            document.body,
+          )}
           <TooltipContent side={side} align={align} className={className} data-word={said?.tone}>
             {said ? said.text : label}
           </TooltipContent>

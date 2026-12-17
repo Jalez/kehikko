@@ -5,9 +5,11 @@
  *
  *   1. storage    — `bun run check:storage`: nothing writes where it must not.
  *   2. behaviour.md — `docs/behaviour.md` made from the scenarios; when that changed it, the run fails (commit it).
- *   3. typecheck  — `tsc --noEmit`.
- *   4. unit       — `bun test`.
- *   5. behaviour  — the behaviour suite (`behaviour/*.behaviour.ts`): a real host per scenario. The screens tier
+ *   3. use-cases  — `docs/use-cases.md` and the scenarios hold each other (`dev/use-cases.ts`).
+ *   4. test-files — no new test file: a new test is a scenario (`dev/test-files.ts`).
+ *   5. typecheck  — `tsc --noEmit`.
+ *   6. unit       — `bun test`.
+ *   7. behaviour  — the behaviour suite (`behaviour/*.behaviour.ts`): a real host per scenario. The screens tier
  *                   skips here; it runs on bee (`--screens`, below).
  *
  * A step that passed on exactly this tree is not run again: its stamp holds a hash of every file git would
@@ -19,7 +21,7 @@
  * `test/quarantine.json` with an owner.
  *
  * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI spreads them over runners
- * (`.github/workflows/test.yml`): `storage,behaviour.md,typecheck,quarantine,behaviour` on one, and the unit step
+ * (`.github/workflows/test.yml`): `storage,behaviour.md,use-cases,test-files,typecheck,quarantine,behaviour` on one, and the unit step
  * cut in shards of equal time on the others, `unit:2/4` being the second of four (`bun test --shard=2/4
  * --timings=test/timings.json`; the timings are refreshed with `bun dev/ci/timings.ts`, see there).
  *
@@ -48,6 +50,8 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
   { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md was out of date and is now regenerated: commit it.' },
+  { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
+  { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
   { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
   { name: 'unit', command: tests(['bun', 'test']) },

@@ -37,7 +37,7 @@ jobs:
 
       # Each runner's part of `bun run verify` (VERIFY_STEPS, dev/verify.ts). The unit suite ran 473 s in one
       # job; it is cut in shards of equal time (test/timings.json), and the checks that do not depend on the
-      # platform (storage, behaviour.md, typecheck, quarantine) run once, on ubuntu.
+      # platform (storage, behaviour.md, use-cases, test-files, typecheck, quarantine) run once, on ubuntu.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +45,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          ubuntu='{"os":"ubuntu-latest","part":"checks","steps":"storage,behaviour.md,typecheck,quarantine,behaviour"}'
+          ubuntu='{"os":"ubuntu-latest","part":"checks","steps":"storage,behaviour.md,use-cases,test-files,typecheck,quarantine,behaviour"}'
           for i in 1 2 3 4; do ubuntu="$ubuntu,{\"os\":\"ubuntu-latest\",\"part\":\"unit $i/4\",\"steps\":\"unit:$i/4\"}"; done
           macos='{"os":"macos-latest","part":"unit 1/2","steps":"unit:1/2,behaviour"},{"os":"macos-latest","part":"unit 2/2","steps":"unit:2/2"}'
           both="[$ubuntu,$macos]"
@@ -120,6 +120,7 @@ jobs:
         env:
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
           VERIFY_STEPS: ${{ matrix.steps }}
+          RATCHET_BASE: origin/${{ github.base_ref || github.ref_name }}
           QUARANTINE_BASE: ${{ github.event_name == 'pull_request' && format('{0}/quarantine-base.json', runner.temp) || '' }}
 
       # A test that passed only on a retry gets an issue with its history.

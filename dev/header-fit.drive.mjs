@@ -24,7 +24,8 @@
  *     Pin button whole and overlapping nothing, "Pinned" a word only at 900 and wider, every control
  *     inside the bar, Updates, Settings, Help, tools and modules in one "⋯" under 480 with the Inbox
  *     beside it, the "⋯" worked by keyboard at 320, and pinning, listing and unpinning from the menu at 400;
- *   - and folded, the header at least 24 pixels tall on this 700-pixel window (`foldedRowsAt`).
+ *   - and folded, the header at least 24 pixels tall on this 700-pixel window (`foldedRowsAt`);
+ *   - and the tooltip of the fold button stands beside the button, in every container on the canvas.
  *
  *     node dev/header-fit.drive.mjs            # BROWSERS=webkit to pick one
  *
@@ -337,6 +338,36 @@ async function driveBar(page, kind, scheme) {
   await page.setViewportSize({ width: 1400, height: 700 })
 }
 
+/**
+ * The fold button's tooltip in each container: beside the button, wherever on the canvas its container is. It is
+ * anchored to a box of its own, which stood off by the container's place (gh#1018): 16 pixels is the gap and the arrow.
+ */
+async function driveTooltips(page, kind, scheme) {
+  const ids = await page.evaluate(() => [...document.querySelectorAll('[data-module]')].filter((one) => one.querySelector('header.container-grip [data-tour="fold"]')).map((one) => one.dataset.module))
+  if (ids.length < 2) failures.push(`${kind} ${scheme} tooltips: ${ids.length} container(s), too few to say where a tooltip stands`)
+  for (const id of ids) {
+    const run = `${kind} ${scheme} tooltip ${id}`
+    try {
+      await page.mouse.move(5, 5)
+      await page.waitForFunction(() => !document.querySelector('[data-slot="tooltip-content"]'), null, { timeout: 6000 })
+      await page.locator(`[data-module="${id}"] header.container-grip [data-tour="fold"]`).hover()
+      await page.locator('[data-slot="tooltip-content"]').waitFor({ timeout: 6000 })
+      await page.waitForTimeout(300)
+      const off = await page.evaluate((id) => {
+        const a = document.querySelector(`[data-module="${id}"] header.container-grip [data-tour="fold"]`).getBoundingClientRect()
+        const b = document.querySelector('[data-slot="tooltip-content"]').getBoundingClientRect()
+        return Math.round(Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom))
+      }, id)
+      if (off > 16) throw new Error(`the fold button's tooltip is ${off}px from it`)
+      say(`ok   ${run}: ${off}px from its button`)
+    } catch (error) {
+      failures.push(`${run}: ${error.message}`)
+      say(`FAIL ${run}: ${error.message}`)
+    }
+  }
+  await page.mouse.move(5, 5)
+}
+
 /** A clip of the container's header and what opens below it, for a screenshot of a tooltip or a menu. */
 async function clipAround(page, id, below = 90) {
   const box = await page.locator(`[data-module="${id}"] header.container-grip`).boundingBox()
@@ -367,6 +398,7 @@ async function drive(kind, browserType) {
     await drawnIn(page, scheme)
     /* The module declares its footer once it has been greeted: measured after that, never before. */
     await page.waitForSelector(`[data-module="${MODULE}"] [role="toolbar"][data-footer-mode]`, { timeout: 30000 })
+    await driveTooltips(page, kind, scheme)
     for (const folded of [false, true]) {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
       if ((await fold.getAttribute('aria-expanded')) === (folded ? 'true' : 'false')) await fold.click()
