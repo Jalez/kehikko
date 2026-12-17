@@ -252,12 +252,20 @@ export function ensureUninstalled(db: Database): void {
   `)
 }
 
-/** The modules uninstalled here and not registered again, newest first. */
-export function uninstalledModules(db: Database, registered: ReadonlySet<string>): { id: string; name: string; at: number }[] {
+/**
+ * The modules uninstalled here and not registered again, newest first.
+ *
+ * `registered` is what the registry held at `readAt`. A module in it that was uninstalled before then has been
+ * registered again, and its record goes. One uninstalled since was still there when the registry was read: a sweep
+ * that was already asking every module when the person pressed Uninstall ends after it, and took out the record
+ * just made, so the container never said "Module removed" and a start could register the module again.
+ */
+export function uninstalledModules(db: Database, registered: ReadonlySet<string>, readAt: number): { id: string; name: string; at: number }[] {
   ensureUninstalled(db)
   const rows = db.query<{ id: string; name: string; at: number }, []>('select id, name, at from uninstalled_modules order by at desc').all()
-  for (const row of rows) if (registered.has(row.id)) db.query('delete from uninstalled_modules where id = ?').run(row.id)
-  return rows.filter((row) => !registered.has(row.id))
+  const again = (row: { id: string; at: number }) => registered.has(row.id) && row.at < readAt
+  for (const row of rows) if (again(row)) db.query('delete from uninstalled_modules where id = ?').run(row.id)
+  return rows.filter((row) => !again(row))
 }
 
 function recordUninstalled(db: Database, id: string, name: string, at: number): void {

@@ -324,7 +324,7 @@ describe('the host’s wiring', () => {
   test('every way a holder is in hand, and the host’s own states of it', () => {
     expect(wiring.indexOf('new RestartHold({')).toBeGreaterThan(-1)
     const block = between('new RestartHold({', 'bootAt: restartEnv.bootAt', wiring)
-    for (const part of ['moduleInFlight(id)', 'working.has(id)', 'jobSteps.get(id)?.ended === false', 'stoppedByPerson.has(id) || failures.has(id)', 'uninstalledModules(db, new Set())', 'HOLD_LOOK_MS']) expect(block).toContain(part)
+    for (const part of ['moduleInFlight(id)', 'working.has(id)', 'jobSteps.get(id)?.ended === false', 'stoppedByPerson.has(id) || failures.has(id)', 'uninstalledModules(db, new Set(), 0)', 'HOLD_LOOK_MS']) expect(block).toContain(part)
   })
   test('a holder is needed while it holds, so the host does not stop it for being idle', () => {
     expect(wiring.indexOf('function wantedNow(')).toBeGreaterThan(-1)

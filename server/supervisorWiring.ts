@@ -165,7 +165,7 @@ export function supervisorWiring(deps: SupervisorWiringDeps) {
     look: holderLook({
       inHand: (id) => moduleInFlight(id) || working.has(id) || jobSteps.get(id)?.ended === false,
       stopped: (id) => stoppedByPerson.has(id) || failures.has(id),
-      uninstalled: (id) => /* None said to be registered: what is, is the sweep's to forget. */ uninstalledModules(db, new Set()).some((one) => one.id === id),
+      uninstalled: (id) => /* None said to be registered: what is, is the sweep's to forget. */ uninstalledModules(db, new Set(), 0).some((one) => one.id === id),
       registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
       look: (registration) => look(registration, fetch, HOLD_LOOK_MS),
     }),

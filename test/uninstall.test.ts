@@ -164,10 +164,21 @@ describe('Uninstall removes everything Kehikot put on this computer for a module
   test('its containers stay, and are said to be a module removed (with its name) until it is registered again', async () => {
     await uninstallDesk(deps).uninstall(GONE)
     expect(listCanvases(db).find((one) => one.id === canvas)!.placements.map((p) => p.i).sort()).toEqual([GONE, 'kehikot.kept', 'kehikot.mine'])
-    expect(uninstalledModules(db, new Set(['kehikot.kept', 'kehikot.mine']))).toEqual([{ id: GONE, name: 'Gone', at: expect.any(Number) }])
+    expect(uninstalledModules(db, new Set(['kehikot.kept', 'kehikot.mine']), Date.now())).toEqual([{ id: GONE, name: 'Gone', at: expect.any(Number) }])
     /* Reinstalled: no longer "removed". */
-    expect(uninstalledModules(db, new Set([GONE]))).toEqual([])
-    expect(uninstalledModules(db, new Set())).toEqual([])
+    const later = Date.now() + 1
+    expect(uninstalledModules(db, new Set([GONE]), later)).toEqual([])
+    expect(uninstalledModules(db, new Set(), later)).toEqual([])
+  })
+
+  test('a sweep that read the registry before the uninstall, and ends after it, does not take the record out', async () => {
+    const readAt = Date.now()
+    const held = new Set([GONE, 'kehikot.kept'])
+    await uninstallDesk(deps).uninstall(GONE)
+    const removed = [{ id: GONE, name: 'Gone', at: expect.any(Number) }]
+    expect(uninstalledModules(db, held, readAt)).toEqual(removed)
+    /* And the sweep after it still says so. */
+    expect(uninstalledModules(db, new Set(['kehikot.kept']), Date.now())).toEqual(removed)
   })
 
   test('the person’s checkout is never touched: unregistered, and said to be theirs to keep or remove', async () => {

@@ -97,6 +97,8 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
   /* Read at the sweep: the cache is made after the sweep that reads through it (`server.ts`). */
   const manifests = deps.manifests
   const swept = ++count.sweeps
+  /* Before the registry is read: what was uninstalled after this is not registered again (`uninstalledModules`). */
+  const readAt = Date.now()
   const found = await readRegistrations()
   startup.mark('registry read')
   /* From each module's kept manifest when it is fresh: see `manifests.ts`. `kept`: whatever is
@@ -283,7 +285,7 @@ async function survey(deps: SurveyDeps, count: { sweeps: number }, kept: boolean
     scanned: found.unreadable !== true,
     /* The modules uninstalled on this computer and not registered again: their containers say
        "Module removed" with Reinstall (`uninstall.ts`). */
-    removed: uninstalledModules(db, new Set(found.registrations.map((r) => r.id))),
+    removed: uninstalledModules(db, new Set(found.registrations.map((r) => r.id)), readAt),
     protocol: PROTOCOL,
   }
 }
