@@ -39,6 +39,31 @@ const rootSkillSteps = [
   }),
 ]
 
+const callerSteps = [
+  given<Kehikot>('a conversation that the agent module Alpha placed in the project', async (w) => {
+    await w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_TRAFFIC: w.host.api })
+    await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
+  }),
+  and<Kehikot>('a module installed a moment ago, that shows who calls whom', async (w) => {
+    /* Kehikot knows Alpha by now, and so does not look for the newer one by itself (`server/modules/newcomers.ts`). */
+    await w.host.calls('kehikot.alpha', 'kehikot.alpha')
+    await w.host.addModule('kehikot.watcher', 'Watcher', { STANDIN_TRAFFIC: w.host.api })
+    await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+  }),
+  when<Kehikot>('the conversation uses that module’s tools', (w) => w.agent.usesModule('kehikot.watcher', KEY)),
+  then<Kehikot>('the call is said to be from Alpha’s conversation', async (w) => {
+    const [call] = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+    expect(call?.caller).toMatchObject({ kind: 'session' })
+    expect(call?.caller?.name).toContain('session')
+  }),
+  when<Kehikot>('someone uses them with a key Kehikot never gave', (w) => w.agent.usesModule('kehikot.watcher', KEY.replaceAll('1', '2'))),
+  then<Kehikot>('that call is said to be from no conversation', async (w) => {
+    const calls = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.caller?.kind).not.toBe('session')
+  }),
+]
+
 feature(
   'Agents and modules',
   {
@@ -71,25 +96,7 @@ feature(
       }),
     ])
 
-    scenario('Kehikot knows which conversation used a module’s tools', { covers: ['UC-AGENT-1'] }, [
-      given<Kehikot>('a conversation that the agent module Alpha placed in the project', async (w) => {
-        await w.host.addModule('kehikot.alpha', 'Alpha')
-        await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
-      }),
-      and<Kehikot>('a module that shows who calls whom', (w) => w.host.addModule('kehikot.watcher', 'Watcher', { STANDIN_TRAFFIC: w.host.api })),
-      when<Kehikot>('the conversation uses that module’s tools', (w) => w.agent.usesModule('kehikot.watcher', KEY)),
-      then<Kehikot>('the call is said to be from Alpha’s conversation', async (w) => {
-        const [call] = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
-        expect(call?.caller).toMatchObject({ kind: 'session' })
-        expect(call?.caller?.name).toContain('session')
-      }),
-      when<Kehikot>('someone uses them with a key Kehikot never gave', (w) => w.agent.usesModule('kehikot.watcher', KEY.replaceAll('1', '2'))),
-      then<Kehikot>('that call is said to be from no conversation', async (w) => {
-        const calls = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
-        expect(calls).toHaveLength(2)
-        expect(calls[1]?.caller?.kind).not.toBe('session')
-      }),
-    ])
+    scenario('Kehikot knows which conversation used a module’s tools', { covers: ['UC-AGENT-1'] }, callerSteps)
 
     scenario('Adopting is a skill any agent conversation can use', { covers: ['UC-AGENT-3'] }, [
       when<Kehikot>('an agent module installs Kehikot’s adopt skill', async (w) => {

@@ -3,6 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { AGAIN_MS, newcomers } from '../server/modules/newcomers.ts'
 import { moved, watchRegistry } from '../server/modules/registryWatch.ts'
 
 describe('a registration that changed on disk (moved)', () => {
@@ -64,5 +65,43 @@ describe('the registry directory is watched (watchRegistry)', () => {
   test('a directory that is not there is not an error', () => {
     close = watchRegistry(join(tmpdir(), 'kehikot-no-such-registry-dir-x'), () => {})
     expect(typeof close).toBe('function')
+  })
+})
+
+describe('a module that asks before the next sweep (newcomers)', () => {
+  const host = (disk: string[], swept: string[]) => {
+    const did = { looks: 0, sweeps: 0 }
+    const clock = { at: 0 }
+    const known = newcomers({
+      has: (id) => swept.includes(id),
+      onDisk: async (id) => ((did.looks += 1), disk.includes(id)),
+      sweep: async () => ((did.sweeps += 1), void swept.splice(0, swept.length, ...disk)),
+      now: () => clock.at,
+    })
+    return { known, did, clock, disk }
+  }
+
+  test('one the last sweep read is known, with no look at the disk', async () => {
+    const { known, did } = host(['kehikot.a'], ['kehikot.a'])
+    expect(await known('kehikot.a')).toBe(true)
+    expect(did).toEqual({ looks: 0, sweeps: 0 })
+  })
+
+  test('one registered since is swept for, once', async () => {
+    const { known, did } = host(['kehikot.a', 'kehikot.b'], ['kehikot.a'])
+    expect(await known('kehikot.b')).toBe(true)
+    expect(await known('kehikot.b')).toBe(true)
+    expect(did).toEqual({ looks: 1, sweeps: 1 })
+  })
+
+  test('one registered nowhere is refused with no sweep, and looked for again only after a while', async () => {
+    const { known, did, clock, disk } = host(['kehikot.a'], ['kehikot.a'])
+    expect(await known('kehikot.b')).toBe(false)
+    expect(await known('kehikot.b')).toBe(false)
+    expect(did).toEqual({ looks: 1, sweeps: 0 })
+    disk.push('kehikot.b')
+    clock.at = AGAIN_MS
+    expect(await known('kehikot.b')).toBe(true)
+    expect(did).toEqual({ looks: 2, sweeps: 1 })
   })
 })

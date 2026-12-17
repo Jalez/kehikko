@@ -30,7 +30,7 @@ Feature: Agents and modules
   @UC-AGENT-1
   Scenario: Kehikot knows which conversation used a module’s tools
     Given a conversation that the agent module Alpha placed in the project
-    And a module that shows who calls whom
+    And a module installed a moment ago, that shows who calls whom
     When the conversation uses that module’s tools
     Then the call is said to be from Alpha’s conversation
     When someone uses them with a key Kehikot never gave
