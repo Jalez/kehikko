@@ -39,6 +39,34 @@ const whatOf = (argv: readonly string[]): string => {
   return /n\d+: /.test(query) ? 'named items' : 'listings'
 }
 
+type Run = (argv: string[], options?: { cwd?: string }) => Promise<Ran>
+
+/** The host's own requests, answered by the fixture as `gh api -i` is. */
+const peeksOver = (run: Run, now: () => number): Peeks =>
+  new Peeks({
+    token: async () => 'token',
+    now,
+    fetch: async (url, init) => {
+      const etag = new Headers(init?.headers).get('if-none-match')
+      const ran = await run(['gh', 'api', '-i', String(url).replace('https://api.github.com/', ''), ...(etag ? ['-H', `If-None-Match: ${etag}`] : [])])
+      const [head = '', body = ''] = ran.out.split('\r\n\r\n')
+      const status = Number(/^HTTP\/\S+ (\d+)/.exec(head)?.[1] ?? 500)
+      return new Response(status === 304 ? null : body, { status, headers: { etag: /^etag: (.+)$/im.exec(head)?.[1]?.trim() ?? '' } })
+    },
+  })
+
+/** As it is when the hour starts: each project read once, so what is held is held, and two watches open. */
+async function before(trackers: Trackers, projects: readonly { root: string }[], db: Database): Promise<void> {
+  for (const { root } of projects) {
+    const gone = Array.from({ length: GONE }, (_, at) => `gh#${9000 + at}`)
+    trackers.get(root, { refs: gone }, 'summary', { by: 'agent', own: await trackers.own(root) })
+    await trackers.refresh(root, { space: [] }, 'schedule')
+  }
+  for (const ref of ['gh#595', 'gh#590']) {
+    db.query('insert into ref_watches (id, project, module, session, ref, at, until) values (?, 1, ?, ?, ?, ?, ?)').run(ref, 'm', 's', ref, START, START + 3 * 60 * MIN)
+  }
+}
+
 export async function githubHour(): Promise<Spent> {
   let clock = START
   const spent: Spent = { points: 0, rest: 0, byWhat: {} }
@@ -67,18 +95,7 @@ export async function githubHour(): Promise<Spent> {
     }
     const landings: Promise<unknown>[] = []
     const leftBehind = ['feat/one', 'feat/two', 'feat/three']
-    /* The host's own requests, answered by the fixture as `gh api -i` is. */
-    const peeks = new Peeks({
-      token: async () => 'token',
-      now: () => clock,
-      fetch: async (url, init) => {
-        const etag = new Headers(init?.headers).get('if-none-match')
-        const ran = await run(['gh', 'api', '-i', String(url).replace('https://api.github.com/', ''), ...(etag ? ['-H', `If-None-Match: ${etag}`] : [])])
-        const [head = '', body = ''] = ran.out.split('\r\n\r\n')
-        const status = Number(/^HTTP\/\S+ (\d+)/.exec(head)?.[1] ?? 500)
-        return new Response(status === 304 ? null : body, { status, headers: { etag: /^etag: (.+)$/im.exec(head)?.[1]?.trim() ?? '' } })
-      },
-    })
+    const peeks = peeksOver(run, () => clock)
     const trackers: Trackers = new Trackers({
       run,
       peeks,
@@ -101,15 +118,7 @@ export async function githubHour(): Promise<Spent> {
       say: () => {},
       now: () => clock,
     })
-    /* Each project read once, as it is when the hour starts: what is held is held. */
-    for (const one of projects) {
-      const gone = Array.from({ length: GONE }, (_, at) => `gh#${9000 + at}`)
-      trackers.get(one.root, { refs: gone }, 'summary', { by: 'agent', own: await trackers.own(one.root) })
-      await trackers.refresh(one.root, { space: [] }, 'schedule')
-    }
-    for (const ref of ['gh#595', 'gh#590']) {
-      db.query('insert into ref_watches (id, project, module, session, ref, at, until) values (?, 1, ?, ?, ?, ?, ?)').run(ref, 'm', 's', ref, START, START + 3 * 60 * MIN)
-    }
+    await before(trackers, projects, db)
     counting = true
     for (let minute = 1; minute <= 60; minute += 1) {
       clock = START + minute * MIN

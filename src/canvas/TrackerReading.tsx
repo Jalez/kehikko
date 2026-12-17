@@ -90,18 +90,13 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   const listing = tracker.listing ?? null
 
   const { failed, wholeAt, said, empty, broken, label, short, room, since, tooltip } = stripWords(tracker, now)
-  const kind = trackerKind(listing ? listing.sources : tracker.sources)
+  const kind = trackerKind((listing ?? tracker).sources)
   const settings = empty ? SETTINGS_TARGETS.trackerAdd : SETTINGS_TARGETS.trackerSources
-  const lines: Line[] = listing
-    ? listing.sources.map((s) => ({ key: `${s.tracker}|${s.host}|${s.repo}`, name: sourceName(s), kind: s.tracker, error: s.off ? null : (s.error ?? null), said: statusSaid(s, now), off: s.off === true }))
-    : tracker.sources.map((s) => ({
-        key: `${s.tracker}|${s.host}|${s.repo}`,
-        name: sourceName(s),
-        kind: s.tracker,
-        error: s.error ?? null,
-        said: s.at ? ago(Date.parse(s.at), now) : 'not read yet',
-        off: false,
-      }))
+  const lines = (listing ?? tracker).sources.map((s): Line => {
+    const off = 'off' in s && s.off === true
+    const said = 'remote' in s ? statusSaid(s, now) : s.at ? ago(Date.parse(s.at), now) : 'not read yet'
+    return { key: `${s.tracker}|${s.host}|${s.repo}`, name: sourceName(s), kind: s.tracker, error: off ? null : (s.error ?? null), said, off }
+  })
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
