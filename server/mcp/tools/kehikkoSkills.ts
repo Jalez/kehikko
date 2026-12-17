@@ -2,6 +2,7 @@ import { isSkillName } from 'kehikot-module-protocol'
 
 import { kehikkoSkillsText, listKehikkoSkills } from '../../projects/kehikkoSkills.ts'
 import { projectById } from '../../projects/projects.ts'
+import { atRoot, ROOT_SKILL, ROOT_SKILL_LINE, ROOT_SKILL_SAID } from '../../projects/rootSkill.ts'
 import { KEHIKKO_PROPERTY } from '../params.ts'
 import { kehikkoTool } from '../tool.ts'
 
@@ -25,11 +26,16 @@ export const kehikkoSkills = kehikkoTool({
       required: [],
     },
   },
-  run({ door, canvas }, args) {
+  run({ door, canvas, placed }, args) {
     if (args.name !== undefined && (typeof args.name !== 'string' || !isSkillName(args.name))) {
       return { text: 'name is one skill’s name, as the list prints it (lowercase words joined by dashes), or left out.', failed: true }
     }
     const project = canvas.project === null ? null : projectById(door.db, canvas.project)
-    return kehikkoSkillsText(canvas, listKehikkoSkills(project?.path ?? null, canvas.key), args.name as string | undefined)
+    const skills = listKehikkoSkills(project?.path ?? null, canvas.key)
+    /* Kehikot's own Root skill (`rootSkill.ts`): read by name anywhere, listed at Root. The person's by that name stands in for it. */
+    const own = !skills.some((one) => one.name === ROOT_SKILL.name)
+    if (own && args.name === ROOT_SKILL.name) return { text: ROOT_SKILL_SAID, failed: false }
+    const said = kehikkoSkillsText(canvas, skills, args.name as string | undefined)
+    return own && args.name === undefined && atRoot(placed()?.here) ? { ...said, text: `${said.text}\n${ROOT_SKILL_LINE}` } : said
   },
 })

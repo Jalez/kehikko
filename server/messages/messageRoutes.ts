@@ -25,6 +25,7 @@ import { sessionIdOf } from './agentMessages.ts'
 import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
+import { toolsAnswer } from './toolReports.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -397,6 +398,7 @@ export function messageDesk(given: MessageDeps) {
     if (method === 'messages.notify') return notify(module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
+    if (method === 'sessions.tools') return toolsAnswer(deps.db, module, params)
     if (method === 'messages.peek') return peekAnswer((token, limit) => serverAnswer(module, 'messages.read', { token, limit }, root, into), params)
     if (method === 'messages.send') {
       const asked = messageSendParams.safeParse(params ?? {})

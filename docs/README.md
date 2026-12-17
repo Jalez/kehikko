@@ -728,6 +728,12 @@ protocol's notes say it to every conversation, `my_place` lists the sub-spaces
 with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 (`$kehikko-spaces-work` where an agent spells skills with `$`) says how.
 
+A conversation at Root also gets the `kehikko-root` skill (#938): it orchestrates
+and the spaces do the work. Kehikot hands it with the kehikko's skills, at a start
+and again after a compaction or a clear, to conversations at Root only, so no
+other one pays for it. To use your own rules instead, add a skill named
+`kehikko-root` to the kehikko; to add to it, give the kehikko any other skill.
+
 Sub-space-driven work (#579): a space's own conversation plans, splits, hands
 out, reviews and integrates; the work goes to its sub-spaces. `my_place` and the
 door's instructions say that rule in one sentence (`SUB_SPACE_DRIVEN`) and point

@@ -744,6 +744,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'notices.end': () => nothingToShow('notices.end', { outcome: 'declined', why: NOTICES_FROM_A_PAGE }),
   'notices.read': () => notMineToSay(NOTICES_FROM_A_PAGE),
   'tasks.report': () => notMineToSay(TASKS_FROM_A_PAGE),
+  'sessions.tools': () => notMineToSay('When a session last made a tool call is said by its agent module’s server (toolReporter).'),
   /* Protocol 2.110.0: answered by `/host/server-ask` (`serverAsk.ts`), for a restart this host asked a work queue to hold. */
   'restart.release': () => notMineToSay(RESTART_FROM_A_PAGE),
   /* Protocol 2.81.0: who provides a service here, with each descriptor. */

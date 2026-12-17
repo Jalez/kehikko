@@ -7,8 +7,8 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-35 behaviours, 75 tests. `bun run verify` runs them (with the type check, the unit tests and the
-storage check) and keeps this file up to date.
+`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to
+date.
 
 ## Agents and modules
 
@@ -33,6 +33,16 @@ Feature: Agents and modules
     Then the skill says how to read what no space holds and how to place each item
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
+
+  @UC-AGENT-3
+  Scenario: A conversation at Root gets the orchestrator’s skill by itself, and one in a space does not
+    Given the project has a space Auth, and the agent module Alpha
+    When Alpha starts a conversation at Root, and one in Auth
+    Then the one at Root is handed the skill, which says the spaces do the work
+    And the one in Auth is not
+    When the context of the one at Root is cleared, and Alpha asks again what it should know
+    Then it is handed the skill again
+    And it can read the skill at the door too
 
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
@@ -87,6 +97,60 @@ Feature: A space’s sub-spaces are an ordered chain to done
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## My app’s errors reach the space I chose
+
+`behaviour/connector.behaviour.ts` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+Feature: My app’s errors reach the space I chose
+  One conversation connects an app of mine: the connector skill adds a small sender to it, and a route in Kehikot says where each kind goes. The app never says where, and never shows its key.
+
+  @UC-APP-1
+  Scenario Outline: An agent connects my app, and an error it meets is in the Inbox of the space I chose
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, written in <language>, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And somebody meets an error in my app
+    Then my app answers them as it did before
+    And the error is news in the Inbox of Auth, without what was in the address after its “?”
+    And the agent was never shown my app’s key
+
+    Examples:
+      | language |
+      | Bun      |
+      | Python   |
+
+  @UC-APP-1
+  Scenario Outline: Trying the connection out is quiet, and lands where the real errors will
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, written in <language>, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And the agent tries it out
+    Then the try is in the Inbox of Auth, and does not need me
+
+    Examples:
+      | language |
+      | Bun      |
+      | Python   |
+
+  @UC-APP-1
+  Scenario: An error in my app’s page, and one in a frame inside it, arrive through my app’s own server
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app, with a page, is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    And its page meets an error, and so does a game in a frame on it
+    Then both are in the Inbox of Auth
+
+  @UC-APP-1
+  Scenario: My app works as before while Kehikot is closed
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And my app is in the project
+    When an agent follows the connector skill, and sends its errors to the Inbox of Auth
+    When I close Kehikot, and somebody meets an error in my app
+    Then my app answers them as it did before
+    And it is still running, and answers the next one
 ```
 
 ## Deleting a space can be undone
