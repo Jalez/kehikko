@@ -677,9 +677,9 @@
   → when it stops. Never: pinned containers, only releases needing a newer
   Kehikot (`needsNewer`), a checkout somebody edits, a copy following `main`,
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
-  No bundle yet, or a module that could not be stopped, is a WAIT (`waits`), not
-  an update: `updated` holds only what happened, once per module and version. The
-  bundle is asked for every `BUNDLE_ASK_EVERY_MS` at most; a press asks at once.
+  No bundle yet, or a module that could not be stopped, is a WAIT (`waits`):
+  `updated` holds only what happened, once per module and version. The bundle is
+  asked for now and then (`missingBundles.ts`, kept on disk); a press asks at once.
   A major jump is applied and marked (`major`), never asked.
 - At host start, with the switch on, the first sweep reads every installed
   copy's own tags (`BootWindow.firstLook` in `server/supervisor/boot.ts`; no network) and puts waiting releases in
@@ -890,17 +890,14 @@
   releases (see "Modules run from their releases"). An entry's `protocol`
   applies to every release of it; each release's own `package.json` pin too.
 - Ready-built bundles (`server/modules/moduleBundles.ts`, format in the protocol's
-  `docs/bundles.md`): when a release carries `<id>-<version>.tar.gz` and its
-  `.sha256`, install and update download it (HTTPS, the list entry's GitHub
-  repository only, sha256 and every entry checked before a byte is written)
-  instead of cloning, installing and building. The running version stays at
-  `installed/<id>/` (agent modules write that path into the person's config,
-  so it is never versioned); the one before is `installed/.previous/<id>/` for
-  rollback, a download in progress `installed/.incoming/`. An update stages
-  while the old version runs and swaps at the restart; one that does not
-  answer is rolled back (`rollBack`, `bringUp` in `server/supervisor/restarts.ts`). A git
-  copy moves to a bundle at its next update and its checkout is removed once
-  the bundle answers. A release with no bundle keeps the git path.
+  `docs/bundles.md`): a release's `<id>-<version>.tar.gz` and `.sha256` are
+  downloaded (HTTPS, the list entry's GitHub repository only, checked before a
+  byte is written). A private repository's: with `gh`'s login (`privateReleases.ts`),
+  read per use, for `api.github.com` only, never kept or logged. The running version
+  stays at `installed/<id>/` (agent modules write that path into the person's
+  config), the one before at `installed/.previous/<id>/`. An update stages while
+  the old version runs and swaps at the restart; one that does not answer is
+  rolled back. With no bundle: the git path.
 - A registered module not on the list can be proposed for it
   (`server/modules/proposals.ts`), which files an issue here through the person's `gh`.
 
