@@ -48,9 +48,9 @@ export function SignalRun({ item, rows, word, form }: { item: RunItem; rows: Pre
       {...modal}
       data-signal-form={form}
       /* A ceiling within the room `SIGNAL_ROOM` keeps for it (`roomFor`), so the name keeps its letters. */
-      className={`pointer-events-auto aria-disabled:hover:bg-transparent text-foreground bg-accent/60 hover:bg-accent mr-1 flex h-6 w-auto min-w-0 shrink-0 cursor-default items-center gap-1 rounded px-1.5 ${
+      className={`pointer-events-auto aria-disabled:hover:bg-transparent bg-accent/60 hover:bg-accent mr-1 flex h-6 w-auto min-w-0 shrink-0 cursor-default items-center gap-1 rounded px-1.5 ${
         form === 'words' ? 'max-w-[8rem]' : 'max-w-[5rem]'
-      } ${KEYBOARD_RING} ${item.disabled !== null ? 'opacity-50' : ''}`}
+      } ${KEYBOARD_RING} ${item.disabled !== null ? 'text-muted-foreground' : 'text-foreground'}`}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={() => {
         if (inert) return
@@ -69,4 +69,10 @@ export function SignalRun({ item, rows, word, form }: { item: RunItem; rows: Pre
       </span>
     </IconButton>
   )
+}
+
+/** The signal of a header's layout, drawn, or nothing when the module declares none; what was said about its press beside it. */
+export function SignalSlot({ signal, form, rows, said }: { signal: RunItem | null; form: SignalForm; rows: Pressable; said: Said | null }) {
+  if (!signal) return null
+  return <SignalRun item={signal} rows={rows} word={said?.item === signal.id ? said : null} form={form} />
 }
