@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
  */
 
 const inChild = process.env.STEP_PROGRESS_DOM === '1'
-const TESTS = 8
+const TESTS = 9
 
 if (!inChild) {
   test('install and update progress, rendered in a process of its own', () => {
@@ -109,6 +109,28 @@ describe('one job', () => {
     const bar = host.querySelector('[role="progressbar"]')!
     expect(bar.getAttribute('data-state')).toBe('indeterminate')
     expect(bar.hasAttribute('aria-valuenow')).toBe(false)
+  })
+
+  test.if(inChild)('a new reading moves the same bar: it is not drawn again, so a sliding one is not restarted', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    unmount = () => root.unmount()
+    const draw = (over: Partial<JobSaid>) => act(async () => root.render(React.createElement(View.StepProgress, { job: job(over) })))
+    await draw({ kind: 'update', step: 'cloning', stepMs: 1_000, totalMs: 1_000 })
+    const sliding = host.querySelector('[data-slot="progress-indicator"]')!
+    expect(sliding.className).toContain('progress-indeterminate')
+    /* A second reading, a second later: the same element, still sliding — its animation goes on where it was. */
+    await draw({ kind: 'update', step: 'cloning', stepMs: 2_000, totalMs: 2_000 })
+    expect(host.querySelector('[data-slot="progress-indicator"]')).toBe(sliding)
+    expect(sliding.className).toContain('progress-indeterminate')
+    /* Filling, reading after reading: the same element again, moved by its transform. */
+    await draw({ kind: 'install', step: 'cloning', fraction: 0.2, stepMs: 3_000 })
+    const filling = host.querySelector('[data-slot="progress-indicator"]')!
+    await draw({ kind: 'install', step: 'cloning', fraction: 0.6, stepMs: 4_000 })
+    expect(host.querySelector('[data-slot="progress-indicator"]')).toBe(filling)
+    expect(filling).toBe(sliding)
+    expect((filling as HTMLElement).style.transform).toBe('translateX(-73%)')
   })
 
   test.if(inChild)('a fraction fills the bar', async () => {

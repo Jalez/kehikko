@@ -301,3 +301,77 @@ describe('overall progress across steps', () => {
     expect(gitBytes('Counting objects: 10% (1/10)')).toBeNull()
   })
 })
+
+describe('the bar never moves back', () => {
+  /* The page reads `/host/steps` every second and draws `barValue`; here every 250 ms, from the server's own job. */
+  function run(kind: 'install' | 'update', script: (job: ReturnType<JobSteps['begin']>, at: (ms: number) => void) => void) {
+    let now = 0
+    const steps = new JobSteps({ now: () => now })
+    const job = steps.begin('kehikot.notes', 'Notes', kind)
+    const bars: Array<{ ms: number; step: string; bar: number | null }> = []
+    const at = (ms: number) => {
+      for (; now < ms; now += 250) {
+        const said = steps.said()['kehikot.notes']!
+        bars.push({ ms: now, step: said.step, bar: barValue(said) })
+      }
+    }
+    script(job, at)
+    return bars
+  }
+  const backwards = (bars: Array<{ ms: number; step: string; bar: number | null }>) =>
+    bars.flatMap((one, i) => {
+      const before = bars.slice(0, i).filter((two) => two.bar !== null).at(-1)
+      if (!before) return []
+      if (one.bar === null) return [`${one.ms} ms ${one.step}: ${before.bar} → sliding`]
+      return one.bar < before.bar! ? [`${one.ms} ms ${one.step}: ${before.bar} → ${one.bar}`] : []
+    })
+
+  test('a clone whose first progress line comes late, as git holds it back', () => {
+    const output = (job: ReturnType<JobSteps['begin']>, text: string) => job.watch(gitFraction).output!(text)
+    const bars = run('install', (job, at) => {
+      job.to('cloning')
+      at(2_500)
+      output(job, 'remote: Enumerating objects: 40% (40/100)\r')
+      at(2_750)
+      output(job, 'Receiving objects:  20% (20/100), 1.0 MiB | 2.0 MiB/s\r')
+      at(3_500)
+      output(job, 'Receiving objects: 100% (100/100), done.\nResolving deltas: 100% (10/10), done.\n')
+      at(4_000)
+      job.to('checkout')
+      at(4_500)
+      job.to('installing')
+      at(6_000)
+      job.to('building')
+      at(7_000)
+      job.to('starting')
+      at(7_500)
+      job.to('waiting')
+      at(8_000)
+      job.done()
+      at(8_500)
+    })
+    expect(backwards(bars)).toEqual([])
+  })
+
+  test('a ready-built bundle, installed and updated: its bytes come after a moment', () => {
+    for (const kind of ['install', 'update'] as const) {
+      const bars = run(kind, (job, at) => {
+        job.bundled()
+        job.say('cloning', 'v1.2.0')
+        at(1_500)
+        job.received(100_000, 1_000_000)
+        at(2_000)
+        job.received(1_000_000, 1_000_000)
+        job.say('unpacking', 'v1.2.0')
+        at(2_500)
+        job.say('starting')
+        at(3_000)
+        job.say('waiting')
+        at(3_500)
+        job.done()
+        at(4_000)
+      })
+      expect({ kind, backwards: backwards(bars) }).toEqual({ kind, backwards: [] })
+    }
+  })
+})

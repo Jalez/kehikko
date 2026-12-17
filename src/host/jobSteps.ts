@@ -103,12 +103,21 @@ export function stepCounter(job: Pick<JobSaid, 'kind' | 'step' | 'bundle'>): { a
   return index < 0 ? null : { at: index + 1, of: sequence.length }
 }
 
+/** The steps that measure how far they have got (git's progress, a download's bytes): their bar is never guessed. */
+const MEASURED: ReadonlySet<StepName> = new Set(['fetching', 'cloning'])
+
 /**
  * How far the whole job has got, 0..1, across its steps: each step weighs its
- * typical duration; inside the step now, git's fraction where it says one,
- * otherwise the time it has run against what it usually takes (never past 90%,
- * since it is only a guess). Null when nothing is known — a step that is not
- * one of the job's — so the bar slides instead.
+ * typical duration; inside the step now, the fraction it measures where it is
+ * one that measures — 0 until it first says one — otherwise the time it has
+ * run against what it usually takes (never past 90%, since it is only a
+ * guess). Null when nothing is known — a step that is not one of the job's —
+ * so the bar slides instead.
+ *
+ * It never moves back while one job runs (`test/job-steps.test.ts`): a guess
+ * that the real fraction then undercut sent the bar back — git holds its first
+ * progress line back for a moment, and a download's first bytes come after its
+ * request — and it stuttered.
  */
 export function overallFraction(job: Pick<JobSaid, 'kind' | 'step' | 'fraction' | 'stepMs' | 'bundle'>): number | null {
   if (job.step === 'done') return 1
@@ -119,7 +128,8 @@ export function overallFraction(job: Pick<JobSaid, 'kind' | 'step' | 'fraction' 
   const total = sequence.reduce((sum, [, weight]) => sum + weight, 0)
   const before = sequence.slice(0, index).reduce((sum, [, weight]) => sum + weight, 0)
   const weight = sequence[index]![1]
-  const within = job.fraction !== null ? Math.max(0, Math.min(1, job.fraction)) : Math.min(0.9, Math.max(0, job.stepMs) / weight)
+  const within =
+    job.fraction !== null ? Math.max(0, Math.min(1, job.fraction)) : MEASURED.has(job.step) ? 0 : Math.min(0.9, Math.max(0, job.stepMs) / weight)
   return (before + weight * within) / total
 }
 

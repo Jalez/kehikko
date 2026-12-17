@@ -330,6 +330,7 @@ export function bundleDesk(deps: BundleDeps) {
   async function stage(source: Source, tag: string, job?: Job | null, signal?: AbortSignal, into?: string): Promise<Staged> {
     const found = await find(source, tag, signal)
     if (!found.ok) return { ok: false, why: found.why, none: found.none, ...(found.unreadable ? { unreadable: true } : {}) }
+    job?.bundled()
     job?.say('cloning', tag)
     let archive: Uint8Array
     try {
