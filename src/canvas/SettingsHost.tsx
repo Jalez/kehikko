@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react'
+
+import { FIRST_PAGE, type HostScope, SECTION_SCOPE, type SettingsSection } from '@/shared/agentSettings.ts'
+import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
+import { fetchSettings, postSettings } from '@/host/settingsClient.ts'
+import { onOpenKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { onOpenKehikkoSkills } from '@/host/kehikkoSkills.ts'
+import type { KehikkoRef, RenameResult } from './KehikkoSettings.tsx'
+import { lazyWindow, windowSaid } from './lazyPage.tsx'
+import type { KehikkoApi, ModuleRef } from './Settings.tsx'
+import type { SettingsProject } from './SettingsProject.tsx'
+import type { TrackersDoor } from './TrackerSettings.tsx'
+
+/**
+ * What opens the host's settings windows (`Settings.tsx`). It is part of the page's first load and the windows are
+ * not: they are fetched when one is first opened. So this imports only their types, or they are back in the first
+ * load (`dev/scoreboard/budgets.json`, page-bundle).
+ */
+const SettingsDialog = lazyWindow(() => import('./Settings.tsx').then((module) => module.SettingsDialog), windowSaid('Settings'))
+
+/** Mounted once by the page: ⌘, and the window wherever one is asked for. */
+export function AgentSettingsHost({
+  load = fetchSettings,
+  save = postSettings,
+  project = null,
+  projects = [],
+  modules = [],
+  trackers = null,
+  kehikot = [],
+  kehikko = null,
+  onRename = async () => ({ ok: false, why: 'Kehikot cannot rename a kehikko here.' }),
+  kehikkoApi,
+}: {
+  kehikkoApi?: KehikkoApi
+  load?: typeof fetchSettings
+  save?: typeof postSettings
+  /** The open project: a project's window is its own unless a row's gear named another. */
+  project?: SettingsProject | null
+  /** Every project the page knows, for the gear on a row of the projects menu. */
+  projects?: readonly SettingsProject[]
+  modules?: readonly ModuleRef[]
+  /** The open project's tracker reading, for its Trackers page; null with no project open. */
+  trackers?: TrackersDoor | null
+  /** Every kehikko the page knows, for a link that names one (the gear on a kehikko menu row). */
+  kehikot?: readonly KehikkoRef[]
+  /** The kehikko on screen: a kehikko's window is its own unless a link named another. */
+  kehikko?: KehikkoRef | null
+  onRename?(id: number, name: string): Promise<RenameResult>
+} = {}) {
+  const [open, setOpen] = useState(false)
+  /* Which window is open: the app's, the project's or a kehikko's. */
+  const [scope, setScope] = useState<HostScope>('app')
+  /* The page each window shows, kept while the page is open. */
+  const [pages, setPages] = useState<Record<HostScope, SettingsSection>>(FIRST_PAGE)
+  /* Which kehikko a link named; null is the one on screen. */
+  const [named, setNamed] = useState<number | null>(null)
+  /* Which project a row's gear named; null is the open one. */
+  const [namedProject, setNamedProject] = useState<number | null>(null)
+  /* The control a link named, until it has been shown. */
+  const [target, setTarget] = useState<string | null>(null)
+
+  useEffect(() => {
+    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null) => {
+      const into = at ? SECTION_SCOPE[at] : fallback
+      setScope(into)
+      if (at) setPages((was) => ({ ...was, [into]: at }))
+      setNamed(kehikkoId)
+      setNamedProject(projectId)
+      setTarget(to)
+      setOpen(true)
+    }
+    const off = [
+      onOpenSettings((at, to) => show(at, 'app', null, to)),
+      onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
+      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
+      onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
+      /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
+      onOpenModuleSettings(() => {
+        setOpen(false)
+        setTarget(null)
+      }),
+    ]
+    return () => off.forEach((one) => one())
+  }, [])
+
+  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. The app's window. */
+  useEffect(() => {
+    const mac = onMac()
+    const onKey = (event: KeyboardEvent) => {
+      if (!isSettingsChord(event, mac)) return
+      event.preventDefault()
+      setScope('app')
+      setNamed(null)
+      setOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
+  /* Another project's window has its Project page only: the Trackers page reads the open project's trackers. */
+  const shownProject = (namedProject !== null ? projects.find((one) => one.id === namedProject) : null) ?? project
+  const shownTrackers = shownProject?.id === project?.id ? trackers : null
+
+  return (
+    <SettingsDialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setTarget(null)
+      }}
+      load={load}
+      save={save}
+      scope={scope}
+      section={pages[scope]}
+      onSection={(page) => setPages((was) => ({ ...was, [SECTION_SCOPE[page]]: page }))}
+      project={shownProject}
+      modules={modules}
+      trackers={shownTrackers}
+      kehikko={shownKehikko}
+      onRename={onRename}
+      kehikkoApi={kehikkoApi}
+      target={target}
+      onTargetShown={() => setTarget(null)}
+    />
+  )
+}

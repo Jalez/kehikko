@@ -106,15 +106,18 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
   UI invariant violations allowed, the tokens the host door gives every agent session and the tokens an hour its wakes
   cost a parent, and the text those wakes put into its conversation in a reference hour of sub-space events, the turns started only to tell a conversation what it already read, and the GitHub GraphQL points of an idle hour
   (`dev/scoreboard/static.ts`, `dev/scoreboard/wakeLoad.ts`, `dev/scoreboard/reportWakes.ts`, `dev/scoreboard/githubReplay.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
-  or raised fails the pull request (`budgets.mjs ratchet` against the base).
+  or raised fails the pull request (`budgets.mjs ratchet` against the base). One exception, a swap: a budget of one part
+  of a whole may give way to a new budget of both parts together, when the other part's budget falls at least ten times
+  what the sum rises by (`swapProblem` has the rule).
 - **Held by the scoreboard gate's runner** (`scoreboard-gate.yml`, pull requests and main): memory of every process
   together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
-  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load and, apart, its lazy
-  chunks; the host's busiest answers to modules. Each budget is the number it was set from with its noise on top, so
+  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load, and that with its
+  lazy chunks; the host's busiest answers to modules. Each budget is the number it was set from with its noise on top, so
   a slow runner does not fail a change and a real step up does.
   The first load (`pageGzipKb`) is what the page fetches to open: `index.html`, its entry chunk and every chunk that
   imports statically, with their CSS and assets, read from Vite's manifest (`dev/perf/firstLoad.mjs`). A chunk only an
   `import()` reaches, a settings page say, is fetched when first opened: it counts in `lazyGzipKb`, not the first load.
+  Both together are `pageTotalGzipKb`, a budget too: moving code between them is free, adding code is not.
   The answers' times (`messageReadMs`, `messageUnreadMs`, `statusRepeatMs`) are in the runner's speed: each round is
   timed between two rounds of fixed work of the call's own shape that runs no host code, a wide SQLite read or an answer
   written as text, and the ratio is scaled to the reference runner (`dev/perf/door-answers-bench.ts`). Of its own shape,
@@ -157,8 +160,8 @@ gate's 1 KB.)
 | Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| The page’s lazy chunks, gzip (fetched when first opened) | 2.29 KB | 4 → 2.29 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 509 KB | 556 → 555 → 551 → 509 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The whole page, gzip (its first load and its lazy chunks together) | 557 KB | 557 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (120 of them) | 0.285 ms | 0.319 → 0.298 → 0.285 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module (120 of them) | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.012 ms | 0.021 → 0.018 → 0.012 | scoreboard gate (runner) | PERFORMANCE › Door calls |

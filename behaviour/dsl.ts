@@ -3,7 +3,7 @@
  *
  * A scenario is DATA — a name and a list of steps, each a sentence in the person's words and the code that
  * makes it true or checks it — so the same declaration is both the test and its line in `docs/behaviour.md`
- * (`dev/behaviour-doc.ts`). The sentence cannot drift from what runs: it is the step's name, and a failure
+ * and `behaviour/features/` (`dev/behaviour.ts`). The sentence cannot drift from what runs: it is the step's name, and a failure
  * says which step failed in its words.
  *
  * Under `bun test` each scenario is one test, run in a world of its own (a fresh host and data folder, made by

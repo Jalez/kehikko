@@ -364,6 +364,9 @@ export const SECTION_SCOPE: Record<SettingsSection, HostScope> = {
   'kehikko-agents': 'kehikko',
 }
 
+/** The page each window opens at until a link or the person picks another. */
+export const FIRST_PAGE: Record<HostScope, SettingsSection> = { app: 'tools', project: 'project', kehikko: 'kehikko-general' }
+
 /**
  * Each window's title: whose settings these are. `name` is the person's own name for the project,
  * kehikko or module (data, said as text).

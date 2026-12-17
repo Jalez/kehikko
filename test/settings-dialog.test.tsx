@@ -32,6 +32,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Settings: typeof import('../src/canvas/Settings.tsx')
+let Host: typeof import('../src/canvas/SettingsHost.tsx')
 let Tools: typeof import('../src/canvas/Tools.tsx')
 let Bar: typeof import('../src/canvas/Bar.tsx')
 let AgentSettings: typeof import('../src/shared/agentSettings.ts')
@@ -46,6 +47,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Settings = await import('../src/canvas/Settings.tsx')
+  Host = await import('../src/canvas/SettingsHost.tsx')
   Tools = await import('../src/canvas/Tools.tsx')
   Bar = await import('../src/canvas/Bar.tsx')
   AgentSettings = await import('../src/shared/agentSettings.ts')
@@ -115,7 +117,7 @@ test('no Agents tab, no one-time question: the agent setup is the agent module�
     return answer()
   }
   /* A machine that never answered the old question is not asked it. */
-  await render(<Settings.AgentSettingsHost load={async () => answer({ settings: DEFAULT_SETTINGS })} save={save as typeof Settings.postSettings} />)
+  await render(<Host.AgentSettingsHost load={async () => answer({ settings: DEFAULT_SETTINGS })} save={save as typeof import('../src/host/settingsClient.ts').postSettings} />)
   expect(document.querySelector('[data-first-question]')).toBeNull()
   expect(saved).toEqual([])
   expect(AgentSettings.SETTINGS_SECTIONS).not.toContain('agents' as never)
@@ -136,7 +138,7 @@ test('Settings: a section nav, tools and skills with status in words, who holds 
       save={(async (change: unknown) => {
         saved.push(change)
         return answer({ setup: held })
-      }) as typeof Settings.postSettings}
+      }) as typeof import('../src/host/settingsClient.ts').postSettings}
     />,
   )
   const body = document.querySelector('[data-settings]')!
@@ -327,7 +329,7 @@ test('Tracker notices: on, which items, and each event, every one a labelled nat
       save={(async (change: unknown) => {
         saved.push(change)
         return answer({ notices: DEFAULT_NOTICES })
-      }) as typeof Settings.postSettings}
+      }) as typeof import('../src/host/settingsClient.ts').postSettings}
     />,
   )
   const body = document.querySelector('[data-settings]')!
@@ -360,14 +362,14 @@ test('a choice shows at once, before the save is answered, and goes back with th
   let fail = false
   let kept = { rule: 'limits' as 'never' | 'limits' }
   await render(
-    <Settings.AgentSettingsHost
+    <Host.AgentSettingsHost
       load={async () => answer({ starts: kept })}
       save={(async (change: { starts: { rule: 'never' | 'limits' } }) => {
         await new Promise<void>((done) => (answerIt = done))
         if (fail) throw new Error('Kehikot did not save that change. Try again.')
         kept = { rule: change.starts.rule }
         return answer({ starts: kept })
-      }) as unknown as typeof Settings.postSettings}
+      }) as unknown as typeof import('../src/host/settingsClient.ts').postSettings}
     />,
   )
   await act(async () => OpenSettings.openSettings('hook'))
@@ -396,14 +398,14 @@ test('Agents starting agents: the rule, and the person’s two numbers, each a l
   let kept = { rule: 'limits' as 'never' | 'limits', most: { running: 4, hour: 12 } }
   const open = (over = {}) =>
     render(
-      <Settings.AgentSettingsHost
+      <Host.AgentSettingsHost
         load={async () => answer({ starts: kept, ...over })}
         save={(async (change: { starts: { rule?: 'never' | 'limits'; most?: { running?: number; hour?: number } } }) => {
           saved.push(change)
           if (change.starts.most?.running === 9) throw new Error('Kehikot did not save that change. Try again.')
           kept = { ...kept, ...change.starts, most: { ...kept.most, ...change.starts.most } }
           return answer({ starts: kept })
-        }) as unknown as typeof Settings.postSettings}
+        }) as unknown as typeof import('../src/host/settingsClient.ts').postSettings}
       />,
     ).then(() => act(async () => OpenSettings.openSettings('hook')))
   await open()
@@ -514,7 +516,7 @@ test('the gear, ⌘, and openSettings(section) open Settings; the bare shell eve
   await render(
     <>
       <Bar.SettingsGear />
-      <Settings.AgentSettingsHost load={async () => answer()} />
+      <Host.AgentSettingsHost load={async () => answer()} />
     </>,
   )
   const gear = document.querySelector<HTMLButtonElement>('[data-testid="settings-gear"]')!
@@ -704,7 +706,7 @@ test('pressing "Change limit" opens Settings at the share control, focused and l
   await render(
     <>
       <TrackerReading.WithLimitLink text={LIMIT_NOTICE} />
-      <Settings.AgentSettingsHost load={load} save={save as typeof Settings.postSettings} />
+      <Host.AgentSettingsHost load={load} save={save as typeof import('../src/host/settingsClient.ts').postSettings} />
     </>,
   )
   expect(document.querySelector('[data-settings]')).toBeNull()
@@ -840,7 +842,7 @@ test('every entry opens only its own scope’s window, the page’s tab focused;
   await render(
     <>
       <Bar.SettingsGear />
-      <Settings.AgentSettingsHost
+      <Host.AgentSettingsHost
         load={async () => answer({ ...SCOPED, setup: held })}
         project={PROJECT}
         projects={[PROJECT, { ...PROJECT, id: 9, name: 'thesis' }]}

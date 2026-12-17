@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // @ts-expect-error a plain .mjs script, no types
-import { board, judge, loadBudgets, overLine, ratchet, withBoard } from '../dev/scoreboard/budgets.mjs'
+import { board, judge, loadBudgets, overLine, ratchet, SWAP_COVER, withBoard } from '../dev/scoreboard/budgets.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { gatesOf, judge as gateJudge, startTime, worseLine } from '../dev/scoreboard/gate.mjs'
 // @ts-expect-error a plain .mjs script, no types
@@ -93,6 +93,37 @@ describe('ratchet: a budget only goes down', () => {
     expect(ratchet(list([], { a: 100 }), list([], { a: 101 }))[0]).toContain('only goes down')
     expect(ratchet(list([], {}), list([], { b: 1 }))[0]).toContain('added')
     expect(ratchet({ ...list([]), fileLimitKb: 64 }, { ...list([]), fileLimitKb: 65 })[0]).toContain('fileLimitKb')
+  })
+
+  /* The lazy chunks' own budget stood in the way of taking 42 KB out of the first load: what moved had nowhere to go. */
+  describe('a swap: one part’s budget gives way to a budget of both parts together', () => {
+    const was = (id: string, max: number, over: Record<string, unknown> = {}) => budget({ id, reading: id, max, history: [{ max }], ...over })
+    const base = list([was('first', 550), was('lazy', 2)])
+    const sum = (max: number, over: Record<string, unknown> = {}) => was('both', max, { replaces: { removed: 'lazy', kept: 'first' }, ...over })
+    const after = (first: number, both: unknown) => list([was('first', first, { history: [{ max: 550 }, { max: first }] }), both])
+
+    test('passes when the part that is kept falls at least ten times what the sum rises', () => {
+      expect(SWAP_COVER).toBe(10)
+      expect(ratchet(base, after(510, sum(556)))).toEqual([])
+      expect(ratchet(base, after(510, sum(540)))).toEqual([])
+      expect(ratchet(base, after(510, sum(556.1)))[0]).toContain('rises 4.1 for a fall of 40')
+    })
+
+    test('refused without a fall, without saying what it replaces, for other things than these, or through an old budget', () => {
+      expect(ratchet(base, after(550, sum(552)))[0]).toContain('does not fall')
+      expect(ratchet(base, after(510, was('both', 540)))[0]).toContain('a budget is never removed')
+      expect(ratchet(base, after(510, sum(540, { unit: 'KB' })))[0]).toContain('same source and unit')
+      expect(ratchet(base, after(510, sum(540, { replaces: { removed: 'lazy', kept: 'gone' } })))[0]).toContain('keeps no other budget')
+      expect(ratchet(base, after(510, sum(540, { replaces: { removed: 'lazy', kept: 'lazy' } })))[0]).toContain('keeps no other budget')
+      expect(ratchet(list([...base.budgets, was('both', 540)]), after(510, sum(540)))[0]).toContain('was there before')
+    })
+
+    test('afterwards the sum only goes down, as any budget', () => {
+      const now = after(510, sum(556))
+      expect(ratchet(now, now)).toEqual([])
+      expect(ratchet(now, after(510, sum(557, { history: [{ max: 556 }, { max: 557 }] })))[0]).toContain('only goes down')
+      expect(ratchet(now, after(510, was('other', 1)))[0]).toContain('removed')
+    })
   })
 
   test('a new budget may be added', () => {
@@ -214,7 +245,7 @@ describe('the one line a pull request shows', () => {
 
   test('the sizes of the page are exact readings', () => {
     const exact = loadBudgets().budgets.filter((one: { exact?: number }) => one.exact).map((one: { reading: string; exact: number }) => [one.reading, one.exact])
-    expect(exact).toEqual([['pageGzipKb', 0.01], ['lazyGzipKb', 0.01]])
+    expect(exact).toEqual([['pageGzipKb', 0.01], ['pageTotalGzipKb', 0.01]])
   })
 
   test('a number under 1 is said with the decimals that tell it from its budget', () => {
