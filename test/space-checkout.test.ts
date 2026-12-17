@@ -332,8 +332,7 @@ describe('what it is called', () => {
       withOrigin(dir)
       for (const n of ['', '-2', '-3', '-4', '-5', '-6', '-7', '-8', '-9']) git(dir, 'branch', `space/auth${n}`), git(dir, 'branch', `space-auth${n}`)
     })
-    expect(why(await full.make('auth'))).toContain('Every branch name it could have is taken')
-    expect(existsSync(join(full.at, 'site-worktrees.noindex'))).toBe(false)
+    expect(made(await full.make('auth')).checkout.branch).toBe('space/auth-10')
   })
 })
 
@@ -663,7 +662,7 @@ describe('one that is not as it was made', () => {
     git(one.dir, 'branch', '-D', 'space/auth')
     const last = made(await one.make('auth'))
     expect(last).toMatchObject({ outcome: 'made', base: { branch: 'main' } })
-    expect(last.checkout.notes[0]).toBe('Its folder and its branch were gone: space/auth was made again, from main.')
+    expect(last.checkout.notes[0]).toBe('Its folder and its branch space/auth were gone: it was made again on a new branch, space/auth-2, from main.')
     expect(one.rows.of(one.project.uid!)).toHaveLength(1)
   })
 

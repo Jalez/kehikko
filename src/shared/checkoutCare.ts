@@ -11,7 +11,7 @@ import { keyOf } from './spaces.ts'
  *
  * - Finish on a space: its folder and local branch go when safe (the module that keeps worktrees removes
  *   them, protocol 2.127.0 `checkouts.keeper`; this host never deletes), and the space folds under "Finished"
- *   with its conversations. Reopen makes the folder again from its branch, or from the base when that is gone.
+ *   with its conversations. Reopen makes the folder again from its branch, or on a new one from the base when that is gone.
  * - Past `folders` folders of a project, the person is asked before another is made, with suggestions of what
  *   to finish.
  * - After `quietDays` quiet days, one Inbox line asks: keep, finish or remove.

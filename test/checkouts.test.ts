@@ -16,7 +16,7 @@ import { Wakes } from '../server/page/wake.ts'
 import { createCanvas, ensureCanvases, open } from '../server/projects/canvases.ts'
 import { createEpic, editEpicRef, editParts } from '../server/projects/holdings.ts'
 import { addProject, projectById } from '../server/projects/projects.ts'
-import { checkoutDesk, spacesByRef, type CheckoutDeps } from '../server/trackers/checkouts.ts'
+import { branchesOfChanges, checkoutDesk, spacesByRef, type CheckoutDeps } from '../server/trackers/checkouts.ts'
 import {
   checkoutsSaid,
   checkoutsSchema,
@@ -443,4 +443,17 @@ describe('the branch a space works on (protocol 2.166.0)', () => {
     expect(spaceBranchOf(checkouts, 'nope')).toBeNull()
     expect(spaceBranchOf(null, 'auth')).toBeNull()
   })
+})
+
+test('the branches changes of a repository are on, whatever their state: of the repository its remotes name, not another one’s', async () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kehikko-change-branches-')))
+  try {
+    execFileSync('git', ['init', '-q', dir])
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'git@github.com:A/B.git'])
+    const row = (more: Partial<TrackerRow>) => ({ host: 'github.com', repo: 'a/b', kind: 'change', state: 'merged', ...more }) as TrackerRow
+    const rows = [row({ headBranch: 'space/one' }), row({ headBranch: 'space/two', state: 'open' }), row({ headBranch: 'space/three', repo: 'a/other' }), row({ kind: 'issue' }), row({})]
+    expect(await branchesOfChanges(rows, dir, spawnRunner)).toEqual(['space/one', 'space/two'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

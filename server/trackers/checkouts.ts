@@ -98,6 +98,12 @@ function changesOn(root: string, branches: ReadonlySet<string>, trackers: Checko
   }))
 }
 
+/** The branches the changes of one repository are on, in any state: of the repositories its remotes name. A space's new branch is none of them. */
+export async function branchesOfChanges(rows: readonly TrackerRow[], folder: string, run: Runner): Promise<string[]> {
+  const named = new Set((await remotesOf(folder, run)).flatMap((url) => splitRemote(url) ?? []).map((one) => `${one.host}/${one.repo.toLowerCase()}`))
+  return rows.flatMap((row) => (row.kind === 'change' && row.headBranch !== undefined && named.has(`${row.host}/${row.repo.toLowerCase()}`) ? [row.headBranch] : []))
+}
+
 /** A repository as a space's worktree names it (`spaceCheckout.ts`): `.` for the project's own folder, else the name of its folder in it. */
 function keyIn(root: string, common: string): string | null {
   const main = dirname(common)
