@@ -315,9 +315,9 @@ describe('Go to it', () => {
 
   test('a go that missed its question is said, with the module’s own reason; one that landed, or may have, is not', () => {
     const missed = (landed: 'question' | 'conversation' | 'none' | 'silent', why = '', cleared = false) => missedSaid({ landed, why, cleared }, 'Alpha')
-    expect(missed('none', 'The conversation could not be opened here.')).toBe('The conversation could not be opened here. What it asks still waits for you.')
-    expect(missed('none')).toBe('Alpha could not open the conversation. What it asks still waits for you.')
-    expect(missed('silent')).toBe('Alpha did not say whether it opened the conversation. What it asks still waits for you.')
+    expect(missed('none', 'The conversation could not be opened here.')).toBe('The conversation could not be opened here. It still waits for you.')
+    expect(missed('none')).toBe('Alpha did not say it opened the conversation. It still waits for you.')
+    expect(missed('silent')).toBe('Alpha did not say it opened the conversation. It still waits for you.')
     expect(missed('silent', '', true)).toBeNull()
     expect(missed('question', '', true)).toBeNull()
     expect(missed('conversation', 'The question is further up.', true)).toBeNull()

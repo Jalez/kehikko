@@ -91,11 +91,8 @@ export function waitForLanding(
  * it could say. Their question still waits for them, so the line says so: without it they read whichever
  * conversation is on screen as the one they went to.
  */
-export function missedSaid(gone: GoneTo, who: string): string | null {
-  if (gone.cleared || gone.landed === 'question' || gone.landed === 'conversation') return null
-  const why = gone.landed === 'silent' ? `${who} did not say whether it opened the conversation.` : gone.why || `${who} could not open the conversation.`
-  return `${why} What it asks still waits for you.`
-}
+export const missedSaid = ({ landed, cleared, why }: GoneTo, who: string): string | null =>
+  cleared || (landed !== 'none' && landed !== 'silent') ? null : `${why || `${who} did not say it opened the conversation.`} It still waits for you.`
 
 /* ---- the keyboard: focus only once the key that pressed Go is let go ---- */
 
