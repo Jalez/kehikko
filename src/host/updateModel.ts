@@ -140,6 +140,15 @@ export function appRow(status: AppUpdateStatus | null): UpdateRow | null {
 }
 
 /**
+ * Why the switch has not taken a module's update yet, said beside whatever else is true of its row.
+ * `until: 'app'` is the release that needs a newer Kehikot: the row says that once, with the release (`needsNewerSaid`).
+ */
+function autoWaitOf(name: string, wait: AutoWait | undefined): Pick<UpdateRow, 'autoSaid' | 'autoFailed'> {
+  if (!wait || wait.until === 'app') return {}
+  return { autoSaid: waitSaid(name, wait), ...(wait.until === 'retry' ? { autoFailed: true } : {}) }
+}
+
+/**
  * A module checkout's row, given what was just done to it.
  *
  * `pins` is how many containers pin this module to a version. Such a module
@@ -185,12 +194,7 @@ export function moduleRow(
   /* Not a failure of anything a person did: it works, from source. Said beside whatever else is true. */
   if (told.build?.state === 'failed') row.fromSource = fromSourceSaid(reading.name)
   if (told.build?.state === 'unbuilt') row.fromSource = unbuiltSaid(reading.name, told.build.built)
-  /* Why the switch has not taken it yet, said beside whatever else is true. */
-  /* `until: 'app'` is the release that needs a newer Kehikot: the row says that once, with the release (`needsNewerSaid`). */
-  if (told.auto && told.auto.until !== 'app') {
-    row.autoSaid = waitSaid(reading.name, told.auto)
-    if (told.auto.until === 'retry') row.autoFailed = true
-  }
+  Object.assign(row, autoWaitOf(reading.name, told.auto))
   /* This page's own press found nothing to put in place yet: the same state, until the release is in. */
   if (outcome?.kind === 'waiting' && hasUpdate(reading)) return { ...row, state: 'scheduled', reason: outcome.note, autoSaid: outcome.note }
   if (told.holds) row.holds = true
