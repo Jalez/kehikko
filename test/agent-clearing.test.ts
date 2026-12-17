@@ -12,6 +12,7 @@ import { Inbox } from '../server/inbox/inbox.ts'
 import { inboxDesk } from '../server/inbox/inboxRoutes.ts'
 import { readInboxText } from '../server/inbox/inboxText.ts'
 import { call, type Door } from '../server/mcp/mcp.ts'
+import { waitingThere } from '../server/mcp/tools/jumpInbox.ts'
 import type { Here } from '../server/messages/doorPlaces.ts'
 import { createCanvas, listCanvases, open } from '../server/projects/canvases.ts'
 import { addProject, type Project } from '../server/projects/projects.ts'
@@ -520,11 +521,35 @@ describe('jump with inbox: the person taken to a line of Kehikot’s own, its bu
     expect(away()).toEqual([])
   })
 
+  const PROMPT = 'waiting for your permission to use EnterWorktree: /w/behaviour-features'
+  const waiting = (id: string, text: string, space = ['auth']): ActivityItem =>
+    ({ id, state: 'attention', label: `Run ${id}`, since: clock, session: id, place: { epic: space[0]!, space }, question: { text, to: { module: 'a.agent', session: id } } }) as ActivityItem
+
+  test('a conversation’s permission prompt: the page is asked to go to it, and the answer says only the person answers it', async () => {
+    inbox.report(project.id, 'a.agent', 'Agent', [waiting('c9', PROMPT)])
+    const orders: unknown[] = []
+    const went = await call('jump', { inbox: { module: 'a.agent', id: 'c9' } }, jumping(orders))
+    expect(went.failed).toBe(false)
+    expect(went.text).toContain('Took the person to the conversation “Run c9”, which is stopped at its program’s permission prompt')
+    expect(went.text).toContain('Only they answer it, there; a message from you does not')
+    expect(orders).toMatchObject([{ order: { inbox: { module: 'a.agent', id: 'c9', project: project.id } } }])
+  })
+
+  test('what a jump to a space says of the conversations there that wait: that space’s only, a prompt also when marked answered', () => {
+    inbox.report(project.id, 'a.agent', 'Agent', [waiting('c9', PROMPT), waiting('c8', 'Which colour?', ['docs']), { id: 'c7', state: 'working', label: 'Busy', since: clock, session: 'c7', place: { epic: 'auth', space: ['auth'] } } as ActivityItem])
+    const said = waitingThere(inbox.open(project.id), ['auth'])
+    expect(said).toContain('A conversation there waits for the person, and the space may have opened on another one')
+    expect(said).toContain('inbox: { module: "a.agent", id: "c9" }')
+    expect(said).not.toContain('c8')
+    expect(waitingThere(inbox.open(project.id), ['auth', 'login'])).toBe('')
+    expect(waitingThere(inbox.open(project.id), [])).toBe('')
+  })
+
   test('refused: not a line of Kehikot’s own that waits for a press, one not there, a bad shape, or with a place too', async () => {
     seed()
     const orders: unknown[] = []
-    expect((await call('jump', { inbox: { module: 'm.tests', id: 't1' } }, jumping(orders))).text).toContain('not one of Kehikot’s own that waits')
-    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:9' } }, jumping(orders))).text).toContain('no open line of Kehikot’s own')
+    expect((await call('jump', { inbox: { module: 'm.tests', id: 't1' } }, jumping(orders))).text).toContain('neither a conversation’s question nor one of Kehikot’s own')
+    expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:9' } }, jumping(orders))).text).toContain('no open line by that module and id')
     expect((await call('jump', { inbox: 'proposal:1' }, jumping(orders))).text).toContain('inbox is { module, id }')
     expect((await call('jump', { inbox: { module: CLEARING_MODULE, id: 'proposal:1' }, space: 'auth' }, jumping(orders))).text).toContain('name one or the other')
     expect(orders).toEqual([])

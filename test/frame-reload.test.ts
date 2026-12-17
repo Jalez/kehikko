@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { programsUnder, type Proc } from '../server/base/processTable.ts'
+import { headersDesk } from '../server/page/headers.ts'
+import type { FrameOrder } from '../server/page/wake.ts'
 import { FrameUses } from '../src/host/frameUse.ts'
+import { spareSays } from '../src/host/unsaved.ts'
+import type { PageSays } from '../src/shared/pageSpare.ts'
 import {
   byOf,
   frameFactsIn,
@@ -236,5 +240,65 @@ describe('the programs a module runs', () => {
 
   test('a process that is not in the table is not known to run nothing', () => {
     expect(programsUnder(table, 99, true)).toBeNull()
+  })
+})
+
+describe('whether a page may be loaded again for an update', () => {
+  test('how long since the person was in it counts from when they left it', () => {
+    let now = 0
+    const uses = new FrameUses(() => now)
+    uses.fresh('a', false)
+    expect(uses.sinceMs('a')).toBeNull()
+    uses.entered('a')
+    now = 60_000
+    uses.left()
+    now = 70_000
+    expect(uses.sinceMs('a')).toBe(10_000)
+    /* Into another page: the first was in use until then. */
+    uses.fresh('b', false)
+    uses.entered('a')
+    now = 80_000
+    uses.entered('b')
+    now = 85_000
+    expect(uses.sinceMs('a')).toBe(5_000)
+    uses.fresh('a', false)
+    expect(uses.sinceMs('a')).toBeNull()
+  })
+
+  test('the person who goes into it while it is being asked is not reloaded over', async () => {
+    const facts = { ...untouched, sinceMs: null as number | null, away: false }
+    const ask = async () => {
+      facts.focused = true
+      return false
+    }
+    expect(await spareSays(() => facts, ask)).toBe('in-use')
+  })
+
+  test('every window that listens is asked, and one that says nothing has it in use', async () => {
+    const says = new Map<string, PageSays>([['p1', 'spare'], ['p2', 'spare']])
+    const asked: FrameOrder[] = []
+    const desk = headersDesk({
+      hears: (page) => page !== 'gone',
+      send: () => false,
+      sendFrame: (order) => {
+        asked.push(order)
+        const said = says.get(order.page)
+        if (!said) return false
+        queueMicrotask(() => {
+          const body = JSON.stringify({ page: order.page, id: order.id, ok: true, why: '', says: said })
+          const url = new URL('http://host/host/pressed')
+          void desk.route(new Request(url, { method: 'POST', body }), url)
+        })
+        return true
+      },
+    })
+    expect(await desk.pageSays('kehikot.a')).toBe('in-use')
+    for (const [page, kehikko] of [['p1', 1], ['p2', 2], ['gone', 3]] as const) desk.held.posted(page, kehikko, 1, {}, undefined, undefined, undefined)
+    expect(await desk.pageSays('kehikot.a')).toBe('spare')
+    expect(asked.map((one) => [one.page, one.kehikko, one.module, one.do])).toEqual([['p1', 1, 'kehikot.a', 'spare'], ['p2', 2, 'kehikot.a', 'spare']])
+    says.set('p2', 'unsaved')
+    expect(await desk.pageSays('kehikot.a')).toBe('unsaved')
+    says.delete('p2')
+    expect(await desk.pageSays('kehikot.a')).toBe('in-use')
   })
 })

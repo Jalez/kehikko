@@ -77,7 +77,7 @@ describe('the official list', () => {
     expect(OFFICIAL.length).toBeGreaterThan(10)
     expect(new Set(OFFICIAL.map((one) => one.id)).size).toBe(OFFICIAL.length)
     expect(new Set(OFFICIAL.map((one) => one.port)).size).toBe(OFFICIAL.length)
-    for (const one of OFFICIAL) expect(one.repo).toMatch(/^Jalez\/kehikko-[a-z]+$/)
+    for (const one of OFFICIAL) expect(one.repo).toMatch(/^Jalez\/kehikko-[a-z]+(-[a-z]+)*$/)
   })
 
   test('Claude is on it, as its own manifest names it', () => {

@@ -414,7 +414,7 @@ export function activityText(row: ActivityRow): string {
     (row.muted ? ' (muted by the person)' : '') +
     (row.detail ? ` — ${quoted(row.detail)}` : '') +
     (row.question
-      ? ` — asks the person ${quoted(row.question)}` + (row.answered ? ' — the person answered it' : ' — they answer it in its conversation')
+      ? ` — asks the person ${quoted(row.question)}` + (row.answered ? ` — ${row.answered}` : ' — they answer it in its conversation')
       : '')
   )
 }
