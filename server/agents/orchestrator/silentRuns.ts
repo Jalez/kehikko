@@ -31,6 +31,12 @@ export type Silent = 'ended' | 'asked'
 /** A digest's fact with the host's own word on it; the protocol's digest reads no such field (`withSilent` says it). */
 export type SilentFact = DigestFact & { silent?: Silent }
 
+/** What the watcher asks of its host for this. */
+export interface SilentDeps {
+  /** Whether a run told its parent's conversation anything since it was started (`toldParent`); absent, no run is said as silent. */
+  toldParent?(project: number, row: StartRow, to: { self: { module: string; session: string }; space: readonly string[] }): boolean
+}
+
 /** Whether a run sent a report or a question its parent's conversation may read since it was started. */
 export function toldParent(all: readonly AgentMessage[], row: Pick<StartRow, 'at' | 'agent' | 'conversation' | 'handle'>, parent: Reader): boolean {
   const ids = [row.conversation, row.handle].flatMap((id) => (id === null ? [] : [id.slice(0, LIMITS.SHOW_ID)]))

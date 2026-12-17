@@ -40,7 +40,7 @@ import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
 import { QUIET_MS, WakeFold, judged, ofItsBudget, type MessageKind } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
-import { SILENT_KEY, SilentRuns, withSilent, type Silent, type SilentFact } from './silentRuns.ts'
+import { SILENT_KEY, SilentRuns, withSilent, type Silent, type SilentDeps, type SilentFact } from './silentRuns.ts'
 import type { ReportSeen } from './subSpaceReports.ts'
 export type { ReportSeen }
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -145,7 +145,7 @@ export interface ThreadNews {
   kind?: MessageKind // a report or a question wakes its parent, a note rides along (`wakeRules.ts`)
 }
 
-export interface WatchDeps {
+export interface WatchDeps extends SilentDeps {
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'parentStartsSince' | 'since' | 'get'>
   orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'> & Partial<Pick<Orchestration, 'batch'>>
@@ -166,8 +166,6 @@ export interface WatchDeps {
   threadNews(project: number, self: { module: string; session: string }, space: readonly string[], after: number, since: number): readonly ThreadNews[]
   /** Reports from a conversation in exactly this space (`exact`) or in or below it, since then; with `to`, only those it may read and was not handed (#688). */
   reports(project: number, space: readonly string[], since: number, exact?: boolean, to?: { self: { module: string; session: string }; space: readonly string[] }): readonly ReportSeen[]
-  /** Whether a run told its parent's conversation anything since it was started (`toldParent`); absent, no run is said as silent. */
-  toldParent?(project: number, row: StartRow, to: { self: { module: string; session: string }; space: readonly string[] }): boolean
   /** `hostSay`: the host's word to one session, then a knock. */
   say(project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string }
   /** Whether a module answers now; and bring one up that does not. */
