@@ -57,3 +57,10 @@ test('the allow list only shrinks: no rule and issue holds more entries than on 
   /* And a respelled entry keeps a reason. */
   for (const one of list.filter((entry) => !had.has(keyOf(entry)))) expect((one.ref ?? '').length > 0, `${one.rule} — ${one.who}: a respelled entry names its issue`).toBe(true)
 })
+
+test('focus-not-lost is never allowed: the page keeps focus off the body itself (src/host/focusKeep.ts, gh#845)', () => {
+  /* Every press puts focus somewhere meaningful through one mechanism; a press it misses is fixed there or by a
+     `data-focus-return` on the control, never listed — not even as a wildcard for a whole role such as menuitem*. */
+  const listed = list.filter((one) => one.rule === 'focus-not-lost').map((one) => `${one.who}${one.within ? ` within ${one.within}` : ''}`)
+  expect(listed).toEqual([])
+})

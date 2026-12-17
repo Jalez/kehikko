@@ -51,7 +51,7 @@ import {
 } from './common.ts'
 import { closedSince, kindOf, type Reads } from '../../src/shared/trackerReads.ts'
 import { Pace } from './pace.ts'
-import { gitlabApprovals, gitlabBot, gitlabChecks, gitlabComments, gitlabNotesPath, milestoneOf } from './itemDetail.ts'
+import { gitlabApprovals, gitlabBot, gitlabChecks, gitlabCommits, gitlabComments, gitlabNotesPath, milestoneOf } from './itemDetail.ts'
 import type { Source } from './sources.ts'
 
 /**
@@ -502,7 +502,8 @@ export function detailQuery(source: Source, issues: readonly number[], merges: r
   if (issues.length) parts.push(`issues(iids: [${issues.map((n) => `"${n}"`).join(',')}], first: ${issues.length}) { nodes { iid description } }`)
   if (merges.length) {
     parts.push(`mergeRequests(iids: [${merges.map((n) => `"${n}"`).join(',')}], first: ${merges.length}) { nodes {
-      iid description diffHeadSha diffStats { path additions deletions } approvedBy { nodes { name username } } } }`)
+      iid description diffHeadSha diffStats { path additions deletions } approvedBy { nodes { name username } }
+      commitCount commits(first: ${LIMITS.TRACKER_COMMITS}) { nodes { sha title authoredDate authorName author { username } } } } }`)
   }
   return `query { project(fullPath: "${source.repo}") {\n${parts.join('\n')}\n} }`
 }
@@ -981,6 +982,7 @@ function detailFacts(one: TrackerRow, r: Record<string, unknown>, now: string): 
       ? {
           headSha: str(r.diffHeadSha) ? clip(str(r.diffHeadSha), LIMITS.TRACKER_WORD) : null,
           approvedBy: people(r.approvedBy),
+          ...gitlabCommits(r),
         }
       : {}),
     readAt: now,

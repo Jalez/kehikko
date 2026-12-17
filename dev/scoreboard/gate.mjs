@@ -56,7 +56,9 @@ export function readings(results, door = null, answers = null) {
     loopHolds: each((run) => run.loopHolds?.count),
     loopHoldWorstMs: each((run) => run.loopHolds?.worstMs),
     hostHealthyMs: startTime((results?.hostOnly ?? []).map((one) => one.healthy)),
-    pageGzipKb: typeof results?.bundles?.page?.gzip === 'number' ? results.bundles.page.gzip / 1024 : null,
+    /* What the page's first load fetches: the entry and its static imports (dev/perf/firstLoad.mjs). Lazy chunks apart. */
+    pageGzipKb: typeof results?.bundles?.page?.firstLoad?.gzip === 'number' ? results.bundles.page.firstLoad.gzip / 1024 : null,
+    lazyGzipKb: typeof results?.bundles?.page?.lazy?.gzip === 'number' ? results.bundles.page.lazy.gzip / 1024 : null,
     doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
     /* The host's busiest answers to modules, in process (dev/perf/door-answers-bench.ts). */
     messageReadMs: typeof answers?.messageReadMs === 'number' ? answers.messageReadMs : null,

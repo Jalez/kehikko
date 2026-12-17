@@ -2,6 +2,7 @@ import { ExternalLink, ScrollText } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
+import { quietFocus } from '@/host/focusKeep.ts'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
@@ -164,60 +165,33 @@ export function ReleaseNotesDialog({
   const published = reading.kind === 'read' ? releaseDate(reading.release.publishedAt) : null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent
-        className="max-h-[min(40rem,calc(100dvh-2rem))] sm:max-w-xl"
-        data-testid="release-notes"
-        onCloseAutoFocus={(event) => {
-          /* Radix returns focus to a DialogTrigger, and this dialog has none:
-             it goes back to the button that opened it, quietly. */
-          event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
-        }}
-      >
-        <ModalHeader
-          title={notesTitle(name, version)}
-          titleClassName="text-base"
-          context={
-            reading.kind === 'read'
-              ? [reading.release.name && reading.release.name !== tag ? reading.release.name : tag, published].filter(Boolean).join(' · ')
-              : `${repo} · ${tag}`
-          }
-        />
-        <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
-          {reading.kind === 'reading' ? (
-            <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
-          ) : reading.kind === 'failed' ? (
-            <div data-reading="" className="py-2 text-xs" data-testid="release-notes-trouble">
-              <p className="text-foreground">
-                {reading.missing ? `No release notes were published for ${tag}.` : "Couldn't load the release notes — open on GitHub."}
-              </p>
-              {reading.missing ? null : <p className="text-muted-foreground pt-1">{reading.why}</p>}
-            </div>
-          ) : whatsNew(reading.release.body) ? (
-            <Markdown source={whatsNew(reading.release.body)} />
-          ) : (
-            <p className="text-muted-foreground py-2 text-xs">This release has no notes.</p>
-          )}
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            data-testid="release-notes-github"
-            data-href={page}
-            onClick={() => openExternal(page)}
-          >
-            <ExternalLink className="size-3" />
-            Open on GitHub
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Dialog>
+    <NotesFrame
+      open={open}
+      onOpenChange={onOpenChange}
+      opener={opener}
+      title={notesTitle(name, version)}
+      context={
+        reading.kind === 'read'
+          ? [reading.release.name && reading.release.name !== tag ? reading.release.name : tag, published].filter(Boolean).join(' · ')
+          : `${repo} · ${tag}`
+      }
+      page={page}
+    >
+      {reading.kind === 'reading' ? (
+        <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
+      ) : reading.kind === 'failed' ? (
+        <div data-reading="" className="py-2 text-xs" data-testid="release-notes-trouble">
+          <p className="text-foreground">
+            {reading.missing ? `No release notes were published for ${tag}.` : "Couldn't load the release notes — open on GitHub."}
+          </p>
+          {reading.missing ? null : <p className="text-muted-foreground pt-1">{reading.why}</p>}
+        </div>
+      ) : whatsNew(reading.release.body) ? (
+        <Markdown source={whatsNew(reading.release.body)} />
+      ) : (
+        <p className="text-muted-foreground py-2 text-xs">This release has no notes.</p>
+      )}
+    </NotesFrame>
   )
 }
 
@@ -283,41 +257,16 @@ export function ModuleNotesDialog({
 }) {
   const page = tags.length === 1 ? releasePage(repo, tags[0]) : releasePage(repo)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent
-        className="max-h-[min(40rem,calc(100dvh-2rem))] sm:max-w-xl"
-        data-testid="release-notes"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
-        }}
-      >
-        <ModalHeader
-          title={releaseNotesTitle(name, tags)}
-          titleClassName="text-base"
-          context={tags.length === 1 ? `${repo} · ${tags[0]}` : `${repo} · ${tags.length} releases, newest first`}
-        />
-        <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
-          <ReleaseSections repo={repo} name={name} tags={tags} works={works} open={open} load={load} />
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            data-testid="release-notes-github"
-            data-href={page}
-            onClick={() => openExternal(page)}
-          >
-            <ExternalLink className="size-3" />
-            Open on GitHub
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Dialog>
+    <NotesFrame
+      open={open}
+      onOpenChange={onOpenChange}
+      opener={opener}
+      title={releaseNotesTitle(name, tags)}
+      context={tags.length === 1 ? `${repo} · ${tags[0]}` : `${repo} · ${tags.length} releases, newest first`}
+      page={page}
+    >
+      <ReleaseSections repo={repo} name={name} tags={tags} works={works} open={open} load={load} />
+    </NotesFrame>
   )
 }
 
@@ -592,33 +541,60 @@ export function MovedNotesDialog({
   const title = tags ? releaseNotesTitle(name, tags) : `What changed in ${name}`
   const page = repo ? releasePage(repo) : null
   return (
+    <NotesFrame
+      open={open}
+      onOpenChange={onOpenChange}
+      opener={opener}
+      title={title}
+      context={`${name} ${from ? releaseVersion(from) : 'main'} → ${releaseVersion(to)}`}
+      page={page}
+    >
+      {!repo ? (
+        <p data-reading="" className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
+          The release notes for this update could not be read: this module does not say where its releases are published.
+        </p>
+      ) : tags === null ? (
+        <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
+      ) : (
+        <ReleaseSections repo={repo} name={name} tags={tags} oneTrouble headings={tags.length > 1} />
+      )}
+    </NotesFrame>
+  )
+}
+
+/** The frame of every notes dialog: its title and context, the notes, and "Open on GitHub" when there is a page. */
+function NotesFrame({
+  open,
+  onOpenChange,
+  opener,
+  title,
+  context,
+  page,
+  children,
+}: {
+  open: boolean
+  onOpenChange(open: boolean): void
+  opener: HTMLElement | null
+  title: string
+  context: string
+  page: string | null
+  children: ReactNode
+}) {
+  return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ModalContent
         className="max-h-[min(40rem,calc(100dvh-2rem))] sm:max-w-xl"
         data-testid="release-notes"
         onCloseAutoFocus={(event) => {
+          /* Radix returns focus to a DialogTrigger, and these dialogs have none: it goes back to the button that
+             opened it, quietly. */
           event.preventDefault()
-          if (!opener || !opener.isConnected) return
-          opener.dataset.quietFocus = '1'
-          opener.focus()
-          delete opener.dataset.quietFocus
+          quietFocus(opener)
         }}
       >
-        <ModalHeader
-          title={title}
-          titleClassName="text-base"
-          context={`${name} ${from ? releaseVersion(from) : 'main'} → ${releaseVersion(to)}`}
-        />
+        <ModalHeader title={title} titleClassName="text-base" context={context} />
         <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
-          {!repo ? (
-            <p data-reading="" className="text-muted-foreground py-2 text-xs" data-testid="release-notes-trouble">
-              The release notes for this update could not be read: this module does not say where its releases are published.
-            </p>
-          ) : tags === null ? (
-            <SkeletonList className="py-2" shape="lines" label="Reading the release notes…" rows={5} />
-          ) : (
-            <ReleaseSections repo={repo} name={name} tags={tags} oneTrouble headings={tags.length > 1} />
-          )}
+          {children}
         </ModalBody>
         {page ? (
           <ModalFooter>

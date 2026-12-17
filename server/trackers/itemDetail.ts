@@ -4,6 +4,7 @@ import {
   type PipelineState,
   type TrackerCheck,
   type TrackerComment,
+  type TrackerCommit,
   type TrackerDetailFacts,
   type TrackerMilestone,
   type TrackerRow,
@@ -122,6 +123,31 @@ function bounded(checks: TrackerCheck[], total: number): Pick<TrackerDetailFacts
   return { checks: checks.slice(0, LIMITS.TRACKER_CHECKS), checksClipped: Math.max(total, checks.length) > LIMITS.TRACKER_CHECKS }
 }
 
+/**
+ * One commit in the protocol's shape (2.187.0), or null without a sha. The title is the first line
+ * of the message as the tracker gave it, text; the author is the tracker's login, else the name git
+ * recorded.
+ */
+function commitOf(sha: unknown, title: unknown, login: unknown, name: unknown, at: unknown): TrackerCommit | null {
+  const s = clip(str(sha), LIMITS.TRACKER_WORD)
+  if (!s) return null
+  const author = clip(str(login) || str(name), LIMITS.TRACKER_PERSON)
+  const when = instant(at)
+  return { sha: s, title: clip(str(title).split('\n')[0]!, LIMITS.TITLE), ...(author ? { author } : {}), ...(when ? { at: when } : {}) }
+}
+
+type CommitFacts = Pick<TrackerDetailFacts, 'commits' | 'commitsClipped' | 'commitCount'>
+
+/** The newest `TRACKER_COMMITS` of `oldestFirst`, saying when the change has more, and the tracker's total when it gave one. */
+function boundedCommits(oldestFirst: TrackerCommit[], total: unknown): CommitFacts {
+  const counted = typeof total === 'number' && Number.isInteger(total) && total >= 0 ? total : null
+  return {
+    commits: oldestFirst.slice(-LIMITS.TRACKER_COMMITS),
+    commitsClipped: Math.max(counted ?? 0, oldestFirst.length) > LIMITS.TRACKER_COMMITS,
+    ...(counted !== null ? { commitCount: Math.max(counted, oldestFirst.length) } : {}),
+  }
+}
+
 /* ------------------------------------------------------------------------ *
  * GitHub
  * ------------------------------------------------------------------------ */
@@ -130,7 +156,7 @@ const GH_AUTHOR = 'author { __typename login ... on User { name } }'
 const GH_COMMENT = `databaseId ${GH_AUTHOR} body createdAt lastEditedAt url`
 
 /**
- * One item's comments, reviews, line comments, milestone, checks and fork, in one GraphQL query.
+ * One item's comments, reviews, line comments, milestone, checks, fork and commits, in one GraphQL query.
  * Owner and name passed `NAME` in `sources.ts`; `number` is a positive integer.
  */
 export function githubItemQuery(source: Source, number: number): string {
@@ -142,6 +168,7 @@ export function githubItemQuery(source: Source, number: number): string {
     reviews(last: ${n}) { nodes { databaseId ${GH_AUTHOR} body state submittedAt createdAt lastEditedAt url } }
     reviewThreads(last: 30) { nodes { path comments(last: 10) { totalCount nodes { ${GH_COMMENT} path } } } }
     isCrossRepository headRefName headRepository { nameWithOwner }
+    history: commits(last: ${LIMITS.TRACKER_COMMITS}) { totalCount nodes { commit { oid messageHeadline authoredDate author { name user { login } } } } }
     commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${LIMITS.TRACKER_CHECKS}) { totalCount nodes { __typename
       ... on CheckRun { name status conclusion detailsUrl startedAt completedAt }
       ... on StatusContext { context state targetUrl createdAt } } } } } } } } } } }`
@@ -227,6 +254,14 @@ export function githubItemFacts(node: unknown, host: string): Partial<TrackerDet
     const branch = str(r.headRefName)
     if (r.isCrossRepository === true && repo && branch && repo.length <= LIMITS.TRACKER_REPO && branch.length <= LIMITS.BRANCH) {
       out.fork = { repo, branch }
+    }
+    const history = obj(r.history)
+    if (Object.keys(history).length) {
+      const commits = nodes(history)
+        .map((n) => obj(obj(n).commit))
+        .map((c) => commitOf(c.oid, c.messageHeadline, obj(obj(c.author).user).login, obj(c.author).name, c.authoredDate))
+        .filter(present)
+      Object.assign(out, boundedCommits(commits, history.totalCount))
     }
   }
   return out
@@ -320,6 +355,20 @@ export function gitlabApprovals(answer: unknown): Pick<TrackerDetailFacts, 'appr
   if (typeof required !== 'number' || typeof left !== 'number' || !Number.isInteger(required) || !Number.isInteger(left)) return {}
   if (required < 1 || required > 999) return {}
   return { approvals: { given: Math.min(999, Math.max(0, required - left)), required } }
+}
+
+/**
+ * A merge request's commits from the detail query (2.187.0): GitLab answers them newest first, so
+ * they are turned oldest first; `commitCount` says whether there were more than were asked for.
+ */
+export function gitlabCommits(r: Record<string, unknown>): CommitFacts | {} {
+  if (r.commits === undefined || r.commits === null) return {}
+  const commits = nodes(r.commits)
+    .map(obj)
+    .map((c) => commitOf(c.sha, c.title, obj(c.author).username, c.authorName, c.authoredDate))
+    .filter(present)
+    .reverse()
+  return boundedCommits(commits, r.commitCount)
 }
 
 /* ------------------------------------------------------------------------ *

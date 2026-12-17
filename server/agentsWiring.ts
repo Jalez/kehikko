@@ -8,6 +8,10 @@ import { STARTS_BY, STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { nameFromId } from '../src/shared/skills.ts'
 import { keyOf } from '../src/shared/spaces.ts'
 import type { SpaceMap } from './answers/spaceMap.ts'
+import { FactsCache, KEEP_MS } from './agents/factsCache.ts'
+import { askFactsAnswer } from './agents/stepStatus.ts'
+import { FactsPushes } from './notices/factsPushes.ts'
+import { RESTING_MS } from './notices/sessions.ts'
 import { epicFile } from './base/hostData.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
@@ -377,4 +381,16 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   const refileRoutes = refileDesk({ db, refiles, tree: (root) => spaceTreeView(root) })
 
   return { taskReported, wakeAgent, adoption, batches, adoptDesk, agentStarts, runningSaid, serviceCalls, worktreeOnDemand, orchestratorStore, orchestration, planning, orchestratorRoutes, spaceRuns, serviceCallRoutes, refiles, refileRoutes }
+}
+
+/**
+ * The host's two readers of what agent modules say of their conversations share one record of which modules push
+ * their moves (protocol 2.179.0, `notices/factsPushes.ts`): the notice board's `Sessions` and `FactsCache`, which
+ * step status, the parents' watcher and tracker re-reads ask through. A pushing module's answers stand until its push,
+ * or for the notice board's safety net (`RESTING_MS`); one that does not push is read from its Inbox reports.
+ */
+export function factsReaders(originOf: (module: string) => Promise<string | null>): { pushes: FactsPushes; cache: FactsCache } {
+  const pushes = new FactsPushes()
+  const cache = new FactsCache((one, ms) => askFactsAnswer({ originOf }, one, ms), Date.now, KEEP_MS, { pushes: (module) => pushes.pushes(module), keepMs: RESTING_MS })
+  return { pushes, cache }
 }
