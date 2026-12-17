@@ -4,7 +4,8 @@
  * Cheapest first, stopping at the first failure:
  *
  *   1. storage    — `bun run check:storage`: nothing writes where it must not.
- *   2. behaviour.md — `docs/behaviour.md` made from the scenarios; when that changed it, the run fails (commit it).
+ *   2. behaviour.md — `docs/behaviour.md` and `behaviour/features/` made from the scenarios; when that changed
+ *                   any, the run fails (commit them).
  *   3. use-cases  — `docs/use-cases.md` and the scenarios hold each other (`dev/use-cases.ts`).
  *   4. test-files — no new test file: a new test is a scenario (`dev/test-files.ts`).
  *   5. typecheck  — `tsc --noEmit`.
@@ -49,7 +50,7 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
-  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md was out of date and is now regenerated: commit it.' },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'What is generated from the scenarios did not match them. If files were written or removed above, commit that.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },

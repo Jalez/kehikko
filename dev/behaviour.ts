@@ -1,23 +1,28 @@
 /**
- * The behaviour suite (`behaviour/*.behaviour.ts`) and the document made from it (`docs/behaviour.md`).
+ * The behaviour suite (`behaviour/*.behaviour.ts`) and what is made from it: the document (`docs/behaviour.md`) and
+ * one Gherkin file per feature (`behaviour/features/<subject>.feature`), for programs that read those.
  *
  *     bun dev/behaviour.ts test      # every scenario; the screens tier skips unless KEHIKOT_BROWSER_TESTS=1 (bee)
- *     bun dev/behaviour.ts doc       # write docs/behaviour.md from the scenarios
- *     bun dev/behaviour.ts check     # fail when docs/behaviour.md is not what the scenarios say
- *     bun dev/behaviour.ts doc-or-fail  # write it, and fail when that changed it (what `bun run verify` does)
+ *     bun dev/behaviour.ts doc       # write them from the scenarios
+ *     bun dev/behaviour.ts check     # fail when one of them is not what the scenarios say
+ *     bun dev/behaviour.ts doc-or-fail  # write them, and fail when that changed any (what `bun run verify` does)
  *
- * The document is never written by hand. It is made from the scenarios' declarations (`behaviour/dsl.ts`), which
- * are the same objects the tests run, so a sentence in it is a step that runs. `bun run verify` writes it and
- * fails when that changed it; CI does the same.
+ * None of them is written by hand. They are made from the scenarios' declarations (`behaviour/dsl.ts`), which
+ * are the same objects the tests run, so a sentence in them is a step that runs. `bun run verify` writes them and
+ * fails when that changed any; CI does the same. Each feature file is read back with Cucumber's own parser, and
+ * `doc` and `check` fail when it does not say what was declared (`misread`).
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin'
 
 import type { DeclaredFeature } from '../behaviour/registry.ts'
 
 const HOST = join(import.meta.dir, '..')
 const SPECS = join(HOST, 'behaviour')
-export const DOC = join(HOST, 'docs', 'behaviour.md')
+const DOC = 'docs/behaviour.md'
+const FEATURES = 'behaviour/features'
 
 /** The spec files, in a fixed order. */
 export function specFiles(): string[] {
@@ -40,6 +45,23 @@ const TIER_WORDS = {
   screens: 'the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`), never on the Mac',
 } as const
 
+/** A table cell as Gherkin escapes it. */
+const cellText = (text: string) => text.replaceAll('\\', '\\\\').replaceAll('|', '\\|').replaceAll('\n', '\\n')
+
+/** A feature in Gherkin, as the document and the feature file both have it. */
+function gherkin(feature: DeclaredFeature): string[] {
+  const out = [`Feature: ${feature.name}`, ...feature.about.map((line) => `  ${line}`)]
+  for (const scenario of feature.scenarios) {
+    out.push('', `  ${scenario.covers.map((id) => `@${id}`).join(' ')}`, `  ${scenario.examples ? 'Scenario Outline' : 'Scenario'}: ${scenario.name}`)
+    for (const step of scenario.steps) out.push(`    ${step.keyword} ${step.text}`)
+    if (!scenario.examples) continue
+    const table = [scenario.examples.columns, ...scenario.examples.rows].map((cells) => cells.map(cellText))
+    const widths = table[0]!.map((_, at) => Math.max(...table.map((cells) => cells[at]!.length)))
+    out.push('', '    Examples:', ...table.map((cells) => `      | ${cells.map((cell, at) => cell.padEnd(widths[at]!)).join(' | ')} |`))
+  }
+  return out
+}
+
 /**
  * The document: Gherkin, one block per feature. It states no total of them all: two changes that each add a scenario
  * merge without a conflict, and the total of neither is right then. The use-cases check prints the count.
@@ -61,21 +83,59 @@ export function render(features: readonly DeclaredFeature[]): string {
   ]
   for (const feature of features) {
     const tier = feature.scenarios[0]?.tier ?? 'quick'
-    out.push(`## ${feature.name}`, '', `\`${feature.file}\` — ${TIER_WORDS[tier]}.`, '', '```gherkin', `Feature: ${feature.name}`)
-    for (const line of feature.about) out.push(`  ${line}`)
-    for (const scenario of feature.scenarios) {
-      out.push('', `  ${scenario.covers.map((id) => `@${id}`).join(' ')}`, `  ${scenario.examples ? 'Scenario Outline' : 'Scenario'}: ${scenario.name}`)
-      for (const step of scenario.steps) out.push(`    ${step.keyword} ${step.text}`)
-      if (scenario.examples) {
-        const { columns, rows } = scenario.examples
-        const widths = columns.map((column, at) => Math.max(column.length, ...rows.map((row) => row[at]!.length)))
-        const line = (cells: readonly string[]) => `      | ${cells.map((cell, at) => cell.padEnd(widths[at]!)).join(' | ')} |`
-        out.push('', '    Examples:', line(columns), ...rows.map(line))
-      }
-    }
+    out.push(`## ${feature.name}`, '', `\`${feature.file}\` — ${TIER_WORDS[tier]}.`, '', '```gherkin', ...gherkin(feature))
     out.push('```', '')
   }
   return `${out.join('\n').trimEnd()}\n`
+}
+
+/** Where a feature's file goes: `behaviour/spaces.behaviour.ts` makes `behaviour/features/spaces.feature`. */
+const featurePath = (feature: DeclaredFeature) => `${FEATURES}/${feature.file.replace(/^behaviour\/(.*)\.behaviour\.ts$/, '$1')}.feature`
+
+const featureFile = (feature: DeclaredFeature) =>
+  `${[`# Generated by \`bun run behaviour:doc\` from ${feature.file}. Do not edit: change a scenario and regenerate.`, '', ...gherkin(feature)].join('\n')}\n`
+
+/** What Cucumber's own parser reads otherwise than it was declared, or null: the parser's reason when it reads nothing. */
+function misread(feature: DeclaredFeature, text: string): string | null {
+  let ids = 0
+  let read
+  try {
+    read = new Parser(new AstBuilder(() => String(ids++)), new GherkinClassicTokenMatcher()).parse(text).feature
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+  const said = read?.children.map(({ scenario }) => ({
+    name: scenario?.name,
+    covers: scenario?.tags.map((tag) => tag.name.slice(1)),
+    steps: scenario?.steps.map((step) => ({ keyword: step.keyword.trim(), text: step.text })),
+    tables: scenario?.examples.map((one) => [one.tableHeader, ...one.tableBody].map((row) => row?.cells.map((cell) => cell.value))),
+  }))
+  const declared = feature.scenarios.map(({ name, covers, steps, examples }) => ({ name, covers, steps, tables: examples ? [[examples.columns, ...examples.rows]] : [] }))
+  if (read?.name !== feature.name) return `the feature's name is read as "${read?.name}"`
+  const at = declared.findIndex((one, index) => !Bun.deepEquals(one, said?.[index]))
+  if (at >= 0) return `"${declared[at]!.name}" is read as ${JSON.stringify(said?.[at])}`
+  return said?.length === declared.length ? null : `${said?.length} scenarios are read, of ${declared.length}`
+}
+
+/** Every generated file by its path in the repository. Throws on a feature that Gherkin cannot say. */
+function generated(features: readonly DeclaredFeature[]): Map<string, string> {
+  const files = new Map([[DOC, render(features)]])
+  for (const feature of features) {
+    const path = featurePath(feature)
+    if (files.has(path)) throw new Error(`${feature.file} declares two features, and a Gherkin file holds one: give "${feature.name}" a file of its own.`)
+    const text = featureFile(feature)
+    const wrong = misread(feature, text)
+    if (wrong) throw new Error(`${path} would not be the Gherkin ${feature.file} declares: ${wrong}`)
+    files.set(path, text)
+  }
+  return files
+}
+
+/** The generated files that are not what the scenarios say: changed, missing, or of a feature that is gone. */
+function stale(files: ReadonlyMap<string, string>): string[] {
+  const there = existsSync(join(HOST, FEATURES)) ? readdirSync(join(HOST, FEATURES)).map((name) => `${FEATURES}/${name}`) : []
+  const changed = [...files].filter(([path, text]) => !existsSync(join(HOST, path)) || readFileSync(join(HOST, path), 'utf8') !== text)
+  return [...changed.map(([path]) => path), ...there.filter((path) => !files.has(path))]
 }
 
 async function main(command: string | undefined): Promise<number> {
@@ -84,18 +144,22 @@ async function main(command: string | undefined): Promise<number> {
     return run.exitCode ?? 1
   }
   if (command === 'doc' || command === 'check' || command === 'doc-or-fail') {
-    const made = render(await collect())
-    let was = ''
-    try {
-      was = readFileSync(DOC, 'utf8')
-    } catch {}
-    if (made === was) return 0
+    const files = generated(await collect())
+    const old = stale(files)
+    if (!old.length) return 0
     if (command === 'check') {
-      console.error('docs/behaviour.md is not what the scenarios say: run `bun run behaviour:doc` and commit it.')
+      console.error(`Not what the scenarios say: ${old.join(', ')}. Run \`bun run behaviour:doc\` and commit it.`)
       return 1
     }
-    writeFileSync(DOC, made)
-    console.log('wrote docs/behaviour.md')
+    for (const path of old) {
+      const text = files.get(path)
+      if (text === undefined) rmSync(join(HOST, path), { recursive: true })
+      else {
+        mkdirSync(dirname(join(HOST, path)), { recursive: true })
+        writeFileSync(join(HOST, path), text)
+      }
+      console.log(`${text === undefined ? 'removed' : 'wrote'} ${path}`)
+    }
     return command === 'doc-or-fail' ? 1 : 0
   }
   console.error('usage: bun dev/behaviour.ts test | doc | check | doc-or-fail')
