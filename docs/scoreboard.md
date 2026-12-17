@@ -57,7 +57,7 @@ Each quality's `measure` in `scoreboard.json` says it in full. In short:
   stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
   and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
   scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
-- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
+- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight, in the fastest of three rounds.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
   transcripts and GitHub. "Found by a check" is read from the issue's words today; from now on an issue carries the
@@ -80,6 +80,10 @@ when any number is worse than the base by more than its noise — over both the 
 | module start, median | 50 ms or 15 % |
 | the page's first load, gzip | 1 KB or 0.2 % |
 | the host's share of a door call's p95 | 2 ms or 25 % |
+
+Each side is read three times. A start, idle wakes and the door call are judged by the side's best reading, since
+noise on a shared runner only adds; the rest by the median. Every number here has a budget too (below): the gate alone
+passes a drift, as it did a door call that went from 1 ms to 16 and stayed there (#881, #1033).
 
 On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
 the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily

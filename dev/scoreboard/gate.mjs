@@ -35,7 +35,7 @@ export const startTime = (values) => {
   return kept.length ? Math.min(...kept) : null
 }
 
-/** The readings the gate knows, from one commit's measurements: a median over the runs that measured it, a start's time by `startTime`. */
+/** The readings the gate knows, from one commit's measurements: a median over the runs that measured it, a start's time and idle wakes by the best of them (`startTime`). */
 export function readings(results, door = null, answers = null) {
   const runs = (results?.runs ?? []).filter((one) => one.engine === 'http' && !one.failed)
   const each = (pick) => median(runs.map(pick))
@@ -45,7 +45,9 @@ export function readings(results, door = null, answers = null) {
   return {
     idleRequestsPerMin: each((run) => run.idle?.requestsPerMin),
     idleCpu: each((run) => run.idle?.allCpu),
-    idleWakesPerMin: each((run) => run.idle?.allWakesPerMin),
+    /* The quietest run: one commit's three runs on one runner spread by up to 283, and noise only adds wakes. Of 31 gates
+       (16-17 Dec) the median called 2 worse that changed nothing a wake could come from (#1028); the quietest, none. */
+    idleWakesPerMin: startTime(runs.map((run) => run.idle?.allWakesPerMin)),
     idleRssMb: each((run) => run.idle?.allRssMb),
     openKehikkoUpMs: start((run) => run.cold?.openKehikkoUp),
     /* The first module's page answered, from the host's spawn: the soonest a person can see a frame drawn. */
