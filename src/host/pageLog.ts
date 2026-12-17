@@ -75,8 +75,8 @@ export function pageLog(level: LogLevel, area: string, message: string): void {
     buffer = buffer.slice(-BUFFER_MAX)
   }
   if (buffer.length >= BATCH_LINES) flushPageLog()
-  else if (!timer && typeof setTimeout !== 'undefined') {
-    timer = setTimeout(() => flushPageLog(), FLUSH_MS)
+  else if (!timer) {
+    timer = setTimeout(flushPageLog, FLUSH_MS)
     /* Outside a page (a test), a waiting batch never keeps the process alive. */
     ;(timer as { unref?: () => void }).unref?.()
   }
@@ -140,7 +140,7 @@ export function capturePage(target: Target | undefined = typeof window === 'unde
   target.addEventListener('unhandledrejection', ((event: PromiseRejectionEvent) => {
     pageLog('error', 'unhandled rejection', errorText(event.reason))
   }) as never)
-  target.addEventListener('pagehide', (() => flushPageLog()) as never)
+  target.addEventListener('pagehide', flushPageLog as never)
 }
 
 /** For tests: where lines go and what time it is, and a clean start. */
