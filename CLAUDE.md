@@ -2134,9 +2134,7 @@
 ## Kehikot's share of the person's GitHub limit
 
 - Every `gh` run goes through `account.run` (`server/git/githubAccount.ts`), never
-  `spawnRunner` directly. Only github.com is
-  budgeted; GitLab's limit is only reported (`RateLimit-*` headers of `glab api`
-  REST calls already made).
+  `spawnRunner` directly. Only github.com is budgeted; GitLab's limit is only reported.
 - The rules are `decide`, pure, and what to test: a SHARE of 20% of each hourly
   limit (REST `core`, GraphQL points), counted in the account's own window; a
   FLOOR of 10% left, whoever spent it; and a wait when GitHub says so (403/429
@@ -2148,11 +2146,8 @@
   only waits for GitHub. A held run: `held: true` with the sentence
   in `err`, said as is by `trouble`/`ghTrouble`, and a `refused` row "held: …"
   in the record of traffic (`noteHeld`).
-- The account is read with `gh api rate_limit` (free) at most once a minute,
-  only while a Monitor reads traffic (`watch`), near the floor, stale, or before
-  the first call. Otherwise from the answers: `gh api` runs with `--include`
-  and the headers are taken off before the caller sees the output; a GraphQL
-  query asks its own `rateLimit { cost }` (`withCost`), taken out of the answer.
+- The account is read from the answers (headers, a query's own `rateLimit { cost }`),
+  and with `gh api rate_limit` at most once a minute when that is not enough.
   Never read an answer's data for limit words — only a failure's.
 - GraphQL points are paced over the hour (`githubPace.ts`); a read that waits is no error (`readGate.ts`). An idle
   hour's cost has a budget (`githubPointsPerHour`). Why: `docs/connectors.md`.
