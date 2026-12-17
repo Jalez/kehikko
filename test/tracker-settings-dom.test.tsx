@@ -193,7 +193,8 @@ function readWhole(over: Partial<TrackerState> = {}): TrackerState {
 test('one item refreshed since the whole read: the strip keeps the whole read’s age and says "· 1 item since", which the menu names', async () => {
   if (!inChild) return
   const refreshed = new Date(Date.now() - 3 * 60_000).toISOString()
-  await render(<Reading.TrackerReading tracker={readWhole({ at: refreshed, since: [{ ref: '!5796', at: refreshed }], sinceCount: 1 })} onRefresh={() => {}} />)
+  const state = readWhole({ at: refreshed, since: [{ ref: '!5796', at: refreshed }], sinceCount: 1 })
+  await render(<Reading.TrackerReading tracker={state} onRefresh={() => {}} />)
   const trigger = document.querySelector('button[aria-label]') as HTMLButtonElement
   expect(trigger.getAttribute('aria-label')).toBe('trackers read 2 h ago · 1 item since')
   /* In sight, short: the age alone, no "trackers read" (the whole sentence is the name above). */
@@ -204,7 +205,8 @@ test('one item refreshed since the whole read: the strip keeps the whole read’
   expect(trigger.querySelector('span.max-\\[420px\\]\\:sr-only')!.textContent).toBe('2 h ago')
   expect(trigger.className).toContain('max-[420px]:hidden')
   const menu = await openMenu()
-  const whole = new Date(Date.now() - 2 * 3_600_000)
+  /* The time the page was given, not two hours before now: the minute may have turned over in between. */
+  const whole = new Date(state.fullAt!)
   /* The menu's time is the whole read's too, as `timeSaid` writes one: the time today, the date and time before. */
   const shown = new Date().toDateString() === whole.toDateString() ? whole.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : whole.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
   expect(menu.querySelector('[data-tracker-read]')!.textContent).toBe(`Trackers · read ${shown}`)
