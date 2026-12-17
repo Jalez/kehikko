@@ -1,0 +1,56 @@
+# After every push to main, each open pull request is merged with the new main and judged by the rules about the whole
+# tree that need nothing run: file-size budgets, lines in a copy, the list of test files (dev/ci/fits-main.ts). The
+# answer is the commit status `fits main` on the pull request's head. Two pull requests that each passed on the main
+# they were tested with can break such a rule together: #1010 and #1014 did.
+#
+# The pull requests are read as git objects, never checked out or run, which is why this may write statuses. A fork's
+# pull request has a read-only token on its own event and gets its status at the next push to main.
+name: fits main
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+# A newer push to main answers for every pull request, so the run for the one before it is of no use.
+concurrency:
+  group: fits-main-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      # First, and with nothing but `gh`: until each is judged again, no answer from the main before stands.
+      - name: Say they are being judged
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]|[.number,.head.sha]|@tsv' |
+            while IFS=$'\t' read -r number sha; do
+              if [ -z "$PR" ] || [ "$PR" = "$number" ]; then
+                gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=pending -f context='fits main' -f description='Being judged with main as it is now.' --silent </dev/null
+              fi
+            done
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Judge each with main
+        run: bun dev/ci/fits-main.ts

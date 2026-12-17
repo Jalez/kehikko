@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 
+import { statusOf, Trees, unfit } from '../dev/ci/fits-main'
 import { decide, firstRed, type Job, type Run } from '../dev/ci/red-main'
 
 const run = (conclusion: string, sha = 'aaaaaaaa11', title = 'Merge pull request #603 from Jalez/x'): Run => ({
@@ -58,5 +62,56 @@ describe('watching a run on main as it goes', () => {
 
   test('its own jobs are never counted', () => {
     expect(firstRed([job('early', 'completed', 'failure'), job('ci / result', 'completed', 'failure')], self).kind).toBe('wait')
+  })
+})
+
+describe('an open pull request, merged with main as it is now', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fits-main-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const trees = new Trees(root)
+  const write = (files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+  }
+  /** A commit on top of `from` with these files written, and its hash. */
+  const commit = (from: string | null, files: Record<string, string>): string => {
+    if (from) trees.git(['checkout', '-q', '--detach', from])
+    write(files)
+    trees.git(['add', '-A'])
+    trees.git(['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x'])
+    return trees.git(['rev-parse', 'HEAD']).out.trim()
+  }
+  trees.git(['init', '-q'])
+  const notes = (top: string, end: string) => `${top}\n${'a line of notes\n'.repeat(80)}${end}\n`
+  const base = commit(null, {
+    'dev/scoreboard/budgets.json': JSON.stringify({ fileLimitKb: 1, files: { 'NOTES.md': 1400 }, budgets: [{ id: 'ui', name: 'UI', unit: '', source: 'static', reading: 'uiAllowed', max: 1 }, { id: 'wakes', name: 'Wakes', unit: '', source: 'static', reading: 'wakesPerHour', max: 1 }] }),
+    'test/ui/allowlist.json': JSON.stringify({ allowed: [1] }),
+    'test/fixtures/mcp-tool-list.json': '[]',
+    'test/test-files.json': JSON.stringify(['test/a.test.ts']),
+    'test/a.test.ts': '',
+    'NOTES.md': notes('top', 'end'),
+  })
+  const one = commit(base, { 'NOTES.md': notes('top'.repeat(20), 'end') })
+  const other = commit(base, { 'NOTES.md': notes('top', 'end'.repeat(20)) })
+
+  test('two that each fit the main they were made from, and not each other: the second is refused once the first is in', () => {
+    expect(unfit(trees, base, one)).toEqual([])
+    expect(unfit(trees, base, other)).toEqual([])
+    const [said, ...more] = unfit(trees, one, other)
+    expect(said).toMatch(/^over: file:NOTES\.md|^over: NOTES\.md \d+>1400 bytes/)
+    expect(more).toEqual([])
+  })
+
+  test('a new test file, and a conflict, are each said', () => {
+    expect(unfit(trees, base, commit(base, { 'test/b.test.ts': '' })).join()).toContain('test/b.test.ts is a new test file')
+    expect(unfit(trees, one, commit(base, { 'NOTES.md': notes('another top', 'end') }))).toEqual(['conflicts with main: merge main into the branch.'])
+  })
+
+  test('the status says which main, in what GitHub takes', () => {
+    expect(statusOf([], 'abcdef0123')).toEqual({ state: 'success', description: 'Fits main abcdef01.' })
+    const { state, description } = statusOf(['x'.repeat(300)], 'abcdef0123')
+    expect([state, description.length]).toEqual(['failure', 140])
   })
 })
