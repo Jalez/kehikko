@@ -92,6 +92,33 @@ jobs:
         env:
           OUT: ${{ runner.temp }}/head
 
+      # A start's time, the door's or the wakes worse than the base, and nothing else: both are measured once more, the
+      # head first this time, and the best of all their runs is what counts (dev/scoreboard/gate.mjs). ~18 minutes, on a red only.
+      - name: Whether to measure again
+        id: first
+        if: github.event_name == 'pull_request'
+        run: node head/dev/scoreboard/gate.mjs first "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" head/scoreboard.json
+
+      - name: Measure the head again
+        if: steps.first.outputs.again == 'true'
+        working-directory: head
+        continue-on-error: true
+        run: |
+          node dev/perf/bench.mjs
+          JSON="$RUNNER_TEMP/head-again/door.json" CALLS=3200 PLACES=120 bun dev/perf/door-bench.mjs
+        env:
+          OUT: ${{ runner.temp }}/head-again
+
+      - name: Measure the base again
+        if: steps.first.outputs.again == 'true'
+        working-directory: base
+        continue-on-error: true
+        run: |
+          node dev/perf/bench.mjs
+          JSON="$RUNNER_TEMP/base-again/door.json" CALLS=3200 PLACES=120 bun dev/perf/door-bench.mjs
+        env:
+          OUT: ${{ runner.temp }}/base-again
+
       - name: Gate
         id: gate
         if: github.event_name == 'pull_request'
@@ -133,6 +160,8 @@ jobs:
           path: |
             ${{ runner.temp }}/base
             ${{ runner.temp }}/head
+            ${{ runner.temp }}/base-again
+            ${{ runner.temp }}/head-again
           if-no-files-found: ignore
 
   # CI's wall time, from main's own runs: a pull request cannot slow runs that already ended (dev/scoreboard/ciWall.mjs).

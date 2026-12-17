@@ -87,6 +87,14 @@ Each side is read three times. A start, idle wakes and the door call are judged 
 noise on a shared runner only adds; the rest by the median. Every number here has a budget too (below): the gate alone
 passes a drift, as it did a door call that went from 1 ms to 16 and stayed there (#881, #1033).
 
+**A red that noise may have made is measured again before it counts.** When all that is worse is judged by the best
+reading, the job measures both sides three more times, the head first, and judges each side's best of six. The first
+time all of the base is measured and then all of the head, so a runner that slows down in between makes a change look
+slow: over 163 gates of 16–17 December, module start went red that way on a change whose other runs showed nothing, and
+all three of its readings were slower, so no pick of them could tell. The fastest stays the reading: replayed over the
+same gates, the middle run raised 4 false alarms on cold start where the fastest raised none. A green gate costs nothing
+more, a red one about 18 minutes; with memory or the page's size worse too, it is red at once.
+
 On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
 the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily
 measurement reads.

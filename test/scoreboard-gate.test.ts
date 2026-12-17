@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // @ts-expect-error a plain .mjs script, no types
-import { gatesOf, judge, readings, table } from '../dev/scoreboard/gate.mjs'
+import { BEST_OF, gatesOf, judge, measureAgain, pooled, readings, table } from '../dev/scoreboard/gate.mjs'
 
 const scoreboard = JSON.parse(readFileSync(join(import.meta.dir, '..', 'scoreboard.json'), 'utf8'))
 
@@ -105,5 +106,65 @@ describe('judge', () => {
     const head = readings(results([run()], 554 * 1024))
     const verdict = judge(base, head, gatesOf(scoreboard))
     expect(verdict.rows.filter((row: { verdict: string }) => row.verdict === 'worse').map((row: { reading: string }) => row.reading)).toEqual(['pageGzipKb'])
+  })
+})
+
+describe('a red is measured again before it counts', () => {
+  /** A start whose modules take `ms`, three times. */
+  const starts = (ms: number, over: Record<string, unknown> = {}) => results([0, 1, 2].map(() => run({ timeline: { a: { started: 100, answered: 100 + ms } }, ...over })))
+  const gates = gatesOf(scoreboard)
+
+  test('only when all that is worse is the best of its runs: more runs never clear memory or the page', () => {
+    const rows = (...worse: string[]) => ({ rows: [{ reading: 'idleCpu', verdict: 'same' }, ...worse.map((reading) => ({ reading, verdict: 'worse' }))] })
+    expect(measureAgain(rows())).toBe(false)
+    expect(measureAgain(rows('moduleStartMs'))).toBe(true)
+    expect(measureAgain(rows('moduleStartMs', 'idleWakesPerMin', 'doorHostShareP95Ms'))).toBe(true)
+    expect(measureAgain(rows('idleRssMb'))).toBe(false)
+    expect(measureAgain(rows('moduleStartMs', 'pageGzipKb'))).toBe(false)
+  })
+
+  test('what is pooled is what is read as the best of its runs, and the rest keeps its first reading', () => {
+    const first = readings(starts(400))
+    const again = readings(starts(300, { idle: { requestsPerMin: 1, allCpu: 0.1, allWakesPerMin: 800, allRssMb: 300 } }))
+    expect(pooled(first, again)).toEqual({ ...first, moduleStartMs: 300, firstFrameMs: 400, idleWakesPerMin: 800 })
+    expect(pooled(first, null)).toEqual(first)
+    expect(pooled({ ...first, moduleStartMs: null }, again).moduleStartMs).toBe(300)
+    for (const reading of BEST_OF) expect(Object.keys(first)).toContain(reading)
+  })
+
+  /** The script as the workflow runs it, over the directories it would find. */
+  const gate = (dirs: Record<string, unknown>, ...first: string[]) => {
+    const root = mkdtempSync(join(tmpdir(), 'gate-'))
+    try {
+      for (const [name, measured] of Object.entries(dirs)) {
+        mkdirSync(join(root, name))
+        writeFileSync(join(root, name, 'results.json'), JSON.stringify(measured))
+      }
+      const output = join(root, 'output')
+      writeFileSync(output, '')
+      const env = { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: '', GITHUB_ACTIONS: '' }
+      const ran = Bun.spawnSync(['node', join(import.meta.dir, '..', 'dev/scoreboard/gate.mjs'), ...first, join(root, 'base'), join(root, 'head')], { env })
+      return { code: ran.exitCode, output: readFileSync(output, 'utf8').trim(), said: ran.stdout.toString() }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  test('a runner that slowed down between the two is cleared, and a change that is slow stays red', () => {
+    const first = { base: starts(304), head: starts(367) }
+    expect(judge(readings(first.base), readings(first.head), gates).worse).toBe(1)
+    expect(gate(first, 'first')).toMatchObject({ code: 0, output: 'again=true' })
+    expect(gate(first)).toMatchObject({ code: 1, output: 'line=worse: moduleStartMs 304→367' })
+    const cleared = gate({ ...first, 'head-again': starts(310), 'base-again': starts(350) })
+    expect(cleared).toMatchObject({ code: 0, output: 'line=' })
+    expect(cleared.said).toContain('Measured again, the head first')
+    expect(gate({ ...first, 'head-again': starts(372), 'base-again': starts(301) })).toMatchObject({ code: 1, output: 'line=worse: moduleStartMs 301→367' })
+  })
+
+  test('one side alone measured again changes nothing, and nothing worse asks for nothing', () => {
+    const first = { base: starts(304), head: starts(367) }
+    expect(gate({ ...first, 'head-again': starts(310) }).code).toBe(1)
+    expect(gate({ ...first, 'head-again': starts(310), 'base-again': { failed: 'no host' } }).code).toBe(1)
+    expect(gate({ base: starts(304), head: starts(306) }, 'first')).toMatchObject({ code: 0, output: 'again=false' })
   })
 })

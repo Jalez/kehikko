@@ -3,6 +3,12 @@
  * number's noise. "No cons": a gain somewhere never pays for a loss elsewhere.
  *
  *     node dev/scoreboard/gate.mjs <base dir> <head dir> [scoreboard.json]
+ *     node dev/scoreboard/gate.mjs first <base dir> <head dir> [scoreboard.json]     # says whether to measure again; never fails
+ *
+ * A red that only noise may have made is measured again before it counts (`measureAgain`): the same job measures both
+ * commits once more, the head first, into `<base dir>-again` and `<head dir>-again`, and each side's best of all its
+ * runs is judged (`pooled`). The first time all of the base is measured and then all of the head, so a runner that
+ * slowed down in between made a change look slow that was not, and no pick of those runs could tell.
  *
  * Each dir holds what the same runner measured for one commit: `results.json` from `dev/perf/bench.mjs`
  * (ENGINES=http) and, when there, `door.json` from `dev/perf/door-bench.mjs` (JSON=…). Both commits are measured on
@@ -69,6 +75,21 @@ export function readings(results, door = null, answers = null) {
   }
 }
 
+/** The readings that are the best of their runs, which noise only ever makes worse: more runs can clear them. */
+export const BEST_OF = ['idleWakesPerMin', 'openKehikkoUpMs', 'firstFrameMs', 'moduleStartMs', 'hostHealthyMs', 'doorHostShareP95Ms']
+
+/** Whether both commits are worth measuring again: something is worse, and nothing that more runs cannot clear. */
+export const measureAgain = ({ rows }) => {
+  const worse = rows.filter((row) => row.verdict === 'worse')
+  return worse.length > 0 && worse.every((row) => BEST_OF.includes(row.reading))
+}
+
+/** One commit's readings over both times it was measured: the better of the two where the best of the runs is read, the first elsewhere. */
+export function pooled(first, again) {
+  if (!again) return first
+  return Object.fromEntries(Object.entries(first).map(([reading, value]) => [reading, BEST_OF.includes(reading) ? startTime([value, again[reading]]) : value]))
+}
+
 /** Every gate of the scoreboard: `{ reading, abs, rel, quality }`. */
 export function gatesOf(scoreboard) {
   return scoreboard.qualities.flatMap((quality) =>
@@ -107,7 +128,7 @@ export function worseLine({ rows }) {
 }
 
 /** The table, as Markdown. */
-export function table({ rows, worse }, baseName = 'base', headName = 'head') {
+export function table({ rows, worse }, baseName = 'base', headName = 'head', again = false) {
   const lines = [
     `## Scoreboard gate: ${worse ? `${worse} number(s) worse` : 'nothing worse'}`,
     '',
@@ -116,12 +137,15 @@ export function table({ rows, worse }, baseName = 'base', headName = 'head') {
     ...rows.map((row) => `| ${row.quality} (${row.reading}) | ${round(row.base)} | ${round(row.head)} | ±${round(row.allowed)} ${row.unit} | ${MARK[row.verdict]} |`),
     '',
     'Noise: worse means over base by more than both `abs` and `rel` × base (scoreboard.json). Both commits are measured on the same runner in the same job.',
+    ...(again ? ['', `Measured again, the head first: ${BEST_OF.join(', ')} are each side's best of both times.`] : []),
   ]
   return lines.join('\n')
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [baseDir, headDir, file] = process.argv.slice(2)
+  const args = process.argv.slice(2)
+  const first = args[0] === 'first'
+  const [baseDir, headDir, file] = first ? args.slice(1) : args
   if (!baseDir || !headDir) {
     console.error('usage: node dev/scoreboard/gate.mjs <base dir> <head dir> [scoreboard.json]')
     process.exit(2)
@@ -134,8 +158,25 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error(`the head's benchmark did not measure: ${headResults?.failed ?? 'no results.json'}`)
     process.exit(1)
   }
-  const verdict = judge(readings(baseResults, load(baseDir, 'door.json')), readings(headResults, load(headDir, 'door.json')), gatesOf(scoreboard))
-  const said = table(verdict, `base ${baseResults?.commit ?? '?'}`, `head ${headResults.commit}`)
+  const read = (dir) => {
+    const results = load(dir, 'results.json')
+    return results && !results.failed ? readings(results, load(dir, 'door.json')) : null
+  }
+  /* Both sides or neither: one side's best of six against the other's best of three is no comparison. */
+  const [baseAgain, headAgain] = first ? [null, null] : [read(`${baseDir}-again`), read(`${headDir}-again`)]
+  const again = baseAgain !== null && headAgain !== null
+  const verdict = judge(
+    pooled(readings(baseResults, load(baseDir, 'door.json')), again ? baseAgain : null),
+    pooled(readings(headResults, load(headDir, 'door.json')), again ? headAgain : null),
+    gatesOf(scoreboard),
+  )
+  if (first) {
+    const measure = measureAgain(verdict)
+    console.log(measure ? `${worseLine(verdict)}: measured again before it counts` : 'nothing to measure again')
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `again=${measure}\n`)
+    process.exit(0)
+  }
+  const said = table(verdict, `base ${baseResults?.commit ?? '?'}`, `head ${headResults.commit}`, again)
   console.log(said)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${said}\n`)
   /* The one line the summary check shows (scoreboard-gate.yml), and an annotation readable without the log. */
