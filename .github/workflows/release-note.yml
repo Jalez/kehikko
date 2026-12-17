@@ -5,6 +5,14 @@
 # this checks the section and its kind are there and keeps the host's rule: no module and no
 # vendor names (dev/module-agnostic.ts).
 #
+# The same job warns of a path that names a person's home or another project's
+# folder in the pull request's title, description, commit messages or added
+# lines, which are all public (Jalez/kehikko-desktop, actions/public-text).
+#
+# Never hand a step the title or the description, as an input or in its
+# environment: the runner prints both in the log, which is public and keeps what
+# is edited out later. Both actions read the event file.
+#
 # Read-only, no secrets: the pull request's own code runs only to read its
 # modules.json and checker. Editing the description re-runs it.
 name: release note
@@ -28,7 +36,12 @@ jobs:
             modules.json
           sparse-checkout-cone-mode: false
 
+      # Before the release note, whose failure would skip it. A warning only.
+      - name: The public text names no path of somebody's computer (warning only)
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: Jalez/kehikko-desktop/.github/actions/public-text@main
+
       - uses: Jalez/kehikko-desktop/.github/actions/release-note@main
         with:
-          body: ${{ github.event.pull_request.body }}
           host-dir: .
