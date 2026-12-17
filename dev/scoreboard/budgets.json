@@ -488,6 +488,28 @@
       ]
     },
     {
+      "id": "redundant-report-wakes",
+      "name": "Turns started only to tell a conversation what it already read (the sequence of #1066 replayed)",
+      "unit": "turns",
+      "source": "static",
+      "reading": "redundantReportWakes",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/reportWakes.ts: four runs told, all read in the same turn"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 0,
+          "why": "the first budget: none; before, the same sequence started 4 turns"
+        }
+      ]
+    },
+    {
       "id": "github-points",
       "name": "GitHub GraphQL points an idle hour costs the person (3 projects, replayed)",
       "unit": "points/h",
