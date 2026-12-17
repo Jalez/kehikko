@@ -443,7 +443,7 @@ function RowFailed({
 }
 
 /** "Restart now", the kept module's one restart: the first press arms, the second restarts (`anyway.ts`). */
-function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'armed' | 'onAnyway'> & { row: Pick<UpdateRow, 'holds'> }) {
   /* One button for both presses, as `ClearButton` is: the words and `aria-pressed` say which of the two this press is. */
   return (
     <Button
@@ -459,7 +459,7 @@ function RestartNow({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | '
 }
 
 /** Updated, and kept running on the version before: what it is, and its one button. Not a failure. */
-function RowPrevious({ row, armed, onAnyway }: Pick<RowProps, 'row' | 'armed' | 'onAnyway'>) {
+export function RowPrevious({ row, armed, onAnyway }: Pick<RowProps, 'armed' | 'onAnyway'> & { row: Pick<UpdateRow, 'holds' | 'reason'> }) {
   return (
     <div className="pt-1.5" data-testid="updates-previous">
       <p className="text-foreground" data-testid={armed !== null ? 'updates-armed' : undefined}>
