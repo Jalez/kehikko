@@ -18,7 +18,7 @@ export const JUMP_ANSWER_MS = ARRIVAL_WAIT_MS + 8000
 
 /**
  * How long a frame order waits for the page: a reload waits there for the new document to answer
- * (`PAGE_ANSWERS_MS` in `src/app/useAgentReloads.ts`, ten seconds), and this outlasts it.
+ * (`PAGE_ANSWERS_MS` in `src/app/frameOrder.ts`, ten seconds), and this outlasts it.
  */
 export const FRAME_ANSWER_MS = 14_000
 

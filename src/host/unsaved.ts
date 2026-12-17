@@ -46,3 +46,11 @@ export async function spareSays(facts: () => Omit<SpareFacts, 'unsaved'>, ask: (
   const unsaved = before.greeted ? await ask() : null
   return pageSays({ ...facts(), unsaved })
 }
+
+/** The same for a module of this window, its page asked and the window looked at. */
+export function spareOf(id: string, facts: () => Omit<SpareFacts, 'unsaved' | 'away'>): Promise<PageSays> {
+  return spareSays(
+    () => ({ ...facts(), away: document.visibilityState !== 'visible' || !document.hasFocus() }),
+    () => askUnsaved(id),
+  )
+}

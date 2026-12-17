@@ -19,7 +19,7 @@ import { join } from 'node:path'
  */
 
 const inChild = process.env.RELOAD_DOM === '1'
-const TESTS = 19
+const TESTS = 20
 
 if (!inChild) {
   test('a module’s page reloaded, rendered in a process of its own', () => {
@@ -70,6 +70,8 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Hook = await import('../src/app/useAgentReloads.ts')
+  /* Fetched by the page with its first order; here before it, so that an order takes one turn of the loop. */
+  await import('../src/app/frameOrder.ts')
   Frames = await import('../src/app/useFrames.ts')
   Headers = await import('../src/app/useHeaders.ts')
   Layer = await import('../src/canvas/Frames.tsx')
@@ -190,7 +192,7 @@ async function page() {
   const send = async (over: Partial<FrameOrder> = {}) => {
     const one = order(over)
     await act(async () => out.framedRef.current!(one))
-    await act(async () => {})
+    await act(() => Bun.sleep(1))
     return one
   }
   const said = (id: string) => posted.filter((one) => one.url === '/host/pressed' && one.body.id === id).map((one) => one.body)
@@ -252,12 +254,23 @@ describe.if(inChild)('an agent’s reload, on the page that has the frame', () =
     expect(p.live.hook.reloadMarks).toEqual({})
   })
 
+  test('the host’s own question is answered whatever kehikko is open, and does nothing', async () => {
+    const p = await page()
+    await p.greet(A)
+    const a = p.frame(A)
+    const one = await p.send({ do: 'spare', kehikko: 99, by: 'Kehikot' })
+    expect(p.said(one.id)).toMatchObject([{ ok: true, says: 'spare' }])
+    expect(p.frame(A)).toBe(a)
+    expect(p.live.hook.reloadMarks).toEqual({})
+  })
+
   test('an order heard on two streams is one reload', async () => {
     const p = await page()
     await p.greet(A)
     const one = await p.send()
     const a = p.frame(A)
     await act(async () => p.live.framedRef.current!(one))
+    await act(() => Bun.sleep(1))
     expect(p.frame(A)).toBe(a)
     await p.greet(A)
     expect(p.said(one.id)).toHaveLength(1)
