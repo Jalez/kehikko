@@ -1,10 +1,10 @@
 /*
  * axe's contrast is never read mid-transition (`test/ui/invariants.js`, `watchUi`'s `runAxe`).
  *
- * One small page in WebKit and Chromium, with the real axe-core. While axe reads, the page goes from dark to light as a
+ * One small page in WebKit and Chromium, with the real axe-core. While the checker waits for it, the page goes from dark to light as a
  * cold page does (`index.html` paints dark until the host's answer says light): the background changes at once, the
- * button's text colour takes 150 ms, as every `Button`'s does. The main thread is then held past those 150 ms, as a
- * loaded machine holds it.
+ * button's text colour takes 150 ms, as every `Button`'s does. A frame of it is drawn and
+ * the main thread is then held past those 150 ms, as a loaded machine holds it.
  *  - the settled page is black on white: nothing is found;
  *  - the same page whose settled text is grey on white: found, so the wait hides nothing.
  * The first is what main's focus-reveal run failed on ("project-a" 2.77:1, "Wide" 1.41:1). Prints "all good" when both
@@ -27,18 +27,20 @@ const page = (settled) => `<!doctype html><html lang="en" class="dark"><head><ti
   button { color: var(--words); background: none; border: 0; transition: color 150ms }
 </style></head><body><main><h1 hidden>still</h1><button id="words">Wide</button></main></body></html>`
 
-/* The theme lands as axe begins, and axe's answer comes after the thread was held for 400 ms. */
+/* The theme lands while the page is watched, one frame of the transition is drawn, and the thread is held for 400 ms. */
 const DURING = `
   const run = window.axe.run.bind(window.axe)
-  let reads = 0
-  window.axe = { run: async (...args) => {
-    reads += 1
-    window.__reads = reads
-    if (reads === 1) document.documentElement.classList.remove('dark')
-    const result = await run(...args)
-    if (reads === 1) for (const until = performance.now() + 400; performance.now() < until; );
-    return result
-  } }`
+  window.__reads = 0
+  window.axe = { run: (...args) => {
+    window.__reads += 1
+    return run(...args)
+  } }
+  setTimeout(() => requestAnimationFrame(() => {
+    document.documentElement.classList.remove('dark')
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const until = performance.now() + 400; performance.now() < until; );
+    }))
+  }), 60)`
 
 async function found(engine, settled) {
   const browser = await engine.launch()
