@@ -2,7 +2,8 @@ import { bearerOf } from 'kehikot-module-protocol/serve'
 
 import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_REFUSED, CONNECT_SAYS, eventSchema, helloSchema, isAppId, type ConnectedApp } from '../../src/shared/connect.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { deliver, sayList, type DeliverDeps } from './deliver.ts'
+import { revokeApp } from './connectApp.ts'
+import { deliver, type DeliverDeps } from './deliver.ts'
 import { editRoutes, shown, type RouteEdit } from './routing.ts'
 
 /**
@@ -42,13 +43,13 @@ async function bodyOf(request: Request): Promise<{ ok: true; value: unknown } | 
 const said = (issue: { path: (string | number)[]; message: string } | undefined) =>
   issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'it does not read'
 
-/** A test event: the same road as an app's, into its home project, unplaced. */
+/** A test event: the same road as an app's, where its routes send it, and gone by itself (`TEST_MS`). */
 const testEvent = (now: number) => ({
   id: `kehikot-test-${now}`,
   kind: 'kehikot.test',
   title: CONNECT_SAYS.testTitle,
   body: CONNECT_SAYS.testBody,
-  severity: 'fyi' as const,
+  test: true,
 })
 
 type Asked = { act?: unknown; id?: unknown; name?: unknown; projects?: unknown }
@@ -83,10 +84,7 @@ function personActs(deps: DeliverDeps, asked: Asked, address: string): Response 
   const id = asked.id
   if (asked.act === 'rotate') return json({ ok: true, ...tokenSaid(store.rotate(id), address) })
   if (asked.act === 'revoke') {
-    const had = store.projectsWithItems()
-    store.revoke(id)
-    /* Every list said again: the app's items go with it. */
-    had.forEach((project) => sayList(deps, project))
+    revokeApp(deps, id)
     return json({ ok: true })
   }
   if (asked.act === 'projects') {

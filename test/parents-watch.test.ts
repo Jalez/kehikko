@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ORCHESTRATION, type ActivityItem, type SpaceNode, type SpaceState } from 'kehikot-module-protocol'
+import { ORCHESTRATION, type ActivityItem, type AgentMessage, type SpaceNode, type SpaceState } from 'kehikot-module-protocol'
 
 import { AgentStarts } from '../server/agents/agentStarts.ts'
 import { SPACE_SAYS, SpaceConcerns } from '../server/agents/orchestrator/spaces.ts'
@@ -19,6 +19,8 @@ import { addProject, type Project } from '../server/projects/projects.ts'
 import { editSpaceLinks, readSpaceLinks, stackedOf } from '../server/projects/spaceLinks.ts'
 import { ensureSettings } from '../server/settings/agentSettings.ts'
 import { closeRun, closedRuns } from '../server/agents/runCloses.ts'
+import { SILENT_AFTER_MS, toldParent } from '../server/agents/orchestrator/silentRuns.ts'
+import { parentReader } from '../server/agents/orchestrator/subSpaceReports.ts'
 import { QUIET_MS, SAME_NEWS_MS } from '../server/agents/orchestrator/wakeRules.ts'
 import type { Entry } from '../src/shared/inbox.ts'
 import { baseSaid } from '../src/shared/spaceCheckout.ts'
@@ -68,11 +70,14 @@ let reports: Map<string, ReportSeen[]>
 let reportsFor: unknown[]
 let entries: Entry[]
 let watcher: OrchestratorWatcher
+/** The runs whose conversation told its parent something (`toldParent`); null: this host cannot say. */
+let spoke: Set<number> | null = null
 /** How many looks asked the rule: once a look. */
 let lookCount = 0
 
 beforeEach(() => {
   lookCount = 0
+  spoke = null
   quietMs = 0
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'parents-watch-')))
   db = open(join(folder, 'frame.sqlite'))
@@ -139,6 +144,7 @@ function make(): OrchestratorWatcher {
       if (exact) reportsFor.push(to)
       return reports.get(space.join('/')) ?? []
     },
+    ...(spoke ? { toldParent: (_p: number, row: { id: number }) => spoke!.has(row.id) } : {}),
     say: (_p, to, body) => {
       said.push({ to, body })
       return { ok: true, id: said.length }
@@ -771,6 +777,81 @@ describe('the context diet: only what is for it wakes it (`wakeRules.ts`)', () =
     expect(got.woke).toBe(1)
     expect(got.facts.map((one) => one.kind)).toEqual(['run-finished', 'child-report'])
     expect(said[0]!.body).toStartWith('⟦Sub-spaces · wake #1⟧ 2 things in your sub-spaces.')
+  })
+
+  describe('a run that ended and told its parent nothing (`silentRuns.ts`)', () => {
+    beforeEach(() => {
+      spoke = new Set()
+      watcher.close()
+      watcher = make()
+    })
+    const lines = () => said.at(-1)!.body.split('\n').filter((line) => line.startsWith('- '))
+
+    test('wakes its parent once, a while after its turn ended, by a timer of its own', async () => {
+      const a = run('a', { state: 'working' })
+      await look()
+      looks.set(a, { state: 'finished' })
+      expect((await look()).woke).toBeNull()
+      expect(timers.some((one) => one.at === now + SILENT_AFTER_MS)).toBe(true)
+      later(SILENT_AFTER_MS)
+      expect((await look()).woke).toBe(1)
+      expect(lines()).toHaveLength(1)
+      expect(lines()[0]).toContain(`the run ${a} in`)
+      expect(lines()[0]).toContain('ended its turn without a report')
+      expect(lines()[0]).not.toContain('permission')
+      /* The person goes on with it, turn after turn: never news again. */
+      for (const state of ['working', 'finished'] as const) {
+        later(ORCHESTRATION.WAKE_EVERY_MS + SILENT_AFTER_MS)
+        looks.set(a, { state })
+        await look()
+      }
+      later(SILENT_AFTER_MS)
+      await look()
+      expect(said).toHaveLength(1)
+    })
+
+    test('after a permission prompt, the line says it had asked', async () => {
+      const a = run('a', { state: 'waits', waits: 'permission' })
+      expect((await look()).woke).toBe(1)
+      later(ORCHESTRATION.WAKE_EVERY_MS)
+      looks.set(a, { state: 'working' })
+      await look()
+      looks.set(a, { state: 'finished' })
+      await look()
+      later(SILENT_AFTER_MS)
+      expect((await look()).woke).toBe(2)
+      expect(lines()[0]).toContain('without a report or a question to you, after it had asked the person for a permission, which may have been refused')
+    })
+
+    test('one that reported, went back to work in time, or was done before this came wakes nobody', async () => {
+      const old = run('old', { state: 'finished' }), spoken = run('spoken', { state: 'working' }), back = run('back', { state: 'working' })
+      await look()
+      spoke!.add(spoken)
+      looks.set(spoken, { state: 'finished' })
+      looks.set(back, { state: 'finished' })
+      await look()
+      later(SILENT_AFTER_MS / 2)
+      looks.set(back, { state: 'working' })
+      await look()
+      later(SILENT_AFTER_MS)
+      expect((await look()).woke).toBeNull()
+      expect([old, spoken, back].every((id) => id > 0) && said).toEqual([])
+    })
+
+    test('what counts as told: its own report or question to the parent since it started, never a note or another’s', () => {
+      const at = Date.parse('2026-12-17T09:30:00Z')
+      const row = { at, agent: { module: AGENT, name: 'One' }, conversation: 'c-run', handle: null }
+      const to = { module: AGENT, session: 'c-auth' }
+      const one = (over: Record<string, unknown>, session = 'c-run') =>
+        ({ id: 1, at: '2026-12-17T09:35:52Z', kind: 'question', body: 'x', thread: null, replyTo: null, to: { session: to }, from: { module: AGENT, name: 'One', session, place: { epic: 'auth', parts: ['login'], kehikko: null, space: ['auth', 'login'] } }, ...over }) as unknown as AgentMessage
+      const told = (message: AgentMessage) => toldParent([message], row, parentReader(to, ['auth'], []))
+      expect(told(one({}))).toBe(true)
+      expect(told(one({ kind: 'report' }))).toBe(true)
+      expect(told(one({ kind: 'note' }))).toBe(false)
+      expect(told(one({ at: '2026-12-17T09:00:00Z' }))).toBe(false)
+      expect(told(one({}, 'c-other'))).toBe(false)
+      expect(told(one({ to: { session: { module: AGENT, session: 'c-else' } } }))).toBe(false)
+    })
   })
 
   test('rule 2: a sub-space’s turn that ended after a plain reply wakes nobody; a report or question in its thread does', async () => {

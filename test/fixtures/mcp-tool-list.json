@@ -32,7 +32,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -102,7 +102,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           }
         },
         "required": []
@@ -186,7 +186,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -216,7 +216,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -239,7 +239,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -264,7 +264,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -361,7 +361,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -408,7 +408,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -638,7 +638,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -666,7 +666,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -693,7 +693,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -720,7 +720,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "name": {
             "type": "string",
@@ -782,7 +782,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           }
         }
       }
@@ -802,7 +802,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -841,7 +841,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1187,7 +1187,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1255,7 +1255,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1284,7 +1284,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1318,7 +1318,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1350,7 +1350,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1383,7 +1383,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1484,7 +1484,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1538,7 +1538,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1556,7 +1556,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1611,7 +1611,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1678,7 +1678,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1819,6 +1819,61 @@
       }
     },
     {
+      "name": "connect_app",
+      "description": "Connect an app of this conversation’s project, when the person asked for it. Its URL and key are written to its env file; the key is never shown: do not read it out. The person’s Inbox says you did, with Revoke.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the person calls the app."
+          },
+          "kinds": {
+            "type": "array",
+            "description": "What it sends, as bug.runtime.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "needs-you",
+                    "fyi"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "summary"
+              ]
+            }
+          },
+          "envFile": {
+            "type": "string",
+            "description": "In the project, ignored by git, as .env.local."
+          }
+        },
+        "required": [
+          "name",
+          "kinds",
+          "envFile"
+        ]
+      },
+      "annotations": {
+        "title": "Connect an app",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "module_versions",
       "description": "The versions a module on a kehikko can run: \"latest\" — the module’s own checkout, which is what every container runs unless pinned; for a module the app installed that is its newest release (or main, when its repository has no release yet), and this says which release it runs and the newest it can, and which Kehikot app versions each works with (or the protocol it needs, when the app versions cannot be read) — and the semver tags on its repository, newest first. Each tag says whether this host can speak to it (known once it has been prepared once), whether the data guard refuses it for this kehikko’s project (a version whose data format is older than the one the project’s data is already in), and whether it is already prepared or running. Also says which version this container is pinned to. Reads the tags from the repository, without a token.",
       "inputSchema": {
@@ -1826,7 +1881,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1850,7 +1905,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",
@@ -1882,7 +1937,7 @@
         "properties": {
           "project": {
             "type": "string",
-            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id, as read_canvas and my_place print them. No page has to be open. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
+            "description": "Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. A folder this host does not know yet that holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project."
           },
           "kehikko": {
             "type": "number",

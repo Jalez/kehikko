@@ -140,7 +140,7 @@ export interface RecoveryWiring {
   stoppedByPerson: { pressed(id: string): void }
   startable(registration: Registration | null): Startable
   /** The press path's start (`Restarts.startOnce`), waited on for `pressMs`. */
-  startOnce(id: string, registration: Registration | null, run: Runnable, within: number): Promise<{ ok: true } | { ok: false; why: string }>
+  restarts: { startOnce(id: string, registration: Registration | null, run: Runnable, within: number): Promise<{ ok: true } | { ok: false; why: string }> }
   pressMs: number
   nameOf(module: string): string
   /** The projects the person is looking at (`machineWhere`). */
@@ -162,7 +162,7 @@ export function recoveryInboxFor(w: RecoveryWiring): RecoveryInbox {
       const can = w.startable(registration)
       if (!can.ok) return { ok: false, why: can.why }
       w.stoppedByPerson.pressed(module)
-      const done = await w.startOnce(module, registration, can.run, w.pressMs)
+      const done = await w.restarts.startOnce(module, registration, can.run, w.pressMs)
       return done.ok ? { ok: true } : { ok: false, why: done.why }
     },
     reveal: (file) => {

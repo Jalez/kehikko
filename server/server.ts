@@ -87,9 +87,9 @@ import {
 } from './projects/canvases.ts'
 import { adopt, followProjects, knowFolders, listProjects, projectAt, projectPaths, projectById } from './projects/projects.ts'
 import { HOST_ID, keep, syncEvery, syncProject } from './projects/kehikot.ts'
-import { epicsIn, listEpics, readStepsAnswer } from './projects/holdings.ts'
+import { epicsIn, listEpics } from './projects/holdings.ts'
 import { partsSetBy } from './projects/partsAsSpaces.ts'
-import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult, StatusStep } from 'kehikot-module-protocol'
+import type { PartsSetResult, SpacesCreateResult, SpacesSectionsResult } from 'kehikot-module-protocol'
 import { agentKnowsRead } from './agents/agents.ts'
 import { surveyor, type Survey } from './agents/survey.ts'
 import { look, type FramedModule, type Presence } from './modules/discover.ts'
@@ -107,7 +107,8 @@ import { ModuleProxy, moduleSockets, SOCKET_BUFFER_MOST, type SocketData, type U
 import { ProbeWatch } from './modules/probeWatch.ts'
 import { frameOriginFor, sameVersion, stableDoorUrl } from '../src/shared/moduleAddress.ts'
 import { addressesOn, moduleAddresses } from './modules/moduleAddresses.ts'
-import { generationsOf, proveListener, systemProcesses, within } from './modules/takeover.ts'
+import { systemProcesses } from './modules/takeover.ts'
+import { keptAndRunning } from './modules/keptRunning.ts'
 import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
@@ -118,7 +119,8 @@ import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
-import { spaceStepsOf } from './projects/spaceSteps.ts'
+import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
+import { DECISIONS_MODULE, PlanDecisions } from './agents/planDecisions.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
@@ -544,6 +546,7 @@ const stepNews = new StepNews((root, source, epic) => {
   void contents.announce(root, source, epic)
   /* `spaces.states` says the loose steps' turns too (protocol 2.138.0). */
   spacesNews.moved(root, null)
+  planDecisions.look(root)
 }, Date.now)
 /**
  * A step's record (protocol 2.124.0, `record.add` / `record.read`): kept in `frame.sqlite`, per project; a row with a
@@ -554,12 +557,7 @@ const recordNews = new StepNews((root, source, epic) => void contents.announce(r
 const stepRecords = new StepRecords({
   db,
   projectOf: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   epicsOf: (root) => {
     const dir = epicsIn(root)
     return dir ? listEpics(dir).map((one) => one.slug) : []
@@ -608,6 +606,12 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
+/* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
+const planDecisions = new PlanDecisions(
+  { db, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) },
+  (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
+  (project, items) => wakes.inboxChanged(project, inbox.report(project, DECISIONS_MODULE, 'Kehikot', items, { origin: 'host' }).rev),
+)
 
 /**
  * The `.kehikot/` of every project a screen is standing in, watched for the
@@ -1523,43 +1527,6 @@ function tellInboxes(sentence: string): void {
 }
 
 /** The modules whose registration says `keep` and that answered the last sweep. */
-/**
- * The running modules set to keep running that this host can restart: the ones whose row offers
- * "Restart now". Held by this host, or proven to be the module (`proveListener`, its folder or the
- * generation before it) — a copy somebody runs from their own folder is not, and "Restart now" would
- * only be refused there: that one is `outside`. Asks the system only about kept modules this host does not hold.
- */
-async function keptAndRunning(): Promise<{ kept: string[]; outside: string[] }> {
-  const presences = sweeper.seen ? ((await sweeper.seen.catch(() => null))?.presences ?? []) : []
-  const out: string[] = []
-  const outside: string[] = []
-  for (const presence of presences) {
-    const registration = registered.get(presence.id)
-    if (!presence.reached || registration?.keep !== true) continue
-    if (nursery.holds(presence.id)) {
-      out.push(presence.id)
-      continue
-    }
-    const can = startable(registration)
-    const proof = can.ok ? await proveListener(can.run, systemProcesses) : null
-    if (!can.ok || proof?.kind !== 'proven') {
-      /* Answering as the module, from somewhere this host cannot prove: somebody's own copy. */
-      if (presence.module && proof?.kind === 'unproven') outside.push(presence.id)
-      continue
-    }
-    out.push(presence.id)
-    /* Proven, and running from the folder an update moved aside: the version before, said as stale
-       (`Staleness.leftBehind`), which the row shows with "Restart now". Forgotten at its next start. */
-    const pid = can.run.port === null ? null : await systemProcesses.listenerOf(can.run.port).catch(() => null)
-    const cwd = pid === null ? null : await systemProcesses.cwdOf(pid)
-    const before = generationsOf(can.run.dir)[1]
-    if (cwd !== null && before !== undefined && within(cwd, before) && staleness.staleness(presence.id) === null) {
-      staleness.leftBehind(presence.id, `${spokenName(presence.id)} still runs the version from before its last update, from ${before}.`)
-    }
-  }
-  return { kept: out, outside }
-}
-
 /*
  * The person's agent, kept set up (`agents/setupWiring.ts`): the skills a module offers, the agent
  * sync and what it reads of every module, whose choice it acts on, and the agent Settings.
@@ -1610,22 +1577,13 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   db,
   reported: (module, items) => factsCache.reported(module, items as unknown as Record<string, unknown>[]),
   book,
-  inbox,
-  wakes,
-  trackers,
-  trackerNotices,
-  agentMessages,
-  versionRuns,
-  treeOffer,
-  moduleInFlight,
-  sleeping,
-  stoppedByPerson,
-  failures,
+  inbox, wakes, trackers, trackerNotices, agentMessages, versionRuns, treeOffer,
+  moduleInFlight, sleeping, stoppedByPerson, failures,
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
-  recovery: { states, stoppedByPerson, startable, pressMs: ANSWERS_WITHIN_PRESS_MS, nameOf: (id) => spokenName(id), where: () => machineWhere(), startOnce: (id, registration, run, within) => restarts.startOnce(id, registration, run, within) },
+  recovery: { states, startable, restarts, pressMs: ANSWERS_WITHIN_PRESS_MS, nameOf: spokenName, where: () => machineWhere() },
   retiredOffers: () => retiredOffers,
-  agentUninstalls: () => agentUninstalls,
+  agentUninstalls: () => agentUninstalls, connectedApp: (item, text) => connect.answer(item, text),
 })
 
 /*
@@ -1689,8 +1647,7 @@ const uninstalling = uninstallDesk({
   nameOf: (id) => knownName(id) ?? known(db).get(id)?.name ?? nameFromId(id),
   projects: () => listProjects(db).filter((one) => !one.missing).map((one) => ({ id: one.id, name: one.name, path: one.path })),
   busy: (id) => inHand.has(id) || working.has(id),
-  /* By its handle, as Stop does; what this host did not start is refused before anything is touched.
-     A registration's `keep` does not hold against Uninstall: the person asked for the module to go. */
+  /* By its handle, as Stop does; what this host did not start is refused. `keep` does not hold: the person asked. */
   stop: async (id) => {
     stoppedByPerson.stop(id)
     states.stopped(id)
@@ -1911,7 +1868,7 @@ inbox.onTurnEnded = (project, module, session) => {
   planning.turnEnded(project, module, session)
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
-const connect = connectWiring({ db, inbox, inboxChanged: (project, rev) => wakes.inboxChanged(project, rev), tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { liveIn: (project, space) => orchestration.liveIn(project, space), never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
+const connect = connectWiring({ db, inbox, wakes, orchestration, nameOf: spokenName, tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
 /* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
    no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
    does not change after it is sent. Shared: never change what this returns. */
@@ -1970,6 +1927,8 @@ wakes.listen((news) => {
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
+/* Each project's once, a moment apart, after the start's own reads. */
+listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => planDecisions.look(one.path)), 5_000 + at * 500).unref?.())
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
@@ -2283,15 +2242,15 @@ const agentRestarts = new AgentRestarts({
 })
 /* What outlived a restart of the host is said again. */
 agentRestarts.restate()
-/* A conversation waiting for a change's CI (`watch` with about.ref, Jalez/kehikko#567): judged each minute, woken by the host's word. */
+/* A conversation waiting for a change's CI (`watch` with about.ref, #567): judged each minute. */
 const refWatches = new RefWatches({ db, trackers: () => trackers, projectById: (id) => projectById(db, id), say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
 setInterval(() => because('ref watches: on their minute', () => refWatches.tick().catch(() => {})), REF_WATCH.EVERY_MS).unref?.()
-/** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
+/** Whether a module is this host's to restart (`restartModuleDesk().refusal`), and whether the person stopped it. */
 async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
   return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
 }
 
-/* "Stop", in the modules menu: the held child, by its handle, as Restart stops it; remembered until a press on Start. `stopModule.ts`. */
+/* "Stop", in the modules menu: by its handle, as Restart stops it; remembered until Start. `stopModule.ts`. */
 const stopModuleDoor = stopModuleDesk({
   registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
   busy: (id) => inHand.has(id) || working.has(id),
@@ -2384,7 +2343,6 @@ const moduleProxy = new ModuleProxy({
     registered,
     registrationOf,
     personStopped: (id) => stoppedByPerson.has(id),
-    /* Only while its next try is not due: a due one is started for the request (`Recovery`). */
     failure: (id) => (states.held(id, Date.now()) ? failures.get(id) : undefined),
     startable,
     name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
@@ -2486,7 +2444,7 @@ const updateRoutes = updateDesk({
   staleness,
   updatePreviews: moduleUpdate.updatePreviews,
   pinned: () => pinSummary(listCanvases(db)),
-  keptAndRunning,
+  keptAndRunning: () => keptAndRunning({ registered, presences: async () => (await sweeper.seen?.catch(() => null))?.presences ?? [], holds: (id) => nursery.holds(id), staleness, spokenName }),
   holds: () => [...registered.keys()].filter((id) => holdsShells({ id, holds: sweeper.holdsSaid.get(id) })),
   builds: buildProblems,
   registrationOf,
@@ -2723,12 +2681,7 @@ const stepPageRoutes = stepPageDesk({
     const at = projectById(db, project)
     return at && !at.missing ? at.path : null
   },
-  stepsOf: (root, epic) => {
-    const dir = epicsIn(root)
-    const said = dir ? readStepsAnswer(dir, epic) : null
-    if (said === null) return null
-    return Array.isArray(said.steps) ? (said.steps as StatusStep[]) : []
-  },
+  stepsOf: epicStepsOf,
   modules: () => lastManifests(),
   /* Through the tracker reading, held to the project's own sources: a ref a module names is never a reason to read another repository. */
   links: async (root, refs) => {
