@@ -5,7 +5,8 @@ import type { Project } from './projects.ts'
 /**
  * As soon as a tracker reading lands: every worktree of the project whose branch's pull request is merged and that no
  * live conversation works in (`mergedWorktrees`), removed with its local branch when `clearWorktrees` — the one place
- * this host removes a worktree — finds it safe. Not on a timer and with no press: the reading landing is the news that
+ * this host removes a worktree — finds it safe and at a commit of that pull request. The branch's name only says which
+ * to look at: a space's next worktree is on the same name, and is kept. Not on a timer and with no press: the reading landing is the news that
  * work merged. A space whose worktree went gets a fresh one from `my_worktree` the next time it changes files.
  */
 export interface MergedDeps {
@@ -32,7 +33,7 @@ export class MergedWorktrees {
       const facts = await this.deps.worktreesOf(project).catch(() => null)
       const merged = facts ? mergedWorktrees(facts) : []
       if (!merged.length) return []
-      const cleared = await clearWorktrees(merged, this.deps.clearing(project.path))
+      const cleared = await clearWorktrees(merged, this.deps.clearing(project.path), 'merged')
       for (const one of cleared) this.deps.log?.(`kehikko: merged worktree ${one.folder} ${one.outcome === 'removed' ? 'removed' : `kept: ${one.said}`}`)
       if (removedCount(cleared)) this.deps.removed(project)
       return cleared

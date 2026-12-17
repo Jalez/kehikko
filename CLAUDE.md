@@ -823,7 +823,9 @@
   Spaces finished before the rule are swept only on a press: `tidy_worktrees`, or the one-time Inbox offer
   (`offerTidy`). Never on a timer. A worktree whose pull request is merged and that no live conversation is in goes
   when the tracker reading that says so lands (`server/projects/clearMerged.ts`, `mergedWorktrees` in `src/shared/checkouts.ts`), through
-  the same `clearWorktrees`; while the modules do not say who works where, none goes. A worktree with no live conversation and no change a space holds is not known
+  the same `clearWorktrees` with `which: 'merged'`: never by the branch's name, which a space uses again, but only at a commit
+  that is in the merged pull request and is not one the base branch stood at (`judgeMerged`), so a fresh worktree is
+  kept. While the modules do not say who works where, none goes. A worktree with no live conversation and no change a space holds is not known
   to be any space's, and is left alone.
   - Where: `<folder above>/<repository>-worktrees.noindex/<space ids joined by -->`, outside every enclosing working tree
     (`.noindex`: Spotlight indexes none of it; worktrees made before stay in `<repository>-worktrees` and are still found)
