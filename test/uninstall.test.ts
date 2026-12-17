@@ -170,6 +170,14 @@ describe('Uninstall removes everything Kehikot put on this computer for a module
     expect(uninstalledModules(db, new Set())).toEqual([])
   })
 
+  test('a reading of the registrations made before the uninstall does not make it registered again', async () => {
+    const readAt = Date.now() - 1
+    await uninstallDesk(deps).uninstall(GONE)
+    /* A sweep that read the registrations before the Uninstall, and answered after it. */
+    expect(uninstalledModules(db, new Set([GONE]), readAt).map((one) => one.id)).toEqual([GONE])
+    expect(uninstalledModules(db, new Set()).map((one) => one.id)).toEqual([GONE])
+  })
+
   test('the person’s checkout is never touched: unregistered, and said to be theirs to keep or remove', async () => {
     const out = await uninstallDesk(deps).uninstall('kehikot.mine')
     if (!out.ok) throw new Error(out.why)
