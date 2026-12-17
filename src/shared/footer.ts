@@ -39,7 +39,7 @@ import {
   type PressableFooterItem,
 } from 'kehikot-module-protocol'
 
-import { agentStanding, notStanding, type Pressed, type Pressing } from './header.ts'
+import { agentStanding, notStanding, shown, standingRefusal, type Pressed, type Pressing } from './header.ts'
 
 /** The latest footer by module id. */
 export type Footers = Readonly<Record<string, readonly FooterItem[]>>
@@ -230,23 +230,8 @@ export function agentFooterRefusal(items: readonly FooterItem[], press: Pressing
     return footerPressRefusal(items, press)
   }
   if (!pressableFooterItem(item)) return `"${item.id}" in ${module}'s footer only says something; it cannot be pressed. ${offered}`
-  const standing = agentStanding(item as unknown as HeaderItem)
-  if (standing === 'tool') {
-    return (
-      `"${item.id}" is not pressed through this door: ${module}'s own MCP door has the tool ${item.tool}, which does `
-      + `the same thing. Call ${item.tool} there. ${offered}`
-    )
-  }
-  if (item.kind === 'run' && item.confirm) {
-    return `"${item.id}" takes a person's second press to confirm it, so an agent does not press it. Ask the person. ${offered}`
-  }
-  if (standing === 'person') return `"${item.id}" is the person's: ${module} has not marked it for agents. ${offered}`
-  return footerPressRefusal(items, press)
+  return standingRefusal(item as unknown as HeaderItem, module, offered) ?? footerPressRefusal(items, press)
 }
 
 /** A footer item that can be pressed, narrowed. */
 export type FooterPressable = PressableFooterItem
-
-function shown(id: string): string {
-  return id.length > 64 ? `${id.slice(0, 64)}…` : id
-}

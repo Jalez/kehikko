@@ -253,8 +253,8 @@
 - A Worker child is `shared`: `pidOf` is the module host's pid and `shares(id)`
   says so. Never signal it, sample it or list its programs for one module; it is
   stopped by `child.stop` through the module host.
-- The watchdog (H4): a preload in each Worker answers a beat (every 10 s) with
-  its heap. A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
+- The watchdog (H4): a preload in each Worker answers a beat with its heap. Never make an idle round beat
+  (`roundAsks`, `watchdog.ts`). A missed beat marks it `suspect`; over `KEHIKOT_WORKER_HEAP_MB` (512)
   or silent for `KEHIKOT_WORKER_HUNG_S` (20, two beats: a blocked loop is ended
   within 30 s) and it is terminated; the exit says why (`killed`), the host restarts it as a
   crash and says it once in the Inbox. Samples are in `status()`.
@@ -677,9 +677,9 @@
   → when it stops. Never: pinned containers, only releases needing a newer
   Kehikot (`needsNewer`), a checkout somebody edits, a copy following `main`,
   one `update` refuses. A failure waits for the next check (`RETRY_AFTER_MS`).
-  No bundle yet, or a module that could not be stopped, is a WAIT (`waits`), not
-  an update: `updated` holds only what happened, once per module and version. The
-  bundle is asked for every `BUNDLE_ASK_EVERY_MS` at most; a press asks at once.
+  No bundle yet, or a module that could not be stopped, is a WAIT (`waits`):
+  `updated` holds only what happened, once per module and version. The bundle is
+  asked for now and then (`missingBundles.ts`, kept on disk); a press asks at once.
   A major jump is applied and marked (`major`), never asked.
 - At host start, with the switch on, the first sweep reads every installed
   copy's own tags (`BootWindow.firstLook` in `server/supervisor/boot.ts`; no network) and puts waiting releases in
@@ -890,17 +890,14 @@
   releases (see "Modules run from their releases"). An entry's `protocol`
   applies to every release of it; each release's own `package.json` pin too.
 - Ready-built bundles (`server/modules/moduleBundles.ts`, format in the protocol's
-  `docs/bundles.md`): when a release carries `<id>-<version>.tar.gz` and its
-  `.sha256`, install and update download it (HTTPS, the list entry's GitHub
-  repository only, sha256 and every entry checked before a byte is written)
-  instead of cloning, installing and building. The running version stays at
-  `installed/<id>/` (agent modules write that path into the person's config,
-  so it is never versioned); the one before is `installed/.previous/<id>/` for
-  rollback, a download in progress `installed/.incoming/`. An update stages
-  while the old version runs and swaps at the restart; one that does not
-  answer is rolled back (`rollBack`, `bringUp` in `server/supervisor/restarts.ts`). A git
-  copy moves to a bundle at its next update and its checkout is removed once
-  the bundle answers. A release with no bundle keeps the git path.
+  `docs/bundles.md`): a release's `<id>-<version>.tar.gz` and `.sha256` are
+  downloaded (HTTPS, the list entry's GitHub repository only, checked before a
+  byte is written). A private repository's: with `gh`'s login (`privateReleases.ts`),
+  read per use, for `api.github.com` only, never kept or logged. The running version
+  stays at `installed/<id>/` (agent modules write that path into the person's
+  config), the one before at `installed/.previous/<id>/`. An update stages while
+  the old version runs and swaps at the restart; one that does not answer is
+  rolled back. With no bundle: the git path.
 - A registered module not on the list can be proposed for it
   (`server/modules/proposals.ts`), which files an issue here through the person's `gh`.
 
@@ -1742,7 +1739,7 @@
 - A scheduled read costs what changed, not the size of the project. Each source
   is probed first (`Adapter.changed`: a conditional request for its newest
   updated item, 304 when nothing moved, free of GitHub's limit); its ETag is kept
-  (`Probe.keep`) only once the read after it landed cleanly. Nothing moved: no
+  (`Probe.keep`, `frame.sqlite`) only once the read after it landed cleanly. Nothing moved: no
   listing. Otherwise a listing of only what changed since the last clean one
   (the default `reads`: open and `CLOSED_DEFAULT` days of closed, `since` on).
   A held ref is not read again by name on the schedule unless it is an open
@@ -2134,27 +2131,22 @@
 ## Kehikot's share of the person's GitHub limit
 
 - Every `gh` run goes through `account.run` (`server/git/githubAccount.ts`), never
-  `spawnRunner` directly: the trackers, the gateway's `gh`, feedback, proposals,
-  My modules. A new caller of `gh` takes `account.run`. Only github.com is
-  budgeted; GitLab's limit is only reported (`RateLimit-*` headers of `glab api`
-  REST calls already made).
+  `spawnRunner` directly. Only github.com is budgeted; GitLab's limit is only reported.
 - The rules are `decide`, pure, and what to test: a SHARE of 20% of each hourly
   limit (REST `core`, GraphQL points), counted in the account's own window; a
   FLOOR of 10% left, whoever spent it; and a wait when GitHub says so (403/429
   with nothing remaining → that limit until its reset; `retry-after` or a
   secondary limit's words → everything, a minute doubling). Background reads
   obey share and floor; a person's press (`pressed`, routes in
-  `pressedRequest`: Refresh, Check now, Update, feedback, proposals, My
-  modules) may pass the share, never the floor; a write (`gh issue create`)
-  only waits for GitHub. A held run is not run: `held: true` with the sentence
+  `pressedRequest`) may pass the share, never the floor; a write (`gh issue create`)
+  only waits for GitHub. A held run: `held: true` with the sentence
   in `err`, said as is by `trouble`/`ghTrouble`, and a `refused` row "held: …"
   in the record of traffic (`noteHeld`).
-- The account is read with `gh api rate_limit` (free) at most once a minute,
-  only while a Monitor reads traffic (`watch`), near the floor, stale, or before
-  the first call. Otherwise from the answers: `gh api` runs with `--include`
-  and the headers are taken off before the caller sees the output; a GraphQL
-  query asks its own `rateLimit { cost }` (`withCost`), taken out of the answer.
+- The account is read from the answers (headers, a query's own `rateLimit { cost }`),
+  and with `gh api rate_limit` at most once a minute when that is not enough.
   Never read an answer's data for limit words — only a failure's.
+- GraphQL points are paced over the hour (`githubPace.ts`); a read that waits is no error (`readGate.ts`). An idle
+  hour's cost has a budget (`githubPointsPerHour`). Why: `docs/connectors.md`.
 - What the share spent and any wait are kept in `github-account.json`
   (`githubAccountFile`). `traffic.read` says it in `limits` (protocol 2.24.0)
   and, for older readers, as rows in `budgets` (`budgetRows`: the anonymous
@@ -2532,11 +2524,11 @@
   change them; a test reads `tools/orchestrator.ts` for it. Every space's
   switch, Root's by the same rule, is in that space's own menu in the space
   picker (`SpaceRowActions.parent`); the limits are Project settings › Sub-space runs
-  (section `runs`, #700), a page of their own. An agent opens it for the person with `jump` settings
-  (`server/mcp/tools/jumpSettings.ts`, `src/shared/settingsJump.ts`), a field lit; only the person edits it.
+  (section `runs`, #700). An agent opens it with `jump` settings (`src/shared/settingsJump.ts`); only the person
+  edits it.
   The same page holds `send_message`'s limits a minute and an hour (#776, `server/messages/messageLimits.ts`,
-  table `message_limits`): Off or any whole number from 1, no fixed most; only kept messages count, and a
-  refusal says when the next send goes through (`retryAfterMs`). Every other agent pace counts successes only.
+  table `message_limits`): Off or any whole number from 1; only kept messages count, and a refusal says when
+  the next goes through (`retryAfterMs`). Every other agent pace counts successes only.
   A module may switch one through `spaces.parent`. Nothing about
   parents waits on a map: orchestration reads the tree and the links itself.
 - `orchestratorGuard` (`server/mcp/orchestratorGuard.ts`) runs in door dispatch
@@ -2553,14 +2545,12 @@
 - Stop is per parent and holds even where a program cannot stop: the tree's
   acting door calls are refused, and `withheld` keeps messages from reaching or
   leaving it (`messageRoutes.ts`). Keep both when you touch either path.
-- What wakes a parent is `server/agents/orchestrator/watch.ts`, and ONLY what
-  it cannot learn otherwise (`wakeRules.ts`), of its tree and DIRECT
-  sub-spaces (the protocol's `concernsOf`), never a grandchild's. NEVER a
-  message: its delivery shows it and wakes the parent, so a wake naming one
-  tells it twice. Never a turn that reported, never a heartbeat; the hour's
-  cap is a log line, never an Inbox item. Every event has a key kept in
-  `parent_seen` once told. A wake is `hostSay` (`messageRoutes.ts`), a digest
-  of structured facts only (`parentDigest`). Its parts are built in
+- What wakes a parent is `server/agents/orchestrator/watch.ts`: ONLY what it
+  cannot learn otherwise (`wakeRules.ts`), of its tree and DIRECT sub-spaces
+  (the protocol's `concernsOf`). NEVER a message: its delivery already wakes
+  the parent. Never a turn that reported, never a heartbeat; the hour's cap is
+  a log line, not an Inbox item. Every event's key stays in `parent_seen` once
+  told. A wake is `hostSay`, structured facts only (`parentDigest`). Built in
   `orchestrator/wiring.ts`; `server.ts` only wires triggers. Its cost is a
   budget (`dev/scoreboard/wakeLoad.ts`).
 - Every space's own notes (its starts' outcomes, reports over an EXPLICIT

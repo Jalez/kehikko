@@ -175,11 +175,12 @@ function answerGh(f: { items: Map<number, Item> }, argv: string[], repo: string)
   if (rest[0] === 'api' && rest[1] === 'graphql') {
     const query = (rest.find((a) => a.startsWith('query=')) ?? '').slice('query='.length)
     const items = [...f.items.values()]
-    if (/issueOrPullRequest\(number:/.test(query)) {
+    if (/n\d+: (?:issueOrPullRequest|issue|pullRequest)\(number:/.test(query)) {
       const out: Record<string, unknown> = {}
-      for (const m of query.matchAll(/n(\d+): issueOrPullRequest\(number: (\d+)\)/g)) {
-        const it = f.items.get(Number(m[2]))
-        out[`n${m[1]}`] = it ? ghNode(it, repo) : null
+      for (const m of query.matchAll(/n(\d+): (issueOrPullRequest|issue|pullRequest)\(number: (\d+)\)/g)) {
+        const it = f.items.get(Number(m[3]))
+        const wrong = it && m[2] !== 'issueOrPullRequest' && (m[2] === 'issue') !== (it.kind === 'issue')
+        out[`n${m[1]}`] = it && !wrong ? ghNode(it, repo) : null
       }
       return ok(JSON.stringify({ data: { repository: out } }))
     }
@@ -193,11 +194,23 @@ function answerGh(f: { items: Map<number, Item> }, argv: string[], repo: string)
   if (rest[0] === 'api' && rest.some((a) => a.startsWith('repos/'))) {
     /* The REST issues list, newest updated first (issues and pull requests both). */
     const path = rest.find((a) => a.startsWith('repos/'))!
+    const included = rest.includes('-i') || rest.includes('--include')
+    /* One pull request, and its commit's checks: what a watch for CI asks (`ciMoved.ts`). */
+    const one = Number(/\/pulls\/(\d+)$/.exec(path)?.[1])
+    const ofCommit = Number(/\/commits\/0*(\d+)\/(?:check-suites|status)\b/.exec(path)?.[1])
+    if (one || ofCommit) {
+      const it = f.items.get(one || ofCommit)
+      if (it?.kind !== 'change') return { code: 1, out: 'HTTP/2.0 404 Not Found\r\n\r\n{}', err: 'gh: Not Found (HTTP 404)' }
+      const body = one ? JSON.stringify({ number: one, state: it.state, updated_at: it.updatedAt, head: { sha: String(one).padStart(40, '0') } }) : JSON.stringify({ checks: it.checks })
+      return included ? conditional(rest, body) : ok(body)
+    }
     const per = Number(/per_page=(\d+)/.exec(path)?.[1] ?? 30)
-    const newest = [...f.items.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, per)
+    const since = /[?&]since=([^&]+)/.exec(path)?.[1]
+    const newest = [...f.items.values()].filter((it) => !since || Date.parse(it.updatedAt) >= Date.parse(decodeURIComponent(since))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, per)
     const body = JSON.stringify(newest.map((it) => ({ number: it.number, state: it.state === 'open' ? 'open' : 'closed', updated_at: it.updatedAt, comments: it.comments, ...(it.kind === 'change' ? { pull_request: { merged_at: it.state === 'merged' ? it.closedAt : null } } : {}) })))
-    return rest.includes('-i') || rest.includes('--include') ? conditional(rest, body) : ok(body)
+    return included ? conditional(rest, body) : ok(body)
   }
+  if (rest[0] === 'pr' && rest.includes('state,headRefOid,baseRefName')) return ok(JSON.stringify({ state: 'MERGED', headRefOid: 'a'.repeat(40), baseRefName: 'main' }))
   if (rest[0] === 'pr' || rest[0] === 'issue') return ok(JSON.stringify({ body: 'A body.', files: [], headRefOid: 'a'.repeat(40), latestReviews: [] }))
   return { code: 1, out: '', err: `the fixture does not answer ${argv.join(' ')}` }
 }

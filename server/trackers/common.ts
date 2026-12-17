@@ -1,3 +1,4 @@
+import { probeStore, type ProbeStore } from './keptProbes.ts'
 import {
   LIMITS,
   avatarUrlSchema,
@@ -162,7 +163,8 @@ export interface Adapter {
  */
 export interface Probe {
   changed: boolean | null
-  keep(): void
+  /** `readAt`: when that read started, so the ETag also holds after a restart (`keptProbes.ts`). */
+  keep(readAt?: string): void
   /** With `changed` true: what the request answered, so a probe that is also the first page is not asked twice. */
   body?: string
 }
@@ -182,14 +184,13 @@ export type HttpGet = (tool: 'gh' | 'glab', host: string, path: string, etag: st
  * them (`-i -H If-None-Match: <etag>`). One request; a 304 is "the same", a 200 with an ETag is "changed" and hands
  * back a `keep` that stores its ETag; anything else cannot say.
  */
-export function etags(http?: HttpGet): {
+export function etags(http?: HttpGet, kept: Pick<ProbeStore, 'get' | 'set'> = probeStore()): {
   ask(run: (argv: string[]) => Promise<Ran>, argv: readonly string[], key: string, at?: { tool: 'gh' | 'glab'; host: string; path: string }): Promise<Probe>
 } {
-  const kept = new Map<string, string>()
   const said = (key: string, was: string | undefined, status: number, etag: string | null | undefined, body: string): Probe => {
     if (status === 304 && was) return { changed: false, keep: () => {} }
     if (status !== 200 || !etag) return UNKNOWN
-    return { changed: true, keep: () => void kept.set(key, etag), body }
+    return { changed: true, keep: (readAt) => kept.set(key, etag, readAt), body }
   }
   return {
     async ask(run, argv, key, at) {
