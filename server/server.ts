@@ -180,6 +180,7 @@ import { doorPaces } from './mcp/paces.ts'
 import { chainAt } from './mcp/chainWords.ts'
 import { Openness } from './page/open.ts'
 import { Wakes } from './page/wake.ts'
+import { newcomers } from './modules/newcomers.ts'
 import { moved, SETTLE_MS, watchRegistry } from './modules/registryWatch.ts'
 import { TrackerNotices } from './inbox/trackerNotices.ts'
 import { REF_WATCH, RefWatches } from './answers/refWatches.ts'
@@ -2114,9 +2115,14 @@ wakes.listen((news) => {
  * and answered by the page's own `answer`. See `serverAsk.ts`.
  */
 /* Protocol 2.179.0: the feed a module's server follows news on (`/host/news`), behind the same pass as a question. */
+const registeredNow = newcomers({
+  has: (id) => callers.has(id),
+  onDisk: async (id) => (await readRegistrations()).registrations.some((one) => one.id === id),
+  sweep: () => sweepSince(Date.now()),
+})
 const newsRoutes = newsDesk({
   ledger: wakes.news,
-  known: (id) => callers.has(id),
+  known: registeredNow,
   vouched: (module, pass) => serverAsk.vouched(module, pass),
   may: declared,
   reread: book.reread,
@@ -2127,7 +2133,7 @@ const newsRoutes = newsDesk({
   },
 })
 const serverAsk = serverAskDesk({
-  known: (id) => callers.has(id),
+  known: registeredNow,
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   may: declared,
   undeclared: (module, method, capability) => console.warn(`[host] ${undeclaredLine(module, method, capability)}`),
@@ -2188,12 +2194,11 @@ const serverAsk = serverAskDesk({
 
 /**
  * A module's server asking what its page would be told (`serverAsk.ts`), or following news by topic (protocol 2.179.0,
- * `newsRoute.ts`): null for any other path. Both know a module only after a sweep has seen one.
+ * `newsRoute.ts`): null for any other path. Both look for a module the last sweep did not see (`newcomers.ts`).
  */
 async function moduleServerRoute(request: Request, url: URL): Promise<Response | null> {
   const desk = url.pathname === SERVER_ASK_PATH ? serverAsk : url.pathname.startsWith(NEWS_PATH) ? newsRoutes : null
   if (!desk) return null
-  if (!callers.size) await sweep()
   return desk.route(request, url)
 }
 

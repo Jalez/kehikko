@@ -30,7 +30,7 @@ export const NEWS_ROUTES = {
 
 export interface NewsRouteDeps {
   ledger: NewsLedger
-  known(module: string): boolean
+  known(module: string): boolean | Promise<boolean>
   vouched(module: string, pass: string): Promise<boolean>
   may(module: string, capability: string): boolean
   /** The module's manifest, read again: a module that just started may ask before the host read what it declares. */
@@ -85,7 +85,7 @@ export function newsDesk(deps: NewsRouteDeps) {
     if (unknown.length) return json({ ok: false, error: `This host has no news of ${unknown.join(', ')}.` }, 400)
     const module = query.get('module') ?? ''
     const pass = query.get('pass') ?? ''
-    if (!deps.known(module)) return refused('module', NEWS_SAYS.module)
+    if (!(await deps.known(module))) return refused('module', NEWS_SAYS.module)
     if (!(await deps.vouched(module, pass))) return refused('pass', NEWS_SAYS.pass)
     const why = await held(deps, module, topics)
     if (why) return refused('grant', `This module does not declare what it would take to follow ${why}`)

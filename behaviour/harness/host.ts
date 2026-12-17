@@ -203,10 +203,6 @@ export class Host {
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
     writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
     this.origins_.set(id, `http://127.0.0.1:${port}`)
-    if (!env.STANDIN_TRAFFIC) return
-    /* A host that knows other modules refuses one registered since its last sweep, until the next (`moduleServerRoute`). */
-    const answered = () => fetch(`http://127.0.0.1:${port}/traffic`).then(async (one) => ((await one.json()) as { ok?: boolean }).ok === true, () => false)
-    while (Date.now() < until && !(await answered())) await Bun.sleep(25)
   }
 
   /**
