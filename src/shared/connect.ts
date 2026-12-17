@@ -119,7 +119,10 @@ export const eventSchema = z
       .optional(),
     /** A repeat of the same thing (a bug that happens again) carries the same group: one item counting up, not a flood. */
     group: z.string().min(1).max(128).optional(),
+    /** 'fyi' says this one needs no answer, whatever its kind; nothing an event says makes it need the person. */
     severity: z.enum(SEVERITIES).optional(),
+    /** The app is being tried out: it lands where its route says, quietly, tells no agent and clears itself. */
+    test: z.boolean().optional(),
     link: z
       .string()
       .url()
