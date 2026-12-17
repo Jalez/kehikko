@@ -180,11 +180,11 @@ export class Host {
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
    */
-  async addModule(id: string, name: string): Promise<void> {
+  async addModule(id: string, name: string, env: Record<string, string> = {}): Promise<void> {
     const port = freePort()
     const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
-    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: this.env(), stdout: out, stderr: out })
+    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...env }, stdout: out, stderr: out })
     this.modules.set(id, child)
     const until = Date.now() + 30_000
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
@@ -219,6 +219,14 @@ export class Host {
     const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko: null }) })
     const said = (await issued.json()) as { ok?: boolean; error?: string }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
+  }
+
+  /** What a stand-in module's own server asks the host (`STANDIN_NOTICES`): its answer's data, or an error with why not. */
+  async moduleAsks<T>(module: string, method: string, params: unknown): Promise<T> {
+    const response = await fetch(`${this.origins_.get(module)}/standin/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params }) })
+    const said = (await response.json()) as { ok: boolean; data?: T }
+    if (!said.ok) throw new Error(`${method} was not answered: ${JSON.stringify(said)}`)
+    return said.data as T
   }
 
   /** A module's own server stops, where it runs (its registration stays). */

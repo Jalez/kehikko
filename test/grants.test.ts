@@ -72,6 +72,7 @@ const PARAMS: Record<string, unknown> = {
   'messages.mine': {},
   'messages.post': { body: 'hi', to: { project: true } },
   'messages.notify': { token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', body: 'hi' },
+  'messages.withdraw': { token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ids: [1] },
   'messages.tell': { to: { place: { epic: 'auth' } }, body: 'hi' },
   'messages.say': { body: 'hi', to: { project: true } },
   'projects.mine': {},

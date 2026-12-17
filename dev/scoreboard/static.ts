@@ -16,6 +16,8 @@
  *   today's rules (`wakeReplay.ts`), at the 100x baseline's tokens a wake (`wakeTokensPerHour`); and the text those
  *   wakes put into a parent's conversation in a reference hour of sub-space events, sent by the watcher itself
  *   (`wakeLoad.ts`, `wakeLoadTokensPerHour`).
+ * - The turns a conversation is started on only to be told what it read already, on the sequence of Jalez/kehikko#1066
+ *   (`reportWakes.ts`, `redundantReportWakes`).
  * - **GitHub**: the GraphQL points an idle hour with three projects costs the person (`githubReplay.ts`,
  *   `githubPointsPerHour`).
  */
@@ -26,6 +28,7 @@ import { join } from 'node:path'
 // @ts-expect-error a plain .mjs script, no types
 import { loadBudgets } from './budgets.mjs'
 import { githubHour } from './githubReplay.ts'
+import { reportWakes } from './reportWakes.ts'
 import { wakeLoad } from './wakeLoad.ts'
 import { AFTER, DAY_LOGS, TOKENS_A_WAKE, logOf, wakesAnHour } from './wakeReplay.ts'
 
@@ -119,6 +122,7 @@ export async function measure() {
     wakeTokensPerHour: Math.round((wakes / hours) * TOKENS_A_WAKE),
     githubPointsPerHour: (await githubHour()).points,
     wakeLoadTokensPerHour: (await wakeLoad()).tokens,
+    redundantReportWakes: (await reportWakes()).length,
   }
 }
 

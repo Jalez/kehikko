@@ -12,6 +12,8 @@ import {
   messageSendParams,
   messageSendResult,
   messageTellParams,
+  messageWithdrawParams,
+  messageWithdrawResult,
   type AgentMessage,
   type MessagePlace,
   type MessageTo,
@@ -26,6 +28,7 @@ import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
 import { toolsAnswer } from './toolReports.ts'
+import { withdrawNotices } from './withdraw.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -298,16 +301,31 @@ export function messageDesk(given: MessageDeps) {
     saw(here, token)
     if (mutes.has(here.project.id, module)) return muted()
     const to = { session: { module: here.module, session: sessionIdOf(here.conversation, token) } }
-    const sent = messages.send(
+    /* Its own key (protocol 2.194.0): a notice whose answer was lost, sent again, is the same one. */
+    const sent = sendKeyed(deps.keys, here.project.id, `${module}\n→ ${to.session.module}\n${to.session.session}`, asked.data.key, () => messages.send(
       here.project.id,
       { module, session: '', name: deps.nameOf(module) ?? module, ...placeIn(here, here.project) },
       asked.data.body,
       to,
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true },
-    )
-    if (sent.ok) deps.changed(here.project.id, [to.session])
+    ))
+    if (sent.ok && !('repeated' in sent)) deps.changed(here.project.id, [to.session])
     return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+  }
+
+  /** `messages.withdraw` (protocol 2.194.0): the asking module's own notices to the session `token` names, taken back while that session was not handed them (`withdraw.ts`). */
+  async function withdraw(module: string, params: unknown): Promise<MessageAsked> {
+    const asked = messageWithdrawParams.safeParse(params ?? {})
+    if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.withdraw: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
+    const { token, ids } = asked.data
+    if (!issuerOf(db, token)) return { ok: false, refused: 'project', error: MESSAGE_ROUTE_SAYS.noSession }
+    const { here } = await deps.resolve(token).catch(() => ({ here: null }))
+    if (!here || here.via !== 'token' || !here.module) return { ok: false, reason: 'failed', error: MESSAGE_ROUTE_SAYS.noPlace }
+    const { withdrawn, gone } = withdrawNotices(db, here.project.id, module, { module: here.module, session: sessionIdOf(here.conversation, token) }, ids)
+    /* Pages read the list again; there is nothing to deliver, so nobody is knocked on. */
+    if (gone) deps.changed(here.project.id, [])
+    return { ok: true, data: messageWithdrawResult.parse({ withdrawn }) }
   }
 
   /**
@@ -396,6 +414,7 @@ export function messageDesk(given: MessageDeps) {
   /** `messages.send`, `messages.read`, `messages.notify` or `messages.tell`, from a module's server whose pass and grant were held already. */
   async function serverAnswer(module: string, method: string, params: unknown, root: string | null = null, into: Project | null = null): Promise<MessageAsked> {
     if (method === 'messages.notify') return notify(module, params)
+    if (method === 'messages.withdraw') return withdraw(module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
     if (method === 'sessions.tools') return toolsAnswer(deps.db, module, params)

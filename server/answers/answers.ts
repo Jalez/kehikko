@@ -730,6 +730,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /* Protocol 2.54.0: a module's server's notice to the session that asked it;
      `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page is no asker. */
   'messages.notify': () => nothingToShow('messages.notify', { outcome: 'declined', why: NOTICE_FROM_A_PAGE }),
+  'messages.withdraw': () => nothingToShow('messages.withdraw', { withdrawn: [] }),
   /* Protocol 2.75.0: a module's server's news to the sessions at a place;
      `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page tells no one. */
   'messages.tell': () => nothingToShow('messages.tell', { outcome: 'declined', why: TELL_FROM_A_PAGE }),
