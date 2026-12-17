@@ -48,10 +48,11 @@ describe('the scoreboard', () => {
 })
 
 describe('readings', () => {
-  test('over the http runs that did not fail: a start by its fastest run, the rest by their median', () => {
-    const got = readings(results([run(), run({ cold: { openKehikkoUp: 900 }, idle: { allRssMb: 500 } }), run({ cold: { openKehikkoUp: 800 }, idle: { allRssMb: 450 } }), run({ failed: 'x', cold: { openKehikkoUp: 1 } })]), { hostShareP95: 0.7 })
+  test('over the http runs that did not fail: a start by its fastest run, wakes by the quietest, the rest by their median', () => {
+    const got = readings(results([run(), run({ cold: { openKehikkoUp: 900 }, idle: { allRssMb: 500, allWakesPerMin: 1310 } }), run({ cold: { openKehikkoUp: 800 }, idle: { allRssMb: 450, allWakesPerMin: 850 } }), run({ failed: 'x', cold: { openKehikkoUp: 1 } })]), { hostShareP95: 0.7 })
     expect(got.openKehikkoUpMs).toBe(700)
     expect(got.idleRssMb).toBe(450)
+    expect(got.idleWakesPerMin).toBe(850)
     expect(got.moduleStartMs).toBe(370)
     expect(got.hostHealthyMs).toBe(200)
     expect(got.pageGzipKb).toBe(552)

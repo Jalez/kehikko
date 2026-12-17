@@ -266,6 +266,11 @@
           "value": 3.95,
           "where": "CI ubuntu, the host's share of the door's p95 (door-bench, 400 calls)",
           "when": "2026-12-14"
+        },
+        {
+          "value": 0.72,
+          "where": "CI ubuntu, the host's share of the door's p95 (door-bench, 3200 calls, the fastest of 8 rounds), the worst of 12 runs on runners of two speeds",
+          "when": "2026-12-17"
         }
       ],
       "target": 2,
@@ -274,7 +279,7 @@
       "owner": "performance/door-calls",
       "gate": {
         "reading": "doorHostShareP95Ms",
-        "abs": 2,
+        "abs": 0.15,
         "rel": 0.25
       }
     },
