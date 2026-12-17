@@ -20,6 +20,7 @@ export const TOOL_NAMES = [
   'set_tracker_source',
   'read_connections',
   'set_connection_route',
+  'connect_app',
   'module_versions',
   'pin_version',
   'fold_modules',

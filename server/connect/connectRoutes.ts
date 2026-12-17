@@ -2,7 +2,8 @@ import { bearerOf } from 'kehikot-module-protocol/serve'
 
 import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_REFUSED, CONNECT_SAYS, eventSchema, helloSchema, isAppId, type ConnectedApp } from '../../src/shared/connect.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
-import { deliver, sayList, type DeliverDeps } from './deliver.ts'
+import { revokeApp } from './connectApp.ts'
+import { deliver, type DeliverDeps } from './deliver.ts'
 import { editRoutes, shown, type RouteEdit } from './routing.ts'
 
 /**
@@ -83,10 +84,7 @@ function personActs(deps: DeliverDeps, asked: Asked, address: string): Response 
   const id = asked.id
   if (asked.act === 'rotate') return json({ ok: true, ...tokenSaid(store.rotate(id), address) })
   if (asked.act === 'revoke') {
-    const had = store.projectsWithItems()
-    store.revoke(id)
-    /* Every list said again: the app's items go with it. */
-    had.forEach((project) => sayList(deps, project))
+    revokeApp(deps, id)
     return json({ ok: true })
   }
   if (asked.act === 'projects') {

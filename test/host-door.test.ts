@@ -320,6 +320,7 @@ describe('the host’s server, running', () => {
         'cancel_start',
         'close_my_items',
         'close_run',
+        'connect_app',
         'create_epic',
         'create_kehikko',
         'edit_kehikko',

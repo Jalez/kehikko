@@ -936,6 +936,8 @@
 - An event for agents goes to ONE conversation, the space's own (`Orchestration.spokesOf`), never to a place.
 - Whether an event needs the person is `severityAt` (`deliver.ts`): their route says, never the app's event. A test
   event (`kehikot.test`, `test: true`) tells no agent, starts nothing and clears itself.
+- `connect_app` (`server/connect/connectApp.ts`) writes an app's key into its env file and says it nowhere: no answer,
+  log line or error may carry it. Check what can refuse before the key is made.
 
 ## Where a new container lands
 
