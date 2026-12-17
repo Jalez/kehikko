@@ -907,7 +907,7 @@ async function coldHttp(ids, ports, n) {
       const key = `${row.side} ${row.host ?? ''}${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
       run.coldTraffic[key] = (run.coldTraffic[key] ?? 0) + 1
     }
-    if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules } = await idleHttp(t0))
+    if (IDLE_HTTP_MS > 0) ({ numbers: run.idle, calls: run.idleDetail, modules: run.idleModules, hostThreads: run.idleHostThreads } = await idleHttp(t0))
     stream.abort()
     run.loopHolds = loopHolds(readFileSync(at(`logs-bench-host-${hostRuns}.log`), 'utf8'))
   } catch (error) {
@@ -935,6 +935,12 @@ async function idleHttp(t0) {
   const used = usage(before, after)
   const all = [used.host, ...Object.values(used.modules)]
   const total = (key) => (all.some((one) => one[key] === null) ? null : all.reduce((sum, one) => sum + one[key], 0))
+  /* WAKE_TRACE=<seconds> (Linux, with sudo and strace): what wakes each thread, traced after the window it would disturb. */
+  if (process.env.WAKE_TRACE) {
+    const { trace } = await import('./wakeTrace.mjs')
+    const pids = { host: after.host.pids[0], ...Object.fromEntries(Object.entries(after.modules).flatMap(([id, one]) => one.pids.map((pid, at) => [at ? `${id}-${at}` : id, pid]))) }
+    await trace(pids, Number(process.env.WAKE_TRACE), join(OUT, `wakes-${hostRuns}`)).catch((error) => log(`no wake trace: ${error?.message ?? error}`))
+  }
   const calls = {}
   for (const row of rows) {
     const key = `${row.side} ${String(row.path ?? '').split('?')[0]} — ${row.reason ?? 'no reason given'}`
@@ -957,6 +963,7 @@ async function idleHttp(t0) {
     },
     calls: { 'the host\'s record': calls },
     modules: used.modules,
+    hostThreads: used.host.wakesByThread,
   }
 }
 
@@ -990,7 +997,7 @@ async function hostOnly(n) {
   const steps = (await get('/host/startup')).steps
   const used = usage(before, after)
   await stopHost()
-  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, idleWakesPerMin: used.host.wakesPerMin, steps }
+  return { n, healthy: healthy - t0, listening: steps.find((one) => one.step === 'listening')?.at ?? null, idleCpu: used.host.cpu, idleRssMb: used.host.rss, idleWakesPerMin: used.host.wakesPerMin, idleWakesByThread: used.host.wakesByThread, steps }
 }
 
 /* ---------- a module's own start, alone ---------- */
