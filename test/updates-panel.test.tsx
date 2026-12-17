@@ -28,7 +28,7 @@ if (!inChild) {
     const out = `${run.stdout.toString()}${run.stderr.toString()}`
     if (run.exitCode !== 0) console.error(out)
     expect(run.exitCode).toBe(0)
-    expect(out).toMatch(/\b33 pass/)
+    expect(out).toMatch(/\b34 pass/)
   }, 60_000)
 }
 
@@ -663,6 +663,39 @@ describe.skipIf(!inChild)('the updates panel', () => {
     await settle()
     expect(engine.calls).toContain('check_for_update')
     expect(asked).toEqual(['/host/updates?fetch=1&app=0.1.1'])
+  })
+
+  test('news that comes while another menu is open is said once it closes: the bar behind a menu does not move', async () => {
+    const app = standIn({ state: 'uptodate' })
+    answer = async () => check([])
+    const host = await mount()
+    await settle()
+    expect(indicatorText()).toBe('')
+    const { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } = await import('../src/components/ui/dropdown-menu.tsx')
+    const other = document.createElement('div')
+    document.body.appendChild(other)
+    const root = createRoot(other)
+    const draw = (open: boolean) =>
+      act(async () =>
+        root.render(
+          <DropdownMenu open={open} modal={false}>
+            <DropdownMenuTrigger>switch kehikko</DropdownMenuTrigger>
+            <DropdownMenuContent>rows</DropdownMenuContent>
+          </DropdownMenu>,
+        ),
+      )
+    await draw(true)
+    await app.push({ state: 'ready', version: '0.1.2' })
+    expect(indicatorText()).toBe('')
+    await draw(false)
+    expect(indicatorText()).toBe('Restart to update')
+    /* Under its own panel it goes on saying what is happening. */
+    await app.push({ state: 'uptodate', version: null })
+    await press(host)
+    await settle()
+    await app.push({ state: 'ready', version: '0.1.2' })
+    expect(indicatorText()).toBe('Restart to update')
+    await act(async () => root.unmount())
   })
 
   test('module updates are counted in the one indicator, with blocked ones left out', async () => {
