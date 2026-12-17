@@ -343,7 +343,7 @@ describe.if(inChild)('an agent’s reload, on the page that has the frame', () =
   test('the page hears the keyboard go into a frame, and hands the order and the marks on', () => {
     /* `App.tsx` is not rendered here: what it has to say is read. */
     const app = readFileSync(join(import.meta.dir, '..', 'src', 'App.tsx'), 'utf8')
-    expect(app).toContain("if (event.kind === 'frame') frameUses.used(event.id)")
+    expect(app).toContain('frameUses.clicked(event)')
     expect(app).toContain('onUse: (id) => frameUses.used(id),')
     expect(app).toContain('uses: frameUses,')
     expect(app).toMatch(/useAgentReloads\(\{ uses: frameUses, headersRef, byIdRef, openRef, expandedRef, setGenerations, framedRef \}\)/)

@@ -6,8 +6,10 @@ import { decide } from '@/host/pageLog.ts'
 import type { Presence } from '@/host/registry.ts'
 import { frameFocused } from '@/host/rowClicks.ts'
 import { fullscreenElement } from '@/host/surface.ts'
+import { askUnsaved, spareSays } from '@/host/unsaved.ts'
 import { frameRefusal, NOTHING_RELOADED, type FrameFacts, type ReloadMark } from '@/shared/frameReload.ts'
 import type { Headers } from '@/shared/header.ts'
+import type { PageSays } from '@/shared/pageSpare.ts'
 
 /** How long a reloaded page gets to answer before the agent is told it did not. */
 export const PAGE_ANSWERS_MS = 10_000
@@ -40,6 +42,16 @@ export function frameFacts(id: string, { uses, headersRef, expandedRef }: Pick<A
     large: expandedRef.current?.id === id || full?.closest?.('[data-frame]')?.getAttribute('data-frame') === id,
     running: (headersRef.current[id] ?? []).some((item) => item.kind === 'run' && item.state === 'busy'),
   }
+}
+
+/** Whether this window's page of a module may be loaded again now, for an update of it. */
+function saysOf(id: string, inputs: Parameters<typeof frameFacts>[1]): Promise<PageSays> {
+  const facts = () => ({
+    ...frameFacts(id, inputs),
+    sinceMs: inputs.uses.sinceMs(id),
+    away: document.visibilityState !== 'visible' || !document.hasFocus(),
+  })
+  return spareSays(facts, () => askUnsaved(id))
 }
 
 /**
@@ -97,6 +109,8 @@ export function useAgentReloads({ uses, headersRef, byIdRef, openRef, expandedRe
     if (made.current.includes(order.id)) return
     made.current = [...made.current.slice(-31), order.id]
     void (async () => {
+      /* The host's own question, before an update: whatever kehikko this window shows, the frame may still stand. */
+      if (order.do === 'spare') return answerPress(order.id, { ok: true, why: '', says: await saysOf(order.module, { uses, headersRef, expandedRef }) })
       const canvas = openRef.current
       const placement = canvas?.placements.find((one) => one.i === order.module)
       const name = byIdRef.current.get(order.module)?.name ?? order.module

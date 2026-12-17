@@ -1,3 +1,5 @@
+import type { ClickEvent } from '../shared/rows.ts'
+
 /**
  * Whether the person has been in each module's page since its document loaded, and whether that
  * document has answered the host: what decides whether a reload an agent asks for could lose
@@ -49,6 +51,12 @@ export class FrameUses {
     if (!doc) return
     doc.used = true
     doc.at = this.#now()
+  }
+
+  /** A click this window saw (`watchClicks`): into a frame, or out of every one. */
+  clicked(event: ClickEvent): void {
+    if (event.kind === 'frame') this.entered(event.id)
+    else if (event.kind === 'chrome' || event.kind === 'outside') this.left()
   }
 
   /** The keyboard went into its frame: the person is in it until it goes elsewhere (`left`). */
