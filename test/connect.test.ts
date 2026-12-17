@@ -8,7 +8,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import { connectDesk } from '../server/connect/connectRoutes.ts'
 import { ConnectStore } from '../server/connect/connectStore.ts'
 import { connectDoor } from '../server/connect/connectWiring.ts'
-import { agentBody, deliver, type DeliverDeps } from '../server/connect/deliver.ts'
+import { agentBody, clearTests, deliver, TEST_MS, type DeliverDeps } from '../server/connect/deliver.ts'
 import { editRoutes, shown, type RouteEdit } from '../server/connect/routing.ts'
 import { spaceNow, type TreeNode } from '../server/connect/spaceNow.ts'
 import { own, refusal } from '../server/guard.ts'
@@ -158,7 +158,7 @@ describe('delivering an event', () => {
     expect(item.project).toBe(1)
     expect(item.items).toHaveLength(1)
     expect(item.items[0]).toMatchObject({
-      state: 'attention',
+      state: 'done',
       label: 'Storefront: TypeError in level 3',
       group: CONNECT_SAYS.unplaced,
     })
@@ -410,6 +410,115 @@ describe('the guard', () => {
       LAUNCH,
     )
     expect(page?.status).toBe(403)
+  })
+})
+
+describe('whether an event needs the person: the route says, never the app', () => {
+  const KINDS = [
+    { kind: 'bug.runtime', summary: 'An error', severity: 'needs-you' as const },
+    { kind: 'deploy.done', summary: 'A deploy' },
+  ]
+  function asking(live: unknown[] = [], start: () => Promise<{ ok: true } | { ok: false; why: string }> = async () => ({ ok: true }), limits = { atWork: 9, startsAnHour: 9 }) {
+    const r = rig()
+    r.store.hello(r.app.id, { name: 'Storefront', kinds: KINDS })
+    r.deps.starter = { liveIn: () => live, never: () => false, limits: () => limits, start }
+    const app = r.store.app(r.app.id)!
+    const send = (over: Partial<ConnectEvent> = {}) => deliver(r.deps, app, event(over))
+    const state = () => r.said.reports.at(-1)!.items[0]!.state
+    return { ...r, app, send, state, set: (edit: RouteEdit) => expect(editRoutes(r.deps, { app: app.id, ...edit }).ok).toBe(true) }
+  }
+
+  test('no route: news, whatever the event, its kind or its target says', () => {
+    const r = asking()
+    r.send({ severity: 'needs-you' })
+    expect(r.state()).toBe('done')
+    r.now.at += 1
+    r.send({ id: 'e2', severity: 'needs-you', target: 'kehikot:Storefront/space/game?to=inbox,agents' })
+    expect(r.state()).toBe('done')
+  })
+
+  test('routed to the Inbox: needs you only for a kind that asks for an answer, and the event cannot raise it', () => {
+    const r = asking()
+    r.set({ kind: '*', spaces: ['game'] })
+    r.send()
+    expect(r.state()).toBe('attention')
+    r.now.at += 1
+    r.send({ id: 'e2', kind: 'deploy.done', severity: 'needs-you' })
+    expect(r.state()).toBe('done')
+  })
+
+  test('routed to agents: needs you when nobody is there to take it, and stops when somebody is', () => {
+    const live: unknown[] = []
+    const r = asking(live)
+    r.set({ kind: 'deploy.done', spaces: ['game'], to: ['agents'] })
+    r.send({ kind: 'deploy.done', group: 'g' })
+    expect(r.state()).toBe('attention')
+    live.push({})
+    r.send({ id: 'e2', kind: 'deploy.done', group: 'g' })
+    expect(r.state()).toBe('done')
+  })
+
+  test('a conversation started for it takes it; one that could not be started leaves it to the person, repeats too', async () => {
+    const route: RouteEdit = { kind: 'deploy.done', spaces: ['game'], to: ['agents'], start: true }
+    const r = asking()
+    r.set(route)
+    r.send({ kind: 'deploy.done' })
+    await Promise.resolve()
+    expect(r.state()).toBe('done')
+    const failed = asking([], async () => ({ ok: false, why: 'no agent is picked' }))
+    failed.set(route)
+    failed.send({ kind: 'deploy.done', group: 'g' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(failed.state()).toBe('attention')
+    failed.send({ id: 'e2', kind: 'deploy.done', group: 'g' })
+    expect(failed.state()).toBe('attention')
+    const full = asking([], undefined, { atWork: 0, startsAnHour: 0 })
+    full.set(route)
+    full.send({ kind: 'deploy.done' })
+    expect(full.state()).toBe('attention')
+  })
+
+  test('agents that could not be told, and a route whose space is gone, leave it to the person', () => {
+    const r = asking([{}])
+    r.set({ kind: 'deploy.done', spaces: ['game'], to: ['agents'] })
+    r.deps.tell = () => ({ ok: false, why: 'too many a minute' })
+    r.send({ kind: 'deploy.done' })
+    expect(r.state()).toBe('attention')
+    r.now.at += 1
+    r.deps.tree = () => []
+    r.send({ id: 'e2', kind: 'deploy.done' })
+    expect(r.state()).toBe('attention')
+  })
+})
+
+describe('a test event', () => {
+  test('lands where its route says, quietly: no agents, no start, and it clears itself, real ones stay', () => {
+    const r = rig()
+    const starts: unknown[] = []
+    const later: { ms: number; run: () => void }[] = []
+    r.deps.starter = { liveIn: () => [], never: () => false, limits: () => ({ atWork: 9, startsAnHour: 9 }), start: async (ask) => (starts.push(ask), { ok: true }) }
+    r.deps.after = (ms, run) => void later.push({ ms, run })
+    r.store.hello(r.app.id, { name: 'Storefront', kinds: [{ kind: 'bug.runtime', summary: 'An error', severity: 'needs-you' }] })
+    const app = r.store.app(r.app.id)!
+    editRoutes(r.deps, { app: app.id, kind: '*', spaces: ['game'], to: ['inbox', 'agents'], start: true })
+    deliver(r.deps, app, event({ group: 'g', test: true }))
+    deliver(r.deps, app, event({ id: 'e2', kind: 'kehikot.test' }))
+    const said = r.said.reports.at(-1)!.items
+    expect(said).toHaveLength(2)
+    for (const one of said) expect(one).toMatchObject({ state: 'done', priority: 'low', place: { space: ['game'] } })
+    expect(r.said.tells).toHaveLength(0)
+    expect(starts).toHaveLength(0)
+    deliver(r.deps, app, event({ id: 'e3', group: 'g' }))
+    expect(r.said.reports.at(-1)!.items).toHaveLength(3)
+    expect(r.said.tells).toHaveLength(1)
+    expect(later.map((one) => one.ms)).toEqual([TEST_MS, TEST_MS])
+    r.now.at += TEST_MS
+    later.forEach((one) => one.run())
+    expect(r.said.reports.at(-1)!.items.map((one) => one.label)).toEqual(['Storefront: TypeError in level 3'])
+    const reports = r.said.reports.length
+    clearTests(r.deps)
+    expect(r.said.reports).toHaveLength(reports)
   })
 })
 

@@ -8,7 +8,7 @@ import { listProjects } from '../projects/projects.ts'
 import { readSpaces } from '../projects/spacesFile.ts'
 import type { Desk } from '../base/routes.ts'
 import { connectDesk } from './connectRoutes.ts'
-import type { DeliverDeps, Starter } from './deliver.ts'
+import { clearTests, type DeliverDeps, type Starter } from './deliver.ts'
 import { ConnectStore } from './connectStore.ts'
 import { editRoutes, shown, type RouteEdit, type RouteEdited } from './routing.ts'
 
@@ -46,7 +46,10 @@ export function connectWiring(deps: ConnectWiring): { desk: Desk; door: ConnectD
     report: (project, items) => deps.inboxChanged(project, deps.inbox.report(project, CONNECT_INBOX_MODULE, CONNECT_SAYS.by, items, { origin: 'host' }).rev),
     tell: deps.tell,
     starter: deps.starter,
+    after: (ms, run) => void (setTimeout(run, ms) as { unref?: () => void }).unref?.(),
   }
+  /* A test sent before this start has no timer left: gone now, once the host is up. */
+  own.after!(0, () => clearTests(own, 0))
   return { desk: connectDesk(own, deps.address), door: connectDoor(own) }
 }
 
