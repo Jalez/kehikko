@@ -135,6 +135,94 @@
       ]
     },
     {
+      "id": "idle-requests",
+      "name": "Idle requests a minute",
+      "unit": "/min",
+      "source": "bench",
+      "reading": "idleRequestsPerMin",
+      "max": 1,
+      "set": {
+        "value": 0,
+        "noise": 1,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-14..17: 0 in every one of 133 readings; noise: one call in the window"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "idle-cpu",
+      "name": "Idle CPU, every process",
+      "unit": "% of a core",
+      "source": "bench",
+      "reading": "idleCpu",
+      "max": 1,
+      "set": {
+        "value": 0.8,
+        "noise": 0.2,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 0.53–0.80 %"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "host-healthy",
+      "name": "Host start to answering, the host alone",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "hostHealthyMs",
+      "max": 321,
+      "set": {
+        "value": 279,
+        "noise": 42,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 163–279 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 321,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "module-start",
+      "name": "Module start: started to answering",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "moduleStartMs",
+      "max": 658,
+      "set": {
+        "value": 572,
+        "noise": 86,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 293–573 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 658,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
       "id": "loop-holds",
       "name": "Event-loop holds over 100 ms (cold start and idle)",
       "unit": "holds",

@@ -143,6 +143,10 @@ gate's 1 KB.)
 | Idle wakes a minute, every process (Linux) | 1452 /min | 1452 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
+| Idle requests a minute | 1 /min | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Idle CPU, every process | 1 % of a core | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Host start to answering, the host alone | 321 ms | 321 | scoreboard gate (runner) | PERFORMANCE |
+| Module start: started to answering | 658 ms | 658 | scoreboard gate (runner) | PERFORMANCE |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |

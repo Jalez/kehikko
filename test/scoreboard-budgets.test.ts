@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // @ts-expect-error a plain .mjs script, no types
 import { board, judge, loadBudgets, overLine, ratchet, withBoard } from '../dev/scoreboard/budgets.mjs'
 // @ts-expect-error a plain .mjs script, no types
-import { judge as gateJudge, startTime, worseLine } from '../dev/scoreboard/gate.mjs'
+import { gatesOf, judge as gateJudge, startTime, worseLine } from '../dev/scoreboard/gate.mjs'
 // @ts-expect-error a plain .mjs script, no types
 import { running, wall } from '../dev/scoreboard/ciWall.mjs'
 // @ts-expect-error a plain .mjs script, no types
@@ -41,6 +41,14 @@ describe('this checkout', () => {
     const readings = new Set(budgets.budgets.map((one: { reading: string }) => one.reading))
     for (const reading of ['idleRssMb', 'processRssMaxMb', 'workerHeapMaxMb', 'idleWakesPerMin', 'firstFrameMs', 'loopHolds', 'loopHoldWorstMs', 'largeFiles', 'duplicateLines', 'uiAllowed', 'doorTokens', 'wakeTokensPerHour', 'ciWallMin']) expect([reading, readings.has(reading)]).toEqual([reading, true])
   })
+})
+
+/* A door call went from 1 ms to 16 and stayed there for three days: the gate compares a change with its own base only. */
+test('every number the gate compares with its base has a budget too, so a slow drift fails', () => {
+  const budgeted = new Set(loadBudgets().budgets.map((one: { reading: string }) => one.reading))
+  const gated = gatesOf(JSON.parse(readFileSync(join(import.meta.dir, '..', 'scoreboard.json'), 'utf8'))).map((one: { reading: string }) => one.reading)
+  expect(gated.length).toBeGreaterThanOrEqual(9)
+  expect(gated.filter((reading: string) => !budgeted.has(reading))).toEqual([])
 })
 
 describe('judge', () => {
