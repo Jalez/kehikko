@@ -17,7 +17,6 @@ import type { Source } from '../server/trackers/sources.ts'
 import { judgeChecks, REF_WATCH, RefWatches, type RefWatchDeps } from '../server/answers/refWatches.ts'
 import { ANYWAY_MS, CiMoved } from '../server/trackers/ciMoved.ts'
 import type { HttpGet } from '../server/trackers/common.ts'
-import type { Source } from '../server/trackers/sources.ts'
 
 /** Jalez/kehikko#567: any conversation waits for a change's CI with one `watch`, and is woken once with the outcome. */
 
