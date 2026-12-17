@@ -54,8 +54,8 @@ import type { RouteTable } from '../base/routes.ts'
  */
 
 export interface ServerAskDeps {
-  /** Whether a module is registered here (the last sweep's `callers`). */
-  known(module: string): boolean
+  /** Whether a module is registered here, one registered since the last sweep too (`newcomers.ts`). */
+  known(module: string): boolean | Promise<boolean>
   /** The module's registered origin, or null. */
   originOf(module: string): Promise<string | null>
   /** Whether its manifest, as the last sweep read it, asks for the capability. */
@@ -244,7 +244,7 @@ export function serverAskDesk(deps: ServerAskDeps) {
     const plumbing = method.startsWith('traffic.')
     tag(request, { by: module, via: 'server', reason: method, ...(plumbing ? { skip: true } : {}) })
 
-    if (!deps.known(module)) return refused('module', SERVER_ASK_SAYS.module, 'unknown-module')
+    if (!(await deps.known(module))) return refused('module', SERVER_ASK_SAYS.module, 'unknown-module')
     /* First the pass: nothing about a module's grants or a project is said to a program that is not it. */
     if (!(await (plumbing ? untraced(() => vouched(module, pass)) : vouched(module, pass)))) return refused('pass', SERVER_ASK_SAYS.pass)
     let held = hold(method, (capability) => deps.may(module, capability))
