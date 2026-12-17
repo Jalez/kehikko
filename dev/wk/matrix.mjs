@@ -4,7 +4,7 @@ import { openDriver } from './driver.mjs'
 
 const rest = (ms) => new Promise((done) => setTimeout(done, ms))
 const rows = Array.from({ length: 80 }, (_, i) => `<div style="height:24px">row ${i}</div>`).join('')
-const module = (kind) => `<!doctype html><html><body style="margin:0;background:#eef">${kind === 'doc' ? rows : `<div id="list" style="height:calc(100vh - 40px);overflow:auto;margin:10px">${rows}</div>`}
+const module = (kind) => kind === 'blank' ? '<!doctype html>' : `<!doctype html><html><body style="margin:0;background:#eef">${kind === 'doc' ? rows : `<div id="list" style="height:calc(100vh - 40px);overflow:auto;margin:10px">${rows}</div>`}
 <script>window.box = () => document.getElementById('list') ?? document.scrollingElement; window.frames_ = 0; const t = () => { window.frames_++; requestAnimationFrame(t) }; requestAnimationFrame(t)</script></body></html>`
 const HIDE = {
   opacity: 'opacity:0;pointer-events:none',
@@ -63,7 +63,61 @@ const scene = async (q) => {
   }
   console.log(`${Object.values(q).join(' ').padEnd(34)} ${out.join(' | ')}${raf}`)
 }
-for (const shape of ['bare', 'wrapped', 'main', 'host']) for (const kind of ['doc', 'list']) await scene({ shape, module: kind })
-for (const hide of Object.keys(HIDE)) for (const kind of ['doc', 'list']) for (const hidden of ['doc', 'list']) await scene({ shape: 'host', module: kind, hidden, hide })
+
+/* The same page, put out of reach and given back: what each way leaves behind. */
+const OUT = {
+  opacity: ['opacity:0', false], pointer: ['pointer-events:none', false], inert: ['', true],
+  'all three': ['opacity:0;pointer-events:none', true], clip: ['opacity:0;clip-path:inset(100%)', false], 'clip+inert': ['opacity:0;clip-path:inset(100%)', true],
+}
+const put = (style, inert) => {
+  const wrap = document.querySelector('.w')
+  wrap.dataset.css ??= wrap.style.cssText
+  wrap.style.cssText = wrap.dataset.css + ';' + style
+  wrap.inert = inert
+}
+const THEN = {
+  nothing: async () => {},
+  'two seconds': () => rest(2000),
+  'a row added': () => page.within(own, () => void document.body.append('more')),
+  'iframe scrolling attr': () => page.evaluate(() => { const f = document.querySelector('iframe'); f.setAttribute('scrolling', 'no'); f.offsetWidth; f.setAttribute('scrolling', 'auto') }),
+  'a pixel taller': () => page.evaluate(() => { document.querySelector('.w').style.height = '401px' }),
+}
+const turn = async () => {
+  const out = []
+  for (const phased of [true, false]) {
+    await page.within(own, () => void (window.box().scrollTop = 0))
+    await rest(100)
+    const from = page.told.length
+    await page.wheel(240, 250, 120, { phased })
+    await rest(600)
+    out.push(`${await page.within(own, () => window.box().scrollTop)}${page.told.slice(from).some((one) => one.what === 'scroll' && one.main) ? ' HOST' : ''}`)
+  }
+  return out.join(' / ')
+}
+for (const kind of ['doc', 'list']) {
+  for (const [name, [style, inert]] of Object.entries(OUT)) {
+    for (const when of ['loaded so', 'later']) {
+      await page.open(`http://127.0.0.1:${ports[0]}/?${new URLSearchParams({ shape: 'host', module: 'blank' })}`)
+      if (when === 'loaded so') await page.evaluate(put, style, inert)
+      await page.evaluate((src) => void (document.querySelector('iframe').src = src), `${own}/${kind}`)
+      await rest(700)
+      if (when === 'later') { await page.evaluate(put, style, inert); await rest(400) }
+      await page.evaluate(put, '', false)
+      await rest(400)
+      console.log(`trackpad/wheel ${kind} ${name}, ${when}, given back: ${await turn()}`)
+    }
+  }
+}
+for (const [name, act] of Object.entries(THEN)) {
+  await page.open(`http://127.0.0.1:${ports[0]}/?${new URLSearchParams({ shape: 'host', module: 'blank' })}`)
+  await page.evaluate(put, 'opacity:0;pointer-events:none', true)
+  await page.evaluate((src) => void (document.querySelector('iframe').src = src), `${own}/doc`)
+  await rest(700)
+  await page.evaluate(put, '', false)
+  await rest(400)
+  await act()
+  await rest(300)
+  console.log(`trackpad/wheel doc all three, loaded so, given back, then ${name}: ${await turn()}`)
+}
 page.close()
 process.exit(0)
