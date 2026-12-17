@@ -506,7 +506,7 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
   let staged: { ok: true; dir: string; bytes: number | null } | { ok: false; why: string }
   const got = await desk.stage(source, target, hooks.job ?? null, signal)
   if (got.ok) staged = { ok: true, dir: got.dir, bytes: got.bytes }
-  else if (got.none && desk.waitsForBundle(source, target)) {
+  else if (got.none && !got.unreadable && desk.waitsForBundle(source, target)) {
     /* A release still being published: its tag is out, its bundle not yet. Nothing changes now; a later
        look finds the bundle and swaps it in, an installed git checkout included, so it moves to
        bundles. Only a release whose bundle never comes (`BUNDLE_WAIT_MS`) goes the git way. Read in
