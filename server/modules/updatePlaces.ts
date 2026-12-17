@@ -133,4 +133,6 @@ export interface PlaceBundles {
   sweepIncoming(id: string): void
   /** Whether an update to `tag` waits for its bundle, not yet uploaded, rather than going the git way (`BUNDLE_WAIT_MS`). */
   waitsForBundle(source: Source, tag: string): boolean
+  /** When to ask next for the bundle of a release found with none; null when it may be asked now. */
+  quietUntil(source: Source, tag: string): number | null
 }
