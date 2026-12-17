@@ -51,7 +51,7 @@ import { canvasDesk } from './projects/canvasRoutes.ts'
 import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
 import { projectDesk } from './projects/projectRoutes.ts'
 import { spaceDesk } from './projects/spaceRoutes.ts'
-import { checkoutDesk } from './trackers/checkouts.ts'
+import { branchesOfChanges, checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
 import { workOf } from './notices/workFacts.ts'
@@ -405,6 +405,8 @@ const spaceCheckouts = new SpaceCheckouts({
   projectById: (id) => projectById(db, id),
   home: homedir(),
   log: (line) => console.log(line),
+  /* A new piece of work is on no branch a change was on (`nextBranch`). */
+  changeBranches: (root, main) => branchesOfChanges(trackers.rowsHeld(root), main, spawnRunner),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
   care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
   /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */

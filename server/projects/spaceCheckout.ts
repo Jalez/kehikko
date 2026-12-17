@@ -22,7 +22,7 @@ import { isReadOnlyRoot, READ_ONLY_SAID } from '../base/projectRoot.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import { originDefault, readBaseBranch } from '../git/baseBranch.ts'
 import { checkoutNames, containerOf, isSynced, linksOf, lockedWhy, onAnotherDisk, placeProblem, roomAt, type Links } from '../git/checkoutPlace.ts'
-import { add, aheadOf, baseCommit, branchCommit, branchesOf, branchRefused, changedIn, fill, freeBranch, relink, treeFacts, worktreesNow, type TreeFacts } from '../git/ownCheckout.ts'
+import { add, aheadOf, baseCommit, branchCommit, branchesOf, branchRefused, changedIn, fill, nextBranch, relink, treeFacts, worktreesNow, type TreeFacts } from '../git/ownCheckout.ts'
 import { runOwnGit, type OwnGit } from '../git/ownGit.ts'
 import { repositoriesOf, type Worktree } from '../git/worktrees.ts'
 import type { Project } from './projects.ts'
@@ -36,7 +36,8 @@ import { spaceTree } from './spaces.ts'
  * ## Who asks for what
  *
  * A space of a project, and which of its repositories when there are several. Never a folder, a branch or a
- * commit: the folder is beside the repository (`checkoutPlace.ts`), the branch is named after the space, and
+ * commit: the folder is beside the repository (`checkoutPlace.ts`), the branch is named after the space —
+ * a new one for each piece of work (`nextBranch`), so a merged change is never said to be the next one's — and
  * it starts from the project's base branch as last fetched, or — only when asked — from the branch of the
  * space above, where that has commits the base has not.
  *
@@ -57,6 +58,8 @@ export interface SpaceCheckoutDeps {
   /** The person's home folder: where a cloud service's folders are looked for. */
   home: string
   git?: OwnGit
+  /** The branches the changes of a repository (`main`, its main checkout) are or were on, as the project's trackers were last read. Absent: not known. */
+  changeBranches?(root: string, main: string): Promise<readonly string[]>
   room?(folder: string): number | null
   log?(line: string): void
   /** How long a making waits for another one of the same repository. */
@@ -292,18 +295,13 @@ export class SpaceCheckouts {
     if (name === undefined) return no(`Every folder it could have in ${container} is another space’s.`)
     const folder = join(container, name)
     if (isThere(folder)) return no(`There is already something at ${folder} that Kehikot did not make, so nothing was made. Move it, or rename it, and try again.`)
-    const branches = await branchesOf(this.#git, main)
     const trees = await worktreesNow(this.#git, main)
     if (!trees.ok) return trees
-    if (branches === null) return no('git could not say which branches this repository has.')
     const { listed } = trees
     if (listed.some((one) => one.folder === folder)) return no(`git still holds a worktree at ${folder} that Kehikot did not make and that is not there. Remove it with git worktree prune, or move it back, and try again.`)
-    for (const one of listed) if (one.branch) branches.add(one.branch.toLowerCase())
-    for (const one of this.deps.rows.branchesIn(container)) branches.add(one)
-    const branch = freeBranch(names, branches)
-    if (branch === null) return no(`Every branch name it could have is taken (${names.map((one) => `space/${one}`).join(', ')}).`)
-    const refused = await branchRefused(this.#git, main, branch)
-    if (refused) return no(refused)
+    const named = await this.#newBranch(place, listed, null)
+    if (!named.ok) return named
+    const { branch } = named
     const fits = await this.#fits(place, base.commit)
     if (!fits.ok) return fits
     const wanted = `space/${names[0]}`
@@ -312,6 +310,22 @@ export class SpaceCheckouts {
       ...(name === names[0] ? [] : [`Its folder is called ${name}: ${names[0]} is another space’s.`]),
     ]
     return { ok: true, folder, branch, base, facts: fits.facts, notes }
+  }
+
+  /** The branch for a new piece of work: nobody's here or on a remote, no change's, and not one this host gave before. */
+  async #newBranch(place: Place, listed: readonly Worktree[], last: string | null): Promise<Said<{ branch: string }>> {
+    const { main } = place.repository
+    const taken = await branchesOf(this.#git, main)
+    if (taken === null) return no('git could not say which branches this repository has.')
+    for (const one of listed) if (one.branch) taken.add(one.branch.toLowerCase())
+    for (const one of this.deps.rows.branchesIn(containerOf(main).container)) taken.add(one)
+    const changes = (await this.deps.changeBranches?.(place.project.path, main).catch(() => [])) ?? []
+    for (const one of changes) taken.add(one.toLowerCase())
+    const name = checkoutNames(place.space)[0]!
+    const branch = nextBranch(name, last, taken)
+    if (branch === null) return no(`Every branch name it could have is taken (space/${name}, space/${name}-2 and on).`)
+    const refused = await branchRefused(this.#git, main, branch)
+    return refused ? no(refused) : { ok: true, branch }
   }
 
   /** Whether a commit's files can be put on that disk, and by this host. */
@@ -434,7 +448,7 @@ export class SpaceCheckouts {
     return done.ok ? { outcome: 'kept', checkout: { ...done.checkout, notes: ['It or the project was moved; the link between them is right again.', ...done.checkout.notes] }, base: null } : declined(done.why)
   }
 
-  /** Its folder is not there. Made again from its branch, or from the base when that is gone too — unless git still holds the folder, which may only be away. */
+  /** Its folder is not there. Made again from its branch, or when that is gone too (its work merged, or was taken away) from the base on a new branch — unless git still holds the folder, which may only be away. */
   async #remake(row: CheckoutRow, place: Place, listed: readonly Worktree[]): Promise<CheckoutOutcome> {
     const { main } = place.repository
     if (listed.some((one) => one.folder === row.folder)) {
@@ -450,9 +464,13 @@ export class SpaceCheckouts {
     const base = based?.ok ? based.base : null
     const fits = await this.#fits(place, tip ?? base!.commit)
     if (!fits.ok) return declined(fits.why)
+    const named = tip ? { ok: true as const, branch: row.branch } : await this.#newBranch(place, listed, row.branch)
+    if (!named.ok) return declined(named.why)
+    const { branch } = named
     if (folder !== row.folder && !this.deps.rows.movedTo(row.id, folder)) return declined(`${folder} is another space’s folder, so nothing was made.`)
-    const said = tip ? `Its folder was gone, and was made again from its branch ${row.branch}.` : `Its folder and its branch were gone: ${row.branch} was made again, from ${base!.branch}.`
-    return this.#put({ ...row, folder }, place, { from: tip ? null : base!.commit, base, notes: [said, ...this.#notes(place, folder, fits.facts)], fresh: false })
+    const said = tip ? `Its folder was gone, and was made again from its branch ${row.branch}.` : `Its folder and its branch ${row.branch} were gone: it was made again on a new branch, ${branch}, from ${base!.branch}.`
+    if (branch !== row.branch) this.deps.rows.onBranch(row.id, branch)
+    return this.#put({ ...row, folder, branch }, place, { from: tip ? null : base!.commit, base, notes: [said, ...this.#notes(place, folder, fits.facts)], fresh: false })
   }
 
   /** Whose each is, for the list of a project's checkouts: those of the spaces it has now. */

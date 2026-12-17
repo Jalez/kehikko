@@ -124,6 +124,11 @@ export class SpaceCheckoutRows {
     return this.db.query('update or ignore space_checkouts set folder = ? where id = ?').run(folder, id).changes > 0
   }
 
+  /** The branch its next piece of work is on: the one before is gone. */
+  onBranch(id: number, branch: string): void {
+    this.db.query('update space_checkouts set branch = ? where id = ?').run(branch, id)
+  }
+
   /** A space's edit, followed: every row of it and of the spaces under it. No folder and no branch is touched. */
   follow(root: string, change: SpaceChange): void {
     const uid = this.db.query<{ uid: string | null }, [string]>('select uid from projects where path = ?').get(root)?.uid

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { checkoutName, checkoutNames, containerOf, isSynced, linksOf, NAME_MAX, onAnotherDisk, placeProblem, roomAt, wayTo } from '../server/git/checkoutPlace.ts'
 import { branchNameProblem } from '../server/git/baseBranch.ts'
-import { freeBranch } from '../server/git/ownCheckout.ts'
+import { freeBranch, nextBranch } from '../server/git/ownCheckout.ts'
 import { ago, baseSaid } from '../src/shared/spaceCheckout.ts'
 
 /*
@@ -213,4 +213,17 @@ describe('in words', () => {
     expect(baseSaid({ ...base, of: 'here' }, 1e12)).toContain('as it is on this computer')
     expect(baseSaid({ ...base, of: 'parent', branch: 'space/auth' }, 1e12)).toBe('It starts from space/auth (abcdef0), the branch of the space above.')
   })
+})
+
+test('a space’s next branch counts on from its last, past what is taken; a last one of another name is no number of its', () => {
+  const none = new Set<string>()
+  expect(nextBranch('auth', null, none)).toBe('space/auth')
+  expect(nextBranch('auth', 'space/auth', none)).toBe('space/auth-2')
+  expect(nextBranch('auth', 'space/auth-9', none)).toBe('space/auth-10')
+  expect(nextBranch('auth', 'space/auth-2', new Set(['space/auth-3', 'space/auth-4/x']))).toBe('space/auth-5')
+  expect(nextBranch('auth', 'space-auth', new Set(['space']))).toBe('space-auth-2')
+  /* The space was moved or renamed since: the first of its name now. */
+  expect(nextBranch('auth', 'space/billing-3', none)).toBe('space/auth')
+  expect(nextBranch('auth', 'space/auth--login', none)).toBe('space/auth')
+  expect(nextBranch('auth', 'space/auth', new Set(Array.from({ length: 1200 }, (_one, at) => [`space/auth-${at}`, `space-auth-${at}`]).flat()))).toBeNull()
 })

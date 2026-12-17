@@ -831,6 +831,9 @@
     (`.noindex`: Spotlight indexes none of it; worktrees made before stay in `<repository>-worktrees` and are still found)
     (`server/git/checkoutPlace.ts`), every step of the way `lstat`ed. Only for the project's own folder and the
     repositories directly in it, which is what an agent module runs in (protocol `taskFolder`).
+  - Its branch is `space/<name>`, and `space/<name>-<n>` for each piece of work after: `nextBranch` (`server/git/ownCheckout.ts`)
+    counts on from the row's last one and takes no name a change of the repository was on, so a new worktree never shows
+    a merged change as its own. Only when the branch is gone; a folder gone with its branch left is made from it.
   - `space_checkouts` (`frame.sqlite`) says whose a folder and branch are, nothing else: what state one is in is read
     from git each time. It follows a space through `spaceChanged` (`server/projects/spaceChanges.ts`): a move rewrites
     the key, a removal makes it nobody's; no edit of a space touches a folder or renames a branch.

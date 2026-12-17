@@ -110,6 +110,21 @@ export function freeBranch(names: readonly string[], taken: ReadonlySet<string>)
   return null
 }
 
+/** How many numbers a space's branch is looked for in, from the one after its last. */
+const NUMBERS = 1000
+
+/**
+ * The branch for a space's new piece of work: `space/auth`, then `space/auth-2`, `-3` and on. It counts on from `last`,
+ * the branch its piece of work before was on (null: none is known), so a name does not come again when its branch is
+ * gone: what a tracker holds on a name used twice would be said of both. Null: every one is taken.
+ */
+export function nextBranch(name: string, last: string | null, taken: ReadonlySet<string>): string | null {
+  const stem = ['space/', 'space-'].map((prefix) => prefix + name).find((one) => last === one || last?.startsWith(`${one}-`))
+  const after = stem === undefined ? '' : last!.slice(stem.length + 1)
+  const number = stem === undefined ? 0 : after === '' ? 1 : /^\d{1,9}$/.test(after) ? Number(after) : 0
+  return freeBranch(Array.from({ length: NUMBERS }, (_one, at) => (number + at === 0 ? name : `${name}-${number + at + 1}`)), taken)
+}
+
 export async function branchRefused(git: OwnGit, main: string, branch: string): Promise<string | null> {
   const problem = branchNameProblem(branch)
   if (problem) return problem
