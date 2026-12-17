@@ -141,6 +141,7 @@ import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
+import { endedOf } from './messages/endedSessions.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -1853,6 +1854,7 @@ const messageRoutes = messageDesk({
       .sort((a, b) => b.entered - a.entered)[0]
     return entry ? entry.state === 'working' : null
   },
+  ended: (project, writers) => (writers.length ? endedOf(inbox.all(project), writers) : []),
 })
 /* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
 const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body), changed: (project, rev) => wakes.inboxChanged(project, rev) })

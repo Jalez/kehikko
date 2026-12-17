@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 513,
+      "max": 481,
       "set": {
-        "value": 446,
-        "noise": 67,
+        "value": 418,
+        "noise": 63,
         "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst median of 3; the nine runs ranged 370–484"
+        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst of the quietest of 3; the nine runs ranged 370–484"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -92,6 +92,11 @@
           "on": "2026-12-17",
           "max": 513,
           "why": "a quiet module host is not asked and collected every 10 s (about 500 a minute), no connection is left open to a module after its pass is checked (about 75), and the bench waits out its own last request (about 290 of the host's, never its idle)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 481,
+          "why": "the same three runners read by the quietest of their 3 runs, as the gate now does, and not the median"
         }
       ]
     },
@@ -136,6 +141,116 @@
           "on": "2026-12-16",
           "max": 1045,
           "why": "the first budget: the slowest runner seen and its noise"
+        }
+      ]
+    },
+    {
+      "id": "idle-requests",
+      "name": "Idle requests a minute",
+      "unit": "/min",
+      "source": "bench",
+      "reading": "idleRequestsPerMin",
+      "max": 1,
+      "set": {
+        "value": 0,
+        "noise": 1,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-14..17: 0 in every one of 133 readings; noise: one call in the window"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "idle-cpu",
+      "name": "Idle CPU, every process",
+      "unit": "% of a core",
+      "source": "bench",
+      "reading": "idleCpu",
+      "max": 1,
+      "set": {
+        "value": 0.8,
+        "noise": 0.2,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 0.53–0.80 %"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "host-healthy",
+      "name": "Host start to answering, the host alone",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "hostHealthyMs",
+      "max": 321,
+      "set": {
+        "value": 279,
+        "noise": 42,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 163–279 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 321,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "module-start",
+      "name": "Module start: started to answering",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "moduleStartMs",
+      "max": 658,
+      "set": {
+        "value": 572,
+        "noise": 86,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 293–573 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 658,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "door-call",
+      "name": "Door call: the host's share of its p95",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "doorHostShareP95Ms",
+      "max": 0.87,
+      "set": {
+        "value": 0.72,
+        "noise": 0.15,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, the worst of 12 runs of the gate on the fix, 0.32–0.72 ms by the runner’s speed (5 rounds in 5 of them, 8 in 7); noise: the gate’s allowance, about twice the widest range of one runner’s warm rounds (0.08 ms)"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 0.87,
+          "why": "the first budget: only the gate held it, each change against its own base; a call waited for an lsof from 14 December until its caller was named by its place token"
         }
       ]
     },

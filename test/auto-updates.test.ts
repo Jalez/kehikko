@@ -12,9 +12,12 @@ import {
   RETRY_AFTER_MS,
   waitSaid,
   type Candidate,
+  type Live,
 } from '../src/shared/autoUpdates.ts'
+import { heldIn, HELD_PATH, liveSessions } from '../server/modules/liveSessions.ts'
 import type { ModuleRelease } from '../src/shared/moduleReleases.ts'
-import { indicator, moduleRow, restartNowWord } from '../src/host/updateModel.ts'
+import { autoToldSchema } from '../src/host/autoUpdatesRead.ts'
+import { indicator, moduleRow, previewText, restartNowWord } from '../src/host/updateModel.ts'
 
 /**
  * "Keep modules up to date automatically": the decision table, and the one
@@ -74,6 +77,17 @@ describe('the decision table', () => {
     expect(decide(candidate({ running: true, onScreen: true, holdsShells: true }))).toMatchObject({ do: 'wait', until: 'stopped' })
     /* Once it has stopped, it goes. */
     expect(decide(candidate({ running: false, holdsShells: true }))).toMatchObject({ do: 'now' })
+  })
+
+  test('one that can hold sessions goes when none is busy, on screen or not', () => {
+    const holder = { running: true, onScreen: true, holdsShells: true }
+    expect(decide(candidate({ ...holder, live: { sessions: 0, busy: 0 } }))).toMatchObject({ do: 'now' })
+    expect(decide(candidate({ ...holder, live: { sessions: 3, busy: 0 } }))).toMatchObject({ do: 'now' })
+    expect(decide(candidate({ ...holder, live: { sessions: 3, busy: 1 } }))).toMatchObject({ do: 'wait', until: 'stopped', live: { sessions: 3, busy: 1 } })
+    /* Not told is not idle. */
+    expect(decide(candidate({ ...holder, live: null }))).toMatchObject({ do: 'wait', until: 'stopped' })
+    /* Kept is the person's word, whatever it holds. */
+    expect(decide(candidate({ ...holder, kept: true, live: { sessions: 0, busy: 0 } }))).toMatchObject({ do: 'wait', until: 'stopped' })
   })
 
   test('kept by its registration: when it next stops', () => {
@@ -190,7 +204,7 @@ const reading = (id: string, over: Partial<ModuleRelease> = {}, more: Partial<Ch
   ...more,
 })
 
-function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: string) => Applied = () => ({ ok: true, checkout: null })) {
+function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: string) => Applied = () => ({ ok: true, checkout: null }), live?: (id: string) => Live | null) {
   let on = true
   let now = NOW
   const facts = new Map<string, Facts>()
@@ -209,6 +223,7 @@ function harness(start: Record<string, Partial<Facts>> = {}, outcome: (id: strin
       return outcome(id)
     },
     changed: () => (changes += 1),
+    ...(live ? { live: async (id: string) => live(id) } : {}),
     log: () => {},
     now: () => now,
   })
@@ -279,6 +294,50 @@ describe('AutoUpdates: what a check found is taken, or waits', () => {
     await h.auto.moved()
     expect(h.applied).toEqual(['kehikot.terminal'])
     expect(h.auto.waiting('kehikot.terminal')).toBeNull()
+  })
+
+  const agent = { running: true, onScreen: true, holdsShells: true }
+
+  test('one that can hold sessions and holds none is updated at once, on screen', async () => {
+    const h = harness({ agent }, undefined, () => ({ sessions: 0, busy: 0 }))
+    await h.auto.found([reading('agent')])
+    expect(h.applied).toEqual(['agent'])
+    expect(h.auto.said().waiting).toEqual({})
+  })
+
+  test('one with a busy session waits, saying so, and goes at the first look with none busy', async () => {
+    let live: Live | null = { sessions: 2, busy: 1 }
+    const h = harness({ agent }, undefined, () => live)
+    await h.auto.found([reading('agent')])
+    await h.auto.look()
+    expect(h.applied).toEqual([])
+    expect(waitSaid('Codex', h.auto.waiting('agent')!)).toBe('Codex updates as soon as its sessions are idle: 1 of 2 busy now')
+    /* The host deciding again asks nothing and changes nothing. */
+    await h.auto.moved()
+    expect(h.auto.waiting('agent')).toMatchObject({ live: { sessions: 2, busy: 1 } })
+    live = { sessions: 2, busy: 0 }
+    await h.auto.look()
+    expect(h.applied).toEqual(['agent'])
+  })
+
+  test('a turn that begins between the look and the restart is not cut off', async () => {
+    const answers: Live[] = [{ sessions: 1, busy: 0 }, { sessions: 1, busy: 1 }]
+    const h = harness({ agent }, undefined, () => answers.shift() ?? { sessions: 1, busy: 0 })
+    await h.auto.found([reading('agent')])
+    expect(h.applied).toEqual([])
+    expect(h.auto.waiting('agent')).toMatchObject({ until: 'stopped', live: { sessions: 1, busy: 1 } })
+    await h.auto.look()
+    expect(h.applied).toEqual(['agent'])
+  })
+
+  test('one whose sessions cannot be told, or that is kept, waits until it stops', async () => {
+    const h = harness({ agent, kept: { ...agent, kept: true } }, undefined, (id) => (id === 'kept' ? { sessions: 0, busy: 0 } : null))
+    await h.auto.found([reading('agent'), reading('kept')])
+    await h.auto.look()
+    expect(h.applied).toEqual([])
+    h.set('agent', { running: false })
+    await h.auto.moved()
+    expect(h.applied).toEqual(['agent'])
   })
 
   test('one on screen waits, and is applied once it is off screen', async () => {
@@ -567,6 +626,16 @@ describe('the Updates menu says what waits, and does not count it', () => {
     expect(indicator([moduleRow(one, null, null)])).toEqual({ label: '1 update', tone: 'info' })
   })
 
+  test('Update now says what it would end', () => {
+    const live = { sessions: 2, busy: 1 }
+    /* As the page reads it from the host's answer. */
+    const told = autoToldSchema.parse(JSON.parse(JSON.stringify({ on: true, waiting: { agent: { until: 'stopped', target: 'v1.6.0', detail: null, shells: true, live } }, updated: [] })))
+    const row = moduleRow(reading('agent'), null, null, undefined, { auto: told.waiting.agent })
+    expect(row).toMatchObject({ state: 'scheduled', live })
+    expect(previewText('restart', live)).toBe('Updating now restarts it, which ends the 2 sessions running in it. 1 busy now.')
+    expect(previewText('page', live)).toBe('Only its page changes; nothing is restarted.')
+  })
+
   test('a failed automatic update stays offered, with why', () => {
     const one = { ...reading('kehikot.notes'), name: 'Notes' }
     const row = moduleRow(one, null, null, undefined, { auto: { until: 'retry', target: 'v1.6.0', detail: 'bun install failed', } })
@@ -617,5 +686,35 @@ describe('AutoUpdates: several at once, when asked', () => {
     expect(h.order).toEqual(['a', 'b', 'c'])
     expect(h.most()).toBe(2)
     expect(['a', 'b', 'c'].some((id) => h.auto.pending(id))).toBe(false)
+  })
+})
+
+describe('what a restart of a module would end (liveSessions)', () => {
+  const PS = ' 1 0 1 launchd\n 50 1 50 module\n 51 50 51 agent\n 60 1 60 module\n'
+  const ps = async () => PS
+  const answers = (body: unknown, status = 200) => async () => Response.json(body, { status })
+
+  test('what the module answers is what it is', async () => {
+    const asked: string[] = []
+    const fetch = async (url: string) => {
+      asked.push(url)
+      return Response.json({ sessions: 4, busy: 1, more: true })
+    }
+    expect(await liveSessions({ url: 'http://127.0.0.1:1/', pid: 60 }, { fetch, ps })).toEqual({ sessions: 4, busy: 1 })
+    expect(asked).toEqual([`http://127.0.0.1:1${HELD_PATH}`])
+  })
+
+  test('an older module that does not answer holds nothing when it runs no program, and is unknown when it does', async () => {
+    const old = answers({ ok: false }, 404)
+    expect(await liveSessions({ url: 'http://127.0.0.1:1', pid: 60 }, { fetch: old, ps })).toEqual({ sessions: 0, busy: 0 })
+    expect(await liveSessions({ url: 'http://127.0.0.1:1', pid: 50 }, { fetch: old, ps })).toBeNull()
+    /* Not this host's process, not in the table, or no table: unknown. */
+    expect(await liveSessions({ url: 'http://127.0.0.1:1', pid: null }, { fetch: old, ps })).toBeNull()
+    expect(await liveSessions({ url: null, pid: 99 }, { ps })).toBeNull()
+    expect(await liveSessions({ url: null, pid: 60 }, { ps: async () => null })).toBeNull()
+  })
+
+  test('anything else is no answer', () => {
+    for (const wrong of [null, [], 'x', {}, { sessions: 1 }, { sessions: 1, busy: 2 }, { sessions: -1, busy: 0 }, { sessions: '1', busy: 0 }]) expect(heldIn(wrong)).toBeNull()
   })
 })

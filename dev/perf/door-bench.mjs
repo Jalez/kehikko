@@ -13,7 +13,8 @@
  *
  * Run with bun, not node: node's fetch says `sec-fetch-mode`, and the door refuses a browser.
  * It also times each call from the client, and the stand-in's own door straight (no host), so the host's
- * share is the difference. Every process it starts is stopped by its pid.
+ * share is the difference. The calls are read in ROUNDS (8) and the share is the fastest round's: on a shared
+ * runner noise only ever adds time (one round read 2.3 to 5.4 ms over a day) and the first rounds warm the host up, while a slower door slows every round. Every process it starts is stopped by its pid.
  */
 import { randomBytes } from 'node:crypto'
 import { cpSync, writeFileSync } from 'node:fs'
@@ -22,6 +23,7 @@ import { bootHost, scratch, stop } from '../scratch-host.mjs'
 
 const CALLS = Number(process.env.CALLS ?? 600)
 const PLACES = Number(process.env.PLACES ?? 60)
+const ROUNDS = Number(process.env.ROUNDS ?? 8)
 /* The agent's config the host reads for every place (`agentKnowsRead`): a person's is hundreds of kB to megabytes. */
 const CONFIG_KB = Number(process.env.CONFIG_KB ?? 1024)
 
@@ -104,8 +106,12 @@ try {
   if (process.env.JSON) {
     const of = (values) => ({ n: values.length, p50: pct(values, 50), p95: pct(values, 95), max: Math.max(...values) })
     const timed = { door: of(doorMs), straight: of(straightMs), place: of(placeMs) }
-    /* What the host adds to a door call: the door's p95 over the module's own, called straight. */
-    timed.hostShareP95 = Math.max(0, timed.door.p95 - timed.straight.p95)
+    /* What the host adds to a door call: the door's p95 over the module's own, called straight. The fastest round's. */
+    timed.rounds = Array.from({ length: ROUNDS }, (_, n) => {
+      const mine = (values) => values.slice(Math.floor((n * CALLS) / ROUNDS), Math.floor(((n + 1) * CALLS) / ROUNDS))
+      return Math.max(0, pct(mine(doorMs), 95) - pct(mine(straightMs), 95))
+    })
+    timed.hostShareP95 = Math.min(...timed.rounds)
     writeFileSync(process.env.JSON, JSON.stringify(timed, null, 2))
   }
   const summary = saved.summary ?? ''

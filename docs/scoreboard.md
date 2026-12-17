@@ -59,7 +59,7 @@ Each quality's `measure` in `scoreboard.json` says it in full. In short:
   scavenger and GC helper threads count too; `dev/perf/procs.mjs`). `results.json` has them by thread
   (`idleHostThreads`, each module's `wakesByThread`), and `WAKE_TRACE=60` (Linux, `sudo strace`) adds what each thread
   woke from, traced after the window (`dev/perf/wakeTrace.mjs`).
-- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
+- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight, in the fastest of eight rounds.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
   transcripts and GitHub. "Found by a check" is read from the issue's words today; from now on an issue carries the
@@ -82,6 +82,10 @@ when any number is worse than the base by more than its noise — over both the 
 | module start, median | 50 ms or 15 % |
 | the page's first load, gzip | 1 KB or 0.2 % |
 | the host's share of a door call's p95 | 2 ms or 25 % |
+
+Each side is read three times. A start, idle wakes and the door call are judged by the side's best reading, since
+noise on a shared runner only adds; the rest by the median. Every number here has a budget too (below): the gate alone
+passes a drift, as it did a door call that went from 1 ms to 16 and stayed there (#881, #1033).
 
 On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
 the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily
@@ -143,9 +147,14 @@ gate's 1 KB.)
 | Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
-| Idle wakes a minute, every process (Linux) | 513 /min | 1452 → 513 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 481 /min | 1452 → 513 → 481 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
+| Idle requests a minute | 1 /min | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Idle CPU, every process | 1 % of a core | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Host start to answering, the host alone | 321 ms | 321 | scoreboard gate (runner) | PERFORMANCE |
+| Module start: started to answering | 658 ms | 658 | scoreboard gate (runner) | PERFORMANCE |
+| Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
 | The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
