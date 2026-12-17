@@ -27,6 +27,20 @@ async function until(what: () => boolean, ms = 3000): Promise<void> {
 }
 
 describe('the revision table', () => {
+  test('a tracker read that changed nothing moves no news (changedAt, protocol 2.185.0); a real change does', () => {
+    const wakes = new Wakes(new NewsLedger('boot1'))
+    const heard: News[] = []
+    wakes.listen((news) => void heard.push(news))
+    wakes.trackerChanged(3, { at: '2026-12-16T03:00:00Z', refreshing: false, changedAt: '2026-12-16T03:00:00Z' })
+    wakes.trackerChanged(3, { at: '2026-12-16T03:01:00Z', refreshing: true, changedAt: '2026-12-16T03:00:00Z' })
+    wakes.trackerChanged(3, { at: '2026-12-16T03:01:00Z', refreshing: false, changedAt: '2026-12-16T03:00:00Z' })
+    wakes.trackerChanged(3, { at: '2026-12-16T03:02:00Z', refreshing: false, changedAt: '2026-12-16T03:02:00Z' })
+    const topics = heard.map((news) => (news as { topics?: Record<string, string> }).topics ?? null)
+    expect(topics).toEqual([{ tracker: 'boot1.1' }, null, null, { tracker: 'boot1.2' }])
+    /* The page still hears every read, with changedAt, for the bar's "read X ago". */
+    expect(heard.map((news) => (news as { changedAt?: string }).changedAt)).toEqual(['2026-12-16T03:00:00Z', '2026-12-16T03:00:00Z', '2026-12-16T03:00:00Z', '2026-12-16T03:02:00Z'])
+  })
+
   test('every *Changed moves its topic, and the page news carries the revision', () => {
     const wakes = new Wakes(new NewsLedger('boot1'))
     const heard: News[] = []

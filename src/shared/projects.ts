@@ -176,6 +176,8 @@ export function treeOf(held: Epics | null): SpaceNode[] {
  */
 export interface TrackerState {
   at: string | null
+  /** When what the reading holds last changed (protocol 2.185.0): what modules re-ask on. Absent from a host that does not say. */
+  changedAt?: string | null
   /** When the project was last read whole; the strip's age (`trackerAge.ts`). Absent from a host that does not say. */
   fullAt?: string | null
   /** Items read after that whole read, newest first, at most `SINCE_SHOWN`; `sinceCount` counts them all. */

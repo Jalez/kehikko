@@ -1,5 +1,4 @@
-import { fetchTrackerImage, shownAddress, type CliBytes, type ImageFetch } from './images.ts'
-import { spawnBytes } from '../git/feedback.ts'
+import { fetchTrackerImage, glabBytes, shownAddress, type ImageFetch } from './images.ts'
 import {
   LIMITS,
   readTrackerRef,
@@ -22,7 +21,7 @@ import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
 import { flushingNow, Later } from '../base/quietWrites.ts'
-import { loadReadingFile, ReadingWriter } from './shelf.ts'
+import { changedAfter, loadReadingFile, ReadingWriter, UNCHANGED, type Changed } from './shelf.ts'
 import { closerLink, withContributors, type Adapter, type Me } from './common.ts'
 import { githubAdapter } from './github.ts'
 import { branchesOn, columnsOn, gitlabAdapter } from './gitlab.ts'
@@ -515,25 +514,11 @@ interface Held {
   lookTried: Set<string>
   /** Per source key: why the person's roles there are not whole, in the sentence they are told. */
   peopleNotes: Map<string, { about: 'me' | 'reviewers'; said: string }>
+  /** When what the reading holds last changed (`changedAfter`, protocol 2.185.0). */
+  changed: Changed
 }
 
-/**
- * A GitLab API path read with the person's own `glab`, as bytes: `glab api` answers an upload's file
- * on stdout, and it signs the request however the person signed in (config, keychain, OAuth with
- * refresh) and trusts the CA they configured for a company GitLab, which a bare `fetch` with a token
- * read out of the config would not.
- */
-export async function glabBytes(host: string, path: string, limit: number): Promise<CliBytes> {
-  const ran = await spawnBytes(['glab', 'api', '--hostname', host, path], limit)
-  if (ran.missing) return { failed: 'glab is not installed' }
-  if (ran.tooBig) return { tooBig: true }
-  if (ran.timedOut) return { failed: 'glab api did not answer in time' }
-  if (ran.code !== 0) {
-    const said = (ran.err || new TextDecoder().decode(ran.bytes.slice(0, 200))).split('\n')[0]!.slice(0, 200)
-    return { failed: said || `glab api exited ${ran.code}`, ...(/\b404\b/.test(ran.err) ? { notFound: true } : {}) }
-  }
-  return { bytes: ran.bytes }
-}
+const signalOf = (held: Held): TrackerSignal => ({ at: held.stored.at, refreshing: held.running !== null, changedAt: held.changed.changedAt })
 
 export interface TrackersOptions {
   run: Runner
@@ -649,6 +634,7 @@ export class Trackers {
         looking: new Map(),
         lookTried: new Set(),
         peopleNotes: new Map(),
+        changed: UNCHANGED,
       }
       this.#held.set(root, held)
       held.loading = this.#load(root, held)
@@ -680,7 +666,8 @@ export class Trackers {
       agentAsked: union(loaded.stored.agentAsked, was.agentAsked),
       agentDetailed: union(loaded.stored.agentDetailed, was.agentDetailed),
     }
-    if (held.stored.at !== null) this.#told(root, { at: held.stored.at, refreshing: held.running !== null })
+    held.changed = changedAfter(held.changed, held.stored)
+    if (held.stored.at !== null) this.#told(root, signalOf(held))
     else if (held.lookedAt > 0 && !held.running) this.#firstLook(root)
   }
 
@@ -698,9 +685,9 @@ export class Trackers {
   signal(root: string): TrackerSignal {
     const held = this.#of(root)
     held.lookedAt = Date.now()
-    if (held.loading) return { at: null, refreshing: held.running !== null }
+    if (held.loading) return { at: null, refreshing: held.running !== null, changedAt: null }
     if (held.stored.at === null && !held.running) this.#firstLook(root)
-    return { at: held.stored.at, refreshing: held.running !== null }
+    return signalOf(held)
   }
 
   /**
@@ -1367,12 +1354,12 @@ export class Trackers {
       held.running = null
       held.runningScope = null
       held.runningBy = null
-      this.#told(root, { at: held.stored.at, refreshing: false })
+      this.#told(root, signalOf(held))
     })
     held.running = run
     held.runningScope = scope
     held.runningBy = by
-    this.#told(root, { at: held.stored.at, refreshing: true })
+    this.#told(root, signalOf(held))
     return run
   }
 
@@ -1411,6 +1398,7 @@ export class Trackers {
     held.sources = holding
     if (!sources.length) {
       held.stored = { ...held.stored, at: now, sources: [] }
+      held.changed = changedAfter(held.changed, held.stored)
       this.#save(root, held)
       return {
         outcome: 'declined',
@@ -1477,6 +1465,7 @@ export class Trackers {
       boards,
       branches,
     }
+    held.changed = changedAfter(held.changed, held.stored)
     for (const line of unsettledLines({
       refs: [...new Set([...refs, ...held.stored.asked])],
       sources,
@@ -1539,8 +1528,9 @@ export class Trackers {
     const held = this.#of(root)
     if (held.stored.at === null) return
     held.stored.at = this.#now().toISOString()
+    held.changed = { changedAt: held.stored.at, timeless: null }
     this.#save(root, held)
-    this.#told(root, { at: held.stored.at, refreshing: held.running !== null })
+    this.#told(root, signalOf(held))
   }
 
   /**

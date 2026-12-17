@@ -1,3 +1,4 @@
+import { spawnBytes } from '../git/feedback.ts'
 import { LIMITS, TRACKER_IMAGE_TYPES, type TrackerImage, type TrackerImageRefusal, type TrackerImageType, type TrackerRow } from 'kehikot-module-protocol'
 
 /**
@@ -279,4 +280,22 @@ export async function fetchTrackerImage(row: Row, address: string, io: ImageFetc
   const viaSigned = await fetchByHand(row, new URL(signed), io)
   if (viaSigned.image.outcome === 'image') return viaSigned
   return { image: viaSigned.image, said: `${direct.said}; and its signed address: ${viaSigned.said}` }
+}
+
+/**
+ * A GitLab API path read with the person's own `glab`, as bytes: `glab api` answers an upload's file
+ * on stdout, and it signs the request however the person signed in (config, keychain, OAuth with
+ * refresh) and trusts the CA they configured for a company GitLab, which a bare `fetch` with a token
+ * read out of the config would not.
+ */
+export async function glabBytes(host: string, path: string, limit: number): Promise<CliBytes> {
+  const ran = await spawnBytes(['glab', 'api', '--hostname', host, path], limit)
+  if (ran.missing) return { failed: 'glab is not installed' }
+  if (ran.tooBig) return { tooBig: true }
+  if (ran.timedOut) return { failed: 'glab api did not answer in time' }
+  if (ran.code !== 0) {
+    const said = (ran.err || new TextDecoder().decode(ran.bytes.slice(0, 200))).split('\n')[0]!.slice(0, 200)
+    return { failed: said || `glab api exited ${ran.code}`, ...(/\b404\b/.test(ran.err) ? { notFound: true } : {}) }
+  }
+  return { bytes: ran.bytes }
 }

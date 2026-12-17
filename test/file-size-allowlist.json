@@ -1,7 +1,7 @@
 [
   {"file":"server/server.ts","lines":3301},
   {"file":"src/canvas/HeaderMenus.tsx","lines":1740},
-  {"file":"server/trackers/reading.ts","lines":1632},
+  {"file":"server/trackers/reading.ts","lines":1622},
   {"file":"src/App.tsx","lines":1584},
   {"file":"src/canvas/Modules.tsx","lines":1441},
   {"file":"src/host/conversation.ts","lines":1340},

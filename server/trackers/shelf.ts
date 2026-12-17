@@ -59,19 +59,55 @@ export function sortedJson(value: unknown): string {
   )
 }
 
-/** The reading as written, and without the times a read moves however little it found (in key order: ~10 ms at 2,000 rows). */
+/** Each reading's timeless text, worked out once: the reader compares it when a read lands, and the writer again when it writes. */
+const timelessKept = new WeakMap<FileStored, string>()
+
+/**
+ * The reading without the times a read moves however little it found, in key order (~10 ms at 2,000 rows): THE rule
+ * for "did the reading change". The writer writes only when it moved, and the reader moves `changedAt`
+ * (`context.tracker.changedAt`, protocol 2.185.0) only when it moved. Kept per reading object, which a read replaces
+ * whole; the only change made in place is to `at`, which this leaves out.
+ */
+export function timelessOf(stored: FileStored): string {
+  const kept = timelessKept.get(stored)
+  if (kept !== undefined) return kept
+  const text = sortedJson({
+    ...stored,
+    at: null,
+    fullAt: null,
+    sources: stored.sources.map(({ at: _at, listedAt: _listed, wholeAt: _whole, ...source }) => source),
+    rows: stored.rows.map((row) => ({ ...shelved(row), readAt: undefined })),
+  })
+  timelessKept.set(stored, text)
+  return text
+}
+
+/**
+ * When what a reading holds last changed (`context.tracker.changedAt`, protocol 2.185.0), with its timeless text then.
+ * In memory only: after a restart it starts at the loaded reading's `at`.
+ */
+export interface Changed {
+  changedAt: string | null
+  timeless: string | null
+}
+export const UNCHANGED: Changed = { changedAt: null, timeless: null }
+
+/**
+ * After a reading was replaced: `changedAt` moves to its `at` when what it holds is not what it held (`timelessOf`, the
+ * comparison its file is written by), and stays where it was when only its times moved, so no module asks
+ * `tracker.get` again for a read that found nothing new.
+ */
+export function changedAfter(was: Changed, stored: FileStored): Changed {
+  if (stored.at === null) return UNCHANGED
+  const timeless = timelessOf(stored)
+  return timeless === was.timeless && was.changedAt !== null ? was : { changedAt: stored.at, timeless }
+}
+
+/** The reading as written, and without its times (`timelessOf`). */
 function textsOf(stored: FileStored): { full: () => string; timeless: () => string } {
-  const rows = stored.rows.map(shelved)
   return {
-    full: () => `${JSON.stringify({ ...stored, rows })}\n`,
-    timeless: () =>
-      sortedJson({
-        ...stored,
-        at: null,
-        fullAt: null,
-        sources: stored.sources.map(({ at: _at, listedAt: _listed, wholeAt: _whole, ...source }) => source),
-        rows: rows.map((row) => ({ ...row, readAt: undefined })),
-      }),
+    full: () => `${JSON.stringify({ ...stored, rows: stored.rows.map(shelved) })}\n`,
+    timeless: () => timelessOf(stored),
   }
 }
 
