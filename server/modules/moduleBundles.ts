@@ -126,6 +126,22 @@ export function sizeSaid(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} kB`
 }
 
+/** What a host before this one read (`KEPT_RELEASES`). One that cannot be read is none, and the first look reads as before. */
+function readKept(file: string): { releases: [string, string[]][]; needs: [string, string | null][] } {
+  try {
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { releases?: object | null; needs?: object | null; privateRead?: unknown }
+    const isTag = (tag: unknown): tag is string => typeof tag === 'string' && isRelease(tag)
+    /* "None" from a host that read signed out only may be a private release's 404: read again. */
+    const isNeed = (one: [string, unknown]): one is [string, string | null] => typeof one[1] === 'string' || (one[1] === null && kept.privateRead === true)
+    return {
+      releases: Object.entries(kept.releases ?? {}).flatMap(([url, list]): [string, string[]][] => (Array.isArray(list) ? [[url, releasesNewestFirst(list.filter(isTag))]] : [])),
+      needs: Object.entries(kept.needs ?? {}).filter(isNeed),
+    }
+  } catch {
+    return { releases: [], needs: [] }
+  }
+}
+
 /**
  * Where a module's releases and each one's protocol need are read from: the update feed for a
  * repository it lists, otherwise the remote's tags (`TagLister`) and each tag's `package.json`.
@@ -136,24 +152,10 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, privat
   const needs = new Map<string, { need: string | null; at: number; ok: boolean; guess?: boolean }>()
   const releasesOf = new Map<string, string[]>()
 
-  /* What a host before this one read: a list that cannot be read is no list, and the first look reads as before. */
   if (keptAt) {
-    try {
-      const kept = JSON.parse(readFileSync(keptAt, 'utf8')) as { releases?: unknown; needs?: unknown; privateRead?: unknown }
-      if (kept.releases && typeof kept.releases === 'object') {
-        for (const [url, list] of Object.entries(kept.releases)) {
-          if (Array.isArray(list)) releasesOf.set(url, releasesNewestFirst(list.filter((tag): tag is string => typeof tag === 'string' && isRelease(tag))))
-        }
-      }
-      if (kept.needs && typeof kept.needs === 'object') {
-        for (const [key, need] of Object.entries(kept.needs)) {
-          /* "None" from a host that read signed out only may be a private release's 404: read again. */
-          if ((need === null && kept.privateRead === true) || typeof need === 'string') needs.set(key, { need, at: now(), ok: true })
-        }
-      }
-    } catch {
-      /* None kept yet, or not one this host can use. */
-    }
+    const kept = readKept(keptAt)
+    for (const [url, list] of kept.releases) releasesOf.set(url, list)
+    for (const [key, need] of kept.needs) needs.set(key, { need, at: now(), ok: true })
   }
 
   /** Keep what was read, for the next host's first look. Written only when it changed; a failure to write costs only that. */
