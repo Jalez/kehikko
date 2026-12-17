@@ -50,6 +50,8 @@ import { restartDesk } from './modules/restartRoutes.ts'
 import { canvasDesk } from './projects/canvasRoutes.ts'
 import { kehikkoDesk } from './projects/kehikkoRoutes.ts'
 import { projectDesk } from './projects/projectRoutes.ts'
+import { nearbyProjects } from './projects/nearbyProjects.ts'
+import { publicTextDesk } from './git/publicTextRoutes.ts'
 import { spaceDesk } from './projects/spaceRoutes.ts'
 import { branchesOfChanges, checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
@@ -2513,6 +2515,8 @@ const projectRoutes = projectDesk({
   followMoved,
   watchOpenProjects,
 })
+/* Whether a text about to be posted names another of the person's projects. `publicTextRoutes.ts`. */
+const publicTextRoutes = publicTextDesk({ projects: () => nearbyProjects(listProjects(db)), run: runQuietly })
 const spaceRoutes = spaceDesk({ db, wakes, listEpics, spacesEdited })
 /* Deleted spaces: the list, the preview of what is filed under a space, Restore and Delete permanently. `spaceLifecycle.ts`. */
 const spaceLifeRoutes = spaceLifeDesk({ ...previewDeps, projectById: (id) => projectById(db, id), edited: (project, edit) => spacesEdited(project, edit) })
@@ -3111,6 +3115,10 @@ async function answerRequest(request: Request): Promise<Response> {
     /* The projects, what each is about, and the folders to pick one from. `projectRoutes.ts`. */
     const projectAnswer = await projectRoutes.route(request, url)
     if (projectAnswer) return projectAnswer
+
+    /* Whether a text about to be posted names another of the person's projects. `publicTextRoutes.ts`. */
+    const publicTextAnswer = await publicTextRoutes.route(request, url)
+    if (publicTextAnswer) return publicTextAnswer
 
     /* One project's epics and spaces, and the marks on its refs. `spaceRoutes.ts`. */
     const spaceAnswer = await spaceRoutes.route(request, url)

@@ -27,6 +27,7 @@ import { ORCHESTRATOR_ROUTES } from './agents/orchestrator/routes.ts'
 import { REFILE_ROUTES } from './agents/refile.ts'
 import { VISIT_ROUTES } from './projects/pickerOrder.ts'
 import { PROJECT_ROUTES } from './projects/projectRoutes.ts'
+import { PUBLIC_TEXT_ROUTES } from './git/publicTextRoutes.ts'
 import { RESTART_MODULE_ROUTES } from './modules/restartModule.ts'
 import { RESTART_ROUTES } from './modules/restartRoutes.ts'
 import type { RouteTable } from './base/routes.ts'
@@ -82,6 +83,7 @@ export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
   PERF_ROUTES,
   PERSON_ROUTES,
   PROJECT_ROUTES,
+  PUBLIC_TEXT_ROUTES,
   RESTART_MODULE_ROUTES,
   RESTART_ROUTES,
   SERVER_ASK_ROUTES,
