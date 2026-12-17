@@ -339,6 +339,11 @@ export class Orchestration {
     return row ? this.conversationOf(row) : null
   }
 
+  /** The one conversation that speaks for a space: its parent conversation, else the newest live in it; null when nobody is. */
+  spokesOf(project: number, space: readonly string[]): { module: string; session: string } | null {
+    return this.parentConversation(project, space) ?? this.liveIn(project, space)[0] ?? null
+  }
+
   /* ---- words ---- */
 
   #names(project: Project, ids: readonly string[]): string[] {
@@ -635,7 +640,7 @@ export class Orchestration {
     }
     const name = this.#said(project, ids)
     const line = (module: string) => SUB_SPACES_WORDS.asked(kind as SubSpacesAsk, name, this.deps.skillPrefixOf?.(module) ?? null)
-    const to = this.parentConversation(project.id, ids) ?? this.liveIn(project.id, ids)[0] ?? null
+    const to = this.spokesOf(project.id, ids)
     if (to) {
       if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
       const told = this.deps.say(project.id, to, line(to.module))

@@ -68,8 +68,9 @@ describe('a knock goes only to modules whose sessions a message may wake', () =>
 
   test('the host’s note to one session knocks only its module, and a module’s post goes through the rule', () => {
     const source = readFileSync(join(import.meta.dir, '..', 'server', 'messages', 'messageRoutes.ts'), 'utf8')
-    const note = source.slice(source.indexOf('function hostNote('))
-    expect(note.slice(0, note.indexOf('\n}\n'))).toContain('deps.changed(project, [to])')
+    const body = (from: string, to: string) => source.slice(source.indexOf(from)).split(to)[0]!
+    expect(body('const hostNote = (', '\n\n')).toContain('toldByHost(deps, wakeWhenDue, project, {}, body, ORCHESTRATION_FROM, to)')
+    expect(body('function toldByHost(', '\n}\n')).toContain('deps.changed(project, session ? [session] : undefined)')
     expect(source).toContain('deps.changed(project, whomFor(asked.data.to))')
   })
 })
