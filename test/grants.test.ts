@@ -80,6 +80,7 @@ const PARAMS: Record<string, unknown> = {
   'services.call': { service: 'agent.tasks', op: 'start', body: { title: 't', brief: 'b' } },
   'sessions.placeOf': { session: 'conv-alpha-0001' },
   'tasks.report': { session: 'h-1', outcome: 'failed', why: 'no' },
+  'sessions.tools': { reports: [{ token: 'a'.repeat(24), at: 1, phase: 'post' }] },
   'restart.release': { token: 'abcdefghij0123456789', go: true },
   'notices.post': { text: 'server/auth is being rewritten' },
   'notices.end': { id: 1 },

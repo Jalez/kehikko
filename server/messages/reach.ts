@@ -1,3 +1,4 @@
+import { toolSeen, type ToolSeen } from './toolReports.ts'
 import { OUTSIDE } from '../../src/shared/outside.ts'
 import type { Project } from '../projects/projects.ts'
 import type { Database } from 'bun:sqlite'
@@ -22,7 +23,7 @@ export interface Reach {
    * Each session of the project it is for that was heard from lately: handed it yet, whether it is in a turn now, and,
    * for a message to it alone, the question it waits on the person for (#694).
    */
-  sessions: { module: string; session: string; shown: boolean; working: boolean | null; decides?: string | null; heard?: number | null }[]
+  sessions: { module: string; session: string; shown: boolean; working: boolean | null; decides?: string | null; heard?: number | null; tool?: ToolSeen | null }[]
 }
 
 /**
@@ -47,6 +48,7 @@ export function reachOf(deps: ReachDeps, project: Project, id: number, sender: S
       decides: message.to.session ? (deps.decision?.(project.id, one) ?? null) : null,
       /* When it was last heard from: what a message unshown for long says (#965, `unshownSaid`). */
       heard: one.heard,
+      tool: toolSeen(deps.db, one.token),
     }))
   return { project, at: message.at, sessions }
 }

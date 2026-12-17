@@ -47,17 +47,22 @@ export class Kehikot implements World {
   /** Whatever a scenario keeps between its steps. */
   readonly kept = new Map<string, unknown>()
 
-  private constructor(host: Host) {
+  constructor(host: Host) {
     this.host = host
     this.person = new Person(host)
     this.agent = new Agent(host)
     this.stranger = new Stranger(host)
   }
 
-  static async open(scenario: string): Promise<Kehikot> {
+  static open(scenario: string): Promise<Kehikot> {
+    return Kehikot.openAs(Kehikot, scenario)
+  }
+
+  /** The same world with something beside it: a class that adds to this one. */
+  static async openAs<W extends Kehikot>(World: new (host: Host) => W, scenario: string): Promise<W> {
     const host = new Host(scenario)
     await host.start()
-    return new Kehikot(host)
+    return new World(host)
   }
 
   /** The starting tree (`makeStartingTree`). */

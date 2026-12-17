@@ -42,6 +42,13 @@ function freePair(): number {
   throw new Error('no two free ports in a row')
 }
 
+/** A skill as the host hands it for a conversation. */
+export interface HandedSkill {
+  name: string
+  description: string
+  text: string
+}
+
 export class Host {
   readonly root: string
   readonly project: string
@@ -168,6 +175,11 @@ export class Host {
     await this.start()
   }
 
+  /** The app quits, and stays closed. */
+  quit(): Promise<void> {
+    return this.halt()
+  }
+
   private async halt(): Promise<void> {
     const child = this.child
     this.child = null
@@ -191,6 +203,10 @@ export class Host {
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
     writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
     this.origins_.set(id, `http://127.0.0.1:${port}`)
+    if (!readsTraffic) return
+    /* A host that knows other modules refuses one registered since its last sweep, until the next (`moduleServerRoute`). */
+    const answered = () => fetch(`http://127.0.0.1:${port}/traffic`).then(async (one) => ((await one.json()) as { ok?: boolean }).ok === true, () => false)
+    while (Date.now() < until && !(await answered())) await Bun.sleep(25)
   }
 
   /**
@@ -209,17 +225,19 @@ export class Host {
   /**
    * A conversation a stand-in module placed, as an agent module places the conversations it starts: the module keeps
    * its record (the place) and issues the token to the host (`POST /host/place`). The token is what the conversation's
-   * door is handed (`Agent` with a token).
+   * door is handed (`Agent` with a token). Answers the skills the host handed for it, which the module loads. `kehikko`: the
+   * key of the one it is on.
    */
-  async placeConversation(module: string, token: string, conversation: string, space: readonly string[]): Promise<void> {
+  async placeConversation(module: string, token: string, conversation: string, space: readonly string[], kehikko: string | null = null): Promise<HandedSkill[]> {
     const origin = this.origins_.get(module)
     if (!origin) throw new Error(`no stand-in ${module}`)
-    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko: null, space: space.length ? [...space] : null }
+    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko, space: space.length ? [...space] : null }
     const kept = await fetch(`${origin}/standin/record`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, place }) })
     if (!kept.ok) throw new Error(`${module} kept no record`)
-    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko: null }) })
-    const said = (await issued.json()) as { ok?: boolean; error?: string }
+    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko }) })
+    const said = (await issued.json()) as { ok?: boolean; error?: string; kehikkoSkills?: HandedSkill[] }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
+    return said.kehikkoSkills ?? []
   }
 
   /** The calls at a module's door in the host's record, each with who made it, as a module that reads the record gets them. */

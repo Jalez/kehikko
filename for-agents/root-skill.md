@@ -1,0 +1,1 @@
+- A conversation at Root is handed the `kehikko-root` skill, at its start and after a compaction or a clear: it orchestrates, the spaces do the work. `kehikko_skills { name: "kehikko-root" }` reads it anywhere. A kehikko skill of that name by the person replaces it.
