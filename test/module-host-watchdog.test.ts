@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 
-import { openModuleHost, ranSince, roundAsks, SAMPLER, type ModuleHost } from '../server/moduleHost/supervisor.ts'
+import { openModuleHost, type ModuleHost } from '../server/moduleHost/supervisor.ts'
+import { ranSince, roundAsks, SAMPLER } from '../server/moduleHost/watchdog.ts'
 import { moduleHostToken, sampledFrom, watchFrom, WATCH_DEFAULTS, workerStats, type Event, type StartModule, type WorkerSample } from '../server/moduleHost/wire.ts'
 import { connectModuleHost, moduleHostOver, type ModuleHostClient } from '../server/moduleHost/client.ts'
 import { Nursery, type Runnable } from '../server/modules/launch.ts'

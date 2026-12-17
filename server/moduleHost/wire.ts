@@ -58,7 +58,7 @@ export const STOP_GRACE_MS = 2500
  * miss and marks it `suspect`; unanswered for `hungMs` (two missed rounds by default, so a blocked loop
  * is ended within 30 s), or past `heapBytes`, it is terminated and its exit says why, so the host starts
  * it again as after a crash. Its cost is one message each way per Worker per round, and a quiet module
- * host does not pay it: a round asks only when there is something to find (`roundAsks` in `supervisor.ts`),
+ * host does not pay it: a round asks only when there is something to find (`roundAsks` in `watchdog.ts`),
  * and at least every `restMs`.
  */
 export interface Watch {
