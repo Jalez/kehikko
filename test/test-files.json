@@ -388,6 +388,7 @@
   "test/proposals.test.ts",
   "test/protocol-1-4.test.ts",
   "test/protocol-ahead.test.ts",
+  "test/public-text.test.ts",
   "test/quiet-reads.test.ts",
   "test/quiet-start.test.ts",
   "test/quiet-writes.test.ts",
