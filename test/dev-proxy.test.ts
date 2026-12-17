@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, test } from 'bun:test'
-import { endWithUpstream } from '../vite.config.ts'
+import { endWithUpstream, withoutPropTypes } from '../vite.config.ts'
 
 /**
  * The dev page's proxy passes on an API that went away mid-answer.
@@ -47,4 +47,12 @@ describe('a proxied answer and the API behind it', () => {
     upstream.emit('close')
     expect(answer.destroyed).toBe(false)
   })
+})
+
+/* The build's other change to what it is given: the grid's `propTypes`, which React 19 never reads. */
+test('a class’s propTypes are cut out of a file, brackets inside them and all, and nothing else is', () => {
+  const kept = '_defineProperty(Grid, "defaultProps", { cols: (12) });'
+  const code = `class Grid {}\n_defineProperty(Grid, "propTypes", {\n  e: _p.default.shape({ left: _p.default.number }),\n  f: (a(b))\n});\n${kept}\n_defineProperty(Item, "propTypes", _all.default);\n`
+  expect(withoutPropTypes(code)).toBe(`class Grid {}\nvoid 0;\n${kept}\nvoid 0;\n`)
+  expect(withoutPropTypes(kept)).toBe(kept)
 })

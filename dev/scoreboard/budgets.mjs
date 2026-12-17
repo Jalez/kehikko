@@ -14,7 +14,7 @@
  * A budget with `exact` is of a number the runner does not move (a size): over it, any step of `exact` or more above
  * the base is the change's own.
  *
- * Only down: a budget is never removed, its `max` never rises, and each new `max` is a line of its `history` (the
+ * Only down: a budget is never removed but by a swap (`swapProblem`), its `max` never rises, and each new `max` is a line of its `history` (the
  * board's trend). A file over `fileLimitKb` keeps its own ceiling in `files`; a file not listed may not pass the limit,
  * and none is added. A space that makes a number better lowers its budget in the same pull request.
  */
@@ -100,13 +100,43 @@ export function said({ rows, over }, title) {
 }
 
 /** A change to the budgets judged against the list it changes: every way it could let a number go up. */
+/** How many times the kept budget's fall must cover what the sum rises by. */
+export const SWAP_COVER = 10
+
+/**
+ * The one way a budget is removed: a swap. A budget that holds one part of a whole (the lazy chunks) stands in the way
+ * of moving weight to that part from another (the first load), which makes the other better. So the part's budget may
+ * give way to a budget of both parts together, which says so: `replaces: { removed, kept }`, two budgets' ids.
+ *
+ * Each of these, or it is refused: the new budget was not there before, and is of the same source and unit; the kept
+ * budget stays and falls; and the sum's `max` is above the two old ones together by at most a tenth (`SWAP_COVER`) of
+ * that fall. From then on the sum is a budget as any other, and only goes down.
+ *
+ * `null` for a swap that holds; otherwise why it does not.
+ */
+export function swapProblem(base, head, removed) {
+  const by = head.budgets.find((one) => one.replaces?.removed === removed.id)
+  if (!by) return 'removed; a budget is never removed'
+  const was = base.budgets.find((one) => one.id === by.replaces.kept)
+  const now = head.budgets.find((one) => one.id === by.replaces.kept)
+  if (base.budgets.some((one) => one.id === by.id)) return `removed for ${by.id}, which was there before; a swap is for a new budget`
+  if (!was || !now || was.id === removed.id) return `removed for ${by.id}, which keeps no other budget (${by.replaces.kept})`
+  if ([was, now, by].some((one) => one.source !== removed.source || one.unit !== removed.unit)) return `removed for ${by.id}, which is not of the same source and unit`
+  const fall = was.max - now.max
+  const rise = by.max - (was.max + removed.max)
+  if (fall <= 0) return `removed for ${by.id}, and ${was.id} does not fall (${was.max} → ${now.max})`
+  if (rise * SWAP_COVER > fall) return `removed for ${by.id}, which rises ${places(rise, 2)} for a fall of ${places(fall, 2)}; at most a tenth of it`
+  return null
+}
+
 export function ratchet(base, head) {
   const problems = []
   const byId = new Map(head.budgets.map((one) => [one.id, one]))
   for (const was of base.budgets) {
     const now = byId.get(was.id)
     if (!now) {
-      problems.push(`${was.id}: removed; a budget is never removed`)
+      const problem = swapProblem(base, head, was)
+      if (problem) problems.push(`${was.id}: ${problem}`)
       continue
     }
     if (now.max > was.max) problems.push(`${was.id}: max ${was.max} → ${now.max}; a budget only goes down`)

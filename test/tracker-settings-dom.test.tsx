@@ -42,6 +42,7 @@ let React: typeof import('react')
 let act: typeof import('react').act
 let createRoot: typeof import('react-dom/client').createRoot
 let Settings: typeof import('../src/canvas/Settings.tsx')
+let Host: typeof import('../src/canvas/SettingsHost.tsx')
 let Reading: typeof import('../src/canvas/TrackerReading.tsx')
 let OpenSettings: typeof import('../src/host/openSettings.ts')
 
@@ -57,6 +58,7 @@ beforeAll(async () => {
   act = React.act
   ;({ createRoot } = await import('react-dom/client'))
   Settings = await import('../src/canvas/Settings.tsx')
+  Host = await import('../src/canvas/SettingsHost.tsx')
   Reading = await import('../src/canvas/TrackerReading.tsx')
   OpenSettings = await import('../src/host/openSettings.ts')
 })
@@ -238,7 +240,7 @@ test('"Tracker settings…" closes the menu and opens Settings › Trackers at t
   await render(
     <>
       <Reading.TrackerReading tracker={door.tracker} onRefresh={() => {}} />
-      <Settings.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={door} project={{ id: 7, name: 'app', git: true }} />
+      <Host.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={door} project={{ id: 7, name: 'app', git: true }} />
     </>,
   )
   const menu = await openMenu()
@@ -257,7 +259,7 @@ test('with no source, the link lands on the add row with its field focused', asy
   await render(
     <>
       <Reading.TrackerReading tracker={empty} onRefresh={() => {}} />
-      <Settings.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={{ tracker: empty, onRefresh() {}, news: null }} />
+      <Host.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={{ tracker: empty, onRefresh() {}, news: null }} />
     </>,
   )
   const menu = await openMenu()
@@ -434,7 +436,7 @@ test('with no project open the project’s window has no Trackers; the GitHub sh
 test('a deep link lands on each moved control: the schedule, the remotes, the news', async () => {
   if (!inChild) return
   const door = { tracker: tracker(), onRefresh() {}, news: { on: false, onChange() {} } }
-  await render(<Settings.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={door} />)
+  await render(<Host.AgentSettingsHost load={async () => answer()} save={async () => answer()} trackers={door} />)
   const cases = [
     [SETTINGS_TARGETS.trackerSchedule, 'select'],
     [SETTINGS_TARGETS.trackerRemotes, '[role="switch"]'],

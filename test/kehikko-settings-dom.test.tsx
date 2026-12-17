@@ -34,6 +34,7 @@ let TooltipProvider: typeof import('../src/components/ui/tooltip.tsx').TooltipPr
 let links: typeof import('../src/shared/kehikkoSettings.ts')
 let opening: typeof import('../src/host/kehikkoSettingsClient.ts')
 let Settings: typeof import('../src/canvas/Settings.tsx')
+let Host: typeof import('../src/canvas/SettingsHost.tsx')
 
 beforeAll(async () => {
   if (!inChild) return
@@ -48,6 +49,7 @@ beforeAll(async () => {
   links = await import('../src/shared/kehikkoSettings.ts')
   opening = await import('../src/host/kehikkoSettingsClient.ts')
   Settings = await import('../src/canvas/Settings.tsx')
+  Host = await import('../src/canvas/SettingsHost.tsx')
 })
 
 afterAll(async () => {
@@ -223,7 +225,7 @@ test('a deep link opens Settings at that kehikko’s page', async () => {
     { id: 2, name: 'Review', project: 1, placements: [] },
   ]
   const never = (() => new Promise(() => {})) as never
-  await mount(<Settings.AgentSettingsHost load={never} save={never} kehikot={canvases} kehikko={canvases[0]!} kehikkoApi={{ load, save: (async () => answer()) as never }} />)
+  await mount(<Host.AgentSettingsHost load={never} save={never} kehikot={canvases} kehikko={canvases[0]!} kehikkoApi={{ load, save: (async () => answer()) as never }} />)
   expect(document.querySelector('[data-settings]')).toBeNull()
   await act(async () => opening.openKehikkoSettings('agents', 'primary-agent', 2))
   await act(async () => {})

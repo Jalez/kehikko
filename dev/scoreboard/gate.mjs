@@ -61,6 +61,11 @@ export function readings(results, door = null, answers = null) {
     /* What the page's first load fetches: the entry and its static imports (dev/perf/firstLoad.mjs). Lazy chunks apart. */
     pageGzipKb: typeof results?.bundles?.page?.firstLoad?.gzip === 'number' ? results.bundles.page.firstLoad.gzip / 1024 : null,
     lazyGzipKb: typeof results?.bundles?.page?.lazy?.gzip === 'number' ? results.bundles.page.lazy.gzip / 1024 : null,
+    /* Both together: what the budget holds beside the first load, so moving code between them is free and adding it is not. */
+    pageTotalGzipKb:
+      typeof results?.bundles?.page?.firstLoad?.gzip === 'number' && typeof results.bundles.page.lazy?.gzip === 'number'
+        ? (results.bundles.page.firstLoad.gzip + results.bundles.page.lazy.gzip) / 1024
+        : null,
     doorHostShareP95Ms: typeof door?.hostShareP95 === 'number' ? door.hostShareP95 : null,
     /* The host's busiest answers to modules, in process (dev/perf/door-answers-bench.ts). */
     messageReadMs: typeof answers?.messageReadMs === 'number' ? answers.messageReadMs : null,
