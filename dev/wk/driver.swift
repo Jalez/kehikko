@@ -26,6 +26,7 @@ func watch(wheels: Bool) -> String {
     const top = (node) => node === document ? document.scrollingElement.scrollTop : node.scrollTop
     say({ what: 'frame' })
     addEventListener('scroll', (event) => say({ what: 'scroll', node: name(event.target), top: top(event.target) }), { capture: true, passive: true })
+    addEventListener('resize', () => say({ what: 'resize' }))
     \(wheels ? "addEventListener('wheel', () => say({ what: 'wheel' }), { capture: true, passive: true })" : "")
   })()
   """

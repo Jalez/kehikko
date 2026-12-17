@@ -20,7 +20,7 @@ jobs:
         with: { bun-version: 1.4.4 }
       - run: bun install --frozen-lockfile
       - run: swiftc -O dev/wk/driver.swift -o "$RUNNER_TEMP/driver" -framework AppKit -framework WebKit
-      - run: node dev/wk/matrix.mjs
+      - run: mkdir -p "$RUNNER_TEMP/shots" && node dev/containers-scroll.drive.mjs
         env:
           WK_DRIVER: ${{ runner.temp }}/driver
           SHOTS: ${{ runner.temp }}/shots

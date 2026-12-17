@@ -15,7 +15,7 @@
  */
 import { join } from 'node:path'
 
-import { HOST, bootHost, freePort, scratch, stop, stopModule } from './scratch-host.mjs'
+import { HOST, appearance, bootHost, freePort, scratch, stop, stopModule } from './scratch-host.mjs'
 import { openDriver } from './wk/driver.mjs'
 
 const CEILING = 20_000
@@ -110,7 +110,11 @@ async function wheelOverAll(page, label, { points = POINTS, waits = 800 } = {}) 
   const shown = all.filter((one) => one.shown)
   const named = new Map(all.map((one) => [one.origin, one]))
   say(`  ${label}`)
-  for (const one of shown) {
+  for (const { id } of shown) {
+    /* A hand is over the container before it turns the wheel; its header may come out and push the page down. */
+    const hovered = all.find((two) => two.id === id)
+    await page.mouse('move', hovered.x + hovered.width / 2, hovered.y + hovered.height / 2, 400)
+    const one = (await framesOf(page)).find((two) => two.id === id)
     const box = await page.within(one.origin, boxOf)
     const missed = []
     for (const phased of [true, false]) {
@@ -136,7 +140,35 @@ async function wheelOverAll(page, label, { points = POINTS, waits = 800 } = {}) 
     }
     say(`    ${missed.length ? 'FAIL' : 'ok  '} ${one.id}${missed.length ? ` missed ${missed.length} of ${points.length * 2}` : ''}`)
     for (const line of missed) say(`         ${line}`)
+    if (missed.length) say(`         the host: ${await page.evaluate(standing)}`)
     if (missed.length) failures.push(`${label}: ${one.id} missed ${missed.length} of ${points.length * 2} (${missed[0]})`)
+  }
+}
+
+/* Whether the host's own document or canvas has anywhere to scroll, for a wheel that missed. */
+const standing = () => {
+  const one = (name, box) => `${name} at ${box.scrollTop} of ${box.scrollHeight - box.clientHeight}`
+  return `${one('document', document.scrollingElement)}, ${one('canvas', document.querySelector('[data-canvas]'))}`
+}
+
+/** At its end, a page that cannot scroll on leaves the canvas where it is, and the next turn back is its own. */
+async function edges(page, label) {
+  say(`  ${label}`)
+  for (const one of (await framesOf(page)).filter((two) => two.shown)) {
+    const box = await page.within(one.origin, boxOf)
+    const [x, y] = [one.x + box.x + box.width / 2, one.y + box.y + box.height / 2]
+    const end = await page.within(one.origin, putAt, 'end')
+    const canvas = () => page.evaluate(() => document.querySelector('[data-canvas]').scrollTop)
+    const was = await canvas()
+    await rest(60)
+    await page.wheel(x, y, 120)
+    await rest(400)
+    const moved = (await canvas()) - was
+    await page.wheel(x, y, -120)
+    const back = await until(null, async () => (await page.within(one.origin, standsAt)) < end, 800)
+    const wrong = [moved ? `the canvas moved ${moved} px` : null, back ? null : 'the turn back scrolled nothing'].filter(Boolean)
+    say(`    ${wrong.length ? `FAIL ${one.id}: ${wrong.join('; ')}` : `ok   ${one.id}`}`)
+    if (wrong.length) failures.push(`${label}: ${one.id}: ${wrong.join('; ')}`)
   }
 }
 
@@ -212,12 +244,24 @@ try {
     await rest(300)
   })
   await scene('after the keyboard went to the canvas', () => page.evaluate(() => void document.querySelector('[data-focus-home]')?.focus()))
-  await scene('after a module stopped and started again', async () => {
-    const start = await stopModule('Beta')
-    await rest(1500)
-    await start()
-    await rest(1500)
+  let start
+  await scene('while a module is not answering, on a page just opened', async () => {
+    start = await stopModule('Beta')
+    await page.open(url)
+  }, 5)
+  await scene('once that module answered', () => start?.())
+  await edges(page, 'at the end of each page')
+  await scene('after the pages were held and given back, none of them resized', async () => {
+    const before = page.told.length
+    const grip = await boxIn(page, '[data-module="kehikot.alpha"] .container-grip')
+    const at = { x: grip.x + grip.width / 2, y: grip.y + 8 }
+    await pull(page, at, { x: at.x + 6, y: at.y + 6 })
+    await rest(600)
+    const resized = new Set(page.told.slice(before).filter((one) => one.what === 'resize' && !one.main).map((one) => one.origin))
+    if (resized.size) throw new Error(`${resized.size} page(s) were told of a resize by a drag that moved nothing`)
   })
+  await appearance({ rows: 'hover' })
+  await scene('headers shown on hover', () => page.open(url))
 } catch (error) {
   failures.push(`the drive itself failed: ${error.stack ?? error}`)
   say(failures.at(-1))
