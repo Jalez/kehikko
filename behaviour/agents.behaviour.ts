@@ -1,7 +1,13 @@
 import { expect } from 'bun:test'
 
 import { and, feature, given, then, when } from './dsl.ts'
+import type { HandedSkill } from './harness/host.ts'
+import { Agent } from './harness/screens.ts'
 import { kehikot, type Kehikot } from './harness/world.ts'
+
+const ROOT_TOKEN = `alpha-root-${'x'.repeat(24)}`
+/** The Root skill among what a conversation was handed, or undefined. */
+const rootSkill = (w: Kehikot, kept: string) => (w.kept.get(kept) as HandedSkill[]).find((one) => one.name === 'kehikko-root')
 
 feature(
   'Agents and modules',
@@ -51,6 +57,34 @@ feature(
       then<Kehikot>('it is told nothing is waiting', (w) => {
         expect(w.kept.get('waiting')).toContain('is waiting to be adopted')
         expect(w.kept.get('waiting')).toContain('No tracker item')
+      }),
+    ])
+
+    scenario('A conversation at Root gets the orchestrator’s skill by itself, and one in a space does not', { covers: ['UC-AGENT-3'] }, [
+      given<Kehikot>('the project has a space Auth, and the agent module Alpha', async (w) => {
+        await w.startingTree()
+        await w.host.addModule('kehikot.alpha', 'Alpha')
+      }),
+      when<Kehikot>('Alpha starts a conversation at Root, and one in Auth', async (w) => {
+        const { key } = (await w.person.kehikot())[0]!
+        w.kept.set('kehikko', key)
+        w.kept.set('root', await w.host.placeConversation('kehikot.alpha', ROOT_TOKEN, 'alpha-root', [], key))
+        w.kept.set('auth', await w.host.placeConversation('kehikot.alpha', `alpha-auth-${'x'.repeat(24)}`, 'alpha-auth', ['auth']))
+      }),
+      then<Kehikot>('the one at Root is handed the skill, which says the spaces do the work', (w) => {
+        expect(rootSkill(w, 'root')?.text).toContain('the spaces do the work')
+      }),
+      and<Kehikot>('the one in Auth is not', (w) => {
+        expect(rootSkill(w, 'auth')).toBeUndefined()
+      }),
+      when<Kehikot>('the context of the one at Root is cleared, and Alpha asks again what it should know', async (w) => {
+        w.kept.set('again', await w.host.placeConversation('kehikot.alpha', ROOT_TOKEN, 'alpha-root', [], w.kept.get('kehikko') as string))
+      }),
+      then<Kehikot>('it is handed the skill again', (w) => {
+        expect(rootSkill(w, 'again')).toEqual(rootSkill(w, 'root'))
+      }),
+      and<Kehikot>('it can read the skill at the door too', async (w) => {
+        expect(await new Agent(w.host, ROOT_TOKEN).must('kehikko_skills', { name: 'kehikko-root' })).toContain('the spaces do the work')
       }),
     ])
 

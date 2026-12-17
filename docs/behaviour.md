@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-32 behaviours, 72 tests. `bun run verify` runs them (with the type check, the unit tests and the
+33 behaviours, 73 tests. `bun run verify` runs them (with the type check, the unit tests and the
 storage check) and keeps this file up to date.
 
 ## Agents and modules
@@ -33,6 +33,16 @@ Feature: Agents and modules
     Then the skill says how to read what no space holds and how to place each item
     When an agent asks what is waiting to be adopted in a project that tracks nothing
     Then it is told nothing is waiting
+
+  @UC-AGENT-3
+  Scenario: A conversation at Root gets the orchestrator’s skill by itself, and one in a space does not
+    Given the project has a space Auth, and the agent module Alpha
+    When Alpha starts a conversation at Root, and one in Auth
+    Then the one at Root is handed the skill, which says the spaces do the work
+    And the one in Auth is not
+    When the context of the one at Root is cleared, and Alpha asks again what it should know
+    Then it is handed the skill again
+    And it can read the skill at the door too
 
   @UC-MOD-5
   Scenario: A module I uninstalled stays uninstalled after a restart
