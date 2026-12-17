@@ -593,7 +593,16 @@ function NotesFrame({
         }}
       >
         <ModalHeader title={title} titleClassName="text-base" context={context} />
-        <ModalBody className="gap-0 py-2 text-sm sm:px-5" data-testid="release-notes-body">
+        {/* It scrolls, and holds nothing to focus while the notes are read, when they cannot be, and when no change has a
+            detail: it takes the keyboard itself, as WebKit gives a scrolling box none (axe's
+            `scrollable-region-focusable`). */}
+        <ModalBody
+          tabIndex={0}
+          role="region"
+          aria-label="Release notes"
+          className="focus-visible:ring-ring gap-0 py-2 text-sm focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset sm:px-5"
+          data-testid="release-notes-body"
+        >
           {children}
         </ModalBody>
         {page ? (
