@@ -19,7 +19,7 @@ import { foundKey, freshness, isOffer, nextOf, walkFirst, type Entry, type HereA
 import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
-import { fetchLink, fetchLog } from '@/host/inboxClient.ts'
+import { fetchLink, fetchLog, postSay } from '@/host/inboxClient.ts'
 import { entriesIn, goToQuestion, tellArrived } from './goArrived.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
@@ -656,6 +656,7 @@ export function useInboxWiring({
     log: (scope, offset, limit) =>
       projectId === null ? Promise.resolve(null) : fetchLog(projectId, { scope, space: hereAt.space }, offset, limit),
     act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, space: hereAt.space }, inProject),
+    say: (to, body, inProject) => postSay(projectId, to, body, inProject),
     answer: (entry, said, inProject) => inbox.answer(entry, said, true, inProject),
     open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
     use: (module, on) => inbox.use(module, on),

@@ -70,6 +70,8 @@
   --success: oklch(0.5 0.13 150);
   /* Something is waiting for a press (a module has an update): a row's border, never the only signal. */
   --info: oklch(0.55 0.15 250);
+  /* An honour, never a warning: the crown on a kehikko's primary agent (`PrimaryCrown.tsx`). A mark beside a name, 3:1 on every surface. */
+  --gold: oklch(0.6 0.13 80);
 
   --border: oklch(0.9 0 0);
   --input: oklch(0.87 0 0);
@@ -99,6 +101,7 @@
   --destructive-foreground: oklch(0.16 0 0);
   --success: oklch(0.76 0.14 150);
   --info: oklch(0.72 0.13 250);
+  --gold: oklch(0.82 0.15 85);
 
   --border: oklch(0.26 0 0);
   --input: oklch(0.28 0 0);
@@ -128,6 +131,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-info: var(--info);
+  --color-gold: var(--gold);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

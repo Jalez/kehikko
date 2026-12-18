@@ -38,6 +38,7 @@ export function LidClosedSettings({ door: given }: { door?: LidDoor | null }) {
       setStatus(now)
       setRead(true)
       const wait = readAgainIn(now)
+      // kehikot-polling: allow reads the lid status again only when the last answer says when (readAgainIn), while open
       if (wait !== null) timer = setTimeout(again, wait)
     }
     void again()

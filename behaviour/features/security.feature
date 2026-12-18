@@ -3,6 +3,11 @@ Feature: Who the app answers
   The app runs on my machine, where any program and any page in a browser can reach it. It answers my own page, the programs I started and the modules I installed, each only as far as it may: a program without the launch secret gets nothing, only my page changes what is mine to change, a module gets what it declared, and nothing reaches outside where it may.
 
   @UC-SEC-1
+  Scenario: A module keeps its session when I open its terminal
+    When my page asks where to open module frames
+    Then frames keep their own ports and programs keep their stable addresses
+
+  @UC-SEC-1
   Scenario: A program without the launch secret is refused
     Given the app holds every caller to its launch
     When a program without the launch secret asks the app’s door for its tools

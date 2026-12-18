@@ -500,6 +500,7 @@ export class AgentSync {
       return
     }
     if (this.#timer) clearTimeout(this.#timer)
+    // kehikot-polling: allow one sync, debounced after a poke; not again until something pokes it
     this.#timer = setTimeout(() => {
       this.#timer = null
       void this.now()
@@ -581,6 +582,7 @@ export class AgentSync {
     }
     this.#failures += 1
     const wait = Math.min(this.#timing.retryMs * 2 ** (this.#failures - 1), this.#timing.retryMaxMs)
+    // kehikot-polling: allow a failed sync tried again after a wait that doubles up to retryMaxMs; stops at the first success
     this.#retry = setTimeout(() => {
       this.#retry = null
       this.poke()

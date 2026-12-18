@@ -46,6 +46,15 @@ const STRANGERS = (w: Kehikot) => ({
 
 /* The launch secret (UC-SEC-1). */
 const launchSteps = defineSteps<Kehikot>((define) => {
+  define('my page asks where to open module frames', async (w) => {
+    w.kept.set('addresses', await said(await w.host.fetch('/host/module-addresses')))
+  })
+  define('frames keep their own ports and programs keep their stable addresses', (w) => {
+    const addresses = kept(w, 'addresses')
+    expect(addresses.status).toBe(200)
+    expect(addresses.body).toMatchObject({ on: true, frames: false })
+    expect(addresses.body.check).toBeUndefined()
+  })
   define('the app holds every caller to its launch', async (w) => {
     w.host.holdsTheLaunch = true
     await w.host.restart()

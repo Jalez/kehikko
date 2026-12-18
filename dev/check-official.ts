@@ -128,16 +128,24 @@ function inbox(official: readonly Official[], { INBOX_ROLE, inboxModuleOf }: Hos
   return said
 }
 
-/** Every module made a tile at once — eight across, as many rows as that takes — fits the canvas, and is put back. */
-function tiles(official: readonly Official[], { TILE_ROWS, CANVAS_ROWS, granted, tiledTo }: Host): string[] {
+/**
+ * Every module made a tile at once — as many across as tiles fit, as many rows as that takes — fits the canvas, every
+ * tile the same height and none under the least a tile is (`tileRows`), and is put back. No count of its own: the most
+ * one canvas holds is the host's (`tilesHeld`), from its columns and rows.
+ */
+function tiles(official: readonly Official[], { TILE_COLUMNS, TILE_LEAST_ROWS, COLUMNS, CANVAS_ROWS, granted, tops, tiledTo, tileRows, tilesHeld }: Host): string[] {
   const ids = official.map((one) => one.id)
-  const box = (i: string, at: number): Wished => ({ i, x: (at % 8) * 3, y: Math.floor(at / 8) * 20, w: 3, h: 20, wish: 20, collapsed: false })
+  const across = Math.floor(COLUMNS / TILE_COLUMNS)
+  const box = (i: string, at: number): Wished => ({ i, x: (at % across) * TILE_COLUMNS, y: Math.floor(at / across) * 20, w: TILE_COLUMNS, h: 20, wish: 20, collapsed: false })
   const placements = ids.map(box)
   const said: string[] = []
-  if (Math.ceil(ids.length / 8) * TILE_ROWS > CANVAS_ROWS) said.push(`${ids.length} modules as tiles, eight across, are taller than the canvas.`)
+  if (ids.length > tilesHeld()) said.push(`${ids.length} modules as tiles are more than one canvas holds (${tilesHeld()}: ${across} across, ${Math.floor(CANVAS_ROWS / TILE_LEAST_ROWS)} down at ${TILE_LEAST_ROWS} rows).`)
   const made = tiledTo(placements, { tile: ids })
   const heights = granted(made)
-  for (const one of made) if (!one.tiled || heights.get(one.i) !== TILE_ROWS) said.push(`${one.i} is not drawn as a tile when every module is one.`)
+  const above = tops(made)
+  const tall = tileRows(made)
+  for (const one of made) if (!one.tiled || heights.get(one.i) !== tall || tall < TILE_LEAST_ROWS) said.push(`${one.i} is not drawn as a tile when every module is one.`)
+  for (const one of made) if ((above.get(one.i) ?? 0) + (heights.get(one.i) ?? 0) > CANVAS_ROWS) said.push(`${one.i} as a tile reaches past the bottom of the canvas.`)
   const back = JSON.stringify(tiledTo(made, { untile: ids }).map(({ i, x, w, wish, tiled }) => ({ i, x, w, wish, tiled })))
   if (back !== JSON.stringify(placements.map(({ i, x, w, wish }) => ({ i, x, w, wish, tiled: undefined })))) said.push('Put back from tiles, the modules are not where they were.')
   return said

@@ -4,7 +4,7 @@ import { conversationOf, type Entry } from '../shared/inbox.ts'
 import type { Landing } from './presses.ts'
 
 /**
- * Go to it (protocol 2.120.0): a module's question is answered in its conversation, and the Inbox's
+ * Go to it (protocol 2.120.0): the person can also open a question in its conversation. The Inbox's
  * press takes the person there. The host goes to the item's place as for any item (`goToPlace.ts`),
  * tells the module which item with a fresh token (`kehikot.opened` with `go`), and waits for the page to
  * say where it put the person (`kehikot.landed`). Then — only then — the entries of that conversation

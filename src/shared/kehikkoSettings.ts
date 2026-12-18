@@ -134,6 +134,36 @@ export function primaryLine(answer: Pick<KehikkoSettingsAnswer, 'agents' | 'prim
   return `primary agent: ${name ?? 'none chosen'}`
 }
 
+/* ------------------------------------------------------------ the crown */
+
+/** What the crown on the primary agent's container says, as its tooltip and its accessible name (`PrimaryCrown.tsx`). */
+export const PRIMARY_CROWN = 'Primary agent of this kehikko'
+
+/** What a press that makes `name` primary says before it is made. */
+export function makePrimarySaid(name: string): string {
+  return `make ${name} this kehikko’s primary agent: its starts and shared news go to it`
+}
+
+/** The Container menu's row, on the primary, that makes another agent here primary instead. */
+export function switchPrimarySaid(name: string): string {
+  return `Make ${name} primary`
+}
+
+/**
+ * Whether `module`'s container wears the crown: it is the primary agent the kehikko menu names (`primaryLine`) — the
+ * one chosen, or the only agent there — and is on this kehikko. With two or more and none chosen, none is crowned.
+ */
+export function crowned(module: string, answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> | null): boolean {
+  if (!answer || answer.primary !== module) return false
+  return answer.agents.some((one) => one.id === module)
+}
+
+/** What an agent module's container offers about the primary: absent for a module that is not an agent here. */
+export function primaryOffer(module: string, answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> | null): { crowned: boolean; others: { id: string; name: string }[] } | null {
+  if (!answer || !answer.agents.some((one) => one.id === module)) return null
+  return { crowned: crowned(module, answer), others: answer.agents.filter((one) => one.id !== module).map(({ id, name }) => ({ id, name })) }
+}
+
 /* ------------------------------------------------------------ opening it */
 
 export interface KehikkoSettingsLink {

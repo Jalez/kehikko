@@ -160,6 +160,19 @@ export class Host {
     return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Filed[]) : []
   }
 
+  /** Restart with the last published catalogue, as on the first launch after an update. */
+  async replaceMailbox(id: string, replacedBy: string): Promise<void> {
+    await this.halt()
+    const catalogue = {
+      modules: [{ id: replacedBy, role: 'inbox', name: 'Letters', repo: 'example/letters', port: 7811, summary: 'Inbox', tags: [] }],
+      retired: [{ id, replacedBy, name: 'Old mailbox', says: 'Questions moved to Letters.' }],
+    }
+    this.listServer = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json(catalogue) })
+    this.officialList = `http://127.0.0.1:${this.listServer.port}/modules.json`
+    writeFileSync(join(this.root, 'official-modules.json'), JSON.stringify({ ...catalogue, from: this.officialList, fetched: new Date().toISOString() }))
+    await this.start()
+  }
+
   /**
    * A module published on GitHub and on the official list, as the host reads both: its repository is a folder here that
    * the host's git is sent to for `https://github.com/<repo>` (the person's own git config, `url.insteadOf`), and the

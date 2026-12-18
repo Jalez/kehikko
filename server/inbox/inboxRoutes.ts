@@ -1,10 +1,12 @@
 import { z } from 'zod'
-import { INBOX_ANSWERED_THERE, placeIsRoot, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
+import { INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
-import { answerFor, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
-import { isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
+import { answerFor, isAskable, type Entry, type Present, type Scope } from '../../src/shared/inbox.ts'
+import { isPermissionPrompt } from '../../src/shared/conversationPrompt.ts'
+import { HOST_ID } from '../projects/kehikot.ts'
+import { isMovedQuestion, isHostEntry, isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { itemsIn } from './inbox.ts'
 import { answeredAfter } from './wentOn.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
@@ -64,13 +66,8 @@ export interface InboxDeps {
    * other sessions' questions, whose item may name another module's session (`heldQuestion`).
    */
   relays?(module: string): boolean
-  /**
-   * Unused since protocol 2.120.0, when the Inbox stopped sending answers to sessions (a module's
-   * question is answered in its conversation). Kept so a caller that still passes them type-checks;
-   * an answer already sent is an ordinary stored message and is delivered as before.
-   */
   messages?: Pick<AgentMessages, 'send'>
-  messagesChanged?(project: number): void
+  messagesChanged?(project: number, to: { module: string; session: string }): void
   /** Say that a project's inbox is not what the pages last read. */
   changed(project: number, rev: number): void
   /** A module reported its items (not a silent report): what it says of its conversations may have moved (`FactsCache.reported`). */
@@ -89,8 +86,7 @@ export const ANSWER_SAYS = {
   noPress: 'An answer from the Inbox goes only on the person’s own press in this page, and none came with it. Nothing was sent.',
   noItem: 'That names no open item of this module in this project.',
   noHost: 'That is not a question Kehikot answers here. Nothing was sent.',
-  /** Protocol 2.120.0: anything but the host's own question, a draft from a page opened before the update included. */
-  answeredThere: INBOX_ANSWERED_THERE,
+  noMessages: 'No conversation is available for this reply.',
   askedAgain: 'This was asked again since you saw it. Nothing was done: look at it again and answer that.',
 } as const
 
@@ -104,6 +100,11 @@ const reply = (body: unknown, status = 200): Response =>
 const mayReport = (module: string | null): module is string => module !== null && !isReservedId(module)
 const notReported = (what: string, module: string | null): Response =>
   module === null ? reply({ ok: false, why: `${what} names the module.` }, 400) : reply({ ok: false, why: reservedSaid(module) }, 403)
+
+function inboxSender(entry?: Entry) {
+  return { module: HOST_ID, name: INBOX_VIA, person: true, session: '', epic: entry?.place?.epic || null,
+    parts: entry?.place?.parts ?? [], space: entry?.place?.space, kehikko: entry?.place?.kehikko ?? null }
+}
 
 /** The host's own act on an answer to its own question (`isHostQuestion`), or why not. Nothing is ever sent to a session. */
 function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string, seen: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
@@ -181,6 +182,7 @@ export const INBOX_ROUTES = {
   report: { method: 'POST', path: '/host/inbox/report', pageOnly: true },
   notice: { method: 'POST', path: '/host/inbox/notice', pageOnly: true },
   act: { method: 'POST', path: '/host/inbox/act', pageOnly: true },
+  say: { method: 'POST', path: '/host/inbox/say', pageOnly: true },
   answer: { method: 'POST', path: '/host/inbox/answer', pageOnly: true },
   migrate: { method: 'POST', path: '/host/inbox/migrate', pageOnly: true },
 } as const satisfies RouteTable
@@ -202,6 +204,49 @@ export function missingPlaceLine(module: string, items: readonly ActivityItem[],
     none.length ? `no space, needing the person: ${none.join(', ')}` : '',
   ].filter(Boolean)
   return `kehikko: ${module} reported items missing their place (${said.join('; ')}). Their place is unknown, and Go to it takes the person nowhere.`
+}
+
+function writeMessage(deps: InboxDeps, project: number, body: Record<string, unknown>): Response {
+  if (body.pressed !== true) return reply({ ok: false, why: ANSWER_SAYS.noPress }, 403)
+  const ask = inboxSayParams.safeParse(body)
+  if (!ask.success || isReservedId(ask.data.to.module)) return reply({ ok: false, why: 'Choose a session and write a message.' }, 400)
+  if (!deps.messages) return reply({ ok: false, why: ANSWER_SAYS.noMessages }, 503)
+  const sent = deps.messages.send(project, inboxSender(), ask.data.body, { session: ask.data.to }, null)
+  if (!sent.ok) return reply(sent, 429)
+  deps.messagesChanged?.(project, ask.data.to)
+  return reply(sent)
+}
+
+async function answerQuestion(deps: InboxDeps, project: number, module: string | null, body: Record<string, unknown>): Promise<Response> {
+  const { inbox } = deps
+  if (body.pressed !== true) return reply({ ok: false, why: ANSWER_SAYS.noPress }, 403)
+  if (module === null) return reply({ ok: false, why: 'An answer names the module.' }, 400)
+  const id = typeof body.item === 'string' && body.item.length > 0 && body.item.length <= 128 ? body.item : null
+  if (id === null) return reply({ ok: false, why: 'An answer names the item.' }, 400)
+  const entry = inbox.entry(project, module, id)
+  if (!entry || entry.closed !== null) return reply({ ok: false, why: ANSWER_SAYS.noItem }, 404)
+  const said = answerFor(entry, { answer: body.answer, choice: body.choice })
+  if (!said.ok) return reply({ ok: false, why: said.why }, 409)
+  if (!isHostEntry(entry) || isMovedQuestion(entry)) {
+    const question = entry.question
+    if (!isAskable(entry) || isPermissionPrompt(entry) || !question?.to || !deps.messages || isReservedId(question.to.module) ||
+        (!isMovedQuestion(entry) && (isReservedId(module) || (question.to.module !== module && !deps.relays?.(module))))) return reply({ ok: false, why: ANSWER_SAYS.noMessages }, 409)
+    if (body.entered !== entry.entered) return reply({ ok: false, why: ANSWER_SAYS.askedAgain }, 409)
+    const { messages } = deps
+    const { to } = question
+    const sent = inbox.reply(project, entry, said.text, () => messages.send(project, inboxSender(entry), said.text,
+      { session: to }, null, question.replyTo ? { replyTo: question.replyTo } : { answers: question.text }))
+    if (!sent.ok) return reply(sent, 409)
+    deps.changed(project, sent.rev)
+    deps.messagesChanged?.(project, question.to)
+    return reply({ ok: true, message: sent.id, ...inbox.snapshot(project) })
+  }
+  const done = await hostActs(deps, project, entry, said.text, body.entered)
+  if (!done.ok) return reply({ ok: false, why: done.why }, 409)
+  /* Marked against the question pressed: one the act asked in its place stays to be answered. */
+  const marked = inbox.answer(project, module, id, said.text, { entered: entry.entered, text: entry.question?.text ?? '' })
+  if (marked) deps.changed(project, marked.rev)
+  return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
 }
 
 export function inboxDesk(deps: InboxDeps) {
@@ -341,24 +386,8 @@ export function inboxDesk(deps: InboxDeps) {
      * person, and only this page reaches the route (`PAGE_ONLY`). The page sends it only on their
      * fresh press (`pressFresh`) and says so; without that it is refused. No MCP tool answers.
      */
-    if (url.pathname === INBOX_ROUTES.answer.path) {
-      if (body.pressed !== true) return reply({ ok: false, why: ANSWER_SAYS.noPress }, 403)
-      if (module === null) return reply({ ok: false, why: 'An answer names the module.' }, 400)
-      const id = typeof body.item === 'string' && body.item.length > 0 && body.item.length <= 128 ? body.item : null
-      if (id === null) return reply({ ok: false, why: 'An answer names the item.' }, 400)
-      const entry = inbox.entry(project, module, id)
-      if (!entry || entry.closed !== null) return reply({ ok: false, why: ANSWER_SAYS.noItem }, 404)
-      /* Protocol 2.120.0: only the host's own question is answered here; any other is refused, sending nothing. */
-      if (!isHostQuestion(entry, 'answer')) return reply({ ok: false, why: ANSWER_SAYS.answeredThere }, 409)
-      const said = answerFor(entry, { answer: body.answer, choice: body.choice })
-      if (!said.ok) return reply({ ok: false, why: said.why }, 409)
-      const done = await hostActs(deps, project, entry, said.text, body.entered)
-      if (!done.ok) return reply({ ok: false, why: done.why }, 409)
-      /* Marked against the question pressed: one the act asked in its place stays to be answered. */
-      const marked = inbox.answer(project, module, id, said.text, { entered: entry.entered, text: entry.question?.text ?? '' })
-      if (marked) deps.changed(project, marked.rev)
-      return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
-    }
+    if (url.pathname === INBOX_ROUTES.say.path) return writeMessage(deps, project, body)
+    if (url.pathname === INBOX_ROUTES.answer.path) return answerQuestion(deps, project, module, body)
 
     if (url.pathname === INBOX_ROUTES.migrate.path) {
       const migrated = inbox.migrate(project, body.seen, body.told)

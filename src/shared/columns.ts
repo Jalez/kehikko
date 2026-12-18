@@ -1,8 +1,11 @@
 import { CANVAS_ROWS, COLUMNS } from './fit.ts'
 import { FOLDED_ROWS, foldedHeight, foldedRowsAt, type RowsAt } from './folded.ts'
+import { drawnWidth, tileRows } from './tiles.ts'
 
 /* The height of a fold is `folded.ts`'s (gh#847 gave it a floor in pixels); said from here too, as it always was. */
 export { FOLDED_LEAST_PX, FOLDED_ROWS, FOLDED_TWO_ROWS, foldedHeight, foldedRowsAt, type RowsAt } from './folded.ts'
+/* A tile's size, and how tiles share a column, are `tiles.ts`'s; said from here too, as they always were. */
+export { drawnWidth, TILE_COLUMNS, TILE_LEAST_ROWS, TILE_ROWS, tileRows, tilesHeld } from './tiles.ts'
 
 /**
  * A column is a fixed height budget, and growing a container spends it.
@@ -94,27 +97,6 @@ export interface Wished extends Box {
  */
 export const SQUEEZED_ROWS = 6
 
-
-/**
- * A container made a TILE: a small square cell, its module's icon, name and footer readout, or the
- * module's own tile where it draws one (`canvas/Tile.tsx`). The other thing the collapse button can
- * do, as Settings › Appearance says (`shared/appearance.ts`).
- *
- * Counts, like `FOLDED_ROWS`, and for the same reason: two of whatever a row is, never a number of
- * pixels read off the screen. Three of the twenty-four columns and twelve of the fifty-six rows are
- * about a square at the sizes this canvas is drawn at (180 by 170 pixels on a 1440-wide window).
- *
- * Like a fold it is a STATE, not a size: `w` keeps the width its owner chose and `wish` the height,
- * and the tile is drawn from the flag (`drawnWidth`, `granted`), so restoring it is clearing the
- * flag and the container comes back at exactly the size it had.
- */
-export const TILE_COLUMNS = 3
-export const TILE_ROWS = 12
-
-/** How wide a container is drawn: its width, or a tile's (never wider than it was). */
-export function drawnWidth(box: Pick<Box, 'w' | 'tiled'>): number {
-  return box.tiled ? Math.min(TILE_COLUMNS, box.w) : box.w
-}
 
 /**
  * Do these two containers share a column?
@@ -270,8 +252,9 @@ export function granted(
   /* What each container asks of the column. A wish is bounded here rather than
      trusted: a wish of no rows is a container deleted by a rounding error, and
      a wish past the canvas is simply "as much as there is". */
+  const tile = tileRows(boxes, rows)
   const wanted = (box: Wished) =>
-    box.tiled ? Math.min(rows, TILE_ROWS) : box.collapsed ? foldedHeight(box, at) : Math.max(1, Math.min(rows, Math.round(box.wish)))
+    box.tiled ? tile : box.collapsed ? foldedHeight(box, at) : Math.max(1, Math.min(rows, Math.round(box.wish)))
 
   /* The least a container may be pushed to by anybody ABOVE it wanting more:
      its wish, if that is under the floor — a container that asked for two rows

@@ -93,6 +93,24 @@ export function projectOfSlot(slot: string | null): string | null {
 export interface Glide {
   ms: number
   moves: boolean
+  /**
+   * When the glide began, on `performance.now()`'s clock (the document timeline's): as `arriving` began, never after it.
+   * Its animations are drawn at their first keyframe until then (`fill: 'backwards'`).
+   * Every animation of the glide is started at it (`startTime`), so they land `ms` after it, as the switch is shown.
+   *
+   * Left to start themselves, they landed late. Chromium starts an animation's clock on the first frame it is drawn,
+   * and the frame that draws the kehikko arriving can be long: in CI (`drives (switch-frames)`) the switch was shown
+   * with the glide's animations 100 ms into their 180, and the page that moves across the canvas was drawn 10 to 85 px
+   * from its container (`dev/switch-frames.drive.mjs` logs each such frame). Started at the switch's own clock, a long
+   * frame is a frame the glide skips, never time it adds.
+   */
+  startsAt: number
+}
+
+/** An animation of the glide, started at `at` on the document timeline rather than whenever its first frame is drawn. */
+export function startedAt(animation: Animation, at: number): Animation {
+  animation.startTime = at
+  return animation
 }
 
 /** The curve of a glide: quick to leave, gentle to land. */
