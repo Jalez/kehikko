@@ -27,6 +27,73 @@ export function layout(box: NativeRect, rect: NativeRect, shown: boolean) {
   return { rect: hidden ? [0,0,0,0] : [box.x + x, box.y + y, width, height], hidden }
 }
 
+function observeFrame(frame: HTMLIFrameElement, changed: () => void, lost: () => void) {
+  const wrapper = frame.parentElement!
+  function prepare(event: PointerEvent) {
+    if (!(event.target instanceof Element)) return
+    const handle = event.target.closest('.container-grip, .react-resizable-handle, [data-frame="fold"]')
+    if (handle?.closest<HTMLElement>('[data-module]')?.dataset.module === wrapper.dataset.frame) changed()
+  }
+  document.addEventListener('pointerdown', prepare, true)
+  const observer = new MutationObserver(changed)
+  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert'] })
+  let measured = false
+  const resize = new ResizeObserver(() => {
+    if (measured) changed()
+    measured = true
+  })
+  resize.observe(frame)
+  document.addEventListener('scroll', changed, true)
+  document.addEventListener('visibilitychange', changed)
+  window.addEventListener('resize', changed)
+  window.addEventListener('pagehide', lost)
+  return () => {
+    observer.disconnect()
+    document.removeEventListener('pointerdown', prepare, true)
+    resize.disconnect()
+    document.removeEventListener('scroll', changed, true)
+    document.removeEventListener('visibilitychange', changed)
+    window.removeEventListener('resize', changed)
+    window.removeEventListener('pagehide', lost)
+  }
+}
+
+/** Serialize desktop placements. Explicit hides must reach the shell even when the bounds are unchanged. */
+function placements(frame: HTMLIFrameElement, surface: string, invoke: Invoke, stopped: () => boolean) {
+  let last = ''
+  let pending = Promise.resolve()
+  return (rect: NativeRect, visible: boolean, force = false) => {
+    if (stopped()) return Promise.resolve()
+    const position = layout(frame.getBoundingClientRect(), rect, visible)
+    const key = JSON.stringify(position)
+    if (!force && last === key) return pending
+    last = key
+    background(frame, surface, position.hidden ? undefined : position.rect)
+    pending = pending.then(async () => {
+      if (!stopped()) await invoke('native_place', { surface, ...position })
+    })
+    return pending
+  }
+}
+
+async function readStill(surface: string, invoke: Invoke, current: () => boolean) {
+  const url = await invoke('native_snapshot', { surface })
+  if (!current()) return
+  if (url !== `kehikot-native://localhost/${surface}`) throw new Error('Unexpected snapshot address')
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  return image
+}
+
+function showStill(frame: HTMLIFrameElement, image: HTMLImageElement, rect: NativeRect) {
+  image.alt = ''
+  image.dataset.nativeStill = ''
+  Object.assign(image.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none', left: rect.x+'px', top: rect.y+'px',
+    width: rect.width+'px', height: rect.height+'px' })
+  frame.before(image)
+}
+
 function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: () => void): Placement {
   const wrapper = frame.parentElement!
   let rect: NativeRect
@@ -37,37 +104,14 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
   let moving = false
   let motion = 0
   let settle = 0
-  let last = ''
-  let pending = Promise.resolve()
-
-  function update() {
-    if (stopped) return Promise.resolve()
-    const position = layout(frame.getBoundingClientRect(), rect,
-      shown && frame.isConnected && !wrapper.inert && !document.hidden && !still)
-    const key = JSON.stringify(position)
-    if (last === key) return pending
-    last = key
-    background(frame, surface, position.hidden ? undefined : position.rect)
-    pending = pending.then(async () => {
-      if (!stopped) await invoke('native_place', { surface, ...position })
-    })
-    return pending
-  }
+  const place = placements(frame, surface, invoke, () => stopped)
+  const update = (force = false) => place(rect, shown && frame.isConnected && !wrapper.inert && !document.hidden && !still, force)
 
   async function snapshot(token: number) {
     try {
-      const url = await invoke('native_snapshot', { surface })
-      if (stopped || token !== motion || !moving) return
-      if (url !== `kehikot-native://localhost/${surface}`) throw new Error('Unexpected snapshot address')
-      const image = new Image()
-      image.src = url
-      await image.decode()
-      if (stopped || token !== motion || !moving || !shown || wrapper.inert || still) return
-      image.alt = ''
-      image.dataset.nativeStill = ''
-      Object.assign(image.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none', left: rect.x+'px', top: rect.y+'px',
-        width: rect.width+'px', height: rect.height+'px' })
-      frame.before(image)
+      const image = await readStill(surface, invoke, () => !stopped && token === motion && moving)
+      if (!image || stopped || token !== motion || !moving || !shown || wrapper.inert || still) return
+      showStill(frame, image, rect)
       still = image
     } catch { if (motion === token) moving = false }
     void update().catch(lost)
@@ -103,24 +147,7 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
     }
   }
 
-  function prepare(event: PointerEvent) {
-    if (!(event.target instanceof Element)) return
-    const handle = event.target.closest('.container-grip, .react-resizable-handle, [data-frame="fold"]')
-    if (handle?.closest<HTMLElement>('[data-module]')?.dataset.module === wrapper.dataset.frame) changed()
-  }
-  document.addEventListener('pointerdown', prepare, true)
-  const observer = new MutationObserver(changed)
-  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert'] })
-  let measured = false
-  const resize = new ResizeObserver(() => {
-    if (measured) changed()
-    measured = true
-  })
-  resize.observe(frame)
-  document.addEventListener('scroll', changed, true)
-  document.addEventListener('visibilitychange', changed)
-  window.addEventListener('resize', changed)
-  window.addEventListener('pagehide', lost)
+  const unobserve = observeFrame(frame, changed, lost)
   return {
     place(next, visible) {
       rect = next
@@ -129,19 +156,12 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
         motion++
         still?.remove()
         still = undefined
-        last = ''
       }
-      return update()
+      return update(!shown)
     },
     stop() {
       stopped = true
-      observer.disconnect()
-      document.removeEventListener('pointerdown', prepare, true)
-      resize.disconnect()
-      document.removeEventListener('scroll', changed, true)
-      document.removeEventListener('visibilitychange', changed)
-      window.removeEventListener('resize', changed)
-      window.removeEventListener('pagehide', lost)
+      unobserve()
       clearTimeout(settle)
       still?.remove()
       retiring?.remove()
