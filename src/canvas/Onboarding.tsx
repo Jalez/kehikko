@@ -140,6 +140,7 @@ export function OnboardingHost({
   useEffect(() => {
     if (installing.size === 0) return
     let alive = true
+    // kehikot-polling: allow reads the install state only while a module is installing; there is no news of it
     const timer = setInterval(() => {
       void fetch('/host/official', { cache: 'no-store' })
         .then((response) => (response.ok ? response.json() : null))

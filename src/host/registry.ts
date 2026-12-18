@@ -157,6 +157,8 @@ export interface Presence {
   stopped?: true
   /** When this host started the process that is there, in ms; absent for one it did not start. */
   run?: number
+  /** When the host starts it again by itself, in ms (a failed start, a hung process): the notice says so over "start now". Absent from an older host. */
+  again?: number
   /** Its registration says to keep it running: the host never stops it by itself. Absent from an older host. */
   keep?: true
   /** The last lines a module the host started printed, when that start failed. */

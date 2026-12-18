@@ -1,12 +1,16 @@
 import type { FramedModule } from '../modules/discover.ts'
 import { ExitRestarts } from '../modules/lifecycle.ts'
+import { Recovery, RECOVERY_INBOX_AFTER, type Trouble } from '../modules/recovery.ts'
 import { StoppedByPerson } from '../modules/stopModule.ts'
 
 /** What the container says about a module the host ran that stopped again without answering. */
 export interface Failure {
   line: string
   detail: string[]
+  /** When the host tries again by itself (`Recovery`, `ExitRestarts`); absent: not by itself. */
+  retryAt?: number
 }
+
 
 /**
  * What the module supervisor believes about each module, between one look and the next.
@@ -74,8 +78,49 @@ export class ModuleStates {
   /** Whose process was answering for each module when it was last seen answering. */
   readonly answeredBy = new Map<string, 'ours' | 'theirs'>()
 
-  constructor(exitRestarts: ExitRestarts = new ExitRestarts()) {
+  /** How many tries in a row failed, and the wait before the next (`Recovery`). */
+  readonly recovery: Recovery
+
+  /** The modules that keep failing, as the Inbox says them (`Trouble`). */
+  readonly troubles = new Map<string, Trouble>()
+
+  /** A try is due at `at`: the supervisor arms its one timer (`Supervisor.#arm`). */
+  onRetry?: (at: number) => void
+  /** `troubles` changed: the Inbox is said again. */
+  onTroubles?: () => void
+
+  constructor(exitRestarts: ExitRestarts = new ExitRestarts(), recovery: Recovery = new Recovery()) {
     this.exitRestarts = exitRestarts
+    this.recovery = recovery
+  }
+
+  /**
+   * It failed to come back (a start that ended without answering, a hung process stopped, a module that
+   * keeps ending): said as `say` puts it, and tried again after `wait` — by default the next of
+   * `RECOVER_BACKOFF_MS`. Never "not again": only later. `times` is how many in a row, for the Inbox.
+   */
+  failed(id: string, say: (retryAt: number) => { line: string; detail: string[] }, now: number, wait?: number, times?: number): number {
+    const after = wait ?? this.recovery.next(id)
+    const retryAt = now + after
+    const failure = say(retryAt)
+    this.failures.set(id, { ...failure, retryAt })
+    const count = times ?? this.recovery.times(id)
+    if (count >= RECOVERY_INBOX_AFTER) {
+      this.troubles.set(id, { ...failure, times: count, retryAt })
+      this.onTroubles?.()
+    }
+    this.onRetry?.(retryAt)
+    return retryAt
+  }
+
+  /** Whether it is not to be started by the host's own rules at `now`: failed, and its next try not due. */
+  held(id: string, now: number): boolean {
+    const failure = this.failures.get(id)
+    return failure !== undefined && (failure.retryAt === undefined || failure.retryAt > now)
+  }
+
+  #clearTrouble(id: string): void {
+    if (this.troubles.delete(id)) this.onTroubles?.()
   }
 
   /**
@@ -89,17 +134,28 @@ export class ModuleStates {
     this.failures.delete(id)
   }
 
-  /** It answers, however it came back: no longer starting, asleep or failed. */
+  /** It answers, however it came back: no longer starting, asleep or failed, and its tries begin again. */
   answering(id: string): void {
     this.starting.delete(id)
     this.sleeping.delete(id)
     this.failures.delete(id)
+    this.recovery.forget(id)
+    this.#clearTrouble(id)
   }
 
   /** A person pressed Start or Restart, or an update restarts it: the count of ends begins again, and nothing waits. */
   pressed(id: string): void {
     this.exitRestarts.forget(id)
     this.exitHeld.delete(id)
+    this.recovery.forget(id)
+  }
+
+  /** A person stopped it: it stays stopped, and is no trouble to say. */
+  stopped(id: string): void {
+    this.failures.delete(id)
+    this.starting.delete(id)
+    this.recovery.forget(id)
+    this.#clearTrouble(id)
   }
 
   /** Whether its next start after an end is still to wait, at `now` (`exitHeld`). */
@@ -116,6 +172,8 @@ export class ModuleStates {
     for (const id of [...this.starting.keys()]) if (!here.has(id)) this.starting.delete(id)
     for (const id of [...this.sleeping.keys()]) if (!here.has(id)) this.sleeping.delete(id)
     for (const id of [...this.failures.keys()]) if (!here.has(id)) this.failures.delete(id)
+    for (const id of [...this.troubles.keys()]) if (!here.has(id)) this.#clearTrouble(id)
+    this.recovery.forgetAllBut(here)
     this.stoppedByPerson.forgetAllBut(here)
   }
 }

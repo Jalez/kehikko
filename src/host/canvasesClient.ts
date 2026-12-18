@@ -388,6 +388,7 @@ export function watchCanvases(kehikko: number | null, on: CanvasWatchers): () =>
      */
     stream.onerror = () => {
       if (stopped || stream.readyState !== CLOSED) return
+      // kehikot-polling: allow opens a closed stream again, a little later each time; only while the host is away
       again = setTimeout(connect, wait)
       wait = Math.min(wait * 2, REOPEN_MOST_MS)
     }

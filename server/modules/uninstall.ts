@@ -252,12 +252,17 @@ export function ensureUninstalled(db: Database): void {
   `)
 }
 
-/** The modules uninstalled here and not registered again, newest first. */
-export function uninstalledModules(db: Database, registered: ReadonlySet<string>): { id: string; name: string; at: number }[] {
+/**
+ * The modules uninstalled here and not registered again, newest first. `registered` was read at `readAt`:
+ * a module uninstalled after that reading is still uninstalled, whatever the (older) reading says — a sweep
+ * reads the registrations, then asks every manifest, and an Uninstall can land in between.
+ */
+export function uninstalledModules(db: Database, registered: ReadonlySet<string>, readAt = Infinity): { id: string; name: string; at: number }[] {
   ensureUninstalled(db)
   const rows = db.query<{ id: string; name: string; at: number }, []>('select id, name, at from uninstalled_modules order by at desc').all()
-  for (const row of rows) if (registered.has(row.id)) db.query('delete from uninstalled_modules where id = ?').run(row.id)
-  return rows.filter((row) => !registered.has(row.id))
+  const again = (row: { id: string; at: number }) => registered.has(row.id) && row.at < readAt
+  for (const row of rows) if (again(row)) db.query('delete from uninstalled_modules where id = ?').run(row.id)
+  return rows.filter((row) => !again(row))
 }
 
 function recordUninstalled(db: Database, id: string, name: string, at: number): void {

@@ -184,3 +184,18 @@ export async function postAnswer(body: {
     return { ok: false, why: 'Kehikot could not be reached, so the answer was not sent. Try again in a moment.' }
   }
 }
+
+/** Only called after the frame's press has been checked. */
+export async function postSay(open: number | null, to: { module: string; session: string }, body: string, project = open): Promise<{ ok: true } | { ok: false; why: string }> {
+  try {
+    const response = await fetch('/host/inbox/say', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ project, to, body, pressed: true }),
+    })
+    const sent = await response.json()
+    if (sent.ok) return { ok: true }
+    return { ok: false, why: sent.why || 'The message was not sent.' }
+  } catch {
+    return { ok: false, why: 'Kehikot could not confirm delivery.' }
+  }
+}

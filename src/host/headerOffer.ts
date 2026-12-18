@@ -132,7 +132,7 @@ export function pinsFor(width: number | null): boolean {
  * container whatever the module declared (`host/restartModule.ts`): disabled with their reason, never
  * left out.
  */
-export const FRAME_ENTRIES = ['standing', 'expand', 'fold', 'scope', 'settings', 'tools', 'skills', 'inbox', 'messages', 'move', 'prompts', 'reload', 'restart', 'remove'] as const
+export const FRAME_ENTRIES = ['standing', 'expand', 'fold', 'primary', 'scope', 'settings', 'tools', 'skills', 'inbox', 'messages', 'move', 'prompts', 'reload', 'restart', 'remove'] as const
 export type FrameEntry = (typeof FRAME_ENTRIES)[number]
 
 /**
@@ -147,6 +147,7 @@ export const FRAME_SAID: Record<FrameEntry, string> = {
   standing: 'its state',
   fold: 'fold',
   expand: 'show large',
+  primary: 'primary agent',
   scope: 'scope',
   settings: 'settings',
   tools: 'tools',

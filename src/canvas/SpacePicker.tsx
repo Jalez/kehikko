@@ -205,6 +205,7 @@ export function SpacePicker({
     /* What another window visited since is in it. */
     void loadVisits()
     /* The headings are regrouped while the list stays open: a space active a minute ago becomes "Just now". */
+    // kehikot-polling: allow regroups the open list’s headings by the page’s own clock, no request
     const tick = setInterval(() => setNow(clock()), regroupEvery)
     return () => clearInterval(tick)
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps

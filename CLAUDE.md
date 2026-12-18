@@ -559,43 +559,34 @@
 
 ## How the host reaches the app (automatic releases)
 
-- Nobody bumps, writes notes or tags by hand. Every host pull request carries a
-  `## Release note` section (`.github/pull_request_template.md`): one line for
-  the app's release page (`**Headline of 2-4 words.** One plain sentence.`), or
-  `none` when nothing changes for the person. The headline is what What's new
-  and the Updates menu show (`src/host/noteChange.ts`); the sentence is folded
-  under it. The format is the protocol's (its release-notes doc). The `release note` check
-  (`.github/workflows/release-note.yml`) fails a PR without it, whose headline
-  is over 6 words, or whose line
-  names a module or a vendor.
-- kehikko-desktop's `auto-release.yml` runs hourly from its `main`: it compares
-  this repository's `main` with the commit the latest app release was built from
-  ("Built from Jalez/kehikko@…"), collects the release-note lines of the PRs
-  merged in between (skipping `none`), checks them with `dev/module-agnostic.ts`
-  as it is at that commit, and when any are left tags the next patch version
-  and builds the app from exactly that commit.
-- Each push to this repository's `main` starts that run at once
-  (`.github/workflows/start-app-release.yml`, with the `DESKTOP_RELEASE_TOKEN`
-  secret: a fine-grained token for kehikko-desktop only, "Actions: Read and
-  write"). Without the secret it does nothing and the hourly schedule stays the
-  only trigger. GitHub can delay that schedule by hours.
-- A line refused there fails the release and opens one issue in
-  kehikko-desktop. Fix the line by editing the merged PR's description, then
-  close the issue; the next hourly run tries again.
-- `dev/module-agnostic.ts` is the one list of names the host never says
-  (`modules.json`, the unlisted modules, the vendors) and the matcher; the
-  source scan in `test/module-agnostic-text.test.ts` imports it. Change it
-  there, never in a copy.
+- Never bump, write app notes or tag by hand. Every host PR needs `## Release note`
+  per `.github/pull_request_template.md` and the protocol's release-notes doc.
+  Use `none` for no visible change, otherwise `**Two to four words.** One plain sentence.`
+  What's new and Updates fold the sentence under the headline (`src/host/noteChange.ts`).
+  The `release note` check (`.github/workflows/release-note.yml`) rejects missing notes,
+  headlines over six words and lines naming modules or vendors.
+- Four times an hour (minutes 8, 23, 38 and 53), kehikko-desktop's `auto-release.yml` on main compares host main with the
+  latest app's “Built from Jalez/kehikko@…” commit. It checks intervening merged PR
+  notes except `none` with the target commit's `dev/module-agnostic.ts`. If any remain
+  it tags the next release and builds that exact commit. A newer protocol pin alone
+  triggers a patch release.
+- Each push to host main also triggers it via `.github/workflows/start-app-release.yml`
+  with `DESKTOP_RELEASE_TOKEN` or, as fallback, `MODULE_RELEASE_TOKEN`. Grant Actions
+  read and write on kehikko-desktop. Without either token only the schedule runs,
+  sometimes hours late.
+- A rejected line fails release and opens one kehikko-desktop issue. Edit the merged
+  PR description and close the issue. The next run retries.
+- Keep the sole matcher and list of forbidden names (`modules.json`, unlisted modules,
+  vendors) in `dev/module-agnostic.ts`. The source scan in
+  `test/module-agnostic-text.test.ts` imports it.
 
 ## Which Kehikot a release works with
 
-- The app→protocol map comes from `app-v*` tags, read at most daily
-  (`server/modules/appProtocols.ts`), so the newest apps may be missing. The RUNNING
-  host is always part of the answer (`withRunningHost`): a release whose need
-  this host's protocol meets is "Works with Kehikot X and later" (X when the
-  map knows it, else "this Kehikot") and is never "Needs a newer Kehikot".
-- A check sends the running app's version (`?app=`); when it is newer than the
-  newest tag read, the map is read again inside the day, at most once an hour.
+- `server/modules/appProtocols.ts` reads `app-v*` tags at most daily. Always include the
+  running host (`withRunningHost`). If compatible, show “Works with Kehikot X and later”
+  or “this Kehikot” when X is unknown, never “Needs a newer Kehikot”.
+- Checks send the running version (`?app=`). A version newer than the latest known tag
+  triggers another read at most once an hour.
 
 ## Installed modules are built once, here
 
@@ -876,18 +867,17 @@
   needing a newer app instead of installing it.
 - `KEHIKOT_OFFICIAL_LIST` is a URL to read the list from instead, or `off`
   for the built-in list only (the test suite sets `off`).
-- The update feed (`server/modules/updateFeed.ts`): one minisign-signed
-  `updates.json` on this repository's GitHub Pages, made by
-  `.github/workflows/update-feed.yml` (`dev/update-feed.ts`), holds every
-  official module's recent releases, protocol pins and notes lines. A check
-  reads it with one conditional GET; a bundled copy's releases and pins come
-  from it, and every row's lines come in the check's answer (`release.lines`),
-  so the Updates menu opens with no notes fetches. Only a feed signed by
-  `UPDATE_FEED_PUBLIC_KEY` is used; a bad, unsigned, older or slow one is
-  ignored whole and the check reads releases as before. It speaks only for a
-  repository the official list names. `KEHIKOT_UPDATE_FEED` is a URL or `off`
-  (off whenever `KEHIKOT_OFFICIAL_LIST` is); `KEHIKOT_UPDATE_FEED_CACHE` moves
-  its cache (`update-feed.json`).
+- `.github/workflows/update-feed.yml` runs `dev/update-feed.ts` to publish minisign-signed
+  `updates.json` on this repo's GitHub Pages for official repositories only.
+  `server/modules/updateFeed.ts` uses one conditional GET for recent releases and
+  protocol pins of bundled copies and every row's notes (`release.lines`), so Updates
+  opens without fetching notes. Require a signature matching `UPDATE_FEED_PUBLIC_KEY`.
+  Reject bad, unsigned, older or slow feeds in full, log why (`checkFeed`) and fall
+  back to reading releases. With `UPDATE_FEED_KEY_PLACEHOLDER`, neither fetch nor
+  publish until the person runs kehikko-desktop's `make-update-key.sh`.
+  Never make, hold or commit the secret key.
+  `KEHIKOT_UPDATE_FEED` accepts a URL or `off` (forced off when `KEHIKOT_OFFICIAL_LIST`
+  is off). `KEHIKOT_UPDATE_FEED_CACHE` relocates `update-feed.json`.
 - Installing one (`server/modules/installs.ts`) clones it under the machine
   directory's `installed/<id>/`, checks out its newest release (stays on
   `main` when it has none), runs `bun install --frozen-lockfile` and writes its
@@ -962,14 +952,12 @@
 
 ## Protocol pin before a module's release
 
-- When a module's release pins a newer protocol, the host pin is bumped and the
-  app released FIRST, then the module is released: until then a released app
-  says "needs a newer Kehikot" for that module and can never install it.
-- `dev/protocol-ahead.ts` is the check: the daily `protocol-ahead.yml` opens one
-  issue ("Kehikot speaks protocol X but … needs Z: bump the host pin") when a
-  module's newest release pins more than this host does, and closes it when
-  the host catches up. It warns, never blocks: an unrelated app fix does not
-  wait for a module's bump. The desktop's auto-release does not repeat it.
+- For a newer module protocol, bump the host pin and release the app FIRST.
+  Until then the app says “needs a newer Kehikot” and cannot install the module.
+- Daily `protocol-ahead.yml` runs `dev/protocol-ahead.ts`. If a module's latest
+  release exceeds the host pin it opens one “Kehikot speaks protocol X but … needs Z:
+  bump the host pin” issue and closes it when the host catches up. This warning never
+  blocks app fixes. Desktop auto-release does not repeat it.
 
 ## A module's header menus, and an agent's press
 
@@ -1322,7 +1310,10 @@
 ## A container as a tile
 
 - Every container can be a TILE: its header, then a small square (`TILE_COLUMNS` by `TILE_ROWS`,
-  counts like `FOLDED_ROWS`). A state like a fold, personal like it, never at the same time as it:
+  counts like `FOLDED_ROWS`). More tiles stacked in a column than `TILE_ROWS` fits share the rows:
+  every tile on the canvas is drawn at `tileRows` (never under `TILE_LEAST_ROWS`), so one canvas holds
+  `tilesHeld` of them, and `dev/check-official.ts` holds the list to that, never to a count of its own.
+  A state like a fold, personal like it, never at the same time as it:
   `tiled` on the placement (`placements.tiled`, `view.json`), written untiled to `kehikot.json`
   (`shared`). `w` and `wish` keep the size it is restored to; the grid draws it at `drawnWidth`
   and `fromGrid` keeps the stored `w`. One write, `tiledTo` in `shared/columns.ts`; `folded` folding

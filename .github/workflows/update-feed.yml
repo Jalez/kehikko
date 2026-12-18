@@ -19,8 +19,11 @@
 #   UPDATE_FEED_MINISIGN_KEY  the minisign SECRET key file's whole text, made
 #                             with `minisign -G -W` (no password). Until it is
 #                             set this workflow builds nothing and says so.
+#                             Made, and set, by `bash dev/make-update-key.sh`
+#                             in Jalez/kehikko-desktop, on the person's Mac.
 # The matching public key is UPDATE_FEED_PUBLIC_KEY in server/modules/updateFeed.ts;
-# a signature it does not verify fails the run instead of publishing.
+# while that is still the placeholder this workflow builds nothing and says so,
+# and a signature it does not verify fails the run instead of publishing.
 #
 # Settings → Pages → Source must be "GitHub Actions".
 name: update feed
@@ -81,8 +84,13 @@ jobs:
       - if: steps.key.outputs.set == 'true'
         run: bun install --frozen-lockfile
 
-      - name: Read every official module's releases
+      - name: Is the public key in the host?
         if: steps.key.outputs.set == 'true'
+        id: ready
+        run: bun dev/update-feed.ts ready
+
+      - name: Read every official module's releases
+        if: steps.ready.outputs.ready == 'true'
         id: build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

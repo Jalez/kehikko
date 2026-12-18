@@ -170,17 +170,19 @@ export class Processes {
 
   /**
    * The app is stopping this host: stop the modules it started, except the ones `keeps` names, and
-   * wait until they have gone (`leaving`). Their exits are this host's doing, not news to act on.
+   * wait until they have gone (`leaving`), with whatever was already being stopped, kept or not. Their exits are this host's doing, not news to act on.
    */
   leave(signal: NodeJS.Signals, keeps: (id: string) => boolean): Promise<void> {
     const { states, nursery } = this.#deps
     const stopping = nursery.ids.filter((id) => !keeps(id))
     /* Their exits are this host's doing, not news to act on. */
     for (const id of stopping) states.runs.delete(id)
+    const ending = nursery.releaseEnding()
     this.#log(
       `kehikko: ${signal} — the app is stopping this host`
-        + (stopping.length ? `; stopping the modules it started: ${stopping.join(', ')}` : '; it holds no modules to stop'),
+        + (stopping.length ? `; stopping the modules it started: ${stopping.join(', ')}` : '; it holds no modules to stop')
+        + (ending.size ? `; waiting for those already being stopped: ${[...ending.keys()].join(', ')}` : ''),
     )
-    return (this.#deps.leaving ?? leaving)(stopping.map((id) => nursery.release(id)).filter((held): held is Held => held !== null))
+    return (this.#deps.leaving ?? leaving)([...stopping.map((id) => nursery.release(id)).filter((held): held is Held => held !== null), ...[...ending.values()].flat()])
   }
 }
