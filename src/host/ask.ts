@@ -20,6 +20,7 @@ import {
   type ShowAsk,
 } from 'kehikot-module-protocol'
 import { instanceSlot, instanceSpaceForWrite } from '@/shared/instances.ts'
+import { refusedInTheView } from './refusedInTheView.ts'
 import type { Emitted } from './events.ts'
 
 /**
@@ -482,8 +483,8 @@ export function makeAsk(
       }
       if (method === 'services.call') return callService(moduleId, rawParams, how, canvas, may !== null)
       if (SPACE_EDIT_METHODS.has(method)) return spaceEdit(moduleId, method, rawParams, how, canvas, may !== null)
-      /* Protocol 2.117.0: this host opens no page in a window of its own yet, and says so (`ALWAYS_REFUSED`). */
-      if (method === 'page.window') return succeeded(method, { outcome: 'unavailable', why: 'This Kehikot does not open a page in a window of its own. Nothing was opened.' })
+      /* A page in a window of its own, a native view: this host has neither yet, and says so (`ALWAYS_REFUSED`). */
+      if (refusedInTheView(method)) return succeeded(method, refusedInTheView(method))
       return answerInTheView(moduleId, method, rawParams, canvas, how)
     }
 
@@ -745,10 +746,6 @@ function answerInTheView(
     return succeeded(method, canvas.openSettings(moduleId, call, how?.pressed === true))
   }
 
-  /* Protocol 2.205.0's native view, a page the desktop app draws in the frame: this host draws none yet. */
-  if (method === 'view.native.open') return succeeded(method, { outcome: 'declined', why: 'This canvas draws no native view.' })
-  if (method === 'view.native.place' || method === 'view.native.close') return succeeded(method, { outcome: 'no-such-surface' })
-
   if (method === 'activity.set') {
     const { items } = parsed.data as { items: ActivityItem[] }
     if (!canvas.activity) {
@@ -830,7 +827,7 @@ function notAskedFor(method: string, why: string): Answer {
   if (method === 'projects.pick') return succeeded(method, { outcome: 'declined', project: null, why })
   if (method === 'messages.say') return succeeded(method, { outcome: 'declined', id: null, why })
   if (method === 'services.call') return succeeded(method, callDeclined(why))
-  if (method === 'page.window') return succeeded(method, { outcome: 'declined', why })
+  if (refusedInTheView(method, why)) return succeeded(method, refusedInTheView(method, why))
   if (SPACE_EDIT_METHODS.has(method)) return succeeded(method, { outcome: 'declined', why })
   return failed(why)
 }

@@ -1,6 +1,6 @@
 /*
  * What one switch costs, counted in the host's page and in each module's page: shared by
- * `dev/space-switch.drive.mjs` (a scratch host, what `test/space-switch.test.ts` runs in CI) and
+ * `dev/space-switch.drive.mjs` (a scratch host, what CI's browser job runs, `dev/ci/drives.mjs`) and
  * `dev/calm-switch.drive.mjs` (any host's page).
  *
  * Per switch, from the press:

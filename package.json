@@ -23,6 +23,7 @@
     "check:sidecar": "bun dev/check-sidecar.ts",
     "check:update-feed": "bun dev/check-update-feed.ts",
     "check:host-shape": "bun dev/check-host-shape.ts",
+    "check:route-reasons": "bun dev/check-route-reasons.ts",
     "check:health": "kehikot-check-health",
     "behaviour": "bun dev/behaviour.ts test",
     "behaviour:doc": "bun dev/behaviour.ts doc",
@@ -68,6 +69,7 @@
     "protocol-2.82.0": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.207.0",
     "protocol-2.85.0": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.207.0",
     "tailwindcss": "^4.3.3",
+    "terser": "5",
     "typescript": "^5.9.3",
     "vite": "^7.3.6"
   },
