@@ -26,7 +26,7 @@
  * protocol meets the release's need, "Works with Kehikot 0.1.39 and later".
  */
 
-import { needsKehikotSaid, protocolSaid, worksWithDetail, worksWithSaid, type WorksWith } from './worksWith.ts'
+import { needsKehikotSaid, protocolIsWhatIsMissing, protocolMissingSaid, protocolSaid, worksWithDetail, worksWithSaid, type WorksWith } from './worksWith.ts'
 
 export type Follows = 'release' | 'main' | 'ahead'
 
@@ -167,12 +167,15 @@ export function releaseInView(release: ModuleRelease): string | null {
  * Said once under the line when a newer release needs a newer app, or null:
  * "1.7.0 is out; it needs Kehikot 0.1.41 or later (you have 0.1.40)." When no
  * app has it yet: "1.7.0 is out; it needs a Kehikot newer than 0.1.40." The
- * protocol is the tooltip (`needsNewerTip`), not the sentence.
+ * protocol is the tooltip (`needsNewerTip`), not the sentence — unless the app
+ * you have is already that version or later, when the protocol is what is
+ * missing and the sentence says it (`protocolIsWhatIsMissing`).
  */
 export function needsNewerSaid(release: ModuleRelease, have: { app?: string | null; protocol?: string | null } = {}): string | null {
   if (!release.needsNewer) return null
   const version = releaseVersion(release.needsNewer.tag)
   const works = release.works && Object.hasOwn(release.works, release.needsNewer.tag) ? release.works[release.needsNewer.tag]! : null
+  if (works && protocolIsWhatIsMissing(works, have)) return `${version} is out; it ${protocolMissingSaid(works.need, have.protocol)}.`
   if (works?.kind === 'from') return `${version} is out; it needs Kehikot ${works.from} or later${have.app ? ` (you have ${have.app})` : ''}.`
   if (works?.kind === 'unreleased') return `${version} is out; it needs a Kehikot newer than ${works.newest.app}.`
   return `${version} is out; it needs a newer Kehikot.`
