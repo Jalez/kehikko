@@ -1,5 +1,6 @@
 import {
   LIMITS,
+  STALLED_EVENT,
   activityQuestionSchema,
   declaredEvent,
   inSubtree,
@@ -263,8 +264,19 @@ export const isAskable = (entry: Entry): boolean =>
 export const threadOf = (entry: Pick<Entry, 'module' | 'session' | 'origin'>): string | null =>
   entry.session && !isHostEntry(entry) ? `${entry.module}\u0000${entry.session}` : null
 
-/** Whether an entry needs the person: live, `attention`, and not a question already answered from the Inbox. */
-export const needsPerson = (entry: Entry): boolean => isLive(entry) && entry.state === 'attention' && !isAnswered(entry)
+/** A stall is status for the parent. Keep the agent's original turn and older watcher records intact.
+ * A place, label or absence of choices never decides who must answer a permission prompt. */
+export function statusOnly(entry: Entry): boolean {
+  if (entry.state !== 'attention' || entry.question) return false
+  return isHostEntry(entry)
+    ? entry.module === 'kehikko.orchestrator' && /^run:[1-9]\d*:stalled$/.test(entry.id)
+    : !!entry.session && entry.named?.id === STALLED_EVENT
+}
+
+export const personalEntry = (entry: Entry): Entry => statusOnly(entry) ? { ...entry, state: 'working' } : entry
+
+export const needsPerson = (entry: Entry): boolean =>
+  isLive(entry) && entry.state === 'attention' && !isAnswered(entry) && !statusOnly(entry)
 
 /**
  * What needs the person, one per conversation: of the entries of one `threadOf`, the first in `order`
@@ -779,8 +791,8 @@ export function sections(entries: readonly Entry[], now?: number): Sections {
   const open = entries.filter((one) => isOpen(one) && !isDismissed(one))
   const old = (one: Entry): boolean => now !== undefined && finishedLongAgo(one, now)
   return {
-    needs: open.filter((one) => one.state === 'attention' && !isAnswered(one)).sort(byPressing),
-    working: open.filter((one) => one.state === 'working' || (one.state === 'attention' && isAnswered(one))).sort(byPressing),
+    needs: open.filter(needsPerson).sort(byPressing),
+    working: open.filter((one) => one.state === 'working' || (one.state === 'attention' && !needsPerson(one))).sort(byPressing),
     finished: open.filter((one) => one.state === 'done' && !isSeen(one) && !old(one)).sort(newestFirst),
     seen: open.filter((one) => isSeen(one) || old(one)).sort(newestFirst),
   }

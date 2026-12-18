@@ -2,6 +2,8 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { applyList, needing, personalEntry, sections, statusOnly, type Entry } from '../../src/shared/inbox.ts'
+import { retiredItem, RETIRED_INBOX_MODULE } from '../../server/modules/retired.ts'
 import { Agent, type InboxItem } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
 
@@ -24,6 +26,39 @@ const ALPHA_SAYS = [
 ]
 
 const recordSteps = defineSteps<Kehikot>((define) => {
+  const previous = new WeakMap<Kehikot, Entry[]>()
+  define('the Inbox still holds a stalled run and a retired module offer', (w) => {
+    const options = { now: 1000, host: true }
+    previous.set(w, [
+      ...applyList([], 'kehikko.orchestrator', 'Parent', [{ id: 'run:128:stalled', state: 'attention', label: 'No progress' }], options).puts,
+      ...applyList([], RETIRED_INBOX_MODULE, 'Modules', [retiredItem(['Alpha'])], options).puts,
+    ])
+  })
+  define('only uninstalling needs me and the stalled run stays visible as status', (w) => {
+    const entries = previous.get(w)!
+    expect(needing(entries).map((one) => one.id)).toEqual(['retired-installed'])
+    expect(sections(entries).working.map((one) => one.id)).toEqual(['run:128:stalled'])
+    expect(entries.map(statusOnly)).toEqual([true, false])
+    expect(entries.map(personalEntry).map((one) => one.state)).toEqual(['working', 'attention'])
+    expect(entries[0]!.state).toBe('attention')
+    expect(entries[0]!.dismissed).toBeNull()
+  })
+  define('Alpha reports a stopped conversation and another waiting for permission', async (w) => {
+    const events = [{ id: 'stalled', says: 'Stopped without finishing', state: 'attention' }]
+    await w.host.addModule(ALPHA, 'Alpha', { STANDIN_EVENTS: JSON.stringify(events) })
+    expect(await w.person.modules()).toContain(ALPHA)
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [
+      { id: 'quiet', state: 'attention', session: 'first', label: 'No progress', event: 'stalled' },
+      { id: 'prompt', state: 'attention', session: 'second', label: 'Allow Bash?' },
+    ])
+  })
+  define('only the permission prompt needs me and both records remain open', async (w) => {
+    const read = await w.agent.must('read_inbox', { project: w.host.project, scope: 'everywhere' })
+    expect(needingBlock(read)).toContain('Allow Bash?')
+    expect(needingBlock(read)).not.toContain('No progress')
+    expect(read).toContain('No progress')
+    for (const label of ['No progress', 'Allow Bash?']) expect((await w.person.inbox().item(label)).dismissed).toBeNull()
+  })
   define('the module Alpha told the Inbox "Pick a colour" (needs me) and "Tests pass" (done)', async (w) => {
     await w.host.addModule('kehikot.alpha', 'Alpha')
     await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', ALPHA_SAYS)

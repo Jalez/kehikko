@@ -84,3 +84,13 @@ Feature: The Inbox remembers what I did with it
     Given Alpha asks for my decision with Approve and Deny
     When Alpha replaces the question before my press
     Then the new question remains unanswered and Alpha gets no approval
+
+  @UC-INBOX-1
+  Scenario: A stopped conversation stays visible while only a permission prompt needs me
+    Given Alpha reports a stopped conversation and another waiting for permission
+    Then only the permission prompt needs me and both records remain open
+
+  @UC-INBOX-1
+  Scenario: A parent’s stalled run leaves the uninstall decision first
+    Given the Inbox still holds a stalled run and a retired module offer
+    Then only uninstalling needs me and the stalled run stays visible as status

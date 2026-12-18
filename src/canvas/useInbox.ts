@@ -14,6 +14,8 @@ import {
   isOpen,
   isOffer,
   isSeen,
+  personalEntry,
+  statusOnly,
   rowKey,
   unreportedAfter,
   withNameless,
@@ -186,10 +188,7 @@ export const HEARD_EVERY_MS = 60_000
  *
  * ## Every project, not only the open one
  *
- * Switching project used to silence the others: their wake-ups were dropped
- * and only the open project's record was read. Now every project's record is
- * held (`others`), read again whenever the server says it changed, and what
- * enters attention or done there is news like any other.
+ * Each project’s record is read again when it changes. Status updates stay quiet everywhere.
  *
  * A module whose things span projects (an agent session keeps running after
  * the person switches project) tags each item with its project's folder
@@ -287,7 +286,7 @@ export function useInbox(options: {
   const open = useMemo<readonly Entry[]>(() => (project === null ? NONE : (snaps[project]?.open ?? NONE)), [project, snaps])
   /* What the person is shown: the record without the muted modules, and what identifies nothing in one row a module. */
   const openFolder = folderName(projects.find((one) => one.id === project)?.path)
-  const shown = useMemo(() => foldNameless(unmuted(open, muted), openFolder), [open, muted, openFolder])
+  const shown = useMemo(() => foldNameless(unmuted(open, muted).map(personalEntry), openFolder), [open, muted, openFolder])
   const openRef = useRef(shown)
   openRef.current = shown
   const rev = project === null ? 0 : (snaps[project]?.rev ?? 0)
@@ -321,7 +320,7 @@ export function useInbox(options: {
       held.current.add(said)
       if (told.current.has(said)) return false
       told.current.add(said)
-      return true
+      return !statusOnly(entry)
     })
     /* Several that identify nothing are one thing told, as they are one row. */
     for (const entry of foldNameless(fresh, folderName(projectsRef.current.find((one) => one.id === id)?.path))) {
@@ -665,7 +664,7 @@ export function useInbox(options: {
     () =>
       projects
         .filter((one) => one.id !== project)
-        .map((one) => ({ project: one, rev: snaps[one.id]?.rev ?? 0, entries: foldNameless(unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive), folderName(one.path)) }))
+        .map((one) => ({ project: one, rev: snaps[one.id]?.rev ?? 0, entries: foldNameless(unmuted(snaps[one.id]?.open ?? NONE, muted).filter(isLive).map(personalEntry), folderName(one.path)) }))
         .filter((one) => one.entries.length > 0),
     [projects, project, snaps, muted],
   )
