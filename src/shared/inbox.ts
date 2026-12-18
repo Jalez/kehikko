@@ -120,7 +120,7 @@ export interface EntryEvent {
 export interface EntryQuestion {
   text: string
   choices: string[]
-  /** Since protocol 2.120.0 a module's question names only its own session here, or none; nothing is sent to it. */
+  /** Legacy text-only questions may lack a destination. */
   to?: { module: string; session: string }
   replyTo?: number
 }
@@ -252,13 +252,9 @@ export const freshness = (entries: readonly Pick<Entry, 'module' | 'id' | 'heard
 
 /** Whether the person answered the question the entry asks now (not one it asked in an earlier state). */
 export const isAnswered = (entry: Pick<Entry, 'answered' | 'entered'>): boolean => entry.answered?.entered === entry.entered
-/**
- * Whether the entry's question can be answered from the Inbox now: open, needing the person, asked, not
- * answered — and one of the HOST's own questions (protocol 2.120.0: a module's is answered in its
- * conversation; `isHostQuestion` in `hostIds.ts` is the rule for which act answers it).
- */
+/** An open question with a destination or an action of the host’s own. */
 export const isAskable = (entry: Entry): boolean =>
-  isOpen(entry) && entry.state === 'attention' && entry.question !== undefined && !isAnswered(entry) && isHostEntry(entry)
+  isOpen(entry) && entry.state === 'attention' && entry.question !== undefined && !isAnswered(entry) && (isHostEntry(entry) || (entry.question.to !== undefined && !isDismissed(entry)))
 
 /**
  * The conversation an entry is of, as one key — its module and its own session — or null for one that
@@ -304,18 +300,7 @@ export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, mod
   const read = activityQuestionSchema.safeParse(item.question)
   if (!read.success) return undefined
   const { text, choices, to, replyTo } = read.data
-  /*
-   * Protocol 2.120.0: a module's question is text, answered in its conversation. Its choices, its
-   * `replyTo` and a `to` naming anybody's but its own session are dropped (a relay's too: `relays` no
-   * longer redirects anything); the text is kept. Only the host's own keep what they said.
-   */
-  if (!host) {
-    void relays
-    /* One addressed to the host's ids is nobody's to keep, as it always was. */
-    if (isReservedId(to.module)) return undefined
-    const own = to.module === module
-    return { text, choices: [], ...(own ? { to: { module, session: to.session } } : {}) }
-  }
+  if (!host && (isReservedId(to.module) || (to.module !== module && !relays))) return undefined
   return {
     text,
     choices: choices ? [...choices] : [],
@@ -405,9 +390,17 @@ function ownSession(item: ActivityItem, module: string, host: boolean): string |
 
 const withSession = (session: string | undefined): { session?: string } => (session ? { session } : {})
 
-/** An answer stays with the question it answered, by its words: one held before 2.120.0 with choices is the same question held now without them. */
-function keptAnswer(was: Entry | undefined, question: EntryQuestion | undefined): EntryAnswer | undefined {
-  return was?.answered && question !== undefined && was.question?.text === question.text ? was.answered : undefined
+// A replacement question needs a fresh press even when its reporter reuses the timestamp.
+function questionState(was: Entry | undefined, item: ActivityItem, question: EntryQuestion | undefined, now: number, host = false) {
+  const same = was && was.state === item.state
+  if (was && !host && question && !sameQuestion(was.question, question)) {
+    return { entered: Math.max(now, was.entered + 1), answered: undefined }
+  }
+  const entered = item.since ?? (same ? was.entered : now)
+  return {
+    entered: same && question && !host ? Math.max(entered, was.entered) : entered,
+    answered: question && was?.question?.text === question.text ? was.answered : undefined,
+  }
 }
 
 /** Whose an entry is as it is written now: a row of the host's that somebody else writes is no longer the host's, and the other way. */
@@ -459,13 +452,12 @@ export function applyList(
     const item: ActivityItem = lost ? withoutPlace(listedItem) : listedItem
     listed.add(item.id)
     const was = byId.get(item.id)
-    const entered = item.since ?? (was && was.state === item.state ? was.entered : now)
     const event = declaredEvent(options.events, item)
     const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
+    const { entered, answered } = questionState(was, item, question, now, options.host)
     const session = ownSession(item, module, options.host ?? false)
     const origin = writtenBy(was, options.host)
     /* An answer stays with the question it answered: a new question is asked afresh. */
-    const answered = keptAnswer(was, question)
     const next: Entry = {
       module,
       name,

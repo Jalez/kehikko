@@ -375,6 +375,8 @@ do — `"title"` is also the key on every step in these files.
 
 ## One inbox
 
+[Answering questions and moving retired containers](inbox-replies.md)
+
 A module says what it needs, is doing, or has finished with `activity.set`, and
 the host keeps ONE record of it: the Inbox (`src/shared/inbox.ts`, kept by
 `server/inbox/inbox.ts` in the host's machine database, per project, not in the

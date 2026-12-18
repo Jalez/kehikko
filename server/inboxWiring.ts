@@ -38,6 +38,7 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   wakes: Wakes
   trackers: Trackers
   trackerNotices: TrackerNotices
+  notifyRecipient(project: number, to: { module: string; session: string }): void
   agentMessages: AgentMessages
   versionRuns: Pick<ReturnType<typeof versionRunsFor>, 'all'>
   treeOffer: ReturnType<typeof treeOfferDesk>
@@ -139,7 +140,7 @@ export function inboxWiring(deps: InboxWiringDeps) {
     relays: (module) => declared(module, 'messages:as-person'),
     /* The person's answer from the Inbox goes to the session as their message (protocol 2.55.0). */
     messages: agentMessages,
-    messagesChanged: (project) => wakes.messagesChanged(project),
+    messagesChanged: (project, to) => { wakes.messagesChanged(project); deps.notifyRecipient(project, to) },
     changed: (project, rev) => wakes.inboxChanged(project, rev),
     reported: (module, items) => deps.reported?.(module, items),
     /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
