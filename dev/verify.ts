@@ -69,7 +69,7 @@ const STEPS: Step[] = [
   { name: 'door-list', command: ['bun', 'dev/check-door-list.ts'], failed: 'If the door changed on purpose: bun dev/check-door-list.ts --write, and commit the fixture.' },
   { name: 'official', command: ['bun', 'dev/check-official.ts'] },
   { name: 'icons', command: ['bun', 'dev/check-icons.tsx'] },
-  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md did not match the feature files. If it was written above, commit that.' },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md and docs/behaviour/ did not match the feature files. If they were written above, commit them.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'for-agents', command: ['bun', 'dev/check-for-agents.ts'] },

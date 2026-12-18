@@ -91,9 +91,9 @@ export interface AdoptionDeps {
   originOf(module: string): Promise<string | null>
   /**
    * The kehikko a key names; with none, the kehikko of `space` (by its path of ids; none: the root space, the project),
-   * else the project's own first one (`kehikkoOf`).
+   * else `prefer` (the kehikko the adopter is on), else the project's own first one (`kehikkoOf`).
    */
-  kehikkoAt?(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
+  kehikkoAt?(project: number, key: string | null, space?: readonly string[], prefer?: string | null): { id: number; key: string; name: string } | null
   /** An epic named one of the project's refs, or stopped: notices again, pages told. */
   changed(project: number): void
   fetch?: typeof fetch
@@ -332,9 +332,9 @@ export class Adoption {
     return scan
   }
 
-  /** The kehikko an item is adopted on: the one named, else the space's (none: the root space's), else the project's first. */
-  #at(project: number, kehikko: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null {
-    return this.deps.kehikkoAt?.(project, kehikko, space) ?? null
+  /** The kehikko an item is adopted on: the one named, else the space's (none: the root space's), else `prefer`, else the project's first. */
+  #at(project: number, kehikko: string | null, space?: readonly string[], prefer?: string | null): { id: number; key: string; name: string } | null {
+    return this.deps.kehikkoAt?.(project, kehikko, space, prefer) ?? null
   }
 
   #suggest(root: string, seen: Seen, epics: readonly EpicForAdoption[]): Suggestion | null {
@@ -388,7 +388,8 @@ export class Adoption {
     /* One space has one kehikko: the conversations brought are placed on the kehikko of the space they go to. */
     const placedIn = into ?? (parts.length === 1 ? [epic, parts[0]!] : [epic])
     /* A conversation's place says its space by position, with the path kept (`conversationPlaceAt`'s rule): never the holding key. */
-    const at = this.#at(project, null, placedIn)?.key ?? kehikko
+    /* The space's own kehikko; with none remembered up to the root, the one the adopter is on (`kehikko`), never the project's first ahead of it. */
+    const at = this.#at(project, null, placedIn, kehikko)?.key ?? kehikko
     const to: ConversationPlace = into ? { ...epicPartsOf(into), kehikko: at, ...(into.length > 1 || !positional(tree, into) ? { space: into } : {}) } : { epic, parts: [...parts], kehikko: at }
     const { found } = await this.#candidates(root, seen, this.#limit('findMs') + 500)
     const brought: Brought[] = []
@@ -516,8 +517,10 @@ export class Adoption {
 /**
  * The kehikko work in `project` is done on: the one named, when it is that project's; with none named, the
  * kehikko of `space` (one space has one kehikko: `kehikkoOfSpace` in `src/shared/spaceKehikot.ts`, by its key;
- * '' is the root space, the project), else the project's own first one, in the person's order. Never a
- * kehikko of another project: its key means nothing there.
+ * '' is the root space, the project); when no space up to the root remembers one, the one `shown` names — the
+ * kehikko the person's page has open, or the one the asker is on — when it names exactly one of this project's
+ * (the page stays where it is, so that is the kehikko the space shows); else the project's own first one, in the
+ * person's order. Never a kehikko of another project: its key means nothing there.
  */
 export function kehikkoOf(
   canvases: readonly { id: number; key: string | null; name: string; project: number | null }[],
@@ -525,10 +528,12 @@ export function kehikkoOf(
   key: string | null,
   space = '',
   memory: SpaceKehikot = NO_SPACES,
+  shown: readonly string[] = [],
 ): { id: number; key: string; name: string } | null {
   const own = canvases.filter((one) => one.project === project)
   const keyed = own.map((one) => ({ ...one, key: one.key ?? undefined }))
-  const found = key === null ? (kehikkoOfSpace(memory, project, space, keyed) ?? keyed[0]) : keyed.find((one) => one.key === key)
+  const showing = keyed.filter((one) => one.key !== undefined && shown.includes(one.key))
+  const found = key === null ? (kehikkoOfSpace(memory, project, space, keyed) ?? (showing.length === 1 ? showing[0] : undefined) ?? keyed[0]) : keyed.find((one) => one.key === key)
   return found?.key ? { id: found.id, key: found.key, name: found.name } : null
 }
 
