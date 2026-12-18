@@ -290,6 +290,7 @@ export interface InboxItem {
   priority?: string
   place?: { space?: string[] }
   entered?: number
+  closed?: number | null
   answered?: { entered: number }
   named?: { id: string }
 }
@@ -328,6 +329,15 @@ export class Inbox {
     const found = (await this.items()).find((one) => one.label === label)
     if (!found) throw new Error(`the Inbox has no "${label}"`)
     return found
+  }
+
+  /** A press on one of the choices of a question of Kehikot's own, on the line as drawn: its words back, or why not. */
+  async press(module: string, id: string, choice: number, entered: number): Promise<{ ok: boolean; said?: string; why?: string }> {
+    const project = await this.person.project()
+    const done = await body(
+      await this.host.fetch('/host/inbox/answer', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, item: id, choice, entered, pressed: true }) }),
+    )
+    return done as { ok: boolean; said?: string; why?: string }
   }
 
   /** The person looked at a finished item. */
