@@ -18,7 +18,7 @@ const TABLE = /^export const (\w+) = \{\n(?:  .*\n)*?\} as const satisfies Route
  * Every path only this host's page may write to. A path added here is a route the page alone presses; a path taken
  * off is a write that agents and programs could then make. Neither happens without this list changing with it.
  */
-export const PAGE_ONLY_PATHS = [
+const PAGE_ONLY_PATHS = [
   '/host/agent-reload', '/host/agent-restart', '/host/agent-restarts/seen', '/host/arranging', '/host/base-branch', '/host/connect/apps', '/host/connect/routes',
   '/host/connections', '/host/development', '/host/frame-code', '/host/headers', '/host/inbox/act', '/host/inbox/adopt-many', '/host/inbox/afters',
   '/host/inbox/answer', '/host/inbox/batch/undo', '/host/inbox/clearing/undo', '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report',
