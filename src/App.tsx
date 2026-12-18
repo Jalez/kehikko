@@ -1326,8 +1326,7 @@ export function App() {
           /* Deleted spaces: Restore and Delete permanently (`spaceLifecycle.ts`). */
           deleting: spaceLifeDoor,
           /* The kehikko each space uses, beside its row (`shared/spaceKehikot.ts`), read as the list draws. */
-          kehikkoOf: kehikkoNamesIn(projectId, canvases),
-          kehikkoHere: pinKehikot(canvases, open).kehikkoHere,
+          kehikkoOf: kehikkoNamesIn(projectId, canvases, open),
           /* What a new space's kehikko may be chosen from: the project's kehikot. */
           kehikot: kehikkoChoices(here),
         }}

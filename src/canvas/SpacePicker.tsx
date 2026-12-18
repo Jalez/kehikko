@@ -111,27 +111,16 @@ export interface SpacePickerProps {
   deleting?: SpaceLifeDoor | null
   /**
    * The kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''): its own, drawn in its own
-   * border beside its row (`KehikkoMark.tsx`). Null for a space with none. Absent: nothing is said.
+   * border beside its row, and marked again when it is the one on screen (`KehikkoMark.tsx`). Null for a space with
+   * none. Absent: nothing is said.
    */
-  kehikkoOf?: ((space: string) => SpaceKehikko | null) | null
-  /** The key of the kehikko on screen now: its mark beside a row says so. Absent or null: none is marked. */
-  kehikkoHere?: string | null
+  kehikkoOf?: ((space: string) => RowKehikko | null) | null
   /** The project's kehikot, for a new space's kehikko: use one, or a new one made from one. Absent: the parent's. */
   kehikot?: readonly { key: string; name: string }[]
 }
 
 export { newSpaceKehikkoOf } from './NewSpaceForm.tsx'
 
-/** A kehikko a space uses, by its key and name. */
-export interface SpaceKehikko {
-  key: string
-  name: string
-}
-
-/** A space's own kehikko as its row marks it: bordered, and marked again when it is the one on screen. */
-export function ownKehikko(kehikko: SpaceKehikko | null, here: string | null): RowKehikko | null {
-  return kehikko ? { name: kehikko.name, own: true, current: here !== null && kehikko.key === here } : null
-}
 
 const NO_KEHIKOT: readonly { key: string; name: string }[] = []
 const NO_ACTIVITY: readonly SpaceActivity[] = []
@@ -178,7 +167,6 @@ export function SpacePicker({
   finishing = null,
   deleting: lifeDoor = null,
   kehikkoOf = null,
-  kehikkoHere = null,
   kehikot = NO_KEHIKOT,
 }: SpacePickerProps) {
   const projectId = project?.id ?? null
@@ -470,7 +458,7 @@ export function SpacePicker({
         now={now}
         bucket={headed.get(index)}
         describedBy={describedBy(headingIds.get(index), checkoutRows, row.ids)}
-        kehikko={ownKehikko(kehikkoOf?.(key) ?? null, kehikkoHere)}
+        kehikko={kehikkoOf?.(key) ?? null}
         checkouts={checkoutRows}
         actions={actionsOf(row, head)}
         editor={doing === 'rename' ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}

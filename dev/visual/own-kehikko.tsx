@@ -89,8 +89,7 @@ createRoot(document.getElementById('root')!).render(
           onEdit={null}
           defaultOpen
           activity={[]}
-          kehikkoOf={(key) => KEHIKOT[key] ?? null}
-          kehikkoHere="web"
+          kehikkoOf={(key) => (KEHIKOT[key] ? { name: KEHIKOT[key].name, own: true, current: KEHIKOT[key].key === 'web' } : null)}
         />
       )}
     </TooltipProvider>

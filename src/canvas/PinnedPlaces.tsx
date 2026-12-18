@@ -5,7 +5,7 @@ import type { SpaceNode } from 'kehikot-module-protocol'
 import { Button } from '@/components/ui/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
 import { endsGesture } from '@/host/gestures.ts'
-import { loadVisits, useVisits } from '@/host/pickerStore.ts'
+import { useVisits } from '@/host/pickerStore.ts'
 import { spaceLives, type SpaceActivity, type SpaceLife } from '@/host/spaceRecency.ts'
 import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS, spaceOf, type PinnedPlace } from '@/shared/pinnedPlaces.ts'
 import { keyOf, type LevelRow } from '@/shared/spaces.ts'
@@ -187,13 +187,8 @@ export interface PinnedSpaces {
 /** How each space of the open project is (`spaceLives`, as the space picker reads it), read while the menu is open. */
 function usePinLives(spaces: PinnedSpaces | null): { project: number; of: Map<string, SpaceLife>; now: number } | null {
   const visits = useVisits()
-  const [now, setNow] = useState(Date.now)
-  const shown = spaces !== null
-  useEffect(() => {
-    if (!shown) return
-    setNow(Date.now())
-    void loadVisits()
-  }, [shown])
+  /* The clock is read again each time the menu opens; the visits are the space picker's own. */
+  const now = useMemo(() => Date.now(), [spaces !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const tree = spaces?.tree
   const project = spaces?.project ?? null
   const activity = spaces?.activity
