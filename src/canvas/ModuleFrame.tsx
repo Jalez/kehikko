@@ -1,4 +1,4 @@
-import { nativeFrame } from '@/host/nativeLayer.ts'
+import { nativeOnDemand } from '@/host/nativeOnDemand.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } from 'kehikot-module-protocol'
@@ -252,7 +252,7 @@ export function ModuleFrame({
     const frame = frameRef.current
     if (!frame) return
 
-    const native = nativeFrame(frame)
+    const native = nativeOnDemand(frame)
     const conversation = new Conversation(
       frame,
       framed.id,

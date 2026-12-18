@@ -96,7 +96,3 @@ function navigate(endpoint: string, url: string): Promise<void> {
     }
   })
 }
-
-export function answerOptional(method: string, params: unknown, fallback: unknown, native?: ReturnType<typeof nativeViews> | null) {
-  return native && method.startsWith('view.native.') ? native.request(method, params) : fallback
-}

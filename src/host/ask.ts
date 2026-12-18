@@ -20,7 +20,7 @@ import {
   type ShowAsk,
 } from 'kehikot-module-protocol'
 import { instanceSlot, instanceSpaceForWrite } from '@/shared/instances.ts'
-import { answerOptional, type nativeViews } from './nativeViews.ts'
+import { answerOptional, type nativeOnDemand } from './nativeOnDemand.ts'
 import { refusedInTheView } from './refusedInTheView.ts'
 import type { Emitted } from './events.ts'
 
@@ -463,7 +463,7 @@ export function makeAsk(
    * the canvas does with a call, not a framed module.
    */
   may: ((capability: string) => boolean) | null = null,
-  native?: ReturnType<typeof nativeViews>,
+  native?: ReturnType<typeof nativeOnDemand>,
 ): Ask {
   return async (method, rawParams, how) => {
     if (viewMethods.has(method)) {
