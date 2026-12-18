@@ -22,6 +22,7 @@ export const ID = 'kehikot.sample'
 
 /** A module without sessions, on the kehikko I have open, and its update found by a check. */
 export class OnScreen implements World {
+  readonly progress: Array<{ start: number | null; waiting: number | null; measured: number | null }> = []
   now = Date.parse('2026-12-17T12:00:00Z')
   /** What its page says a reload would lose; null when it does not say. */
   unsaved: boolean | null = null

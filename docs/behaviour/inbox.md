@@ -91,4 +91,24 @@ Feature: The Inbox remembers what I did with it
     Given Alpha asks for my decision with Approve and Deny
     When Alpha replaces the question before my press
     Then the new question remains unanswered and Alpha gets no approval
+
+  @UC-INBOX-1
+  Scenario: A stopped conversation stays visible while only a permission prompt needs me
+    Given Alpha reports a stopped conversation and another waiting for permission
+    Then only the permission prompt needs me and both records remain open
+
+  @UC-INBOX-1
+  Scenario: A parent’s stalled run leaves the uninstall decision first
+    Given the Inbox still holds a stalled run and a retired module offer
+    Then only uninstalling needs me and the stalled run stays visible as status
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: A question and a report to the parent stay in its messages
+    Given Alpha receives a question and a report addressed to its conversation
+    Then Alpha reads both and neither needs me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Write to a verified conversation in the right project
+    Given the same conversation name is listed in two projects but known in only one
+    Then only the verified project offers Write to and the relayed question still needs me
 ```

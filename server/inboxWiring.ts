@@ -16,6 +16,7 @@ import { inboxDesk } from './inbox/inboxRoutes.ts'
 import { ModuleQuiet } from './inbox/moduleQuiet.ts'
 import type { TrackerNotices } from './inbox/trackerNotices.ts'
 import { TREE_INBOX_MODULE, type treeOfferDesk } from './inbox/treeOffer.ts'
+import { knownIn } from './messages/addresses.ts'
 import type { AgentMessages } from './messages/agentMessages.ts'
 import type { AgentRestarts } from './modules/agentRestarts.ts'
 import { UNINSTALLS_MODULE, type AgentUninstalls } from './modules/agentUninstalls.ts'
@@ -127,6 +128,7 @@ export function inboxWiring(deps: InboxWiringDeps) {
   const answers = hostAnswers(deps, (...asked) => clearing.answer(...asked), (...asked) => recoveryInbox.answer(...asked))
   const inboxRoutes = inboxDesk({
     inbox,
+    known: (project) => knownIn(db, projectById(db, project)?.uid ?? null),
     pathOf: (project) => projectById(db, project)?.path,
     /* What an entry's module and place are checked against: what is installed (as of the last
        sweep; nothing before one), the project's kehikot, its epics and its tree of spaces. */

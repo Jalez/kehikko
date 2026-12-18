@@ -2,6 +2,10 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { addressItem, writeTargets } from '../../server/inbox/writeTo.ts'
+import { readOf } from '../../src/host/inboxDoor.ts'
+import { applyList, needing, personalEntry, sections, statusOnly, type Entry } from '../../src/shared/inbox.ts'
+import { retiredItem, RETIRED_INBOX_MODULE } from '../../server/modules/retired.ts'
 import { Agent, type InboxItem } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
 
@@ -23,7 +27,94 @@ const ALPHA_SAYS = [
   { id: 'tests', state: 'done' as const, label: 'Tests pass' },
 ]
 
+const conversationSteps = defineSteps<Kehikot>((define) => {
+  const previous = new WeakMap<Kehikot, Entry[]>()
+  define('the Inbox still holds a stalled run and a retired module offer', (w) => {
+    const options = { now: 1000, host: true }
+    previous.set(w, [
+      ...applyList([], 'kehikko.orchestrator', 'Parent', [{ id: 'run:128:stalled', state: 'attention', label: 'No progress' }], options).puts,
+      ...applyList([], RETIRED_INBOX_MODULE, 'Modules', [retiredItem(['Alpha'])], options).puts,
+    ])
+  })
+  define('only uninstalling needs me and the stalled run stays visible as status', (w) => {
+    const entries = previous.get(w)!
+    expect(needing(entries).map((one) => one.id)).toEqual(['retired-installed'])
+    expect(sections(entries).working.map((one) => one.id)).toEqual(['run:128:stalled'])
+    expect(entries.map(statusOnly)).toEqual([true, false])
+    expect(entries.map(personalEntry).map((one) => one.state)).toEqual(['working', 'attention'])
+    expect(entries[0]!.state).toBe('attention')
+    expect(entries[0]!.dismissed).toBeNull()
+  })
+  define('Alpha receives a question and a report addressed to its conversation', async (w) => {
+    await w.host.addModule(ALPHA, 'Alpha')
+    await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
+    await new Agent(w.host, KEY).must('read_messages', { unread: true })
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+    const to = { session: { module: ALPHA, session: CONVERSATION } }
+    await w.agent.must('send_message', { to, kind: 'question', body: 'Which test suite?' })
+    await w.agent.must('send_message', { to, kind: 'report', body: 'Parser passed.' })
+  })
+  define('Alpha reads both and neither needs me', async (w) => {
+    const read = await new Agent(w.host, KEY).must('read_messages', { unread: true })
+    expect(read).toContain('Which test suite?')
+    expect(read).toContain('Parser passed.')
+    expect((await w.person.inbox().items()).filter(needsMe)).toHaveLength(0)
+  })
+  define('the same conversation name is listed in two projects but known in only one', (w) => {
+    const to = { module: ALPHA, session: CONVERSATION }
+    const question = { text: NAME_QUESTION, to }
+    previous.set(w, [
+      ...applyList([], ALPHA, 'Alpha', [
+        { id: 'progress', state: 'working', label: 'Parsing', session: CONVERSATION },
+        { id: 'different', state: 'attention', label: 'Conflict', session: 'other', question },
+        { id: CONVERSATION, state: 'working', label: 'No address' },
+      ], { now: 1000 }).puts,
+      ...applyList([], 'example.mail', 'Mail', [
+        { id: 'asked', state: 'attention', label: NAME_QUESTION, question },
+      ], { now: 1000, relays: true }).puts,
+    ])
+  })
+  define('only the verified project offers Write to and the relayed question still needs me', (w) => {
+    const entries = previous.get(w)!
+    const to = { module: ALPHA, session: CONVERSATION }
+    const here = writeTargets([])
+    const there = writeTargets([to])
+    const remote = entries.map((entry) => addressItem(entry, there, () => true))
+    expect(addressItem(entries[3]!, there).writeTo).toBeUndefined()
+    expect(needing(remote)).toContain(remote[3]!)
+    const read = readOf({
+      entries: () => entries.map((entry) => addressItem(entry, here, () => true)),
+      elsewhere: () => [{ project: { id: 2, name: 'Other' }, entries: remote }],
+      names: () => ({ epic: () => null, part: () => null, kehikko: () => null }),
+      at: () => ({ space: [] }), projectName: () => 'Here', next: () => null,
+      rev: () => 1, muted: () => [], earlier: () => 0, hasProject: () => true,
+      log: async () => null, act() {}, open() {}, use() {},
+      answer: async () => ({ ok: true }), say: async () => ({ ok: true }),
+    })
+    expect(JSON.stringify(read.items)).not.toContain('writeTo')
+    const rows = read.elsewhere[0]!.items
+    expect(rows.filter((item) => 'writeTo' in item && item.writeTo).map((item) => item.id)).toEqual(['progress', 'asked'])
+    expect(rows[3]?.asks?.answerHere).toBe(true)
+  })
+})
+
 const recordSteps = defineSteps<Kehikot>((define) => {
+  define('Alpha reports a stopped conversation and another waiting for permission', async (w) => {
+    const events = [{ id: 'stalled', says: 'Stopped without finishing', state: 'attention' }]
+    await w.host.addModule(ALPHA, 'Alpha', { STANDIN_EVENTS: JSON.stringify(events) })
+    expect(await w.person.modules()).toContain(ALPHA)
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [
+      { id: 'quiet', state: 'attention', session: 'first', label: 'No progress', event: 'stalled' },
+      { id: 'prompt', state: 'attention', session: 'second', label: 'Allow Bash?' },
+    ])
+  })
+  define('only the permission prompt needs me and both records remain open', async (w) => {
+    const read = await w.agent.must('read_inbox', { project: w.host.project, scope: 'everywhere' })
+    expect(needingBlock(read)).toContain('Allow Bash?')
+    expect(needingBlock(read)).not.toContain('No progress')
+    expect(read).toContain('No progress')
+    for (const label of ['No progress', 'Allow Bash?']) expect((await w.person.inbox().item(label)).dismissed).toBeNull()
+  })
   define('the module Alpha told the Inbox "Pick a colour" (needs me) and "Tests pass" (done)', async (w) => {
     await w.host.addModule('kehikot.alpha', 'Alpha')
     await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', ALPHA_SAYS)
@@ -100,7 +191,11 @@ const replySteps = defineSteps<Kehikot>((define) => {
     expect((await box.press(item.module, item.id, 0, item.entered!)).ok).toBe(false)
   })
   define('I write {string} to Alpha from the Inbox', async (w, words) => {
-    const params = { to: { module: ALPHA, session: CONVERSATION }, body: words }
+    await new Agent(w.host, KEY).must('read_messages', { unread: true })
+    const to = (await w.person.inbox().item(NAME_QUESTION)).writeTo
+    expect(to).toEqual({ module: ALPHA, session: CONVERSATION })
+    const params = { to, body: words }
+    expect(await w.person.inbox().sendWords('say', { ...params, to: { module: ALPHA, session: 'unknown' } })).toBe(false)
     expect(await w.person.inbox().sendWords('say', params, false)).toBe(false)
     expect(await w.person.inbox().sendWords('say', params)).toBe(true)
   })
@@ -165,4 +260,4 @@ const resolutionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...recordSteps, ...replySteps, ...resolutionSteps]
+export const inboxSteps = [...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps]

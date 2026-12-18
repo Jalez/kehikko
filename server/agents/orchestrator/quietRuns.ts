@@ -15,7 +15,7 @@ import type { ParentStore } from './store.ts'
  * token (each tool call that has something to hand over, each prompt, each door call, each message read), no change of
  * its own Inbox entry's state — for `RUN_QUIET_MS` is stalled:
  *  - the watcher tells its parent space's conversation once (`run-stalled`, the same news as a run whose state stayed
- *    unknown) and its person once, as one Inbox item while it lasts (`RunStalls.list`);
+ *    unknown) and shows one Inbox status item while it lasts (`RunStalls.list`);
  *  - it stops counting at work, so its slot is free and a queued start may begin (`budget.ts`, the start guard);
  *  - the next thing heard of it makes it working again: the item goes, it counts again, and a later quiet is told again.
  *
@@ -115,7 +115,7 @@ export class RunStalls {
         const ids = row.space ?? row.place?.space ?? []
         out.set(row.id, {
           id: `run:${row.id}:stalled`,
-          state: 'attention',
+          state: 'working', // status alongside next up, the parent gets the wake
           label: QUIET_SAYS.label(row.title.slice(0, 80), look!.inCall).slice(0, LIMITS.ACTIVITY_LABEL),
           detail: QUIET_SAYS.detail(look!.heard!, ids.length ? named(ids) : project.name).slice(0, LIMITS.ACTIVITY_DETAIL),
           since: look!.heard! + quietMs(look!),

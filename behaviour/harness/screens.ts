@@ -300,6 +300,7 @@ export class SubSpaces {
 }
 
 export interface InboxItem {
+  writeTo?: { module: string; session: string }
   module: string
   id: string
   state: string
