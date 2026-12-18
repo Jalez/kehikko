@@ -83,6 +83,7 @@ interface Waiting {
   url: string
   last: Presence | null
   first: Promise<Presence>
+  nudge: PromiseWithResolvers<void>
 }
 
 /** How the host's wait for a module it started ended. */
@@ -113,8 +114,6 @@ export class ManifestCache {
   readonly #waiting = new Map<string, Waiting>()
   readonly #sleep: (ms: number) => Promise<void>
   readonly #reading = new Map<string, { url: string; read: Promise<Presence> }>()
-  /** What wakes each wait's sleep between two asks early (`nudge`), with the id it waits for. */
-  readonly #wakers = new Map<() => void, string>()
   /** Bumped by `forget`, so a read that was out when the module changed is not kept as fresh. */
   readonly #generation = new Map<string, number>()
 
@@ -209,7 +208,7 @@ export class ManifestCache {
     const id = this.#keyOf(registration)
     const until = this.#now() + within
     const first = this.#look(registration)
-    const mine: Waiting = { url, last: null, first }
+    const mine: Waiting = { url, last: null, first, nudge: Promise.withResolvers<void>() }
     this.#waiting.set(id, mine)
     const current = () => this.#waiting.get(id) === mine
     let wait = ASK_FIRST_MS
@@ -231,7 +230,8 @@ export class ManifestCache {
           return { up: false, presence, cancelled: false }
         }
         /* Widening, but never past the deadline: the last ask is still made at it. A nudge asks at once. */
-        await this.#napped(Math.max(0, Math.min(wait, left)), id)
+        await Promise.race([this.#sleep(Math.max(0, Math.min(wait, left))), mine.nudge.promise])
+        mine.nudge = Promise.withResolvers<void>()
         wait = nextAsk(wait)
         if (!current()) return { up: false, presence: mine.last, cancelled: true }
         asking = this.#look(registration)
@@ -248,19 +248,10 @@ export class ManifestCache {
    * up to that much later (`dev/perf/bench.mjs`).
    */
   nudge(id: string | null = null): void {
-    for (const [wake, of] of [...this.#wakers]) if (id === null || of === id) wake()
-  }
-
-  /** `#sleep`, or less when `id` (or everything) is nudged. */
-  async #napped(ms: number, id: string): Promise<void> {
-    let wake = () => {}
-    const nudged = new Promise<void>((done) => (wake = done))
-    this.#wakers.set(wake, id)
-    try {
-      await Promise.race([this.#sleep(ms), nudged])
-    } finally {
-      this.#wakers.delete(wake)
-    }
+    /* Registration can arrive while a failed manifest request is still in flight. Remember it
+       through that request so the retry never sleeps past the module starting to listen. */
+    if (id !== null) this.#waiting.get(id)?.nudge.resolve()
+    else for (const waiting of this.#waiting.values()) waiting.nudge.resolve()
   }
 
   /** Whether the host is waiting for this module to answer (`wait`). */
