@@ -565,15 +565,17 @@
   What's new and Updates fold the sentence under the headline (`src/host/noteChange.ts`).
   The `release note` check (`.github/workflows/release-note.yml`) rejects missing notes,
   headlines over six words and lines naming modules or vendors.
-- Hourly, kehikko-desktop's `auto-release.yml` on main compares host main with the
+- Four times an hour (minutes 8, 23, 38 and 53), kehikko-desktop's `auto-release.yml` on main compares host main with the
   latest app's “Built from Jalez/kehikko@…” commit. It checks intervening merged PR
   notes except `none` with the target commit's `dev/module-agnostic.ts`. If any remain
-  it tags the next release and builds that exact commit.
+  it tags the next release and builds that exact commit. A newer protocol pin alone
+  triggers a patch release.
 - Each push to host main also triggers it via `.github/workflows/start-app-release.yml`
-  with `DESKTOP_RELEASE_TOKEN` (fine-grained, kehikko-desktop only, “Actions: Read and
-  write”). Without it only the hourly schedule runs, sometimes hours late.
+  with `DESKTOP_RELEASE_TOKEN` or, as fallback, `MODULE_RELEASE_TOKEN`. Grant Actions
+  read and write on kehikko-desktop. Without either token only the schedule runs,
+  sometimes hours late.
 - A rejected line fails release and opens one kehikko-desktop issue. Edit the merged
-  PR description and close the issue. The next hourly run retries.
+  PR description and close the issue. The next run retries.
 - Keep the sole matcher and list of forbidden names (`modules.json`, unlisted modules,
   vendors) in `dev/module-agnostic.ts`. The source scan in
   `test/module-agnostic-text.test.ts` imports it.
