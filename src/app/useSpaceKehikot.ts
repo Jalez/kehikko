@@ -3,6 +3,7 @@ import { startTransition, useCallback, useEffect, useRef } from 'react'
 import type { Canvas } from '@/shared/canvases.ts'
 import { kehikkoOfSpace, placeSpaceKey, spaceKeyOf } from '@/shared/spaceKehikot.ts'
 import type { Place } from '@/shared/jump.ts'
+import { placeOf, type PinnedPlace } from '@/shared/pinnedPlaces.ts'
 import { subjectOf, withEdit, type ProjectSubject, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import { loadSpaceKehikot, rememberSpaceKehikko, spaceKehikotNow } from '@/host/spaceKehikotStore.ts'
 import { chooseOpen } from '@/host/canvasesClient.ts'
@@ -40,6 +41,14 @@ export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas
 /** A kehikko's key as a row compares it: its own, else its id. */
 export function kehikkoKeyOf(canvas: Pick<Canvas, 'id' | 'key'>): string {
   return canvas.key ?? String(canvas.id)
+}
+
+/**
+ * What the bar's kehikko marks read (`KehikkoMark.tsx`): the key of the kehikko a pin's space uses now — a pin onto it
+ * is drawn as that space's own — and the key of the kehikko on screen, marked apart from that border.
+ */
+export function pinKehikot(canvases: readonly Canvas[], open: Canvas | null): { spaceKehikko(pin: PinnedPlace): string | null; kehikkoHere: string | null } {
+  return { spaceKehikko: (pin) => kehikkoKeyForPlace(placeOf(pin.target), canvases), kehikkoHere: open ? kehikkoKeyOf(open) : null }
 }
 
 /** The same for a place a go is made to: the key of its space's kehikko, or null. */
