@@ -34,11 +34,14 @@ import { chainSteps } from './steps/chain.ts'
 import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
 import { deleteSteps } from './steps/delete.ts'
+import { developmentSteps } from './steps/development.ts'
 import { familySteps } from './steps/family.ts'
+import { feedbackSteps } from './steps/feedback.ts'
 import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
 import { noticesSteps } from './steps/notices.ts'
+import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
 import { projectsSteps } from './steps/projects.ts'
 import { recoverySteps } from './steps/recovery.ts'
@@ -100,6 +103,9 @@ const STEPS = [
   recoverySteps,
   performanceSteps,
   worktreesSteps,
+  feedbackSteps,
+  developmentSteps,
+  officialModulesSteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 
 const features = featureFiles()
