@@ -57,7 +57,8 @@ export function ContainerNotice({
           button: the host will start it when this kehikko next asks, and
           somebody who would rather not wait for that has every right to say
           so now. */}
-      {notice.offer === 'start' ? <Start module={presence.id} onStarted={onStarted} /> : null}
+      {/* While the host brings it back by itself (a failed start, a hung process), the line says when; the press is only "now". */}
+      {notice.offer === 'start' ? <Start module={presence.id} onStarted={onStarted} label={notice.again !== undefined ? 'start now' : undefined} /> : null}
       {/* A restart that did not bring it back: the reason is above, as text; this is the same press again. */}
       {notice.offer === 'retry-restart' && onRestart ? (
         <Button variant="secondary" size="sm" className="pointer-events-auto h-7 px-3 text-xs" onClick={onRestart}>

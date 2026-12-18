@@ -9,6 +9,7 @@
  * It greets the host the way a real module does (the protocol's `connect`),
  * because a page the host has not greeted is drawn hidden.
  */
+import { readFileSync, writeFileSync } from 'node:fs'
 import { MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
 import { askHost, callService, serverPassReply, settingsDoor } from 'kehikot-module-protocol/serve'
 
@@ -57,6 +58,9 @@ const starts = process.env.STANDIN_STARTS ? (JSON.parse(process.env.STANDIN_STAR
 /* `STANDIN_COVER=1`: this one's page reads its own server through the protocol's `ask` every second and says what the
    protocol says of its server's standing, the cover's own sentence when it is down (`dev/server-blip.drive.mjs`). */
 const cover = process.env.STANDIN_COVER === '1'
+/* `STANDIN_AGENT=1`: this one says it runs agent sessions (`declares.agentSessions`), so the host counts it among a
+   kehikko's agents and it can be the kehikko's primary agent (`behaviour/crown.behaviour.ts`). */
+const agentSessions = process.env.STANDIN_AGENT === '1'
 /* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
@@ -117,6 +121,7 @@ const manifest = manifestSchema.parse({
     uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
+    ...(agentSessions ? { agentSessions: { loadsSkills: false } } : {}),
     ...(jump ? { navigates: ['project', 'show'] } : {}),
   },
   health: '/healthz',
@@ -153,12 +158,38 @@ ${revealOver
  */
 const records = new Map<string, { conversation: string; epic: string | null; parts: string[]; kehikko: string | null; space?: string[] | null }>()
 
+/* Recovery scenario only. Announce the listener, then register again during the first
+   manifest response and break that response. Time the next request at the server. */
+const registerDuringRead = process.argv[6] === '--interrupt-manifest' ? process.argv[7] : undefined
+let droppedAt: number | undefined
+const register = () => {
+  if (registerDuringRead) writeFileSync(registerDuringRead, readFileSync(registerDuringRead))
+}
 Bun.serve({
   port,
   hostname: '127.0.0.1',
   fetch(request) {
     const url = new URL(request.url)
     const { pathname } = url
+    if (pathname === WELL_KNOWN && registerDuringRead) {
+      if (droppedAt === undefined) {
+        droppedAt = 0
+        return new Response(new ReadableStream({
+          async start(controller) {
+            controller.enqueue(new TextEncoder().encode('{'))
+            await Bun.sleep(70)
+            register()
+            await Bun.sleep(100)
+            droppedAt = performance.now()
+            controller.error(new Error('interrupted manifest'))
+          },
+        }))
+      }
+      if (droppedAt > 0) {
+        writeFileSync(registerDuringRead + '.elapsed', String(performance.now() - droppedAt))
+        droppedAt = 0
+      }
+    }
     if (pathname === WELL_KNOWN) return Response.json(manifest)
     const pass = serverPassReply(request.method, pathname, url.searchParams)
     if (pass) return Response.json(pass.body, { status: pass.status })
@@ -199,3 +230,5 @@ Bun.serve({
   },
 })
 console.log(`${id} answers on ${port}`)
+
+register()

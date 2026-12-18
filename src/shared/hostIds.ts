@@ -19,7 +19,8 @@
 const HOST = 'kehikko'
 
 /** The lists of the Inbox the host writes: exactly these. `Inbox` takes `'host'` for no other. */
-export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls', 'kehikko.batches', 'kehikko.connect', 'kehikko.decisions', 'kehikko.launch'] as const
+export const MOVED_QUESTIONS = 'kehikko.questions'
+export const HOST_LISTS = [MOVED_QUESTIONS, 'kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls', 'kehikko.batches', 'kehikko.connect', 'kehikko.decisions', 'kehikko.launch', 'kehikko.recovery'] as const
 const LISTS: ReadonlySet<string> = new Set(HOST_LISTS)
 export const isHostList = (module: string): boolean => LISTS.has(module)
 
@@ -54,6 +55,7 @@ export const reservedSaid = (id: string): string =>
 type Written = { module: string; origin?: string }
 
 /** Whether the host process itself wrote an entry: the one thing its trust rests on. */
+export const isMovedQuestion = (entry: Written): boolean => entry.origin === 'host' && entry.module === MOVED_QUESTIONS
 export const isHostEntry = (entry: Written): boolean => entry.origin === 'host' && isHostList(entry.module)
 
 /** Whether an entry is hidden by the person's "Use inbox" (`src/host/inboxUse.ts`): a muted module's, never one the host wrote. */
@@ -127,6 +129,8 @@ const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp
   { list: 'kehikko.tree', item: /^move-to-tree$/, by: 'answer' },
   /* An agent's ask to restart a module, and a module agents' restarts did not bring back: Restart it / Not now (`server/modules/agentRestarts.ts`). */
   { list: 'kehikko.restarts', item: /^(?:ask|failed):[1-9]\d{0,14}$/, by: 'answer' },
+  /* A module that keeps failing to come back by itself: Try now / Open the log (`server/modules/recoveryInbox.ts`). */
+  { list: 'kehikko.recovery', item: /^down:[A-Za-z0-9._@-]{1,200}$/, by: 'answer' },
   /* A module an agent uninstalled on the person's word: Reinstall / Keep it uninstalled (`server/modules/agentUninstalls.ts`). */
   { list: 'kehikko.uninstalls', item: /^uninstalled:[1-9]\d{0,14}$/, by: 'answer' },
   /* An app an agent connected: Revoke / Keep it (`server/connect/madeByAgents.ts`). */

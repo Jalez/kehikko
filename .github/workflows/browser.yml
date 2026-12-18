@@ -83,6 +83,14 @@ jobs:
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
 
+      # The crown scenario records each header form in both themes for review, even on a pass.
+      - uses: ./.github/actions/upload-artifact
+        if: success()
+        with:
+          name: crown-shots
+          path: ${{ runner.temp }}/shots/crown-*.png
+          retention-days: 7
+
   # The drives, a shard per group (`node dev/ci/drives.mjs --list`), each on a scratch host of its own.
   drives:
     name: drives (${{ matrix.group }})
@@ -91,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space-switch, starts, keep-frames, switches, header-fit]
+        group: [space-switch, starts, keep-frames, switches, switch-frames, header-fit]
     steps:
       - uses: actions/checkout@v4
         with:

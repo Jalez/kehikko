@@ -89,6 +89,13 @@ export class Person {
     return kehikko
   }
 
+  async rectangles(): Promise<{ i: string; x: number; y: number; w: number; h: number }[]> {
+    const project = await this.project()
+    const { canvases } = await body(await this.host.fetch('/host/canvases'))
+    const mine = (canvases as { project: number; placements: { i: string; x: number; y: number; w: number; h: number }[] }[]).find((c) => c.project === project.id)
+    return mine?.placements ?? []
+  }
+
   /**
    * The containers on my project's kehikko, as the page stores them after a drop, a drag or a resize: every placement,
    * whole. A container not given is taken off.
@@ -324,7 +331,7 @@ export class Inbox {
   }
 
   /** What a module's page tells the Inbox: its whole list. */
-  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; event?: string; since?: number; place?: { epic: string; parts?: string[]; space: string[] }; question?: { text: string; to: { module: string; session: string } } }[]): Promise<void> {
+  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; event?: string; since?: number; place?: { epic: string; parts?: string[]; space: string[] }; question?: { text: string; choices?: string[]; to: { module: string; session: string } } }[]): Promise<void> {
     const project = await this.person.project()
     const done = await body(
       await this.host.fetch('/host/inbox/report', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, name, items }) }),
@@ -350,6 +357,15 @@ export class Inbox {
       await this.host.fetch('/host/inbox/answer', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, item: id, choice, entered, pressed: true }) }),
     )
     return done as { ok: boolean; said?: string; why?: string }
+  }
+
+  async sendWords(path: 'answer' | 'say', params: Record<string, unknown>, pressed = true): Promise<boolean> {
+    const project = await this.person.project()
+    const result = await body(await this.host.fetch('/host/inbox/' + path, {
+      method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin },
+      body: JSON.stringify({ project: project.id, pressed, ...params }),
+    }))
+    return result.ok === true
   }
 
   /** The person looked at a finished item. */

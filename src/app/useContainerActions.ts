@@ -272,6 +272,7 @@ function useRefreshClock({ open, live, presses }: ContainerActionsDeps): Record<
   clockRef.current = { placements: open?.placements ?? [], live }
 
   useEffect(() => {
+    // kehikot-polling: allow the page’s clock for each container’s own refresh-every minutes; asks only modules that offer it
     const tick = setInterval(() => {
       const now = Date.now()
       const { placements, live: standing } = clockRef.current

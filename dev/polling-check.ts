@@ -5,8 +5,11 @@
  *
  * Every repeating timer — `setInterval(`, a `setTimeout(` that schedules its own function again, `refetchInterval:` —
  * needs `// kehikot-polling: allow <reason>` on its line or the line above, and one that asks a method the host pushes
- * news of inside it is reported even with one. REPORT-ONLY in this release: it prints every timer and the count, and
- * exits 0 unless the older rule (a news method on a timer with no reason) fails. A later release fails the report too.
+ * news of inside it is reported even with one. It FAILS on any timer of this host's that it reports: a step of
+ * `bun run verify` (`--host`), so CI holds every timer to a reason. A module's timers are reported and fail only
+ * the older rule (a news method on a timer with no reason) until its own repository carries the reasons.
+ *
+ * Replaces `background-reasons.test.ts`, deleted with the unit tests (Jalez/kehikko#1092).
  *
  *   bun run check:polling            # this host and every registered module
  *   bun run check:polling --host     # this host only
@@ -41,11 +44,13 @@ if (import.meta.main) {
   for (const check of checks) {
     for (const failure of check.failures) console.log(`${check.module}: FAILS — ${failure}`)
     if (check.failures.length) failed = true
+    /* This host's own timers fail the check; a module's are reported. */
+    if (check.module === 'kehikko' && check.timers.length) failed = true
     if (!check.timers.length) continue
     total += check.timers.length
     console.log(`${check.module}: ${check.timers.length}`)
     for (const timer of check.timers) console.log(`  ${saidTimer(timer)}`)
   }
-  console.log(`check:polling v2 (report-only): ${total} repeating timer${total === 1 ? '' : 's'} to answer for, across ${checks.length} repositor${checks.length === 1 ? 'y' : 'ies'}.`)
+  console.log(`check:polling v2: ${total} repeating timer${total === 1 ? '' : 's'} to answer for, across ${checks.length} repositor${checks.length === 1 ? 'y' : 'ies'}${failed ? '' : '; every one of this host’s timers says why it runs'}.`)
   process.exit(failed ? 1 : 0)
 }

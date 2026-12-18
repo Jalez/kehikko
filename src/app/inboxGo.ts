@@ -49,6 +49,7 @@ export function useInboxGo({ inboxModule, placedHere, projectId, rev, presses, f
     }
     setInboxOpen(true)
     let tries = 0
+    // kehikot-polling: allow tries to hand the Inbox its target while it opens, at most TRIES times, then stops
     const timer = setInterval(() => {
       if (send() || ++tries >= TRIES) clearInterval(timer)
     }, TRY_MS)

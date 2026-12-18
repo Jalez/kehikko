@@ -230,6 +230,7 @@ export class AutoUpdates {
 
   #lookLater(): void {
     if (this.#lookAgain !== null || !this.#waitsForLook().length) return
+    // kehikot-polling: allow looks again for a live module that waits for an update, only while one waits
     this.#lookAgain = setTimeout(() => {
       this.#lookAgain = null
       void this.look()
