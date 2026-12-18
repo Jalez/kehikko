@@ -30,11 +30,6 @@ export function featureFiles(): { file: string; text: string }[] {
     .map((name) => ({ file: `${FEATURES}/${name}`, text: readFileSync(join(HOST, FEATURES, name), 'utf8') }))
 }
 
-const TIER_WORDS = {
-  quick: 'a real host and real module servers, as the page and agents speak to them — runs on every pull request',
-  screens: 'the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac',
-} as const
-
 /** What Cucumber's parser reads otherwise than the runner, or null: the parser's reason when it reads nothing. */
 function misread(file: string, text: string): string | null {
   let ids = 0
@@ -75,14 +70,17 @@ export function render(files: readonly { file: string; text: string }[]): string
     'answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three deep, with the',
     'same steps — one rule at every depth.',
     '',
+    'A feature tagged `@world:screens` plays the page in a real browser: on bee (`dev/bee-browser-tests.sh`) and in CI,',
+    'never on the Mac. Every other plays a real host and real module servers, as the page and agents speak to them, on',
+    'every pull request. Each block says which feature file it is.',
+    '',
     '`bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to',
     'date.',
     '',
   ]
   for (const { file, text } of files) {
     const feature = parseFeature(file, text)
-    const tier = feature.tags.includes('@world:screens') ? 'screens' : 'quick'
-    out.push(`## ${feature.name}`, '', `\`${file}\` — ${TIER_WORDS[tier]}.`, '', '```gherkin', ...text.trimEnd().split('\n'), '```', '')
+    out.push(`## ${feature.name}`, '', `\`${file}\``, '', '```gherkin', ...text.trimEnd().split('\n'), '```', '')
   }
   return `${out.join('\n').trimEnd()}\n`
 }

@@ -556,7 +556,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39640,
+      "max": 39550,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -579,11 +579,6 @@
           "on": "2026-12-17",
           "max": 39550,
           "why": "the project argument said shorter in 29 tools, which pays for connect_app (-61)"
-        },
-        {
-          "on": "2026-12-18",
-          "max": 39640,
-          "why": "#1116 told propose_clearing that the person’s one press is the decision (83 tokens); its tool-list fixture was not written with it"
         }
       ]
     },
@@ -715,7 +710,6 @@
     "server/trackers/reading.ts": 81920,
     "src/App.tsx": 73728,
     "docs/README.md": 69632,
-    "test/space-checkout.test.ts": 69632,
-    "docs/behaviour.md": 81920
+    "test/space-checkout.test.ts": 69632
   }
 }
