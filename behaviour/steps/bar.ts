@@ -50,6 +50,12 @@ export const barSteps = defineSteps<Screens>((define) => {
     w.kept.set('heard', await w.container(ALPHA).findKeyInPage())
   })
   define('the find bar over Alpha opens, ready for what I type', (w) => w.container(ALPHA).findOpened(w.kept.get('heard')))
+  define('PROBE the find key pressed by script focus', async (w) => {
+    const heard = await w.pilot.order('probeKey', { module: ALPHA, selector: '#field', key: 'ControlOrMeta+f' })
+    console.log(`PROBE script focus: ${JSON.stringify(heard)}`)
+    const clicked = await w.container(ALPHA).findKeyInPage()
+    console.log(`PROBE click: ${JSON.stringify(clicked)}`)
+  })
   define('I type "row 42"', (w) => w.pilot.order('type', { text: 'row 42' }))
   define(`the find bar over Alpha says "1 of 1"`, (w) => w.container(ALPHA).findSays('1 of 1'))
   define('I close the find bar', (w) => w.container(ALPHA).closeFind())

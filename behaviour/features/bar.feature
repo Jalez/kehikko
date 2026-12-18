@@ -34,6 +34,11 @@ Feature: A container's footer, filter and find, and focus mode
     When I type "row 42"
     Then the find bar over Alpha says "1 of 1"
 
+  @UC-BAR-1
+  Scenario: PROBE the find key pressed by script focus in Alpha's page
+    Given the module Alpha, with a footer and a filter, is on my kehikko, and I have opened the app
+    Then PROBE the find key pressed by script focus
+
   @UC-CONT-2
   Scenario: In focus mode a container's header shows while I point at it
     Given focus mode is on, and the module Alpha is on my kehikko, and I have opened the app
