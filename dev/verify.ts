@@ -10,7 +10,9 @@
  *                   (`dev/use-cases.ts`); that the scenarios and the use cases hold each other is the behaviour step's.
  *   4. test-files — no new test file: a new test is a scenario (`dev/test-files.ts`).
  *   5. typecheck  — `tsc --noEmit`.
- *   6. unit       — `bun test`.
+ *   6. checks     — `bun test`: what is left in `test/` holds the checkout to its rules and budgets (file sizes,
+ *                   complexity, import boundaries and cycles, module-agnostic words, doc paths, the scoreboard's
+ *                   budgets, the start and space-switch budgets). Behaviour is never tested there: it is a scenario.
  *   7. behaviour  — the behaviour suite (`behaviour/features/*.feature`, run by `behaviour/features.behaviour.ts`):
  *                   a real host per scenario. The screens tier skips here; it runs on bee (`--screens`, below).
  *
@@ -18,14 +20,12 @@
  * commit here (tracked, and new files not ignored) and the lockfile's, under `node_modules/.cache/kehikko-verify/`.
  * `--fresh` runs everything. CI runs this whole command on every pull request (`.github/workflows/test.yml`).
  *
- * In CI the unit and behaviour steps go through `dev/ci/flaky.ts`: a failed test is run again on its own up to
+ * In CI the checks and behaviour steps go through `dev/ci/flaky.ts`: a failed test is run again on its own up to
  * three times, and one that passes on a retry is FLAKY — recorded, and still a failure unless it is in
  * `test/quarantine.json` with an owner.
  *
- * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI spreads them over runners
- * (`.github/workflows/test.yml`): `storage,behaviour.md,use-cases,test-files,typecheck,quarantine,behaviour` on one, and the unit step
- * cut in shards of equal time on the others, `unit:2/4` being the second of four (`bun test --shard=2/4
- * --timings=test/timings.json`; the timings are refreshed with `bun dev/ci/timings.ts`, see there).
+ * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI runs every step on ubuntu, and the checks
+ * and behaviour steps on macOS when a change needs it (`.github/workflows/test.yml`).
  *
  * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
  * (`dev/bee-browser-tests.sh <branch> ./behaviour/features.behaviour.ts`, which plays its `@world:screens` features). Browsers never start on this machine.
@@ -56,20 +56,17 @@ const STEPS: Step[] = [
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
   { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
-  { name: 'unit', command: tests(['bun', 'test']) },
+  { name: 'checks', command: tests(['bun', 'test']) },
   { name: 'behaviour', command: tests(['bun', 'dev/behaviour.ts', 'test']) },
 ]
 
-/** The steps `VERIFY_STEPS` names (all when unset), a `unit:i/n` as that shard of the unit step. */
+/** The steps `VERIFY_STEPS` names (all when unset). */
 function chosen(steps: Step[], said: string | undefined): Step[] {
   if (!said?.trim()) return steps
   return said.split(',').map((word) => {
-    const [name, shard] = word.trim().split(':')
-    const step = steps.find((s) => s.name === name)
-    if (!step) throw new Error(`VERIFY_STEPS: no step "${name}" (${steps.map((s) => s.name).join(', ')})`)
-    if (!shard) return step
-    if (name !== 'unit' || !/^\d+\/\d+$/.test(shard)) throw new Error(`VERIFY_STEPS: only the unit step is cut in shards, as unit:i/n (not "${word}")`)
-    return { name: `unit ${shard}`, command: tests(['bun', 'test', `--shard=${shard}`, '--timings=test/timings.json']) }
+    const step = steps.find((s) => s.name === word.trim())
+    if (!step) throw new Error(`VERIFY_STEPS: no step "${word.trim()}" (${steps.map((s) => s.name).join(', ')})`)
+    return step
   })
 }
 

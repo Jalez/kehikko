@@ -8,7 +8,7 @@ with its own data folder and project, and fails on what went wrong behind it too
 answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three deep, with the
 same steps — one rule at every depth.
 
-`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to
+`bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to
 date.
 
 ## Agents and modules
@@ -287,6 +287,38 @@ Feature: A space knows its parent and its sub-spaces
       | Auth › Login › Errors | none             |
 ```
 
+## Seeing that another conversation here is working
+
+`behaviour/features/header-signal.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:header
+Feature: Seeing that another conversation here is working
+  An agent module tells me in its header when another conversation in this space is working, however narrow its container is, and one press takes me to it.
+
+  @UC-MOD-2
+  Scenario Outline: The signal is in the header row at every width, and the name stays
+    Given an agent module whose other conversation in this space is working
+    When its container is <width> px wide
+    Then the header row says "<says>" with its icon, and a press there is the module’s
+    And it is drawn once: not also a pinned button nor a row of a menu
+    And the name is still in the row, after it
+
+    Examples:
+      | width       | says            |
+      | 600         | 1 other working |
+      | 380         | 1               |
+      | 280         | 1               |
+      | 200         | 1               |
+      | 200, folded | 1               |
+
+  @UC-MOD-2
+  Scenario: When no other conversation is working the signal is gone and the row closes up
+    Given an agent module whose other conversations here have all finished
+    When its container is 200 px wide
+    Then the header row has no signal
+```
+
 ## The Inbox remembers what I did with it
 
 `behaviour/features/inbox.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -491,6 +523,12 @@ Feature: What conversations report
     Then Beta is told that conversation has ended
     When the conversation goes back to work
     Then Beta is no longer told it ended
+
+  @UC-AGENT-2
+  Scenario: A module installed a moment ago reads its mail at once
+    Given Kehikot knows the module Alpha
+    When Beta is installed
+    Then Beta’s page reads its mail at once, and is not told Kehikot has no such module
 ```
 
 ## Restarting Kehikot

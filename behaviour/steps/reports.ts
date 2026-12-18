@@ -31,4 +31,15 @@ export const reportsSteps = defineSteps<Kehikot>((define) => {
   define('Beta is no longer told it ended', async (w) => {
     expect((await w.person.modulesMail('kehikot.beta')).ended).toEqual([])
   })
+
+  /* A module installed a moment ago is found by the route it first calls (#1093). */
+  define('Kehikot knows the module Alpha', async (w) => {
+    await w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_MESSAGES: '1' })
+    /* Kehikot knows Alpha by now, and so does not look for a newer module by itself (`server/modules/newcomers.ts`). */
+    await w.person.modulesMail('kehikot.alpha')
+  })
+  define('Beta is installed', (w) => w.host.addModule('kehikot.beta', 'Beta', { STANDIN_MESSAGES: '1' }))
+  define('Beta’s page reads its mail at once, and is not told Kehikot has no such module', async (w) => {
+    expect((await w.person.modulesMail('kehikot.beta')).messages).toEqual([])
+  })
 })

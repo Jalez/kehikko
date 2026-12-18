@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 481,
+      "max": 432,
       "set": {
-        "value": 418,
-        "noise": 63,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst of the quietest of 3; the nine runs ranged 370–484"
+        "value": 358,
+        "noise": 74,
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, the scoreboard gate on main, ten pushes from bec3fc24 to adb180f0 (after #1068 and #1060): the worst of each run’s quietest of 3; those ranged 284–358, and the 74 between them is the noise"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -97,6 +97,11 @@
           "on": "2026-12-17",
           "max": 481,
           "why": "the same three runners read by the quietest of their 3 runs, as the gate now does, and not the median"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 432,
+          "why": "#1068 and #1060 are in: ten runs on main read 284–358 by the quietest of 3, the worst and its spread"
         }
       ]
     },

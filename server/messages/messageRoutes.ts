@@ -99,8 +99,8 @@ export interface MessageDeps {
   changed(project: number, whom?: readonly Whom[]): void
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean
-  /** Whether a module is registered here (the last sweep's callers). */
-  known?(module: string): boolean
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  known?(module: string): boolean | Promise<boolean>
   /** Whether its manifest, as the last sweep read it, asks for the capability. */
   may?(module: string, capability: string): boolean
   /** Whether the person allowed this module to send as them, as this host saw it (`personGrants.ts`). */
@@ -582,7 +582,7 @@ export function messageDesk(given: MessageDeps) {
     const module = body.module
     const project = typeof body.project === 'number' && Number.isInteger(body.project) && body.project > 0 ? body.project : null
     if (project === null || !(deps.hasProject?.(project) ?? true)) return declined(MESSAGE_ROUTE_SAYS.noProject)
-    if (!(deps.known?.(module) ?? false)) return declined(MESSAGE_ROUTE_SAYS.module)
+    if (!((await deps.known?.(module)) ?? false)) return declined(MESSAGE_ROUTE_SAYS.module)
     if (!(deps.may?.(module, 'messages:as-person') ?? false)) return declined(MESSAGE_ROUTE_SAYS.notAsked('messages:as-person'))
     if (body.pressed !== true) return declined(MESSAGE_ROUTE_SAYS.noPress)
     if (!(deps.granted?.(module) ?? false)) return declined(MESSAGE_ROUTE_SAYS.notAllowed)

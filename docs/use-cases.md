@@ -55,12 +55,10 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 
 ## Writing a test
 
-- A new test is a scenario in `behaviour/features/*.feature`, tagged with what it covers: `@UC-…` above `Scenario:`.
-  Its sentences are bound to step definitions in `behaviour/steps/`.
-  A new test file fails `bun run check:test-files`; `test/test-files.json` lists the ones from before and only shrinks.
+- A test is a scenario in `behaviour/features/*.feature`, tagged with what it covers: `@UC-…` above `Scenario:`.
+  Its sentences are bound to step definitions in `behaviour/steps/`. There are no unit or integration tests.
+  `test/` holds only checks of the checkout (sizes, imports, budgets); a new file there fails
+  `bun run check:test-files`.
 - One happy path through the use case, plus at most one failure: the one that matters to the person.
 - Nothing about layout: no sizes, positions, classes or colours. Steps say what the person or the agent can tell.
-- Touching an old test file is the time to turn what it says about a use case into a scenario.
-- An old test file is deleted in the same pull request as the scenario that replaces it, with the evidence that
-  nothing is lost. One area at a time, never in bulk.
 - A policy check (a budget, a lint) is not a use case: it is a script in `dev/` that `bun run verify` runs.

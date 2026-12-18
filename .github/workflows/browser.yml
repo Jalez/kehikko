@@ -1,10 +1,9 @@
-# The browser tests — every test file that spawns a `dev/` drive or imports Playwright, and the
-# behaviour suite's screens tier — on GitHub's own runners, in Chromium and WebKit, on every pull
+# The browser tests — the behaviour suite's screens tier, and a check that spawns a `dev/` drive — on GitHub's own runners, in Chromium and WebKit, on every pull
 # request and on main. `test.yml` skips them (KEHIKOT_BROWSER_TESTS is unset there), and they used to
 # run only when an agent ran `dev/bee-browser-tests.sh`: nine of them went stale against the
 # breadcrumbs, the tree of spaces and the agent-start bounds, failing on main, and nothing said so.
 #
-# The same files `dev/bee-browser-tests.sh` picks, in four shards of equal time. bee stays the place to run them
+# The same files `dev/bee-browser-tests.sh` picks, in one job. bee stays the place to run them
 # from the Mac before a PR; this is what holds main to them.
 #
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a
@@ -21,13 +20,9 @@ permissions:
 
 jobs:
   browser-tests:
-    name: browser tests (${{ matrix.shard }}/4)
+    name: browser tests
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       # The whole history and origin/main, as bee's checkout has them: some tests read both.
       - uses: actions/checkout@v4
@@ -58,7 +53,6 @@ jobs:
         env:
           KEHIKOT_BROWSER_TESTS: '1'
           SHOTS: ${{ runner.temp }}/shots
-          SHARD: ${{ matrix.shard }}
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
           KEHIKOT_BEHAVIOUR_WORLDS: screens
         run: |
@@ -66,22 +60,20 @@ jobs:
           # The files bee picks (`dev/bee-browser-tests.sh`), as paths (`./`: bun reads a bare word as a name filter).
           # The behaviour suite is one file (`behaviour/features.behaviour.ts`); KEHIKOT_BEHAVIOUR_WORLDS has it play only
           # the screens tier's features (`@world:screens`).
-          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; ! grep -lq '^@world:screens' behaviour/features/*.feature || echo behaviour/features.behaviour.ts; } | sort | sed 's|^|./|')
-          # Shards of equal time, not of equal count (test/timings-browser.json, `bun dev/ci/timings.ts`): cut by
-          # count, one shard ran 480 s and another 290 s.
-          bun dev/ci/flaky.ts -- bun test --shard="$SHARD/4" --timings=test/timings-browser.json "${ALL[@]}"
+          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts; ! grep -lq '^@world:screens' behaviour/features/*.feature || echo behaviour/features.behaviour.ts; } | sort | sed 's|^|./|')
+          bun dev/ci/flaky.ts -- bun test "${ALL[@]}"
 
       - name: File the flaky tests
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          FLAKY_JOB: browser tests (${{ matrix.shard }}/4)
+          FLAKY_JOB: browser tests
         run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'
 
       - uses: ./.github/actions/upload-artifact
         if: failure()
         with:
-          name: browser-shots-${{ matrix.shard }}
+          name: browser-shots
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore

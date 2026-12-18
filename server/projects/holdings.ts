@@ -1222,20 +1222,6 @@ export function readStepsSaid(dir: string, slug: string): EpicSteps | null {
   return epic ? stepsSaid(epic) : null
 }
 
-/**
- * The steps stored for one epic. `null` when there is no such epic.
- *
- * `[]` here is "none are stored here", which is two different things — see
- * `stepsSaid`. Anything that is going to SHOW or COUNT the answer asks
- * `readStepsSaid`; this is for a caller that wants the stored steps and has
- * already asked which case it is in.
- */
-export function readSteps(dir: string, slug: string): unknown[] | null {
-  const said = readStepsSaid(dir, slug)
-  if (!said) return null
-  return said.kind === 'stored' ? said.steps : []
-}
-
 function read(path: string): Record<string, unknown> | null {
   try {
     /* An epic's record in a space is kept by the store of the tree (`spaceStore.ts`): read from there, never the disk. */

@@ -309,6 +309,37 @@ jobs:
           path: ${{ runner.temp }}/subspace-runs-shots
           if-no-files-found: error
 
+  # A module's signal (protocol 2.197.0) in a container's header: "1 other working" at 600, 380, 280 and 200 pixels, open
+  # and folded, light and dark, and the header without it (`dev/visual/header-signal.shots.mjs`). Fails when the header
+  # is more than one row, the signal is cut off or the name has no room; kept as `header-signal-shots`.
+  header-signal-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/header-signal.shots.mjs
+        env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
+          SHOTS_DIR: ${{ runner.temp }}/header-signal-shots
+
+      - uses: ./.github/actions/upload-artifact
+        if: always()
+        with:
+          name: header-signal-shots
+          path: ${{ runner.temp }}/header-signal-shots
+          if-no-files-found: error
+
   # "Record performance" (Settings › About › Diagnostics) in its five states at 380, 280 and 200 pixels, light and
   # dark (`dev/visual/perf-recording.shots.mjs`). Fails when a button does not fit; kept as `perf-recording-shots`.
   perf-recording-shots:

@@ -208,11 +208,6 @@ let lastReport: { page: string; kehikko: number | null; at: number; said: Promis
 
 const REASSERT_MS = 10 * 60_000
 
-/** For tests: as if this page had reported nothing. */
-export function forgetReports(): void {
-  lastReport = null
-}
-
 /** What `watchCanvases` calls on each piece of news, and when its stream opens. Only `woke` is required. */
 export interface CanvasWatchers {
   /**

@@ -22,6 +22,7 @@ import { parseFeature, runFeatures, type GherkinWorld, type StepDefinition } fro
 import { featureFiles } from '../dev/behaviour.ts'
 import { idsIn } from '../dev/use-cases.ts'
 import { browserTest } from '../test/browser-gate.ts'
+import { header } from './harness/header.ts'
 import { withMyApp } from './harness/myApp.ts'
 import { screens } from './harness/page.ts'
 import { tracked } from './harness/tracked.ts'
@@ -33,6 +34,7 @@ import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
 import { deleteSteps } from './steps/delete.ts'
 import { familySteps } from './steps/family.ts'
+import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
 import { noticesSteps } from './steps/notices.ts'
@@ -57,6 +59,7 @@ const WORLDS: Record<string, (scenario: string) => Promise<GherkinWorld>> = {
   'agent-module': agentModule,
   'private-module': privateModule,
   tracked,
+  header,
   screens,
 }
 
@@ -83,6 +86,7 @@ const STEPS = [
   agentModuleSteps,
   privateModuleSteps,
   trackerSteps,
+  headerSignalSteps,
   screensSteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 

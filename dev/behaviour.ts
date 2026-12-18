@@ -75,7 +75,7 @@ export function render(files: readonly { file: string; text: string }[]): string
     'answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three deep, with the',
     'same steps — one rule at every depth.',
     '',
-    '`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to',
+    '`bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to',
     'date.',
     '',
   ]

@@ -192,16 +192,6 @@ export function protocolDetailSaid(need: string, has?: string | null): string {
   return `module protocol ${protocolSaid(need)} needed${has ? `; this Kehikot has ${protocolSaid(has)}` : ''}`
 }
 
-/**
- * "Needs Kehikot 0.1.110 or later (this is 0.1.108)": a release or module the
- * running Kehikot cannot run. `app` is the running app's version when known.
- */
-export function needsNewerKehikotSaid(need: string, apps: readonly AppProtocol[] | null | undefined, app?: string | null): string {
-  const named = needsAppSaid(need, apps)
-  const sentence = named.startsWith('Kehikot') ? `Needs ${named}` : 'Needs a newer Kehikot than this one'
-  return app ? `${sentence} (this is ${app})` : sentence
-}
-
 const PROTOCOL_MENTION = /\b(?:the )?(?:module[ -])?protocol v?(\d{1,6}\.\d{1,6}(?:\.\d{1,6})?)\+?(?:( or (?:later|newer|above))|\b)/gi
 
 /**
