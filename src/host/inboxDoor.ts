@@ -153,13 +153,7 @@ export const DOOR_SAYS = {
   noBatches: 'This Kehikot does not act on several references at once.',
 } as const
 
-/*
- * The answer is held to the protocol's schema before it goes (`inboxReadResult`, `inboxLogResult`):
- * a module reads it with that schema and refuses the whole answer for one field over its limit. So
- * every string is clipped to its limit with "…", every time is a whole number of ms, a question
- * carries at most the protocol's number of choices, and an item or project that still does not fit
- * is left out with one line naming the field — never sent.
- */
+/* Clip each field before validation. One oversized item could cause a reader to reject the whole reply. */
 
 /** A string at most `max` characters long, ending in "…" when it was cut. */
 export const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1))}…`)
@@ -233,6 +227,7 @@ export function itemOf(
     by: clip(byName(entry, from?.name), LIMITS.TITLE),
     ...(isModuleIcon(icon) ? { icon } : {}),
     state: entry.state,
+    ...(entry.writeTo ? { writeTo: entry.writeTo } : {}),
     ...(entry.named?.says ? { says: clip(entry.named.says, LIMITS.TITLE) } : {}),
     label,
     ...(detail ? { detail } : {}),

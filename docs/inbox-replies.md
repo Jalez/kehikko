@@ -11,3 +11,18 @@ At startup, a retired module with a listed successor gives that successor its
 rectangle. An existing successor keeps its own position. Questions addressed to
 a mailbox the Inbox replaced move into the record with their original message
 ids so a reply reaches the conversation that asked.
+
+## Status and conversation addresses
+
+A stalled run wakes its parent. The Inbox shows the stall as ongoing status,
+including earlier records and stopped turns without a question. It stays out
+of Needs you, Next, personal counts and alerts. Agent questions and reports
+addressed to a parent stay in its messages. A question for the person remains
+theirs while a parent may help answer it. Permission prompts and the retired
+module uninstall choice still need the person.
+
+The optional 2.209 field `writeTo` on an `inbox.read` item names a conversation
+known to the host in that project. Older readers ignore the field. Omit the
+action when it is absent. Never derive an address from a thread key or item id.
+Use the enclosing project's id for items elsewhere. On a press, `inbox.say`
+checks the address again in that project. A message leaves the item open.
