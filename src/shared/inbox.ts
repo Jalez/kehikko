@@ -773,7 +773,9 @@ const newestFirst = (a: Entry, b: Entry): number =>
   b.entered - a.entered || a.module.localeCompare(b.module) || a.id.localeCompare(b.id)
 
 export interface Sections {
+  /** What needs the person: `attention` not answered yet (`isAnswered`), the same rule as the bar's count (`needsPerson`). */
   needs: Entry[]
+  /** What is going on: `working`, and a question already answered, which waits on its conversation now, not on the person. */
   working: Entry[]
   finished: Entry[]
   /** Open `done` the person has seen, or that finished long ago (`finishedLongAgo`): still reported, no longer news. Shown among the earlier. */
@@ -785,8 +787,8 @@ export function sections(entries: readonly Entry[], now?: number): Sections {
   const open = entries.filter((one) => isOpen(one) && !isDismissed(one))
   const old = (one: Entry): boolean => now !== undefined && finishedLongAgo(one, now)
   return {
-    needs: open.filter((one) => one.state === 'attention').sort(byPressing),
-    working: open.filter((one) => one.state === 'working').sort(byPressing),
+    needs: open.filter((one) => one.state === 'attention' && !isAnswered(one)).sort(byPressing),
+    working: open.filter((one) => one.state === 'working' || (one.state === 'attention' && isAnswered(one))).sort(byPressing),
     finished: open.filter((one) => one.state === 'done' && !isSeen(one) && !old(one)).sort(newestFirst),
     seen: open.filter((one) => isSeen(one) || old(one)).sort(newestFirst),
   }
