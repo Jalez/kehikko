@@ -10,7 +10,6 @@ import {
   inFlight,
   lifecycleLine,
   lifecycleOf,
-  MIN_RUN_MS,
   silentSaid,
   STARTING_FOR_MS,
   toStart,
@@ -26,6 +25,7 @@ import {
 import type { Idleness } from '../modules/idleness.ts'
 import { probe, type ManifestCache } from '../modules/manifests.ts'
 import { answersNow } from './answersNow.ts'
+import { endHeard } from './endHeard.ts'
 import { installing, logFile, tail, trim } from '../base/moduleLog.ts'
 import type { Registration } from '../modules/registrations.ts'
 import { Tethers, type TetherHold } from '../modules/tether.ts'
@@ -448,6 +448,7 @@ export class Supervisor<V extends Seen = Seen> {
     const logs = this.#logs
     /* An update or a restart in hand already knows, and decides for itself. */
     if (working.has(id) || inHand.has(id)) return
+    const heard = endHeard(id, at, code, { now: this.#now(), starting, failures, name: this.#deps.spokenName(id), url: this.#deps.registered.get(id)?.url, logs })
     try {
       /* A sweep already in flight may have asked before the process ended. */
       const sweeping = this.#deps.sweeping()
@@ -457,12 +458,11 @@ export class Supervisor<V extends Seen = Seen> {
       /* The sweep took its time, and a start began meanwhile (a person's press, the host's own): the
          process in `starting` and in `runs` is that one's, not the one that ended. Judging it by this
          end blamed it for a failure that was not its own and cleared its `starting`. It decides for itself. */
-      if (runs.has(id)) return
+      if (runs.has(id)) return heard.takeBack()
       /* Something answers there: this module was already running, and the copy
          the host started stepped aside, which is what it is meant to do. */
-      if (!presence || presence.reached) return
-      const neverAnswered = starting.has(id)
-      if (neverAnswered || this.#now() - at < MIN_RUN_MS) {
+      if (!presence || presence.reached) return heard.takeBack()
+      if (heard.failedToStart) {
         starting.delete(id)
         failures.set(id, { line: exitedLine(presence.name ?? this.#deps.spokenName(id), presence.at, code, logs.file(id)), detail: logs.tail(logs.file(id)) })
         this.#log(`kehikko: ${id} stopped again${code === null ? '' : ` (exit code ${code})`} without answering — see ${logs.file(id)}`)
