@@ -88,14 +88,6 @@ const ops = {
       .evaluate(() => ({ focused: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, keys: window.__standinKeys ?? [] }))
       .catch((error) => ({ unread: String(error?.message ?? error).split('\n')[0] }))
   },
-  probeKey: async ({ module, selector, key }) => {
-    const frame = await standin(module)
-    await frame.locator(selector).first().press(key, { timeout: CEILING })
-    await page.waitForTimeout(500)
-    const inFrame = await frame.evaluate(() => ({ focused: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, keys: window.__standinKeys ?? [] })).catch((e) => String(e))
-    const top = await page.evaluate(() => ({ focused: document.hasFocus(), active: document.activeElement?.tagName, bar: !!document.querySelector('[data-find-bar]'), ua: navigator.userAgent, platform: navigator.platform }))
-    return { inFrame, top }
-  },
   /* Text typed on the keyboard, wherever focus is. */
   type: async ({ text }) => {
     await page.keyboard.type(text)
