@@ -121,6 +121,11 @@ async function build(out: string): Promise<void> {
   console.log(changed ? `${modules.size} modules written to ${out}` : 'unchanged: nothing to publish')
 }
 
+/** The served file: the payload's exact text and its signature. What every host opens (`openFeed`); `dev/check-update-feed.ts` holds the two together. */
+export function envelopeText(signed: string, minisig: string): string {
+  return `${JSON.stringify({ signed, minisig })}\n`
+}
+
 function envelope(payloadFile: string, signatureFile: string, out: string): void {
   const signed = readFileSync(payloadFile, 'utf8')
   const minisig = readFileSync(signatureFile, 'utf8')
@@ -128,7 +133,7 @@ function envelope(payloadFile: string, signatureFile: string, out: string): void
   if (!verifyMinisign(Buffer.from(signed, 'utf8'), minisig, readPublicKey(UPDATE_FEED_PUBLIC_KEY))) {
     throw new Error('the signature does not verify with UPDATE_FEED_PUBLIC_KEY: the secret key and the baked-in public key are not a pair')
   }
-  writeFileSync(out, `${JSON.stringify({ signed, minisig })}\n`)
+  writeFileSync(out, envelopeText(signed, minisig))
   console.log(`${out} written and verified`)
 }
 
