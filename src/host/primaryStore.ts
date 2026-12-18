@@ -70,7 +70,11 @@ export function ensurePrimary(kehikko: number, placed?: string): void {
 
 /* A change made on this page answers with the new settings: every crown follows at once. */
 onKehikkoSettingsChanged((kehikko, answer) => {
-  entryOf(kehikko).answer = answer
+  const entry = entryOf(kehikko)
+  /* A read started before the press can still answer with the previous primary. */
+  entry.reading?.abort()
+  entry.reading = null
+  entry.answer = answer
   tell()
 })
 
