@@ -31,3 +31,17 @@ Feature: The Inbox remembers what I did with it
     And the agent is told what was cleared
     When I press Clear them on it again
     Then I am told it no longer asks, and nothing changes
+
+  @UC-INBOX-1
+  Scenario: A question that was answered leaves Needs you at once
+    Given a conversation of the agent module Alpha asks me "Which name should the parser have?"
+    When another conversation answers it with a message
+    Then the question no longer needs me
+    And an agent reading the Inbox finds it going on, not needing me
+
+  @UC-INBOX-1
+  Scenario: A decision its conversation went past leaves Needs you
+    Given a conversation of the agent module Alpha ends its turn asking me to decide "Push the branch?"
+    When that conversation later says it finished
+    Then the decision is put away as answered
+    And an agent reading the Inbox finds nothing needing me

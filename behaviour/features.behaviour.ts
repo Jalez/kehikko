@@ -53,6 +53,7 @@ import { recoverySteps } from './steps/recovery.ts'
 import { reportsSteps } from './steps/reports.ts'
 import { restartSteps } from './steps/restart.ts'
 import { screensSteps } from './steps/screens.ts'
+import { securitySteps } from './steps/security.ts'
 import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
@@ -118,6 +119,7 @@ const STEPS = [
   fitsSteps,
   moduleExtrasSteps,
   barSteps,
+  securitySteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 
 const features = featureFiles()
