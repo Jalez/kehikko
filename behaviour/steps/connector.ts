@@ -2,7 +2,7 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
-import { ConnectedApp, SORRY, type Stack } from '../harness/connectedApp.ts'
+import { CARD, ConnectedApp, SORRY, type Stack } from '../harness/connectedApp.ts'
 import type { WithMyApp } from '../harness/myApp.ts'
 import { atEach } from './places.ts'
 
@@ -36,7 +36,7 @@ export const connectorSteps = defineSteps<WithMyApp>((define) => {
     const item = await w.arrived('No price for /cart')
     expect(item.place?.space).toEqual(['auth'])
     expect(item.state).toBe('done')
-    expect(JSON.stringify(item)).not.toContain('4111')
+    expect(JSON.stringify(item)).not.toContain(CARD)
   })
   define('the agent was never shown my app’s key', (w) => {
     expect(w.kept.get('answers')).not.toContain(w.app.key())
