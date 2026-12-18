@@ -63,8 +63,11 @@ export class Host {
   /** Each stand-in module's origin, by its id. */
   private readonly origins_ = new Map<string, string>()
   private readonly failures: string[] = []
-  /** Whether this host holds every caller to its launch (`KEHIKOT_LAUNCH_REQUIRE=1`), as the app does once it is on. Read at the next start. */
-  holdsTheLaunch = false
+  /**
+   * Whether this host holds every caller to its launch: `KEHIKOT_LAUNCH_REQUIRE` `1` or `0`, or unset — the release's
+   * default (`REQUIRED_BY_DEFAULT`, on), as the app runs. Read at the next start.
+   */
+  holdsTheLaunch: boolean | undefined = undefined
   /** Where the official list is read from: none but the built-in one, until a scenario publishes one (`publish`). */
   private officialList = 'off'
   private listServer: ReturnType<typeof Bun.serve> | null = null
@@ -138,7 +141,7 @@ export class Host {
       KEHIKOT_ONBOARDING: 'off',
       KEHIKOT_SEED_PROJECT: this.project,
       KEHIKKO_RESTART_FILE: at('restart'),
-      ...(this.holdsTheLaunch ? { KEHIKOT_LAUNCH_REQUIRE: '1' } : {}),
+      ...(this.holdsTheLaunch === undefined ? {} : { KEHIKOT_LAUNCH_REQUIRE: this.holdsTheLaunch ? '1' : '0' }),
     }
   }
 
@@ -220,6 +223,16 @@ export class Host {
     return launchAddress(this.api, readFileSync(join(dir, String(this.port)), 'utf8'))
   }
 
+  /** The launch secret this host kept for its port (`launch/<port>`): what every program it started carries. '' before it started. */
+  get launchKey(): string {
+    const dir = process.env.KEHIKOT_LAUNCH_DIR || join(this.root, 'launch')
+    try {
+      return readFileSync(join(dir, String(this.port)), 'utf8').trim()
+    } catch {
+      return ''
+    }
+  }
+
   async start(): Promise<void> {
     if (!this.port) this.port = this.options.page ? freePair() : freePort()
     const out = Bun.file(join(this.root, 'api.log'))
@@ -269,12 +282,15 @@ export class Host {
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
    * `env`: what else the stand-in is to do; with `STANDIN_TRAFFIC` (`this.api`) it reads who called whom, as the Monitor does (`calls`).
+   * It carries the host's launch key, as a module started under Kehikot does; `KEHIKOT_LAUNCH_SECRET: ''` in `env`
+   * starts one that does not, as a module built before the key or started by hand calls.
    */
   async addModule(id: string, name: string, env: Record<string, string> = {}, registered: { dir?: string } = {}): Promise<void> {
     const port = freePort()
     const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
-    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...env }, stdout: out, stderr: out })
+    const carried = { KEHIKOT_LAUNCH_SECRET: this.launchKey }
+    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...carried, ...env }, stdout: out, stderr: out })
     this.modules.set(id, child)
     const until = Date.now() + 30_000
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)

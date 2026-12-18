@@ -2,7 +2,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 
 import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
-import { CLEARING_MODULE } from '../src/shared/clearing.ts'
+import { CLEARING_BY, CLEARING_MODULE } from '../src/shared/clearing.ts'
 import { CONNECT_INBOX_MODULE } from '../src/shared/connect.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
@@ -159,6 +159,11 @@ export function inboxWiring(deps: InboxWiringDeps) {
       return presence?.module?.name ?? presence?.name ?? null
     },
     changed: (project, rev) => wakes.inboxChanged(project, rev),
+    /* The person's answer to a proposal, told to the conversation that proposed it alone, as Kehikot's report (#1112). */
+    tell: (project, to, body) => {
+      const sent = agentMessages.send(project, { module: CLEARING_MODULE, name: CLEARING_BY, session: '', epic: null, parts: [], kehikko: null }, body, { session: to }, null, { kind: 'report', notice: true })
+      if (sent.ok) wakes.messagesChanged(project)
+    },
   })
   /* What outlived a restart is said again; what is past its Undo leaves the list. */
   clearing.restate()

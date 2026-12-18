@@ -32,6 +32,7 @@ import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
 import { barSteps } from './steps/bar.ts'
 import { chainSteps } from './steps/chain.ts'
+import { clearingSteps } from './steps/clearing.ts'
 import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
 import { containersSteps } from './steps/containers.ts'
@@ -47,6 +48,7 @@ import { moduleExtrasSteps } from './steps/module-extras.ts'
 import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
+import { pinnedSteps } from './steps/pinned.ts'
 import { projectsSteps } from './steps/projects.ts'
 import { protocolSteps } from './steps/protocol.ts'
 import { recoverySteps } from './steps/recovery.ts'
@@ -94,6 +96,7 @@ const STEPS = [
   subspacesSteps,
   agentsSteps,
   inboxSteps,
+  clearingSteps,
   noticesSteps,
   reportsSteps,
   restartSteps,
@@ -106,6 +109,7 @@ const STEPS = [
   headerSignalSteps,
   shownSteps,
   screensSteps,
+  pinnedSteps,
   projectsSteps,
   protocolSteps,
   recoverySteps,

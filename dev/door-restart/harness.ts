@@ -47,7 +47,7 @@ const env: Record<string, string> = {
   KEHIKOT_INSTALLS_DIR: at('installed'),
   KEHIKOT_OFFICIAL_CACHE: at('official-modules.json'),
   KEHIKOT_LOGS_DIR: at('logs'),
-  KEHIKOT_OFFICIAL_LIST: 'off',
+  KEHIKOT_OFFICIAL_LIST: 'off', KEHIKOT_LAUNCH_REQUIRE: '0' /* its requests carry no launch: the carry phase, as before it was required */,
   KEHIKOT_SEED_PROJECT: at('project-a'),
   KEHIKOT_ONBOARDING: 'off',
   KEHIKKO_FRONT_RECORDS: sock,
