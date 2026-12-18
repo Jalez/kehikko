@@ -42,8 +42,8 @@ const STRANGERS = (w: Kehikot) => ({
   'a program on this machine, with the launch secret': {},
 })
 
-export const securitySteps = defineSteps<Kehikot>((define) => {
-  /* The launch secret (UC-SEC-1). */
+/* The launch secret (UC-SEC-1). */
+const launchSteps = defineSteps<Kehikot>((define) => {
   define('the app holds every caller to its launch', async (w) => {
     w.host.holdsTheLaunch = true
     await w.host.restart()
@@ -79,9 +79,12 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
   define('anyone may still ask whether the app is up', async (w) => {
     expect((await w.host.fetch('/host/health', { headers: UNLAUNCHED })).status).toBe(200)
   })
+})
 
-  /* What only the person's page may change (UC-SEC-2). */
-  define('another site, a module’s page and a program each send a change to {word}', async (w, path) => {
+/* What only the person's page may change (UC-SEC-2), and what a module declared (UC-SEC-3). */
+const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
+  define('another site, a module’s page and a program each send a change to {word}', async (w, said_) => {
+    const path = String(said_)
     const answers: Record<string, Said> = {}
     for (const [who, headers] of Object.entries(STRANGERS(w))) answers[who] = await said(await w.host.fetch(path, { method: 'POST', headers: { ...JSON_HEADERS, ...headers }, body: '{}' }))
     w.kept.set('strangers', answers)
@@ -92,7 +95,8 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
       expect(words(answer)).toContain('Nothing was done')
     }
   })
-  define('my page sends the same change to {word}', async (w, path) => {
+  define('my page sends the same change to {word}', async (w, said_) => {
+    const path = String(said_)
     w.kept.set('page', await said(await w.host.fetch(path, { method: 'POST', headers: { ...JSON_HEADERS, origin: w.host.pageOrigin }, body: '{}' })))
   })
   define('it is not refused as coming from somewhere else', (w) => {
@@ -100,26 +104,31 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
     expect([401, 403, 415], words(page)).not.toContain(page.status)
   })
 
-  /* A module gets what it declared (UC-SEC-3). */
   define('a module that declared only that it sends messages', (w) => w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_NOTICES: '1' }))
   define('a module that declared that it reads the app’s traffic', (w) => w.host.addModule('kehikot.beta', 'Beta', { STANDIN_NOTICES: '1', STANDIN_TRAFFIC: w.host.api }))
-  define('{word}’s server asks the app for its record of traffic', async (w, name) => {
+  define('{word}’s server asks the app for its record of traffic', async (w, said_) => {
+    const name = String(said_)
     const origin = w.host.originOf(`kehikot.${name.toLowerCase()}`)
     const response = await fetch(`${origin}/standin/ask`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ method: 'traffic.read', params: {} }) })
     w.kept.set(name, (await response.json()) as Record<string, unknown>)
   })
-  define('{word} is refused, and told its manifest does not ask for it', (w, name) => {
+  define('{word} is refused, and told its manifest does not ask for it', (w, said_) => {
+    const name = String(said_)
     const answer = w.kept.get(name) as { ok: boolean; reason?: string; error?: string }
     expect(answer.ok, JSON.stringify(answer)).toBe(false)
     expect(JSON.stringify(answer)).toContain('traffic:read')
   })
-  define('{word} is answered', (w, name) => {
+  define('{word} is answered', (w, said_) => {
+    const name = String(said_)
     const answer = w.kept.get(name) as { ok: boolean }
     expect(answer.ok, JSON.stringify(answer)).toBe(true)
   })
+})
 
-  /* Nothing reaches out of where it may (UC-SEC-4). */
-  define('a folder outside my home and my projects, reached through {word}', (w, how) => {
+/* Nothing reaches out of where it may (UC-SEC-4). */
+const fenceSteps = defineSteps<Kehikot>((define) => {
+  define('a folder outside my home and my projects, reached through {word}', (w, said_) => {
+    const how = String(said_)
     const home = join(w.host.root, 'home')
     mkdirSync(join(w.host.root, 'elsewhere'), { recursive: true })
     writeFileSync(join(w.host.root, 'elsewhere', 'secret.txt'), 'not yours\n')
@@ -147,8 +156,12 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
   define('it is listed', (w) => {
     expect(kept(w, 'listed').status, words(kept(w, 'listed'))).toBe(200)
   })
+})
 
-  define('my page asks for the release notes of {string} at {string}', async (w, repo, tag) => {
+/* A release, and the app's own name (UC-SEC-4); a module's address (UC-SEC-5). */
+const nameSteps = defineSteps<Kehikot>((define) => {
+  define('my page asks for the release notes of {string} at {string}', async (w, repo_, tag_) => {
+    const [repo, tag] = [String(repo_), String(tag_)]
     w.kept.set('notes', await said(await w.host.fetch(`/host/release-notes?repo=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, { headers: { origin: w.host.pageOrigin } })))
   })
   define('it is refused before anything is asked of GitHub', (w) => {
@@ -156,7 +169,8 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
     expect([400, 403], words(notes)).toContain(notes.status)
   })
 
-  define('my page reports an Inbox list for the module {string}', async (w, module) => {
+  define('my page reports an Inbox list for the module {string}', async (w, said_) => {
+    const module = String(said_)
     const project = await w.person.project()
     const items = [{ id: 'offer', state: 'attention', label: 'Install this', priority: 'normal' }]
     w.kept.set('report', await said(await w.host.fetch('/host/inbox/report', { method: 'POST', headers: { ...JSON_HEADERS, origin: w.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, name: 'Kehikot', origin: 'host', host: true, items }) })))
@@ -191,3 +205,5 @@ export const securitySteps = defineSteps<Kehikot>((define) => {
     expect(kept(w, 'beta').status, words(kept(w, 'beta'))).toBe(200)
   })
 })
+
+export const securitySteps = [...launchSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
