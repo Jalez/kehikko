@@ -263,7 +263,7 @@ Feature: Arranging containers
 
 ## The primary agent wears a crown
 
-`behaviour/features/crown.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/crown.feature`
 
 ```gherkin
 @world:screens
