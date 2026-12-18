@@ -23,7 +23,7 @@ const ALPHA_SAYS = [
   { id: 'tests', state: 'done' as const, label: 'Tests pass' },
 ]
 
-export const inboxSteps = defineSteps<Kehikot>((define) => {
+const recordSteps = defineSteps<Kehikot>((define) => {
   define('the module Alpha told the Inbox "Pick a colour" (needs me) and "Tests pass" (done)', async (w) => {
     await w.host.addModule('kehikot.alpha', 'Alpha')
     await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', ALPHA_SAYS)
@@ -55,6 +55,9 @@ export const inboxSteps = defineSteps<Kehikot>((define) => {
     ])
     expect(needsMe(await w.person.inbox().item('Write the parser'))).toBe(true)
   })
+})
+
+const replySteps = defineSteps<Kehikot>((define) => {
   define('Alpha asks for my decision with {word} and {word}', async (w, first, second) => {
     await w.host.addModule(ALPHA, 'Alpha')
     await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
@@ -119,6 +122,9 @@ export const inboxSteps = defineSteps<Kehikot>((define) => {
     expect(placements.map((p) => p.i)).toEqual(['example.letters'])
     expect(placements[0]?.x).toBe(Number(column))
   })
+})
+
+const resolutionSteps = defineSteps<Kehikot>((define) => {
   define('another conversation answers it with a message', async (w) => {
     await w.agent.must('set_my_place', { project: w.host.project, epic: null })
     await w.agent.must('send_message', { body: 'Call it reader.', to: { session: { module: ALPHA, session: CONVERSATION } } })
@@ -158,3 +164,5 @@ export const inboxSteps = defineSteps<Kehikot>((define) => {
     expect(needingBlock(await w.agent.must('read_inbox', { project: w.host.project, scope: 'everywhere' }))).toBe('')
   })
 })
+
+export const inboxSteps = [...recordSteps, ...replySteps, ...resolutionSteps]
