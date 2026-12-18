@@ -94,7 +94,8 @@ export interface Glide {
   ms: number
   moves: boolean
   /**
-   * When the glide began, on the document timeline (`timelineNow`): as `arriving` began, never after it.
+   * When the glide began, on `performance.now()`'s clock (the document timeline's): as `arriving` began, never after it.
+   * Its animations are drawn at their first keyframe until then (`fill: 'backwards'`).
    * Every animation of the glide is started at it (`startTime`), so they land `ms` after it, as the switch is shown.
    *
    * Left to start themselves, they landed late. Chromium starts an animation's clock on the first frame it is drawn,
@@ -106,28 +107,9 @@ export interface Glide {
   startsAt: number
 }
 
-/** How long a part of a glide that begins at `now` may take: what is left of the glide, and at least a frame. */
-export function glideLeft(glide: Pick<Glide, 'startsAt' | 'ms'>, now: number, frame = 16): number {
-  return Math.max(frame, Math.round(glide.startsAt + glide.ms - now))
-}
-
-/**
- * Now on the document timeline, which an animation's `startTime` is on: the time of the frame being made (in a frame's
- * callback, that frame's), at or before `performance.now()`.
- */
-export function timelineNow(): number {
-  const time = typeof document === 'undefined' ? null : document.timeline?.currentTime
-  return typeof time === 'number' ? time : performance.now()
-}
-
-/**
- * An animation of the glide, started at `at` on the document timeline rather than whenever its first frame is drawn.
- * Where a browser will not take a start time, it runs as made.
- */
-export function startedAt<T extends { startTime: number | null | CSSNumberish }>(animation: T, at: number): T {
-  try {
-    animation.startTime = at
-  } catch {}
+/** An animation of the glide, started at `at` on the document timeline rather than whenever its first frame is drawn. */
+export function startedAt(animation: Animation, at: number): Animation {
+  animation.startTime = at
   return animation
 }
 

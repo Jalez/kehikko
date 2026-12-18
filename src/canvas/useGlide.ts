@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 import type { Rect } from '@/host/framing.ts'
-import { boxKeyframes, chromeKeyframes, fadeKeyframes, GLIDE_EASING, glideLeft, moved, startedAt, timelineNow, type Glide } from '@/host/glide.ts'
+import { boxKeyframes, chromeKeyframes, fadeKeyframes, GLIDE_EASING, moved, startedAt, type Glide } from '@/host/glide.ts'
 import { LEFT_MODULE } from '@/host/switching.ts'
 
 /*
@@ -26,9 +26,8 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
   useLayoutEffect(() => {
     if (!on) return
     /* Every part of it on the switch's clock (`Glide.startsAt`), never from whenever its first frame is drawn; drawn
-       at its first keyframe until then (`backwards`). */
-    const animate = (element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) =>
-      startedAt(element.animate(keyframes, { ...options, fill: options.fill === 'forwards' ? 'both' : 'backwards' }), startsAt)
+       at its first keyframe until then (`backwards`, `both`). */
+    const animate = (element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => startedAt(element.animate(keyframes, options), startsAt)
     const grid = incoming.current
     const copy = outgoing.current
     if (!grid || !copy) return
@@ -41,7 +40,7 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
       left.delete(id)
       if (!canAnimate(item)) continue
       if (!was) {
-        animate(item, fadeKeyframes(true), { duration: ms, easing: 'ease-out' })
+        animate(item, fadeKeyframes(true), { duration: ms, easing: 'ease-out', fill: 'backwards' })
         continue
       }
       const from = drawnAt(was)
@@ -50,12 +49,12 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
         was.remove()
         continue
       }
-      animate(was, chromeKeyframes(from, to, was.style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'forwards' })
+      animate(was, chromeKeyframes(from, to, was.style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'both' })
       /* Under the copy for the glide, and a frame less: the two overlap for a frame at the end rather than leave one with neither. */
-      animate(item, HIDDEN, { duration: Math.max(0, ms - FRAME_MS) })
+      animate(item, HIDDEN, { duration: Math.max(0, ms - FRAME_MS), fill: 'backwards' })
     }
     /* Not on the kehikko arriving: faded out where it was, and kept faded until the copy is cleared. */
-    for (const gone of left.values()) if (canAnimate(gone)) animate(gone, fadeKeyframes(false), { duration: ms, easing: 'ease-in', fill: 'forwards' })
+    for (const gone of left.values()) if (canAnimate(gone)) animate(gone, fadeKeyframes(false), { duration: ms, easing: 'ease-in', fill: 'both' })
   }, [on, ms, moves, startsAt, incoming, outgoing])
 }
 
@@ -64,9 +63,8 @@ const FRAME_MS = 16
 
 /**
  * A page's box in a glide: from where it was to where it is when both are seen, faded out when it stops
- * being seen and in when it starts, on the switch's clock (`Glide.startsAt`). Outside a glide it does
- * nothing, and a page is put where it goes: one still on its way as the glide ends is put there at once,
- * so a page is at its container from the first frame the switch is shown.
+ * being seen and in when it starts, on the switch's clock (`Glide.startsAt`), so it lands as the switch is
+ * shown. Outside a glide it does nothing, and a page is put where it goes.
  */
 export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, seen: boolean, glide: Glide | null): void {
   const last = useRef<{ box: Rect; seen: boolean } | null>(null)
@@ -75,13 +73,7 @@ export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, s
     const was = last.current
     last.current = { box, seen }
     const at = element.current
-    /* The glide is over: whatever is still on its way lands now. */
-    if (!glide) {
-      if (running.current?.playState === 'running') running.current.finish()
-      running.current = null
-      return
-    }
-    if (!was || !at || !canAnimate(at)) return
+    if (!glide || !was || !at || !canAnimate(at)) return
     if (was.seen && seen && glide.moves && moved(was.box, box)) {
       /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now, and
          landing when the glide does — never later. A second full glide outlasted the switch's `arriving`, and a
@@ -90,9 +82,8 @@ export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, s
       const from = (going ? drawnBox(at) : null) ?? was.box
       running.current?.cancel()
       /* On the switch's clock (`Glide.startsAt`): begun with it, or — taking over — now, for what is left of it. */
-      const begins = going ? timelineNow() : glide.startsAt
-      const duration = going ? glideLeft(glide, begins, FRAME_MS) : glide.ms
-      running.current = startedAt(at.animate(boxKeyframes(from, box), { duration, easing: going ? 'ease-out' : GLIDE_EASING, fill: 'backwards' }), begins)
+      const begins = going ? performance.now() : glide.startsAt
+      running.current = startedAt(at.animate(boxKeyframes(from, box), { duration: Math.max(FRAME_MS, glide.startsAt + glide.ms - begins), easing: going ? 'ease-out' : GLIDE_EASING, fill: 'backwards' }), begins)
     } else if (was.seen !== seen) {
       running.current?.cancel()
       running.current = startedAt(at.animate(fadeKeyframes(seen), { duration: glide.ms, easing: seen ? 'ease-out' : 'ease-in', fill: 'backwards' }), glide.startsAt)
