@@ -24,7 +24,7 @@ import { DISARM_AFTER_MS } from './Clearing.tsx'
 import { IconButton } from './IconButton.tsx'
 import { TRIGGER_ICONS } from './HeaderIcons.tsx'
 import { MenuGroups, type Pressable, type Said } from './HeaderRow.tsx'
-import { PinnedRun } from './PinnedRun.tsx'
+import { PinnedRun, SignalSlot } from './PinnedRun.tsx'
 import { FrameRows, toolsSaying, type FrameParts } from './FrameMenu.tsx'
 import { helpPart } from './HeaderHelp.tsx'
 import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
@@ -109,7 +109,7 @@ import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
  * ## Where the parts are
  *
  * The rows of a module's menu are `HeaderRow.tsx`, a pinned run is
- * `PinnedRun.tsx`, the host's Container menu is `FrameMenu.tsx` and its "?" is
+ * `PinnedRun.tsx` (a module's signal, protocol 2.197.0, too), the host's Container menu is `FrameMenu.tsx` and its "?" is
  * `HeaderHelp.tsx`; how every trigger takes and gives back focus is
  * `menuFocus.ts`. Their public names are exported from here too.
  */
@@ -175,6 +175,11 @@ export interface PressNote {
 export interface Surface {
   enter(): Promise<boolean>
   leave(): void
+}
+
+/** Nothing of the module's in the row: no trigger of its, no pinned run and no signal. */
+function drawsNothing(layout: HeaderLayout, triggers: readonly unknown[]): boolean {
+  return triggers.length === 0 && layout.pinned.length === 0 && layout.signal === null
 }
 
 export function HeaderMenus({
@@ -288,7 +293,7 @@ export function HeaderMenus({
   const closing = useRef<Closing>('dismissed')
   const sent = useRef(0)
 
-  if (!triggers.length && !pinned.length) return null
+  if (drawsNothing(layout, triggers)) return null
 
   const rows: Pressable = {
     closing,
@@ -351,6 +356,8 @@ export function HeaderMenus({
        carry their own padding, and the header's eight-pixel gap three times
        over is twenty-four pixels the module's name would rather have. */
     <span ref={anchor} className="flex shrink-0 items-center" data-header-menus={mode}>
+      {/* The module's signal (protocol 2.197.0), first: at every width and folded. */}
+      <SignalSlot signal={layout.signal} form={layout.signalForm} rows={rows} said={said} />
       {pinned.map((item) => (
         <PinnedRun key={item.id} item={item} rows={rows} word={said?.item === item.id ? said : null} />
       ))}

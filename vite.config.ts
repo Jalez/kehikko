@@ -99,8 +99,39 @@ const noPropTypes: Plugin = {
   transform: (code, id) => (GRID_PACKAGES.test(id) && code.includes('"propTypes"') ? { code: withoutPropTypes(code), map: null } : null),
 }
 
+/*
+ * Every path of a lucide icon carries a `key` (`key: "169zse"`), a hash only React reads, as the key of that icon's
+ * own fixed list of paths: 2.6 KB gzip of the first load, where 156 icons are, because hashes do not compress. The
+ * list never changes order, so its index is the same key: the keys are cut out of the icons and `Icon` gives each path
+ * its index. What is not recognised is left as it is, and the page-bundle budget says it is back.
+ */
+const LUCIDE_ICONS = /node_modules\/lucide-react\/dist\/esm\/icons\/[^/]+\.js$/
+const LUCIDE_ICON = /node_modules\/lucide-react\/dist\/esm\/Icon\.js$/
+const PATHS_DRAWN = 'iconNode.map(([tag, attrs]) => createElement(tag, attrs))'
+
+/** An icon's file without the `key` of each of its paths. */
+export function withoutIconKeys(code: string): string {
+  return code.replace(/,\s*key: "[^"]*"/g, '')
+}
+
+/** Lucide's `Icon`, keying each path by its index; unchanged if it no longer draws them as it did. */
+export function pathsByIndex(code: string): string {
+  return code.replace(PATHS_DRAWN, 'iconNode.map(([tag, attrs], key) => createElement(tag, { key, ...attrs }))')
+}
+
+const lucideKeys: Plugin = {
+  name: 'kehikot:lucide-keys',
+  enforce: 'pre',
+  apply: 'build',
+  transform(code, id) {
+    if (LUCIDE_ICON.test(id) && code.includes(PATHS_DRAWN)) return { code: pathsByIndex(code), map: null }
+    if (LUCIDE_ICONS.test(id) && code.includes('key: "')) return { code: withoutIconKeys(code), map: null }
+    return null
+  },
+}
+
 export default defineConfig({
-  plugins: [preloadIsImport, noPropTypes, noComments, react(), tailwindcss()],
+  plugins: [preloadIsImport, noPropTypes, noComments, lucideKeys, react(), tailwindcss()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },

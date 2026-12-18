@@ -33,6 +33,7 @@ import {
   HEADER_MENUS,
   HEADER_MENU_NAMES,
   pinnedRuns,
+  signalRun,
   pressRefusal,
   type HeaderItem,
   type HeaderMenu,
@@ -98,6 +99,14 @@ export type RunItem = Extract<HeaderItem, { kind: 'run' }>
  */
 export function pinnedOf(items: readonly HeaderItem[]): RunItem[] {
   return pinnedRuns(items).filter((item): item is RunItem => item.kind === 'run')
+}
+
+/**
+ * The run drawn as the header's signal (protocol 2.197.0): the protocol's `signalRun`. `layoutOf`
+ * (`host/headerOffer.ts`) keeps it in the row at every width and fold, and so out of the Run menu.
+ */
+export function signalOf(items: readonly HeaderItem[]): RunItem | null {
+  return signalRun(items)
 }
 
 /** Items that named the same `group`, in the order the first of each group came. `null` is "no group". */
