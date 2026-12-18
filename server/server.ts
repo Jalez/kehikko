@@ -3063,11 +3063,11 @@ listeners.push(server)
  * frames are not given those addresses (`moduleAddresses`).
  */
 /* Behind the front the shell holds `::1` at the public port too, and passes it on here. */
-if (ADDRESSES && FRONT.deps) moduleAddresses.held(PORT)
+if (ADDRESSES && FRONT.deps) moduleAddresses.held(PORT, LAUNCH.rule.programs)
 else if (ADDRESSES) {
   try {
     listeners.push(Bun.serve<SocketData>({ hostname: '::1', port: PORT, ...serving }))
-    moduleAddresses.held(PORT)
+    moduleAddresses.held(PORT, LAUNCH.rule.programs)
   } catch (error) {
     moduleAddresses.notHeld(PORT, (error as Error).message)
   }
