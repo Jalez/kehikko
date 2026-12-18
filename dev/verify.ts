@@ -22,6 +22,7 @@
  *                   before the server loads (`dev/check-sidecar.ts`).
  *   4d. update-feed — what `dev/update-feed.ts` makes opens with the host's `openFeed` (`dev/check-update-feed.ts`).
  *   4f. host-shape — routes through `answerLogged`, no global timer replaced, zod's patch in place (`dev/check-host-shape.ts`).
+ *   4g. route-reasons — every route the host answers has a reason in its record of traffic (`dev/check-route-reasons.ts`).
  *   5. typecheck  — `tsc --noEmit`.
  *   6. checks     — `bun test`: what is left in `test/` holds the checkout to its rules and budgets (file sizes,
  *                   complexity, import boundaries and cycles, module-agnostic words, doc paths, the scoreboard's
@@ -68,13 +69,14 @@ const STEPS: Step[] = [
   { name: 'door-list', command: ['bun', 'dev/check-door-list.ts'], failed: 'If the door changed on purpose: bun dev/check-door-list.ts --write, and commit the fixture.' },
   { name: 'official', command: ['bun', 'dev/check-official.ts'] },
   { name: 'icons', command: ['bun', 'dev/check-icons.tsx'] },
-  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md did not match the feature files. If it was written above, commit that.' },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md and docs/behaviour/ did not match the feature files. If they were written above, commit them.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'for-agents', command: ['bun', 'dev/check-for-agents.ts'] },
   { name: 'sidecar', command: ['bun', 'dev/check-sidecar.ts'] },
   { name: 'update-feed', command: ['bun', 'dev/check-update-feed.ts'] },
   { name: 'host-shape', command: ['bun', 'dev/check-host-shape.ts'] },
+  { name: 'route-reasons', command: ['bun', 'dev/check-route-reasons.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
   { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
   { name: 'checks', command: tests(['bun', 'test']) },

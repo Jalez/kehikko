@@ -18,8 +18,7 @@ export const KEHIKKO_PROPERTY = {
   kehikko: {
     type: 'number',
     description:
-      'Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on '
-      + 'the one a page of this host currently has open — which only works when exactly one page has one open. '
-      + 'Every answer says which kehikko it acted on.',
+      'Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of '
+      + 'this host has open, when exactly one page has one open. Every answer says which kehikko it acted on.',
   },
 } as const

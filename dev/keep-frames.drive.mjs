@@ -5,7 +5,7 @@
  * three stand-ins on project-a's Wide and Tall, and a third kehikko, Pair, with two of them.
  *
  *     node dev/keep-frames.drive.mjs                # the numbers, in Chromium and WebKit
- *     CHECK=1 node dev/keep-frames.drive.mjs        # what `test/keep-frames.test.ts` runs on bee
+ *     CHECK=1 node dev/keep-frames.drive.mjs        # what CI's browser job runs (`dev/ci/drives.mjs`)
  *     BROWSERS=chromium REDUCED=1 …                 # one browser; prefers-reduced-motion
  *
  * ## What is read, per switch

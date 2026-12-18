@@ -26,6 +26,7 @@ import { header } from './harness/header.ts'
 import { shown } from './harness/shown.ts'
 import { withMyApp } from './harness/myApp.ts'
 import { screens } from './harness/page.ts'
+import { primary } from './harness/primary.ts'
 import { tracked } from './harness/tracked.ts'
 import { agentModule, onScreen, privateModule } from './harness/updates.ts'
 import { kehikot } from './harness/world.ts'
@@ -50,6 +51,7 @@ import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
 import { pinnedSteps } from './steps/pinned.ts'
+import { primarySteps } from './steps/primary.ts'
 import { projectsSteps } from './steps/projects.ts'
 import { protocolSteps } from './steps/protocol.ts'
 import { recoverySteps } from './steps/recovery.ts'
@@ -81,6 +83,7 @@ const WORLDS: Record<string, (scenario: string) => Promise<GherkinWorld>> = {
   header,
   shown,
   screens,
+  primary,
 }
 
 /** The worlds that are the screens tier: declared through `browserTest`, never started on the Mac. */
@@ -111,6 +114,7 @@ const STEPS = [
   shownSteps,
   screensSteps,
   pinnedSteps,
+  primarySteps,
   projectsSteps,
   protocolSteps,
   recoverySteps,

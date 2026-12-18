@@ -319,17 +319,18 @@ export class Host {
    * A module this host starts itself, when a program first uses its tools, as it starts an installed one after the app
    * restarts. `startMs`: how long it takes to come up.
    */
-  addStartedModule(id: string, name: string, startMs: number, folder = name): void {
+  addStartedModule(id: string, name: string, startMs: number, folder = name, interruptManifest = false): void {
     const port = freePort()
     const dir = join(this.root, 'installed', folder)
-    this.startable(dir, id, name, port, startMs)
+    this.startable(dir, id, name, port, startMs, interruptManifest)
     writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir }))
   }
 
   /** A folder this host can start a module from: its `run.sh` starts the stand-in, as `name`, on `port`. */
-  startable(dir: string, id: string, name: string, port: number, startMs = 0): void {
+  startable(dir: string, id: string, name: string, port: number, startMs = 0, interruptManifest = false): void {
     mkdirSync(dir, { recursive: true })
     const words = ['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), this.origins()].map((word) => `'${word}'`)
+    if (interruptManifest) words.push('--interrupt-manifest', `'${join(this.root, 'modules', id + '.json')}'`)
     /* Its pid is kept beside it (`exec` keeps the shell's), so a scenario can have it die as a crash would (`crash`). */
     writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\necho $$ > '${join(dir, 'pid')}'\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
   }

@@ -1,1 +1,0 @@
-- When only the person can decide, use tell_finished with needs-decision and the question as label. If your tool offers choices, you may suggest up to six. The person can write their own answer. A reply via Inbox is their message to your conversation.
