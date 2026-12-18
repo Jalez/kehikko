@@ -55,7 +55,6 @@ jobs:
           SHOTS: ${{ runner.temp }}/shots
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
           KEHIKOT_BEHAVIOUR_WORLDS: screens
-          BEHAVIOUR_BROWSER: webkit
         run: |
           mkdir -p "$SHOTS"
           # The files bee picks (`dev/bee-browser-tests.sh`), as paths (`./`: bun reads a bare word as a name filter).
