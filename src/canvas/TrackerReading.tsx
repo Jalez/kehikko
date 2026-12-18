@@ -256,6 +256,7 @@ function timeSaid(at: string): string {
 export function useNow(every: number): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    // kehikot-polling: allow the page’s own clock for "read 3 minutes ago", no request
     const timer = setInterval(() => setNow(Date.now()), every)
     return () => clearInterval(timer)
   }, [every])

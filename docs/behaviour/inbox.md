@@ -52,4 +52,43 @@ Feature: The Inbox remembers what I did with it
     When that conversation later says it finished
     Then the decision is put away as answered
     And an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario Outline: I can press a choice or write my own answer
+    Given Alpha asks for my decision with Approve and Deny
+    When I answer from the Inbox with "<reply>"
+    Then Alpha receives my words "<reply>" via the Inbox
+    And my answered question is dismissed and cannot be sent twice
+
+    Examples:
+      | reply                  |
+      | Approve                |
+      | Deny                   |
+      | Please wait for Monday |
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Write to a conversation without answering its question
+    Given Alpha asks for my decision with Red and Blue
+    When I write "Start with the parser" to Alpha from the Inbox
+    Then Alpha receives my words "Start with the parser" via the Inbox
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario Outline: An open question survives the move to the Inbox
+    Given Alpha has a question in the former mailbox and <count> successor container
+    When the mailbox retires into the Inbox
+    Then the Inbox alone occupies column <column>
+    When I answer from the Inbox with "Approve"
+    Then Alpha receives my words "Approve" via the Inbox
+    And my answered question is dismissed and cannot be sent twice
+
+    Examples:
+      | count | column |
+      | no    | 0      |
+      | one   | 5      |
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: A late press cannot approve a different request
+    Given Alpha asks for my decision with Approve and Deny
+    When Alpha replaces the question before my press
+    Then the new question remains unanswered and Alpha gets no approval
 ```

@@ -43,6 +43,7 @@ export function useDevelopment(): {
   const moving = state?.moving === true
   useEffect(() => {
     if (!moving) return
+    // kehikot-polling: allow reads the development state only while a move is under way, then stops
     const timer = setInterval(() => void read(), WHILE_MOVING_MS)
     return () => clearInterval(timer)
   }, [moving, read])

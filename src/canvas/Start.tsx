@@ -33,17 +33,20 @@ import { openUpdates } from '@/host/updates.ts'
 export function Start({
   module,
   onStarted,
+  label,
 }: {
   module: string
   /** Called when the sweep after a start has something new to say. */
   onStarted(): void
+  /** The button's word: "start now" while the host starts it again by itself. */
+  label?: string
 }) {
   const { running, said, printed, press } = useStart(module, onStarted)
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-2">
       <Button variant="secondary" size="sm" className="h-7 px-3 text-xs" disabled={running} onClick={() => void press()}>
         <Play className="size-3" />
-        {running ? 'starting…' : 'start it'}
+        {running ? 'starting…' : (label ?? 'start it')}
       </Button>
       {said ? <p data-reading="" className="text-muted-foreground max-w-[46ch] text-xs leading-relaxed">{said}</p> : null}
       {printed.length ? (

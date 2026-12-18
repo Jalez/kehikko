@@ -306,6 +306,7 @@ export class Guide {
   private schedule(wait = this.options.settle ?? 40): void {
     if (this.mode === 'idle') return
     clearTimeout(this.timer)
+    // kehikot-polling: allow redraws the tour step after the page settles, while the tour runs; no request
     this.timer = setTimeout(() => this.render(), wait)
   }
 

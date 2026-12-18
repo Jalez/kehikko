@@ -218,11 +218,13 @@ export interface Standing {
   /** A start, an install, an update or a restart this host is running is still in flight. */
   starting: boolean
   /**
-   * The host ran it and it stopped again without answering. Not started a
-   * second time on its own: the container says what it printed and offers the
-   * button, and a press, an update or the module answering clears this.
+   * The host ran it and it stopped again without answering, and its next try (`Recovery`) is not
+   * due yet; or a person stopped it. Not started meanwhile: the container says what it printed and
+   * when the host tries again, and a press, an update or the module answering clears this.
    */
   failed?: boolean
+  /** A process this host started is alive and has not answered long enough to be hung (`hungNow`, `recovery.ts`); may be `answering` and busy. */
+  hung?: boolean
 }
 
 /**
@@ -239,7 +241,7 @@ export function toStart(standings: readonly Standing[]): string[] {
   return standings
     /* `ours` and not answering is a process this host started that is still
        running and has not bound its port — compiling, or hung. A second copy
-       beside it would race it for the port. */
+       beside it would race it for the port: a hung one is `toRecover`'s. */
     .filter((s) => s.needed && !s.answering && s.startable && !s.starting && !s.failed && !s.ours)
     .map((s) => s.id)
 }
@@ -513,7 +515,7 @@ export const INSTALLING_FOR_MS = 10 * 60_000
 
 /**
  * A process this host started that lived less than this is one that failed to
- * start, not one that ran and died — it is reported, not started again.
+ * start, not one that ran and died — it is reported, and tried again later (`Recovery`).
  */
 export const MIN_RUN_MS = 10_000
 
@@ -527,6 +529,8 @@ export interface Doing {
   alive: boolean
   /** That process's output says it is installing its dependencies. */
   installing: boolean
+  /** When that process last wrote to its log, while it is starting; null when unknown. */
+  printedAt?: number | null
   /** The host stopped it because nothing needed it. */
   asleep: boolean
   /**
@@ -554,6 +558,8 @@ export function lifecycleOf(silent: boolean, doing: Doing, now: number): Lifecyc
     const since = now - doing.ranAt
     if (doing.alive && doing.installing && since < INSTALLING_FOR_MS) return 'installing'
     if (since < STARTING_FOR_MS) return 'starting'
+    /* Alive and still printing (a build, a slow first compile), within the install bound: still starting. Silent that long: hung. */
+    if (doing.alive && since < INSTALLING_FOR_MS && doing.printedAt != null && now - doing.printedAt < STARTING_FOR_MS) return 'starting'
   }
   return doing.asleep ? 'asleep' : undefined
 }
@@ -710,65 +716,8 @@ export function asleepLine(name: string, at: string): string {
   )
 }
 
-/**
- * How many times the host starts a module again on its own after its process ENDED, within
- * `EXIT_RESTARTS_WINDOW_MS`, before it stops and says so.
- *
- * The one thing the host restarts a module for is its process ending (`ended` in `server.ts`):
- * never a page that is slow to greet, never a quiet frame. A process that lived past `MIN_RUN_MS`
- * and ended was started again at once, every time — so a module that runs for a quarter of a
- * minute and dies would be started forever, on a new port each time with any-port starts, and
- * every page framing it would be handed a new address it could not keep up with. Now each start
- * after an end waits longer (`EXIT_BACKOFF_MS`), and after `EXIT_RESTARTS_MAX` in the window the
- * container says what happened and offers Start. A person's press starts the count again.
- */
-export const EXIT_RESTARTS_MAX = 3
-export const EXIT_RESTARTS_WINDOW_MS = 10 * 60_000
-/** The wait before each start after an end: the first at once, then longer. */
-export const EXIT_BACKOFF_MS: readonly number[] = [0, 5_000, 30_000]
-
-/** Said on a container whose module ended too often to be started again on its own. */
-export function endedTooOftenLine(name: string, times: number, log: string): string {
-  return (
-    `${name} stopped ${times} times in ${Math.round(EXIT_RESTARTS_WINDOW_MS / 60_000)} minutes, so Kehikot stopped starting it again on its own. `
-    + `The last of what it printed is below; all of it is in ${log}. Press Start to try again.`
-  )
-}
-
-export class ExitRestarts {
-  #ends = new Map<string, number[]>()
-
-  constructor(
-    private readonly now: () => number = Date.now,
-    private readonly max = EXIT_RESTARTS_MAX,
-    private readonly window = EXIT_RESTARTS_WINDOW_MS,
-    private readonly backoff: readonly number[] = EXIT_BACKOFF_MS,
-  ) {}
-
-  /**
-   * Its process ended after running: how long to wait before starting it again, or null for
-   * "not again on its own". `times` is how many ends are in the window, this one included.
-   */
-  ended(id: string): { wait: number; times: number } | { wait: null; times: number } {
-    const now = this.now()
-    const ends = (this.#ends.get(id) ?? []).filter((at) => now - at < this.window)
-    ends.push(now)
-    this.#ends.set(id, ends)
-    if (ends.length > this.max) return { wait: null, times: ends.length }
-    return { wait: this.backoff[Math.min(ends.length - 1, this.backoff.length - 1)] ?? 0, times: ends.length }
-  }
-
-  /** How many times its process ended within the window, without counting one: for saying, never for deciding. */
-  recent(id: string): number {
-    const now = this.now()
-    return (this.#ends.get(id) ?? []).filter((at) => now - at < this.window).length
-  }
-
-  /** A person pressed Start or Restart: their press, and the count begins again. */
-  forget(id: string): void {
-    this.#ends.delete(id)
-  }
-}
+/* What a process that keeps ending is said and waited for (`ExitRestarts`) lives with the rest of recovery. */
+export { EXIT_BACKOFF_MS, EXIT_RESTARTS_MAX, EXIT_RESTARTS_WINDOW_MS, endedTooOftenLine, ExitRestarts } from './recovery.ts'
 
 /**
  * What a request at a module's MCP door does when nothing answers there and nothing is bringing the
@@ -782,8 +731,8 @@ export class ExitRestarts {
  *    It used to take this host's own idle stop, which a fresh host has none of (`sleeping` is
  *    memory), so after an update an agent reconnecting was refused, gave the door up, and had no
  *    tools until something else started the module.
- *  - `none`: not startable, or the host's start failed (`failures`): refused as before, so a broken
- *    module is not started again by every call.
+ *  - `none`: not startable, or the host's start failed and its next try is not due (`Recovery`):
+ *    refused, so a broken module is not started again by every call.
  */
 export function doorWake(facts: { personStopped: boolean; failed: boolean; registered: boolean; startable: boolean }): 'start' | 'refuse' | 'none' {
   if (facts.personStopped) return 'refuse'
@@ -798,5 +747,5 @@ export function personStoppedDoorLine(name: string): string {
 
 /** Said to an agent at the MCP door of a module whose start failed: what failed, and that it is not started by every call. */
 export function failedDoorLine(name: string, failure: string): string {
-  return `${name} is not running: ${failure} Kehikot does not start it again on every call; the person presses Start or Restart on it in the Kehikko modules menu.`
+  return `${name} is not running: ${failure} Kehikot does not start it on every call; it tries again by itself, and the person can press Start on it in the Kehikko modules menu.`
 }

@@ -19,6 +19,7 @@ import { FoldControl } from './FoldControl.tsx'
 import { ContainerHelpMenu, FrameMenu, HeaderMenus, type FrameParts } from './HeaderMenus.tsx'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
+import { CrownedIcon, PrimaryCrown, crownFor } from './PrimaryCrown.tsx'
 import { SettingsButton } from './SettingsButton.tsx'
 import { RefreshButton } from './Refreshing.tsx'
 import { ReloadedMark } from './Reloading.tsx'
@@ -132,6 +133,7 @@ export function ContainerHeader({
   onRemove,
 }: ContainerHeaderProps) {
   const { ownOverflow, frameEntries, overflowControls, overflowHelp, helpEntries } = overflowParts(layout)
+  const crown = crownFor(frameParts.primary, layout.mode, collapsed)
   /*
    * The header, inside a wrapper that does nothing at all most of the time.
    *
@@ -320,7 +322,11 @@ export function ContainerHeader({
         {/* The module's icon, decorative beside its name (`ModuleIcon.tsx`). Kept at every width:
             second in `ROW_PRIORITY`, after the checkbox — it says which container this is when the
             name has been cut to nothing. */}
-        {layout.row.includes('icon') ? <ModuleIcon id={presence.id} name={name} className="text-muted-foreground size-3.5 shrink-0" /> : null}
+        {layout.row.includes('icon') ? (
+          <CrownedIcon crowned={crown === 'badge'}>
+            <ModuleIcon id={presence.id} name={name} className="text-muted-foreground size-3.5 shrink-0" />
+          </CrownedIcon>
+        ) : null}
         {/*
          * The name and what gives way before it — version, branch mark, a folded container's state —
          * in one box that takes what the row leaves and clips its own tail. Nothing in it can push
@@ -334,6 +340,7 @@ export function ContainerHeader({
         <span data-header-left className="flex min-w-0 flex-1 items-center overflow-hidden [gap:inherit]">
         {/* An agent reloaded this page: before the name, which gives way to it. */}
         {reloaded ? <ReloadedMark mark={reloaded} onSeen={onReloadSeen} /> : null}
+        {crown === 'button' ? <PrimaryCrown name={name} primary={frameParts.primary!} /> : null}
         {presence.module?.summary ? (
           <Hint label={presence.module.summary} side="bottom" align="start">
             <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink cursor-default truncate text-xs font-medium">{name}</span>

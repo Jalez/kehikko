@@ -90,7 +90,7 @@ export function activityRowsFor(inbox: Inbox, db: Database, project: number, now
     seen: isSeen(entry),
     priority: entry.priority,
     ...(entry.named ? { event: { ...entry.named } } : {}),
-    /* Protocol 2.120.0: the question's words only; it is answered in its conversation, and no choices are offered anywhere. */
+    /* The agent reads the question. Reply controls belong to the person's page. */
     ...(entry.question && entry.state === 'attention' ? { question: entry.question.text } : {}),
     ...(entry.answered && isAnswered(entry) ? { answered: answeredBySaid(entry.answered) } : {}),
     entered: entry.entered,
@@ -163,7 +163,7 @@ function entryLine(entry: Entry, names: Namer, now: number, here: string | null,
   )
 }
 
-/** An item's question (protocol 2.55.0), in words: the person answers it, never an agent — since 2.120.0 in its conversation. No choices. */
+/** An item's question (protocol 2.55.0), in words: the person answers it, never an agent. No choices on this door. */
 function questionWords(entry: Entry): string {
   if (!entry.question || entry.state !== 'attention') return ''
   return ` — asks the person ${quoted(entry.question.text)}` + (entry.answered && isAnswered(entry) ? ` — ${answeredBySaid(entry.answered)}` : '')
