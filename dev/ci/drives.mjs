@@ -2,7 +2,7 @@
  * The browser drives that hold a budget or a rule, run as checks: CI's browser job, one shard per group
  * (`.github/workflows/browser.yml`, job `drives`). Never on the person's Mac — a drive starts browsers.
  *
- *     node dev/ci/drives.mjs <group>        # space-switch, starts, keep-frames, switches, header-fit
+ *     node dev/ci/drives.mjs <group>        # space-switch, starts, keep-frames, switches, switch-frames, header-fit
  *     node dev/ci/drives.mjs --list         # the groups and their drives
  *
  * Each drive runs on its own scratch host (`dev/scratch-host.mjs`) with `CHECK=1` where it takes it, and passes when it
@@ -18,9 +18,11 @@
  * `cold-start.test.ts`, `cold-start-page.test.ts`, `idle-page.test.ts`, `keep-frames.test.ts` and
  * `header-fit-browser.test.ts`; the calm switch was run by hand only.
  *
- * Not here: `dev/switch-frames.drive.mjs`, which says of itself it is evidence and not a gate, and which in Chromium
- * finds a page drawn 10 px from its container through a glide (Jalez/kehikko#1120); and the other drives, which hold
- * behaviour a scenario should hold.
+ * And the switch's frames (`dev/switch-frames.drive.mjs`): every page at its container once a switch is shown, and the
+ * canvas never showing through where a page stands, in Chromium and WebKit, light and dark. Left out at first because
+ * in Chromium it found a page drawn 10 px from its container after a glide (Jalez/kehikko#1120).
+ *
+ * Not here: the other drives, which hold behaviour a scenario should hold.
  */
 import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -54,6 +56,7 @@ const GROUPS = {
      `src/host/glide.ts`), which the calm switch's "nothing seen moves once it is shown" predates. With reduced motion
      nothing glides, and the rule is the host's own again. */
   switches: [drive('calm switch, reduced motion', 'dev/ci/calm-switch.mjs', 'every switch back to a place already seen held still', 6, { REDUCED: '1' })],
+  'switch-frames': [drive('switch frames', 'dev/switch-frames.drive.mjs', 'every switch held its pages and its canvas', 10, {}, [join(LOGS, 'switch-frames')])],
   'header-fit': [drive('header fit', 'dev/header-fit.drive.mjs', 'never overlap', 8, { HEADER_FIT_SHOTS: join(LOGS, 'header-fit') })],
 }
 
