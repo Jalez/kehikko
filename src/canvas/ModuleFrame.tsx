@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
-import type { FilterChoice, ModuleContext, ModuleScope } from 'kehikot-module-protocol'
+import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } from 'kehikot-module-protocol'
 
 import { readableBy } from '@/host/readableBy.ts'
 
 import { whileAway, whileFrozen } from '@/host/context.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
+import { mintPressPass } from '@/host/pressPassClient.ts'
 import { answeredFor } from '@/shared/division.ts'
 import { makeAsk, type CanvasControls } from '@/host/ask.ts'
 import { forwarded } from '@/host/forwarded.ts'
@@ -327,7 +328,7 @@ export function ModuleFrame({
         findResult: (result) => watcherRef.current.findResult?.(result),
         findOpen: (open) => watcherRef.current.findOpen?.(open),
       },
-      { name: framed.name, entry: framed.entry },
+      { name: framed.name, entry: framed.entry, mintShown: (module) => mintPressPass(module, SHOWN_ITEM) },
     )
     conversationRef.current = conversation
     /* A new conversation for this frame starts from what the rows cover now. */
