@@ -505,6 +505,18 @@ Feature: The Inbox remembers what I did with it
     And Alpha tells the Inbox the same list again
     Then "Pick a colour" is still put away
 
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: I clear a batch an agent proposed with one press, and the agent is told
+    Given two modules each left an item in my Inbox, and an agent is placed in the project
+    When the agent proposes clearing both
+    Then it is told my one press decides, not a yes in its conversation
+    And nothing is cleared yet
+    When I press Clear them on the proposal
+    Then both items are put away, and the proposal no longer asks me
+    And the agent is told what was cleared
+    When I press Clear them on it again
+    Then I am told it no longer asks, and nothing changes
+
   @UC-INBOX-1
   Scenario: A question that was answered leaves Needs you at once
     Given a conversation of the agent module Alpha asks me "Which name should the parser have?"
@@ -745,6 +757,38 @@ Feature: Recording performance
     And the summary shows that nobody asked the host anything, and no module called it
 ```
 
+## A space's own kehikko, and pinned places drawn as spaces are
+
+`behaviour/features/pinned.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+
+```gherkin
+@world:screens
+Feature: A space's own kehikko, and pinned places drawn as spaces are
+  Every space has its own kehikko. Wherever the bar lists spaces — the space picker and the pinned places — that
+  kehikko is drawn in a border of its own, and says so, so it reads at a glance as "this space's kehikko"; the one on
+  screen keeps its own mark besides. A pinned place is drawn by the same row as a space in the picker, so it shows
+  what that row shows.
+
+  @UC-SPACE-2 @UC-KEH-1
+  Scenario: The space picker draws each space's own kehikko in a border of its own
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And I am looking at Billing
+    When I read Login's row in the space picker
+    Then it names Login's own kehikko in a border of its own, not as the one on screen
+    When I read Billing's row in the space picker
+    Then it names Billing's own kehikko in a border of its own, marked as the one on screen
+
+  @UC-SPACE-2 @UC-KEH-1
+  Scenario: A pinned place shows what its space's row shows
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And I have pinned Login with its own kehikko, and Auth with Billing's kehikko
+    And I am looking at Billing
+    When I open the pinned places
+    Then the pin of Login is drawn by the space picker's row: its name, where it is, and its own kehikko in a border of its own
+    And the pin of Auth names Billing's kehikko without a border, marked as the one on screen
+    And the pin of Login shows the same kehikko mark as Login's row in the space picker
+```
+
 ## Updating a module from a private repository
 
 `behaviour/features/private-modules.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -956,6 +1000,25 @@ Feature: Who the app answers
     When the same program carries the launch secret
     Then the door answers it, and so does the list of my projects
     And anyone may still ask whether the app is up
+
+  @UC-SEC-1
+  Scenario: Out of the box, a program without the launch secret is refused
+    When a program without the launch secret asks the app’s door for its tools
+    Then it is refused, and told how to reconnect
+    And it cannot read my projects either
+    When the same program carries the launch secret
+    Then the door answers it, and so does the list of my projects
+
+  @UC-SEC-1
+  Scenario: A module that calls without the launch secret is refused, and I am told to update it
+    Given a module whose server calls without the launch secret
+    When its server asks the app something
+    Then it is refused, and told it carried no launch key
+    And my Inbox names it and says to update it
+    When it is started again by the app, with the launch secret
+    And its server asks the app something
+    Then it is let past the launch
+    And my Inbox no longer names it
 
   @UC-SEC-2
   Scenario Outline: Only my page changes <what>

@@ -216,7 +216,7 @@ export function Bar({
          */}
         {pinned ? (
           <>
-            <PinnedMenu view={pinned} />
+            <PinnedMenu view={pinned} spaces={{ project: project?.id ?? null, tree: spaces.tree, activity: spaces.activity }} />
             <PinButton view={pinned} />
           </>
         ) : null}

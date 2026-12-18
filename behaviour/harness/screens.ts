@@ -171,6 +171,18 @@ export class Person {
     expect(made.ok).toBe(true)
   }
 
+  /** The Pin button, at a space with the kehikko named: as pressing it there pins the place. */
+  async pin(path: Path, kehikkoName: string): Promise<void> {
+    const project = await this.project()
+    const kehikko = (await this.kehikot()).find((one) => one.name === kehikkoName)
+    if (!kehikko) throw new Error(`the project has no kehikko ${kehikkoName}`)
+    const target = path.length
+      ? { project: project.id, kehikko: kehikko.key, epic: path[0], scope: 'epic', parts: path.slice(1, 2), ...(path.length > 2 ? { space: path } : {}) }
+      : { project: project.id, kehikko: kehikko.key, epic: null, scope: 'project', parts: [] }
+    const done = await this.send('POST', '/host/pinned-places', { pin: target })
+    if (!done.ok) throw new Error(`the place was not pinned: ${done.status} ${await done.text()}`)
+  }
+
   /** In a space, the kehikko menu: use this kehikko here instead. */
   async useKehikko(path: Path, name: string): Promise<void> {
     const project = await this.project()
@@ -290,6 +302,7 @@ export interface InboxItem {
   priority?: string
   place?: { space?: string[] }
   entered?: number
+  closed?: number | null
   answered?: { entered: number }
   named?: { id: string }
 }
@@ -328,6 +341,15 @@ export class Inbox {
     const found = (await this.items()).find((one) => one.label === label)
     if (!found) throw new Error(`the Inbox has no "${label}"`)
     return found
+  }
+
+  /** A press on one of the choices of a question of Kehikot's own, on the line as drawn: its words back, or why not. */
+  async press(module: string, id: string, choice: number, entered: number): Promise<{ ok: boolean; said?: string; why?: string }> {
+    const project = await this.person.project()
+    const done = await body(
+      await this.host.fetch('/host/inbox/answer', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, item: id, choice, entered, pressed: true }) }),
+    )
+    return done as { ok: boolean; said?: string; why?: string }
   }
 
   /** The person looked at a finished item. */
