@@ -150,7 +150,7 @@ gate's 1 KB.)
 | Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
-| Idle wakes a minute, every process (Linux) | 481 /min | 1452 → 513 → 481 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 432 /min | 1452 → 513 → 481 → 432 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Idle requests a minute | 1 /min | 1 | scoreboard gate (runner) | PERFORMANCE |
@@ -160,15 +160,15 @@ gate's 1 KB.)
 | Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip (the entry and its static imports) | 509 KB | 556 → 555 → 551 → 509 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| The whole page, gzip (its first load and its lazy chunks together) | 557 KB | 557 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 493 KB | 556 → 555 → 551 → 509 → 495 → 493 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The whole page, gzip (its first load and its lazy chunks together) | 553 KB | 557 → 555 → 553 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (120 of them) | 0.285 ms | 0.319 → 0.298 → 0.285 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module (120 of them) | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.012 ms | 0.021 → 0.018 → 0.012 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
-| Tokens every agent session is given by the host door | 39550 tokens | 39654 → 39611 → 39550 | test (every PR) | 1000x CONTEXT DIET |
+| Tokens every agent session is given by the host door | 39354 tokens | 39654 → 39611 → 39550 → 39354 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 167117 tokens/h | 2214294 → 167117 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes put into a parent’s conversation (reference hour of sub-space events) | 256 tokens/h | 256 | test (every PR) | 1000x CONTEXT DIET |
 | Turns started only to tell a conversation what it already read (the sequence of #1066 replayed) | 0 turns | 0 | test (every PR) | 1000x CONTEXT DIET |

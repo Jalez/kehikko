@@ -61,6 +61,11 @@ export interface ClearingDeps {
   nameOf(module: string): string | null
   /** A project's Inbox moved: pages read it again. */
   changed(project: number, rev: number): void
+  /**
+   * Tell the conversation that proposed what the person answered, as Kehikot's report to it alone (#1112): what was
+   * cleared and what was left, so it says so in its conversation and never asks the person again.
+   */
+  tell?(project: number, to: { module: string; session: string }, body: string): void
   now?: () => number
 }
 
@@ -99,7 +104,8 @@ interface Row extends Omit<Record, 'items'> {
 /** The conversation calling, from its place token as the host resolved it (`ownerOf`), with its module's name. */
 type Caller = Owner & { name: string }
 
-type Said = { ok: true; said: string } | { ok: false; why: string }
+/** An answer in words; a proposal's names its line in the Inbox (`line`), which the tool opens for the person. */
+type Said = { ok: true; said: string; line?: { module: string; id: string } } | { ok: false; why: string }
 
 export const CLEARING_SAYS = {
   noSession: OWNER_SAYS.noSession,
@@ -410,7 +416,8 @@ export class Clearings {
     this.say(caller.project)
     return {
       ok: true,
-      said: `Proposed to the person: clearing ${itemsWord(held.length)}, as ONE item in their Inbox by Kehikot that names your conversation (proposal ${id}). Nothing was cleared: the person clears them with one press, or keeps them. Items that need them again by then are left. ${buttonWhere({ module: CLEARING_MODULE, id: proposalId(id) }, plainText(`${caller.name} proposes clearing ${itemsWord(held.length)}`, LIMITS.ACTIVITY_LABEL), CLEARING_CHOICES.yes)}`,
+      said: `Proposed to the person: clearing ${itemsWord(held.length)}, as ONE item in their Inbox by Kehikot that names your conversation (proposal ${id}). Nothing was cleared: the person clears them with one press, or keeps them, and that press is their decision — do not ask them to approve it in this conversation as well. Items that need them again by then are left. You are told what they did. ${buttonWhere({ module: CLEARING_MODULE, id: proposalId(id) }, plainText(`${caller.name} proposes clearing ${itemsWord(held.length)}`, LIMITS.ACTIVITY_LABEL), CLEARING_CHOICES.yes)}`,
+      line: { module: CLEARING_MODULE, id: proposalId(id) },
     }
   }
 
@@ -432,7 +439,8 @@ export class Clearings {
     this.say(record.project)
     return {
       ok: true,
-      said: `Added ${itemsWord(fresh.length)} to your open proposal (proposal ${record.id}), which now names ${itemsWord(items.length)}. Nothing was cleared: the person clears them with one press, or keeps them.`,
+      said: `Added ${itemsWord(fresh.length)} to your open proposal (proposal ${record.id}), which now names ${itemsWord(items.length)}. Nothing was cleared: the person clears them with one press, or keeps them, and that press is their decision. You are told what they did.`,
+      line: { module: CLEARING_MODULE, id: proposalId(record.id) },
     }
   }
 
@@ -446,6 +454,7 @@ export class Clearings {
     if (text === CLEARING_CHOICES.no) {
       this.#setStatus(record.id, 'declined')
       this.say(project)
+      this.#tell(record, `The person pressed ${CLEARING_CHOICES.no} on your proposal ${record.id}: nothing was cleared. Leave those items; do not propose them again unless they ask.`)
       return { ok: true, said: 'Kept. Nothing was cleared.' }
     }
     if (text !== CLEARING_CHOICES.yes) return { ok: false, why: CLEARING_SAYS.notAChoice }
@@ -456,7 +465,22 @@ export class Clearings {
     this.#deps.changed(project, out.rev)
     this.say(project)
     const leftSaid = left ? ` ${itemsWord(left)} needed you again since it was proposed, and ${left === 1 ? 'was' : 'were'} left.` : ''
+    this.#tell(
+      record,
+      `The person pressed ${CLEARING_CHOICES.yes} on your proposal ${record.id}: ${itemsWord(out.cleared.length)} cleared${out.cleared.length ? ` (${out.cleared.map((one) => keyText(one)).join(', ')})` : ''}.`
+        + (left ? ` ${itemsWord(left)} needed them again since you proposed it and ${left === 1 ? 'was' : 'were'} left.` : '')
+        + ' Their conversations are untouched, and the person can undo it. Say so in your conversation if it is waiting on this; nothing more is needed from them.',
+    )
     return { ok: true, said: `Cleared ${itemsWord(out.cleared.length)}.${leftSaid} Undo shows them again.` }
+  }
+
+  /** Kehikot's report of the person's answer to the conversation that proposed: it, and nobody else. Never fails the answer. */
+  #tell(record: Record, body: string): void {
+    try {
+      this.#deps.tell?.(record.project, { module: record.module, session: record.session }, plainText(body, 1_800))
+    } catch (error) {
+      console.warn(`kehikko: the answer to proposal ${record.id} was not told to its conversation: ${(error as Error).message}`)
+    }
   }
 
   /** The record a host's "closed" / "cleared" item stands for, while it may still be undone. */

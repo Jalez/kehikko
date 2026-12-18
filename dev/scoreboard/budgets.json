@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 481,
+      "max": 432,
       "set": {
-        "value": 418,
-        "noise": 63,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, dev/perf/bench.mjs on three runners (run 50052980618): the worst of the quietest of 3; the nine runs ranged 370–484"
+        "value": 358,
+        "noise": 74,
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, the scoreboard gate on main, ten pushes from bec3fc24 to adb180f0 (after #1068 and #1060): the worst of each run’s quietest of 3; those ranged 284–358, and the 74 between them is the noise"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -97,6 +97,11 @@
           "on": "2026-12-17",
           "max": 481,
           "why": "the same three runners read by the quietest of their 3 runs, as the gate now does, and not the median"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 432,
+          "why": "#1068 and #1060 are in: ten runs on main read 284–358 by the quietest of 3, the worst and its spread"
         }
       ]
     },
@@ -304,13 +309,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 509.1,
+      "max": 493.05,
       "exact": 0.01,
       "set": {
-        "value": 508.1,
+        "value": 492.05,
         "noise": 1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, since the size itself is exact"
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -333,6 +338,16 @@
           "on": "2026-12-17",
           "max": 509.1,
           "why": "the settings windows, the introduction, the layout picker and the tour load when first opened (src/canvas/SettingsHost.tsx, OnboardingWindows.ts), and the grid’s propTypes are out of the build"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 495.21,
+          "why": "a module's windows load when first opened (src/app/ModuleDialogs.tsx), and the built index.html has no comments: 509.11 on main to 494.21"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 493.05,
+          "why": "#1090's lucide path keys are in too: main 506.90 to 492.05 with this change"
         }
       ]
     },
@@ -342,13 +357,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageTotalGzipKb",
-      "max": 556.73,
+      "max": 553.09,
       "exact": 0.01,
       "set": {
-        "value": 555.73,
+        "value": 552.09,
         "noise": 1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1078 at 4fac4887; 1 KB is room for what the page grows by, as for the first load"
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "replaces": {
@@ -360,6 +375,16 @@
           "on": "2026-12-17",
           "max": 556.73,
           "why": "a swap for lazy-bundle (2.29 KB), which had no room for what moved out of the first load: the first load and its lazy chunks together. Files apart compress less well than one, which is what the sum rises by (Root)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 555.47,
+          "why": "every window loaded on demand is one file (src/canvas/Windows.ts), and the built index.html has no comments: 556.75 on main to 554.47"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 553.09,
+          "why": "#1090's lucide path keys are in too: main 554.39 to 552.09 with this change"
         }
       ]
     },
@@ -531,7 +556,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39550,
+      "max": 39354,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -554,6 +579,11 @@
           "on": "2026-12-17",
           "max": 39550,
           "why": "the project argument said shorter in 29 tools, which pays for connect_app (-61)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 39354,
+          "why": "the kehikko argument’s “left out” said shorter in 26 tools (-280), which pays for #1118’s sentence on propose_clearing (+83), unseen while the fixture was stale"
         }
       ]
     },

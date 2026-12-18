@@ -6,15 +6,17 @@
  * how far a page on both was faded, the time to shown and to settled, and (Chromium) layout and paint.
  *
  *     node dev/space-switch.drive.mjs                     # the numbers, Chromium and WebKit
- *     CHECK=1 node dev/space-switch.drive.mjs             # what `test/space-switch.test.ts` runs (bee, CI)
+ *     CHECK=1 node dev/space-switch.drive.mjs             # what CI's browser job runs (`dev/ci/drives.mjs`)
  *     BROWSERS=chromium REDUCED=1 OUT=/tmp/s.json …       # one browser; reduced motion; the rows as JSON
+ *     MEASURED=/tmp/m.jsonl …                             # each browser's medians, a line each, for the budget's
+ *                                                         # ratchet (`dev/perf/space-switch-budget.mjs`)
  *
  * With CHECK=1 it fails when a switch, after each space was visited once, reloads a module page on
  * both kehikot, remounts its chrome, mounts or unmounts any chrome but what came or went, fades a page
  * on both below `DIM_MOST`, or goes over a ceiling in `dev/perf/space-switch-budget.json` (the
  * median over the switches, per browser).
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { openAllSpaces, untilHere } from './bar-controls.mjs'
@@ -126,6 +128,7 @@ for (const kind of BROWSERS) {
   const medians = {}
   for (const reading of ['shownMs', 'settledMs', 'layoutMs', 'paintMs', 'blankMostMs', 'remounted', 'reloads']) medians[reading] = median(kept.map((one) => one[reading]))
   say(`${kind} median of ${kept.length} space switches: ${JSON.stringify(medians)}`)
+  if (process.env.MEASURED) appendFileSync(process.env.MEASURED, `${JSON.stringify({ engine: kind, reducedMotion: REDUCED, switches: kept.length, medians })}\n`)
   if (CHECK) {
     for (const budget of BUDGET.budgets) {
       if (budget.engine !== kind || (budget.reducedMotion ?? false) !== REDUCED) continue

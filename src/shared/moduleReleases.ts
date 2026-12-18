@@ -26,7 +26,7 @@
  * protocol meets the release's need, "Works with Kehikot 0.1.39 and later".
  */
 
-import { needsKehikotSaid, protocolSaid, worksWithDetail, worksWithSaid, type WorksWith } from './worksWith.ts'
+import { needsKehikotSaid, protocolIsWhatIsMissing, protocolMissingSaid, protocolSaid, worksWithDetail, worksWithSaid, type WorksWith } from './worksWith.ts'
 
 export type Follows = 'release' | 'main' | 'ahead'
 
@@ -147,11 +147,6 @@ export function steppedBackSaid(name: string, to: string): string {
   return `${name} was moved back to ${releaseVersion(to)}, which works with this Kehikot.`
 }
 
-/** The whole line: "Journeys 1.5.0 → 1.6.0", "Journeys up to date · 1.6.0". */
-export function releaseLine(name: string, release: ModuleRelease): string {
-  return `${name} ${releaseSaid(release)}`
-}
-
 /** "Works with Kehikot 0.1.39 and later" for one release, or null when it is not known. */
 export function worksSaid(release: ModuleRelease, tag: string | null): string | null {
   if (!tag || !release.works || !Object.hasOwn(release.works, tag)) return null
@@ -172,12 +167,15 @@ export function releaseInView(release: ModuleRelease): string | null {
  * Said once under the line when a newer release needs a newer app, or null:
  * "1.7.0 is out; it needs Kehikot 0.1.41 or later (you have 0.1.40)." When no
  * app has it yet: "1.7.0 is out; it needs a Kehikot newer than 0.1.40." The
- * protocol is the tooltip (`needsNewerTip`), not the sentence.
+ * protocol is the tooltip (`needsNewerTip`), not the sentence — unless the app
+ * you have is already that version or later, when the protocol is what is
+ * missing and the sentence says it (`protocolIsWhatIsMissing`).
  */
 export function needsNewerSaid(release: ModuleRelease, have: { app?: string | null; protocol?: string | null } = {}): string | null {
   if (!release.needsNewer) return null
   const version = releaseVersion(release.needsNewer.tag)
   const works = release.works && Object.hasOwn(release.works, release.needsNewer.tag) ? release.works[release.needsNewer.tag]! : null
+  if (works && protocolIsWhatIsMissing(works, have)) return `${version} is out; it ${protocolMissingSaid(works.need, have.protocol)}.`
   if (works?.kind === 'from') return `${version} is out; it needs Kehikot ${works.from} or later${have.app ? ` (you have ${have.app})` : ''}.`
   if (works?.kind === 'unreleased') return `${version} is out; it needs a Kehikot newer than ${works.newest.app}.`
   return `${version} is out; it needs a newer Kehikot.`
@@ -197,12 +195,6 @@ function needsNewerForAgents(release: ModuleRelease, have: { app?: string | null
   const works = release.works && Object.hasOwn(release.works, release.needsNewer.tag) ? release.works[release.needsNewer.tag]! : null
   if (works) return needsKehikotSaid(version, works, have)
   return `${version} needs a newer Kehikot (module protocol ${protocolSaid(release.needsNewer.protocol)} or later).`
-}
-
-/** "1.14.0 works with Kehikot 0.1.95 and later": `worksSaid` bound to the version it speaks of. */
-export function worksLineSaid(release: ModuleRelease, tag: string | null): string | null {
-  const said = worksSaid(release, tag)
-  return said && tag ? `${releaseVersion(tag)} ${said[0]!.toLowerCase()}${said.slice(1)}` : null
 }
 
 /** The title of the notes dialog: "What's new in Journeys 1.6.0", or "…1.5.0 → 1.6.0" over several. */

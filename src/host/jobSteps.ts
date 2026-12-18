@@ -114,10 +114,7 @@ const MEASURED: ReadonlySet<StepName> = new Set(['fetching', 'cloning'])
  * guess). Null when nothing is known — a step that is not one of the job's —
  * so the bar slides instead.
  *
- * It never moves back while one job runs (`test/job-steps.test.ts`): a guess
- * that the real fraction then undercut sent the bar back — git holds its first
- * progress line back for a moment, and a download's first bytes come after its
- * request — and it stuttered.
+ * Waiting for the first reading keeps a delayed download from undoing estimated progress.
  */
 export function overallFraction(job: Pick<JobSaid, 'kind' | 'step' | 'fraction' | 'stepMs' | 'bundle'>): number | null {
   if (job.step === 'done') return 1

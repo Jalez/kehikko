@@ -4,30 +4,45 @@
  * Cheapest first, stopping at the first failure:
  *
  *   1. storage    — `bun run check:storage`: nothing writes where it must not.
- *   2. behaviour.md — `docs/behaviour.md` and `behaviour/features/` made from the scenarios; when that changed
- *                   any, the run fails (commit them).
- *   3. use-cases  — `docs/use-cases.md` and the scenarios hold each other (`dev/use-cases.ts`).
+ *   1b. security  — `bun run check:security`: the host's own source keeps its security guards (`dev/security-checks.ts`):
+ *                   the door's orchestrator guard, PAGE_ONLY and the route tables, the one writer of each thing only
+ *                   one place may write, the shipped skills' `allowed-tools`.
+ *   1c. door-list — `test/fixtures/mcp-tool-list.json` is what the door answers today, and it lists the tools the door
+ *                   answers (`dev/check-door-list.ts`; `--write` writes it). The door-tokens budget is read from it.
+ *   1d. official  — `modules.json` is a list every host can use (`dev/check-official.ts`): merged, it is published.
+ *   1e. icons     — every icon name the protocol lets a module count on is drawn by the host (`dev/check-icons.tsx`).
+ *   2. behaviour.md — `docs/behaviour.md` made from the feature files (`behaviour/features/*.feature`); when that
+ *                   changed it, the run fails (commit it).
+ *   3. use-cases  — `docs/use-cases.md` lists each id once, and `behaviour/uncovered.json` only shrinks
+ *                   (`dev/use-cases.ts`); that the scenarios and the use cases hold each other is the behaviour step's.
  *   4. test-files — no new test file: a new test is a scenario (`dev/test-files.ts`).
+ *   4b. for-agents — `FOR_AGENTS.md`'s numbered sections frozen and served byte for byte, every `for-agents/` bullet told
+ *                   whole, none renamed (`dev/check-for-agents.ts`).
+ *   4c. sidecar   — the desktop host's build keeps its names and asks `asBun` and hands over the changes for agents
+ *                   before the server loads (`dev/check-sidecar.ts`).
+ *   4d. update-feed — what `dev/update-feed.ts` makes opens with the host's `openFeed` (`dev/check-update-feed.ts`).
+ *   4f. host-shape — routes through `answerLogged`, no global timer replaced, zod's patch in place (`dev/check-host-shape.ts`).
+ *   4g. route-reasons — every route the host answers has a reason in its record of traffic (`dev/check-route-reasons.ts`).
  *   5. typecheck  — `tsc --noEmit`.
- *   6. unit       — `bun test`.
- *   7. behaviour  — the behaviour suite (`behaviour/*.behaviour.ts`): a real host per scenario. The screens tier
- *                   skips here; it runs on bee (`--screens`, below).
+ *   6. checks     — `bun test`: what is left in `test/` holds the checkout to its rules and budgets (file sizes,
+ *                   complexity, import boundaries and cycles, module-agnostic words, doc paths, the scoreboard's
+ *                   budgets, the start and space-switch budgets). Behaviour is never tested there: it is a scenario.
+ *   7. behaviour  — the behaviour suite (`behaviour/features/*.feature`, run by `behaviour/features.behaviour.ts`):
+ *                   a real host per scenario. The screens tier skips here; it runs on bee (`--screens`, below).
  *
  * A step that passed on exactly this tree is not run again: its stamp holds a hash of every file git would
  * commit here (tracked, and new files not ignored) and the lockfile's, under `node_modules/.cache/kehikko-verify/`.
  * `--fresh` runs everything. CI runs this whole command on every pull request (`.github/workflows/test.yml`).
  *
- * In CI the unit and behaviour steps go through `dev/ci/flaky.ts`: a failed test is run again on its own up to
+ * In CI the checks and behaviour steps go through `dev/ci/flaky.ts`: a failed test is run again on its own up to
  * three times, and one that passes on a retry is FLAKY — recorded, and still a failure unless it is in
  * `test/quarantine.json` with an owner.
  *
- * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI spreads them over runners
- * (`.github/workflows/test.yml`): `storage,behaviour.md,use-cases,test-files,typecheck,quarantine,behaviour` on one, and the unit step
- * cut in shards of equal time on the others, `unit:2/4` being the second of four (`bun test --shard=2/4
- * --timings=test/timings.json`; the timings are refreshed with `bun dev/ci/timings.ts`, see there).
+ * `VERIFY_STEPS` runs only some of the steps, by name, comma-separated — CI runs every step on ubuntu, and the checks
+ * and behaviour steps on macOS when a change needs it (`.github/workflows/test.yml`).
  *
  * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
- * (`dev/bee-browser-tests.sh <branch> ./behaviour/screens.behaviour.ts`). Browsers never start on this machine.
+ * (`dev/bee-browser-tests.sh <branch> ./behaviour/features.behaviour.ts`, which plays its `@world:screens` features). Browsers never start on this machine.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -50,25 +65,31 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
-  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'What is generated from the scenarios did not match them. If files were written or removed above, commit that.' },
+  { name: 'security', command: ['bun', 'run', 'check:security'] },
+  { name: 'door-list', command: ['bun', 'dev/check-door-list.ts'], failed: 'If the door changed on purpose: bun dev/check-door-list.ts --write, and commit the fixture.' },
+  { name: 'official', command: ['bun', 'dev/check-official.ts'] },
+  { name: 'icons', command: ['bun', 'dev/check-icons.tsx'] },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md and docs/behaviour/ did not match the feature files. If they were written above, commit them.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
+  { name: 'for-agents', command: ['bun', 'dev/check-for-agents.ts'] },
+  { name: 'sidecar', command: ['bun', 'dev/check-sidecar.ts'] },
+  { name: 'update-feed', command: ['bun', 'dev/check-update-feed.ts'] },
+  { name: 'host-shape', command: ['bun', 'dev/check-host-shape.ts'] },
+  { name: 'route-reasons', command: ['bun', 'dev/check-route-reasons.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
   { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
-  { name: 'unit', command: tests(['bun', 'test']) },
+  { name: 'checks', command: tests(['bun', 'test']) },
   { name: 'behaviour', command: tests(['bun', 'dev/behaviour.ts', 'test']) },
 ]
 
-/** The steps `VERIFY_STEPS` names (all when unset), a `unit:i/n` as that shard of the unit step. */
+/** The steps `VERIFY_STEPS` names (all when unset). */
 function chosen(steps: Step[], said: string | undefined): Step[] {
   if (!said?.trim()) return steps
   return said.split(',').map((word) => {
-    const [name, shard] = word.trim().split(':')
-    const step = steps.find((s) => s.name === name)
-    if (!step) throw new Error(`VERIFY_STEPS: no step "${name}" (${steps.map((s) => s.name).join(', ')})`)
-    if (!shard) return step
-    if (name !== 'unit' || !/^\d+\/\d+$/.test(shard)) throw new Error(`VERIFY_STEPS: only the unit step is cut in shards, as unit:i/n (not "${word}")`)
-    return { name: `unit ${shard}`, command: tests(['bun', 'test', `--shard=${shard}`, '--timings=test/timings.json']) }
+    const step = steps.find((s) => s.name === word.trim())
+    if (!step) throw new Error(`VERIFY_STEPS: no step "${word.trim()}" (${steps.map((s) => s.name).join(', ')})`)
+    return step
   })
 }
 
@@ -114,7 +135,7 @@ for (const step of chosen(STEPS, process.env.VERIFY_STEPS)) {
 if (args.has('--screens')) {
   const branch = Bun.spawnSync(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: HOST }).stdout.toString().trim()
   console.log(`verify: screens on bee, for ${branch} as pushed …`)
-  if (run([join(HOST, 'dev/bee-browser-tests.sh'), branch, './behaviour/screens.behaviour.ts']) !== 0) {
+  if (run([join(HOST, 'dev/bee-browser-tests.sh'), branch, './behaviour/features.behaviour.ts']) !== 0) {
     console.error('verify: screens FAILED')
     process.exit(1)
   }

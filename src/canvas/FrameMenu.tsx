@@ -343,7 +343,7 @@ export function FrameMenu({
  * What the Container menu says about a module's tools: the word on the row, the
  * sentence behind it, and whether it is the state somebody should act on.
  * `null` for a module with no MCP door, which has no row. The sentences are
- * the ones the plug had; see `ToolsMark` in `Tools.tsx`, which the host's own
+ * the ones the plug had; see `ToolsMark.tsx`, which the host's own
  * strip still draws.
  */
 export function toolsSaying(

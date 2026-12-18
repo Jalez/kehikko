@@ -43,8 +43,3 @@ export function rememberSpaceKehikko(project: number, space: string, kehikko: st
     .fetch('/host/space-kehikot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, space, kehikko }) })
     .catch(() => undefined)
 }
-
-/** For tests: a page that has heard nothing, or one that holds `held`. */
-export function resetSpaceKehikot(held: SpaceKehikot = NO_SPACES): void {
-  memory = held
-}

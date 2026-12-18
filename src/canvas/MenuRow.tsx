@@ -40,6 +40,8 @@ export interface MenuRowProps {
   editor?: ReactNode
   /** A press on it (never on the current one). In a menu, the item's `onSelect` event, to keep the menu open. Absent: a row that is not gone to (a name, and its actions). */
   onPick?(event: Event): void
+  /** Greyed: a row that cannot be gone to (a pin whose place is gone), still there for its own actions. */
+  dim?: boolean
   /** What else the row's element carries: its role, id, aria, data and handlers. */
   attrs?: Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & Data
 }
@@ -47,7 +49,7 @@ export interface MenuRowProps {
 /** The look of every row: one padding, one size, and the current one in medium weight. */
 const LOOK = 'group/row flex min-w-0 items-center gap-1 rounded-sm py-1 pr-1 pl-2 text-xs'
 
-export function MenuRow({ kind, current, focused = false, name, said, lead, marks, actions, pinned = false, trail, editor, onPick, attrs }: MenuRowProps) {
+export function MenuRow({ kind, current, focused = false, name, said, lead, marks, actions, pinned = false, trail, editor, dim = false, onPick, attrs }: MenuRowProps) {
   /* The name keeps a floor (`min-w-6`): it is begun, at least, whatever the row's marks and actions take — at 200
      pixels a space's checkout and its actions on hover left it four letters' room less than that. */
   const inner = (
@@ -59,11 +61,11 @@ export function MenuRow({ kind, current, focused = false, name, said, lead, mark
       {lead}
       {editor ??
         (kind === 'list' && !current && onPick ? (
-          <button type="button" tabIndex={-1} className="min-w-6 flex-1 truncate text-left" title={said} onClick={(event) => onPick(event.nativeEvent)}>
+          <button type="button" tabIndex={-1} data-row-name className="min-w-6 flex-1 truncate text-left" title={said} onClick={(event) => onPick(event.nativeEvent)}>
             {name}
           </button>
         ) : (
-          <span className="min-w-6 flex-1 cursor-default truncate select-none" title={said}>
+          <span data-row-name className="min-w-6 flex-1 cursor-default truncate select-none" title={said}>
             {name}
           </span>
         ))}
@@ -79,7 +81,7 @@ export function MenuRow({ kind, current, focused = false, name, said, lead, mark
       {trail}
     </>
   )
-  const weight = current ? 'font-medium' : ''
+  const weight = `${current ? 'font-medium' : ''}${dim ? ' text-muted-foreground' : ''}`
   if (kind === 'menu') {
     return (
       <DropdownMenuItem
