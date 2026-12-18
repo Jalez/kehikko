@@ -6,6 +6,11 @@
 # The same files `dev/bee-browser-tests.sh` picks, in one job. bee stays the place to run them
 # from the Mac before a PR; this is what holds main to them.
 #
+# And the drives that hold a budget or a rule (job `drives`, `dev/ci/drives.mjs`): the space switch against
+# `dev/perf/space-switch-budget.json`, the cold starts, a page left alone, the kept frames, the calm switch, the
+# switch's frames and the header's fit. Test files ran them until the unit tests were deleted (#1092); then they ran
+# nowhere, and the space switch's budget was ratcheted with nothing measuring it.
+#
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a
 # read-only token on GitHub's machine, never on bee.
 name: browser
@@ -76,4 +81,54 @@ jobs:
         with:
           name: browser-shots
           path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
+  # The drives, a shard per group (`node dev/ci/drives.mjs --list`), each on a scratch host of its own.
+  drives:
+    name: drives (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [space-switch, starts, keep-frames, switches, header-fit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium webkit
+
+      # As above: the page's dependencies bundled once, before any scratch host starts Vite.
+      - run: node node_modules/vite/bin/vite.js optimize
+
+      - name: Run the drives
+        env:
+          DRIVE_LOGS: ${{ runner.temp }}/drive-logs
+          BUN: bun
+        run: node dev/ci/drives.mjs "${{ matrix.group }}"
+
+      # Every space-switch budget measured, none over, and the ones this run's numbers allow lower said in the summary.
+      - name: The space switch against its budgets
+        if: matrix.group == 'space-switch' && always()
+        run: node dev/perf/space-switch-budget.mjs judge "$RUNNER_TEMP/drive-logs/space-switch-measured.jsonl"
+
+      - uses: ./.github/actions/upload-artifact
+        if: always()
+        with:
+          name: drive-logs-${{ matrix.group }}
+          path: ${{ runner.temp }}/drive-logs
           if-no-files-found: ignore
