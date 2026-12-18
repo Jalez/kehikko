@@ -15,6 +15,12 @@ import type { Host } from './host.ts'
 const ENV_FILE = '.env.local'
 /** What the app says to whoever met its error, connected or not. */
 export const SORRY = 'Sorry, that did not work.'
+/**
+ * What the failing address carries after its "?", which must never reach Kehikot. Dashed, so no number the Inbox
+ * item carries (a millisecond time, say) can contain it by chance: a bare `4111` was in one such time and failed the
+ * scenario.
+ */
+export const CARD = '4111-1111-1111-1111'
 
 /** The app in Bun: what fails, the hook an unhandled error ends in, and the page's route. */
 const BUN_APP = `
@@ -28,7 +34,7 @@ const server = Bun.serve({
     if (pathname === '/api/kehikot-relay') return kehikotRoute(request)
     if (pathname === '/try') return new Response(String(await relay({ kind: 'bug.runtime', title: 'Trying it out', test: true })))
     try {
-      throw new Error('No price for /cart?card=4111')
+      throw new Error('No price for /cart?card=${CARD}')
     } catch (error) {
       relayError(error, 'server', request.url)
       return new Response(${JSON.stringify(SORRY)}, { status: 500 })
@@ -50,7 +56,7 @@ class App(BaseHTTPRequestHandler):
             said = str(relay("bug.runtime", "Trying it out", test=True)).lower()
         else:
             try:
-                raise ValueError("No price for /cart?card=4111")
+                raise ValueError("No price for /cart?card=${CARD}")
             except ValueError as error:
                 relay_error(error, route=self.path)
                 status, said = 500, ${JSON.stringify(SORRY)}
@@ -150,7 +156,7 @@ export class ConnectedApp {
 
   /** Somebody opens what fails: what they are told. */
   async fails(): Promise<{ status: number; said: string }> {
-    const answer = await fetch(`${this.origin}/cart?card=4111`)
+    const answer = await fetch(`${this.origin}/cart?card=${CARD}`)
     return { status: answer.status, said: await answer.text() }
   }
 
