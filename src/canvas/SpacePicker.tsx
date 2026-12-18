@@ -17,6 +17,7 @@ import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { namingAsked, namingAt, NewSpaceKehikkoSelect, summaryOf, SummaryBox, type Naming } from './NewSpaceForm.tsx'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
 import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
+import type { RowKehikko } from './KehikkoMark.tsx'
 import type { ParentsDoor } from '@/host/parentsClient.ts'
 import { useParents } from './SubSpaces.tsx'
 
@@ -109,15 +110,17 @@ export interface SpacePickerProps {
    */
   deleting?: SpaceLifeDoor | null
   /**
-   * The name of the kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''), said quietly
-   * beside its row. Null for a space with none. Absent: nothing is said.
+   * The kehikko in use in a space (by `keyOf` its path; the root space, the project, is ''): its own, drawn in its own
+   * border beside its row, and marked again when it is the one on screen (`KehikkoMark.tsx`). Null for a space with
+   * none. Absent: nothing is said.
    */
-  kehikkoOf?: ((space: string) => string | null) | null
+  kehikkoOf?: ((space: string) => RowKehikko | null) | null
   /** The project's kehikot, for a new space's kehikko: use one, or a new one made from one. Absent: the parent's. */
   kehikot?: readonly { key: string; name: string }[]
 }
 
 export { newSpaceKehikkoOf } from './NewSpaceForm.tsx'
+
 
 const NO_KEHIKOT: readonly { key: string; name: string }[] = []
 const NO_ACTIVITY: readonly SpaceActivity[] = []

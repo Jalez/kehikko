@@ -107,6 +107,63 @@ export class SpacePicker {
 }
 
 /**
+ * The kehikko a row names, as the person reads it: its name, whether it is drawn in a border of its own as its space's
+ * own, and whether it is marked as the one on screen. A row of the space picker and a row of the pinned places alike.
+ */
+export interface KehikkoMarkSeen {
+  name: string | null
+  own: boolean
+  onScreen: boolean
+  where: string | null
+}
+
+async function markOf(pilot: Pilot, row: string): Promise<KehikkoMarkSeen> {
+  await pilot.order('wait', { selector: row, state: 'visible' })
+  const mark = `${row} [data-space-kehikko]`
+  const name = (await pilot.order<number>('count', { selector: mark })) ? await pilot.order<string | null>('attr', { selector: mark, name: 'data-space-kehikko' }) : null
+  const own = name !== null && (await pilot.order<string | null>('attr', { selector: mark, name: 'data-kehikko-own' })) !== null
+  const onScreen = name !== null && (await pilot.order<string | null>('attr', { selector: mark, name: 'data-kehikko-current' })) !== null
+  const said = name !== null ? await pilot.order<string | null>('attr', { selector: mark, name: 'title' }) : null
+  if (own && !said?.includes('own kehikko')) throw new Error(`the bordered kehikko ${name} does not say it is the space's own: "${said}"`)
+  const where = (await pilot.order<number>('count', { selector: `${row} [data-space-where]` })) ? await pilot.order<string>('text', { selector: `${row} [data-space-where]` }) : null
+  return { name, own, onScreen, where }
+}
+
+/** The space picker's row of one space, opened at the space above it. */
+export async function pickerRow(pilot: Pilot, path: Path): Promise<KehikkoMarkSeen> {
+  await pilot.order('click', { selector: HERE })
+  /* Up to Root, then into each space above it, as a hand goes there. */
+  await pilot.order('click', { selector: '[data-space-picker] [data-space-crumb=""]' }).catch(() => {})
+  const above = path.slice(0, -1)
+  for (let depth = 1; depth <= above.length; depth++) await pilot.order('click', { selector: `[data-space-picker] [data-space-row="${above.slice(0, depth).join('/')}"] [data-space-into]` })
+  const seen = await markOf(pilot, `[data-space-picker] [data-space-row="${path.join('/')}"]`)
+  await pilot.order('press', { selector: '[data-space-picker] [role="grid"]', key: 'Escape' })
+  return seen
+}
+
+/** The pinned places in the bar: the menu, and each pin's row in it. */
+export class Pinned {
+  constructor(private readonly pilot: Pilot) {}
+
+  async open(): Promise<void> {
+    await this.pilot.order('click', { selector: '[data-testid="pinned-menu"]' })
+    await this.pilot.order('wait', { selector: '[data-testid="pinned-list"]', state: 'visible' })
+  }
+
+  /** The pin of a space, found as the space picker's row is (`data-space-row`), read as the person reads it: its space's name, and its kehikko. */
+  async row(path: Path): Promise<KehikkoMarkSeen & { space: string }> {
+    const row = `[data-testid="pinned-list"] [data-pinned][data-space-row="${path.join('/')}"]`
+    const seen = await markOf(this.pilot, row)
+    const space = await this.pilot.order<string>('text', { selector: `${row} [data-row-name]` })
+    return { ...seen, space }
+  }
+
+  async close(): Promise<void> {
+    await this.pilot.order('press', { selector: '[data-testid="pinned-list"]', key: 'Escape' })
+  }
+}
+
+/**
  * One module's container on the kehikko, and the bars the host draws on it: its header (hidden in focus mode until
  * the pointer is over it), its footer, its filter and its find bar. The module is a stand-in, whose page says on its
  * body what it was told (`test/fixtures/standin/page.ts`).
@@ -207,6 +264,7 @@ export class Screens implements World {
   readonly pilot: Pilot
   readonly bar: Bar
   readonly picker: SpacePicker
+  readonly pinned: Pinned
   /** Whatever a scenario keeps between its steps. */
   readonly kept = new Map<string, unknown>()
 
@@ -216,6 +274,7 @@ export class Screens implements World {
     this.pilot = new Pilot()
     this.bar = new Bar(this.pilot)
     this.picker = new SpacePicker(this.pilot)
+    this.pinned = new Pinned(this.pilot)
   }
 
   static async open(scenario: string): Promise<Screens> {

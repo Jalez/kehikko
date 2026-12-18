@@ -171,6 +171,18 @@ export class Person {
     expect(made.ok).toBe(true)
   }
 
+  /** The Pin button, at a space with the kehikko named: as pressing it there pins the place. */
+  async pin(path: Path, kehikkoName: string): Promise<void> {
+    const project = await this.project()
+    const kehikko = (await this.kehikot()).find((one) => one.name === kehikkoName)
+    if (!kehikko) throw new Error(`the project has no kehikko ${kehikkoName}`)
+    const target = path.length
+      ? { project: project.id, kehikko: kehikko.key, epic: path[0], scope: 'epic', parts: path.slice(1, 2), ...(path.length > 2 ? { space: path } : {}) }
+      : { project: project.id, kehikko: kehikko.key, epic: null, scope: 'project', parts: [] }
+    const done = await this.send('POST', '/host/pinned-places', { pin: target })
+    if (!done.ok) throw new Error(`the place was not pinned: ${done.status} ${await done.text()}`)
+  }
+
   /** In a space, the kehikko menu: use this kehikko here instead. */
   async useKehikko(path: Path, name: string): Promise<void> {
     const project = await this.project()

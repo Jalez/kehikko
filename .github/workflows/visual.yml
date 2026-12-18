@@ -247,6 +247,37 @@ jobs:
           path: ${{ runner.temp }}/kehikko-fits-shots
           if-no-files-found: error
 
+  # A space's own kehikko in its own border, in the space picker and in the pinned places (drawn by the same row), at
+  # 900, 380, 280 and 200 pixels, light and dark (`dev/visual/own-kehikko.shots.mjs`). Fails when an own kehikko has no
+  # border or something does not fit; kept as `own-kehikko-shots`.
+  own-kehikko-shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+
+      - run: node dev/visual/own-kehikko.shots.mjs
+        env:
+          NODE_OPTIONS: --import=./dev/ui-guard.mjs
+          SHOTS_DIR: ${{ runner.temp }}/own-kehikko-shots
+
+      - uses: ./.github/actions/upload-artifact
+        if: always()
+        with:
+          name: own-kehikko-shots
+          path: ${{ runner.temp }}/own-kehikko-shots
+          if-no-files-found: error
+
   # A space under two parents in the space picker (#675): "also under …", "home: …" with Remove from here, and Also show
   # under… open, at 380, 280 and 200 pixels, light and dark (`dev/visual/space-parents.shots.mjs`). Fails when something
   # does not fit; kept as `space-parents-shots`.

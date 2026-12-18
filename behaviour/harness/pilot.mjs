@@ -60,6 +60,10 @@ const ops = {
     await locate(said).press(said.key, { timeout: CEILING })
   },
   text: async (said) => (await locate(said).innerText({ timeout: CEILING })).trim(),
+  /* How many elements match, now. */
+  count: async ({ selector }) => page.locator(selector).count(),
+  /* An element's attribute, once it is there; null when it has none. */
+  attr: async (said) => locate(said).getAttribute(said.name, { timeout: CEILING }),
   /* Until an element is `attached` (the default), `detached`, `visible` or `hidden`. */
   wait: async ({ selector, state }) => {
     await page.locator(selector).first().waitFor({ state: state ?? 'attached', timeout: CEILING })

@@ -103,7 +103,7 @@ import { HOST_POINTS, useModuleContext } from './app/useModuleContext.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { kehikkoChoices, kehikkoNamesIn, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
+import { kehikkoChoices, kehikkoNamesIn, pinKehikot, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -1005,6 +1005,7 @@ export function App() {
       })
     },
     trouble: setTrouble,
+    ...pinKehikot(canvases, open),
   })
 
   /** What each pinned container is doing, by `<kehikko>|<module>`. See `server/modules/pins.ts`. */
@@ -1325,7 +1326,7 @@ export function App() {
           /* Deleted spaces: Restore and Delete permanently (`spaceLifecycle.ts`). */
           deleting: spaceLifeDoor,
           /* The kehikko each space uses, beside its row (`shared/spaceKehikot.ts`), read as the list draws. */
-          kehikkoOf: kehikkoNamesIn(projectId, canvases),
+          kehikkoOf: kehikkoNamesIn(projectId, canvases, open),
           /* What a new space's kehikko may be chosen from: the project's kehikot. */
           kehikot: kehikkoChoices(here),
         }}
