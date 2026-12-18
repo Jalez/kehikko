@@ -221,6 +221,7 @@ export class ProcessSampler {
   }
 
   #schedule(ms: number): void {
+    // kehikot-polling: allow samples the processes only while Monitor is looked at (WANTED_MS after a look), then stops
     this.#timer = setTimeout(() => {
       this.#timer = null
       if (this.#wantedUntil <= this.#now()) {

@@ -198,6 +198,7 @@ export function useCalmSwitch({
       clearTimeout(timer)
       frame = requestAnimationFrame(tick)
       const wait = due(stateRef.current, now(), timing)
+      // kehikot-polling: allow the switch’s next due moment, while a switch runs; no request
       if (wait !== null) timer = setTimeout(tick, wait + 20)
     }
     schedule()
@@ -288,6 +289,7 @@ function deadlineTimer(
   let waited = false
   let timer: ReturnType<typeof setTimeout>
   const arm = (at: Switch) => {
+    // kehikot-polling: allow the switch’s deadline, armed again while a switch is not yet shown; no request
     timer = setTimeout(fire, Math.max(0, deadline(at, timing) - now()))
   }
   const fire = () => {
@@ -295,6 +297,7 @@ function deadlineTimer(
     if (at.phase === 'shown') return
     if (at.phase === 'arriving' && drawn.current !== 'arriving' && !waited) {
       waited = true
+      // kehikot-polling: allow one wait for the arriving page to draw, then the deadline; no request
       timer = setTimeout(fire, arrivalMs(at, timing) + 40)
       return
     }
