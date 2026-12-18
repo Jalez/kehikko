@@ -7,8 +7,8 @@
  *     node dev/switch-frames.drive.mjs [out dir]     # default /tmp/kehikko-switch-frames
  *
  * The video needs `ffmpeg` and ImageMagick's `magick` on the PATH; without them only the page's own
- * reading of each frame is made (below). Evidence, not a
- * gate: `dev/pages-take-input.drive.mjs` is the gate, run on bee).
+ * reading of each frame is made (below). A gate since Jalez/kehikko#1120's drives: CI's `drives (switch-frames)`
+ * (`dev/ci/drives.mjs`) runs it and holds it to the line it says only when every check held.
  *
  * ## How a frame is put at a time
  *
@@ -133,9 +133,18 @@ const AT_PLACE = () => {
     return alpha
   }
   const pages = () => [...document.querySelectorAll('[data-frame]')].filter((one) => one.tagName !== 'BUTTON' && one.querySelector('iframe'))
-  const worst = () => {
+  const box = (r) => [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10)
+  /* What is drawn on a frame where a page is off its container: enough to say why, from CI's log alone. */
+  const animations = (element) =>
+    (element?.getAnimations?.() ?? []).map((a) => ({ state: a.playState, pending: a.pending, time: a.currentTime === null ? null : Math.round(Number(a.currentTime)), props: (a.effect?.getKeyframes?.() ?? []).flatMap((k) => Object.keys(k).filter((key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key))).filter((key, i, all) => all.indexOf(key) === i).join(',') }))
+  const why = (frame, body, at, phase) => {
+    const item = body.closest('.react-grid-item')
+    return { at, phase, page: box(frame.getBoundingClientRect()), body: box(body.getBoundingClientRect()), pageTransform: getComputedStyle(frame).transform, pageStyle: frame.style.transform, pageAnimations: animations(frame), item: item ? box(item.getBoundingClientRect()) : null, itemTransform: item?.style.transform ?? null, itemAnimations: animations(item) }
+  }
+  const worst = (at = null, phase = null) => {
     let far = 0
     let page = null
+    let detail = null
     for (const frame of pages()) {
       const id = frame.getAttribute('data-frame')
       const body = document.querySelector(`[data-body="${CSS.escape(id)}"]`)
@@ -144,9 +153,9 @@ const AT_PLACE = () => {
       const b = body.getBoundingClientRect()
       if (a.width === 0 || b.width === 0) continue
       const d = Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height))
-      if (d > far) [far, page] = [d, id]
+      if (d > far) [far, page, detail] = [d, id, d > 2 && at !== null ? { id, ...why(frame, body, at, phase) } : null]
     }
-    return { far, page }
+    return { far, page, detail }
   }
   /* What covers the canvas on this frame: each page and underlay panel, where it is and how opaque. */
   const layers = () => {
@@ -161,7 +170,7 @@ const AT_PLACE = () => {
   const seenPages = () => pages().filter((one) => opaque(one) > 0.95).map((one) => one.getBoundingClientRect())
   const rest = worst()
   const before = seenPages()
-  const seen = { rest: rest.far, worst: 0, page: null, frames: 0, shownFrames: 0, errors: 0, moving: 0, covered: 1, coveredAt: null, phases: [] }
+  const seen = { rest: rest.far, worst: 0, page: null, frames: 0, shownFrames: 0, offFrames: [], errors: 0, moving: 0, covered: 1, coveredAt: null, phases: [] }
   window.__atPlace = seen
   const taken = []
   let begun = 0
@@ -176,8 +185,9 @@ const AT_PLACE = () => {
       if (moving) seen.moving += 1
       else taken.push({ at, layers: layers() })
       if (phase === 'shown') {
-        const now = worst()
+        const now = worst(at, phase)
         seen.shownFrames += 1
+        if (now.detail && seen.offFrames.length < 8) seen.offFrames.push(now.detail)
         if (now.far > seen.worst) [seen.worst, seen.page] = [now.far, now.page]
       }
     } catch {
@@ -384,10 +394,12 @@ try {
         const off = one.worst - one.rest > 2
         const bare = one.covered < COVERED
         const phases = one.phases.map((p) => `${p.phase} +${p.at}`).join(', ')
-        report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, frames: one.frames, shownFrames: one.shownFrames, covered: +one.covered.toFixed(3), coveredAt: one.coveredAt, points: one.points, phases: one.phases, errors: one.errors })
+        report.push({ label, switch: one.what, pagesAtPlace: !off, worstPx: Math.round(one.worst), restPx: Math.round(one.rest), page: one.page, frames: one.frames, shownFrames: one.shownFrames, covered: +one.covered.toFixed(3), coveredAt: one.coveredAt, points: one.points, phases: one.phases, offFrames: one.offFrames, errors: one.errors })
         console.log(`${off ? 'MOVED' : 'ok   '} ${label} ${one.what}: pages at their containers once shown — worst ${Math.round(one.worst)} px (at rest ${Math.round(one.rest)} px) over ${one.shownFrames} of ${one.frames} frames${off ? `, ${one.page}` : ''}`)
         console.log(`${bare ? 'FLASH' : 'ok   '} ${label} ${one.what}: where a page stands before and after, covered at least ${one.covered.toFixed(3)}${one.coveredAt === null ? '' : ` (at +${one.coveredAt} ms)`} over ${one.points} places${one.moving ? ` (${one.moving} frames gliding not read)` : ''}; ${phases}; pages seen before ${JSON.stringify(one.before)}, after ${JSON.stringify(one.after)}`)
         if (off) problems.push(`${label} ${one.what}: once shown, ${one.page} was drawn ${Math.round(one.worst)} px from its container (at rest ${Math.round(one.rest)} px)`)
+        /* Each frame a page was off its container (the first 8): where the page and its body were, and what was animating them. */
+        for (const frame of one.offFrames ?? []) console.log(`      off ${JSON.stringify(frame)}`)
         if (bare) problems.push(`${label} ${one.what}: the canvas showed through where a page stands, covered ${one.covered.toFixed(3)} at +${one.coveredAt} ms`)
         if (one.shownFrames === 0 || one.points === 0) problems.push(`${label} ${one.what}: nothing was read (${one.shownFrames} frames shown, ${one.points} places)`)
         if (one.errors) problems.push(`${label} ${one.what}: the reading threw on ${one.errors} frames`)
@@ -411,4 +423,6 @@ writeFileSync(join(OUT, 'report.json'), JSON.stringify({ report, problems }, nul
 stop()
 if (problems.length) console.log(`\n${problems.join('\n')}`)
 console.log(`\nframes in ${OUT}`)
+/* Said only when every check held: what `dev/ci/drives.mjs` holds a run to. */
+if (!problems.length) console.log('every switch held its pages and its canvas')
 process.exit(problems.length ? 1 : 0)
