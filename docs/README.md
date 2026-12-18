@@ -167,8 +167,7 @@ agrees.
 
 **Check it:** `bun run check:storage` scans this host, the protocol
 and every registered module, and fails on any code that
-stores data outside `.kehikot/`. `bun test` runs the same scan
-(`test/storage-boundary.test.ts`), and `run.sh` prints the violations loudly at
+stores data outside `.kehikot/`, and `run.sh` prints the violations loudly at
 startup without refusing to start.
 
 ## An epic's steps: every provider's, and Journeys' old file until it publishes
@@ -201,8 +200,7 @@ The owner decided who owns what:
 | **Journeys** | the steps and the prose around them |
 | **The host** | the epic's slug, its title, whether it exists, and its list of **parts** |
 
-So `epicOf` in `server/projects/holdings.ts` — the one reader, which
-`test/one-reader.test.ts` holds to being one — prefers the project's journey
+So `epicOf` in `server/projects/holdings.ts` — the one reader — prefers the project's journey
 record for a slug, and everything the host says about an epic's steps moved
 with that one function: `epic.get`, `steps.list`, the size and parts on a row
 of `epics.list`, `context.parts`, and the tracker's scope.

@@ -39,12 +39,6 @@ export function revisionOf(tools: readonly unknown[]): string {
   return createHash('sha256').update(JSON.stringify(tools)).digest('base64url').slice(0, 22)
 }
 
-/** The revision a session was last given (`tools/list`), or null: none yet, or a session this host does not hold. */
-export function listedOf(db: Database, session: string | null | undefined): string | null {
-  if (!session) return null
-  return db.query<{ listed: string | null }, [string]>('select listed from door_sessions where id = ?').get(session)?.listed ?? null
-}
-
 /** A session was given the list at `revision`. No change, no write. */
 export function keepListed(db: Database, session: string | null | undefined, revision: string): void {
   if (!session) return

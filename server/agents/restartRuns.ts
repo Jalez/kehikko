@@ -77,12 +77,6 @@ export class RunningSaid {
   }
 }
 
-/** The rows still possibly at work: without those a restart of their module cut off. */
-export function survivedRestart(deps: RestartDeps, rows: readonly StartRow[]): StartRow[] {
-  const cut = cutOffByRestart(deps, rows)
-  return rows.filter((row) => !cut.has(row.id))
-}
-
 /** What a run a restart cut off is, in words for its parent: not seen since, or ended once `ENDED_MS` passed. */
 export function cutOffSaid(since: number, now: number): string {
   const at = new Date(since).toISOString().slice(0, 16).replace('T', ' ')
