@@ -5,6 +5,8 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { gitFraction, JobSteps } from '../../server/base/jobSteps.ts'
+import { barValue } from '../../src/host/jobSteps.ts'
 import { LEFT_ALONE_MS } from '../../src/shared/pageSpare.ts'
 import { waitSaid } from '../../src/shared/autoUpdates.ts'
 import { ID, downloadOf, type AgentModule, type OnScreen, type PrivateModule } from '../harness/updates.ts'
@@ -16,6 +18,33 @@ export const updateSteps = defineSteps<OnScreen | AgentModule>((define) => {
 })
 
 export const onScreenSteps = defineSteps<OnScreen>((define) => {
+  define('the first download reading takes a few seconds during installs and updates', (w) => {
+    for (const source of ['git', 'bundle'] as const) {
+      for (const kind of ['install', 'update'] as const) {
+        let now = 0
+        const steps = new JobSteps({ now: () => now })
+        const job = steps.begin(ID, 'Sample', kind)
+        const read = () => barValue(steps.said()[ID]!)
+        if (source === 'bundle') job.bundled()
+        job.to(source === 'git' && kind === 'update' ? 'fetching' : 'cloning')
+        const start = read()
+        now = 2500
+        const waiting = read()
+        if (source === 'bundle') job.received(100_000, 1_000_000)
+        else job.watch(gitFraction).output!('Receiving objects:  10% (10/100)\r')
+        w.progress.push({ start, waiting, measured: read() })
+      }
+    }
+  })
+  define('each progress bar holds its place and then advances', (w) => {
+    expect(w.progress).toHaveLength(4)
+    for (const { start, waiting, measured } of w.progress) {
+      expect(start).not.toBeNull()
+      expect(waiting).toBe(start)
+      expect(measured).toBeGreaterThan(start!)
+    }
+  })
+
   define('the module Sample on my screen', () => {})
   define('I leave it alone for a few minutes, and Kehikot looks again', async (w) => {
     w.now += LEFT_ALONE_MS

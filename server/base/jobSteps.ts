@@ -189,6 +189,11 @@ export class Job {
     else this.touched()
   }
 
+  /** It comes from a ready-built bundle: said before its download starts, so the page's bar has its steps from the first. */
+  bundled(): void {
+    this.#bundle = true
+  }
+
   /** Something the step runs printed: it is alive. */
   touched(): void {
     this.#movedAt = this.#now()
