@@ -153,6 +153,23 @@ export class ContainerScreen {
     await this.pilot.order('fill', { selector: `${this.at} [data-find-bar] input`, value: query })
   }
 
+  /**
+   * A click in its page's field, as a person's hand puts focus there, and the find key pressed on the
+   * keyboard: the key goes to the page in the frame, never to the host's own page.
+   */
+  async findKeyInPage(): Promise<unknown> {
+    return this.pilot.order<unknown>('keyIn', { module: this.id, selector: '#field', key: 'ControlOrMeta+f' })
+  }
+
+  /** Until the find bar is drawn and its input holds focus; failing, with what the page heard of the key. */
+  async findOpened(heard: unknown): Promise<void> {
+    try {
+      await this.pilot.order('wait', { selector: `${this.at} [data-find-bar] input:focus` })
+    } catch (error) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)} — the page heard: ${JSON.stringify(heard)}`)
+    }
+  }
+
   async findSays(want: string): Promise<void> {
     await this.pilot.order('until', { selector: `${this.at} [data-find-bar] [role="status"]`, want })
   }

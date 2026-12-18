@@ -33,6 +33,14 @@ const keepLast = (covered: { top: number; bottom: number }) => {
   const shift = keepInView(covered, window.innerHeight, last.getBoundingClientRect().bottom - (new DOMMatrix(getComputedStyle(lines).transform).m42 || 0))
   lines.style.transform = shift ? `translateY(${shift}px)` : ''
 }
+/* Every key this page hears, and whether something took it before the bubble phase ended, for a driver to read
+   off `window.__standinKeys`: a find key pressed in the page is judged on what reached it. */
+const keys: { key: string; ctrl: boolean; meta: boolean; taken: boolean }[] = []
+;(window as unknown as { __standinKeys: typeof keys }).__standinKeys = keys
+window.addEventListener('keydown', (event) => {
+  setTimeout(() => keys.push({ key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, taken: event.defaultPrevented }))
+})
+
 let flag = false
 let presses = 0
 
