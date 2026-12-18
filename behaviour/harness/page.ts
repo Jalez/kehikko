@@ -2,7 +2,7 @@
  * The screens tier: the page itself, in a real browser, on bee only.
  *
  * `Pilot` runs `pilot.mjs` (Playwright under node, as the `dev/` drives do) and sends it one order at a time.
- * The screen objects — `Bar` and `SpacePicker` — are the only place a selector is written; a scenario speaks
+ * The screen objects — `Bar`, `SpacePicker` and `ContainerScreen` — are the only place a selector is written; a scenario speaks
  * through them. The world is the quick tier's (a fresh host, with the page served, the person and an agent),
  * and a page error or a 500 the page met fails the scenario like one behind the host.
  */
@@ -106,6 +106,84 @@ export class SpacePicker {
   }
 }
 
+/**
+ * One module's container on the kehikko, and the bars the host draws on it: its header (hidden in focus mode until
+ * the pointer is over it), its footer, its filter and its find bar. The module is a stand-in, whose page says on its
+ * body what it was told (`test/fixtures/standin/page.ts`).
+ */
+export class ContainerScreen {
+  private readonly at: string
+
+  constructor(
+    private readonly pilot: Pilot,
+    readonly id: string,
+  ) {
+    this.at = `[data-rows-mode][data-module="${id}"]`
+  }
+
+  /** Until its page is up and the host has greeted it. */
+  async greeted(): Promise<void> {
+    await this.pilot.order('pageSays', { module: this.id, key: 'greeted', want: 'greeted' })
+  }
+
+  /** Until its page says `want` under `key` on its body. */
+  async pageSays(key: string, want: string): Promise<string> {
+    return this.pilot.order<string>('pageSays', { module: this.id, key, want })
+  }
+
+  /** Until the footer item `item` says `want`. */
+  async footerSays(item: string, want: string): Promise<void> {
+    await this.pilot.order('until', { selector: `${this.at} [data-footer-item="${item}"]`, want })
+  }
+
+  async pressFooter(item: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${this.at} [data-footer-item="${item}"]` })
+  }
+
+  /** The filter control in its header, and one option in its menu. */
+  async choose(option: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${this.at} [data-control="filter"]` })
+    await this.pilot.order('click', { selector: '[role="menuitem"]', text: option })
+  }
+
+  /** The find key pressed in its page, as a person presses it with the page in front of them, and `query` typed. */
+  async find(query: string): Promise<void> {
+    await this.pilot.order('pressIn', { module: this.id, selector: '#field', key: 'ControlOrMeta+f' })
+    await this.pilot.order('wait', { selector: `${this.at} [data-find-bar] input` })
+    await this.pilot.order('fill', { selector: `${this.at} [data-find-bar] input`, value: query })
+  }
+
+  async findSays(want: string): Promise<void> {
+    await this.pilot.order('until', { selector: `${this.at} [data-find-bar] [role="status"]`, want })
+  }
+
+  async closeFind(): Promise<void> {
+    await this.pilot.order('press', { selector: `${this.at} [data-find-bar] input`, key: 'Escape' })
+  }
+
+  async findGone(): Promise<void> {
+    await this.pilot.order('wait', { selector: `${this.at} [data-find-bar]`, state: 'detached' })
+  }
+
+  /** The pointer over the middle of its page, and off the container. */
+  async point(): Promise<void> {
+    await this.pilot.order('point', { selector: `[data-frame="${this.id}"]` })
+  }
+
+  async pointAway(): Promise<void> {
+    await this.pilot.order('pointAway', { selector: this.at })
+  }
+
+  /** Until its header is revealed, or hidden as focus mode hides it. */
+  async headerShown(): Promise<void> {
+    await this.pilot.order('wait', { selector: `${this.at}[data-rows="hide"] .container-reveal[data-revealed]` })
+  }
+
+  async headerHidden(): Promise<void> {
+    await this.pilot.order('wait', { selector: `${this.at}[data-rows="hide"] .container-reveal:not([data-revealed])` })
+  }
+}
+
 export class Screens implements World {
   readonly person: Person
   readonly agent: Agent
@@ -134,6 +212,11 @@ export class Screens implements World {
     /* With the launch code, as the desktop shell opens it: the host gives the page its session and sends it on. */
     await this.pilot.order('goto', { url: this.host.launchUrl })
     await this.pilot.order('settled')
+  }
+
+  /** A module's container on the kehikko shown. */
+  container(id: string): ContainerScreen {
+    return new ContainerScreen(this.pilot, id)
   }
 
   /** What the person is looking at, before the page opens: a space by its ids (Root is `[]`). */

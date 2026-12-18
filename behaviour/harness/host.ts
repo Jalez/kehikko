@@ -162,22 +162,43 @@ export class Host {
    */
   async publish(entry: { id: string; name: string; repo: string; summary: string }): Promise<number> {
     const port = freePort()
+    await this.repository(entry, port)
+    this.listServer ??= Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ modules: this.listed }) })
+    this.listed.push({ ...entry, port, tags: [] })
+    this.officialList = `http://127.0.0.1:${this.listServer.port}/modules.json`
+    await this.restart()
+    return port
+  }
+
+  /**
+   * A module's repository on GitHub, as the host's git clones it and `gh` reads it (`gh.ts`): a folder here, committed
+   * on `main`, that `https://github.com/<repo>.git` is sent to (the person's own git config, `url.insteadOf`). Its
+   * `run.sh` starts the stand-in on `port`; `files` are written beside it, and its lockfile is made for them.
+   */
+  async repository(entry: { id: string; name: string; repo: string }, port: number, files: Record<string, string> = {}): Promise<string> {
     const repository = join(this.root, 'github', entry.repo)
     this.startable(repository, entry.id, entry.name, port)
     rmSync(join(repository, 'pid'), { force: true })
     writeFileSync(join(repository, 'package.json'), JSON.stringify({ name: entry.repo.split('/')[1], version: '1.0.0', private: true }))
     writeFileSync(join(repository, '.gitignore'), 'pid\nnode_modules\n')
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(repository, path, '..'), { recursive: true })
+      writeFileSync(join(repository, path), text)
+    }
     await Bun.$`bun install`.cwd(repository).quiet()
     const git = (...words: string[]) => Bun.$`git -C ${repository} -c user.name=Someone -c user.email=someone@example.org ${words}`.quiet()
     await git('init', '-q', '-b', 'main')
     await git('add', '.')
     await git('commit', '-q', '-m', entry.name)
     writeFileSync(join(this.root, 'home', '.gitconfig'), `[url "${repository}"]\n\tinsteadOf = https://github.com/${entry.repo}.git\n`, { flag: 'a' })
-    this.listServer ??= Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ modules: this.listed }) })
-    this.listed.push({ ...entry, port, tags: [] })
-    this.officialList = `http://127.0.0.1:${this.listServer.port}/modules.json`
-    await this.restart()
-    return port
+    return repository
+  }
+
+  /** Where a stand-in module answers, by its id: its own server, as an agent or a program could reach it. */
+  originOf(id: string): string {
+    const origin = this.origins_.get(id)
+    if (!origin) throw new Error(`no stand-in ${id}`)
+    return origin
   }
 
   private readonly listed: Record<string, unknown>[] = []
