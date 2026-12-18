@@ -6,11 +6,12 @@ import { BUNDLE_LIMITS, bundleArchiveName, checksumOf, readBundleInfo, sizeOf, u
 
 import type { Job } from '../base/jobSteps.ts'
 import { meetsProtocol } from './official.ts'
+import { missingBundles } from './missingBundles.ts'
 import { notesBetween, pickNewest, protocolPin, worksOf } from './moduleReleases.ts'
+import { getHttps, privateReleases, type Get } from './privateReleases.ts'
 import type { Checkout, Place, Source, Staged, Swapped } from './updatePlaces.ts'
 import type { Tags } from '../git/versions.ts'
 import type { FeedRelease } from './updateFeed.ts'
-import { BUNDLE_ASK_EVERY_MS } from '../../src/shared/autoUpdates.ts'
 import { compareReleases, isRelease, releasesNewestFirst, type ModuleRelease } from '../../src/shared/moduleReleases.ts'
 import type { AppProtocol } from '../../src/shared/worksWith.ts'
 
@@ -32,7 +33,7 @@ import type { AppProtocol } from '../../src/shared/worksWith.ts'
  * ## Where a bundle comes from
  *
  * Only `https://github.com/<repo>/releases/download/<tag>/<id>-<version>.tar.gz`
- * and its `.sha256`, where `<repo>` is the official list's (or the person's own
+ * and its `.sha256` (a private repository's through GitHub's API: `privateReleases.ts`), where `<repo>` is the official list's (or the person's own
  * list's) entry for the module, read on this side by id — never a request's.
  * HTTPS only, every redirect included. A release with no `.sha256` has no
  * bundle, and the module is installed from git as before.
@@ -63,6 +64,8 @@ export const PREVIOUS = '.previous'
  * restart — was never put in place. A git copy never had this gap: its tags are in its own checkout.
  */
 export const KEPT_RELEASES = '.releases.json'
+/** The releases found with no bundle, kept beside them (`missingBundles.ts`). */
+const KEPT_MISSING = '.missing-bundles.json'
 
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/
 const ID = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/
@@ -70,14 +73,6 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 const SMALL_TIMEOUT_MS = 20_000
 /** A tag's protocol pin is read at most this often per tag that failed to read. */
 const NEED_RETRY_MS = 10 * 60_000
-/**
- * How long an installed bundle waits for the bundle of a release that has none yet, before its
- * update goes the git way (`waitsForBundle`). A release's tag is pushed some minutes before its
- * bundle is uploaded (the release run builds and tests in between): an update read in that gap
- * found no bundle and installed a git checkout, which then ran as a process of its own, never
- * shared (H6). A release that still has none after this is one that publishes none.
- */
-export const BUNDLE_WAIT_MS = 60 * 60_000
 /** How many of a module's newest releases are asked about, for what it can be pinned to. */
 const PINNABLE = 30
 /** How many of those are asked at once. */
@@ -101,14 +96,17 @@ export interface BundleDeps {
   /** The `protocol` of the module's list entry, when it names one. */
   entryProtocol?(id: string): string | undefined
   apps?(): readonly AppProtocol[] | null
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>
+  fetch?: Get
+  /** The person's own GitHub login, read each time it is needed (`privateReleases.ts`); null when there is none. Left out: signed out only. */
+  login?(): Promise<string | null>
   /** This machine, as a bundle names one. Default `platformHere()`. */
   platform?: string
   log?(line: string): void
   now?(): number
 }
 
-export type Found = { ok: true; tag: string; url: string; sha256: string } | { ok: false; none: boolean; why: string }
+/** `unreadable`: nothing is known of it, as its repository is private and no login here reads it. */
+export type Found = { ok: true; tag: string; url: string; sha256: string } | { ok: false; none: boolean; unreadable?: true; why: string }
 
 /** Whether `dir` holds an unpacked bundle. */
 export function isBundle(dir: string): boolean {
@@ -121,22 +119,6 @@ export function bundleRelease(dir: string): string | null {
   return info ? `v${info.version}` : null
 }
 
-/** An address is fetched only over HTTPS, every hop: a redirect to anything else is refused. */
-async function getHttps(get: NonNullable<BundleDeps['fetch']>, url: string, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
-  let at = url
-  for (let hop = 0; hop < 6; hop++) {
-    if (!at.startsWith('https://')) throw new Error(`${at.split('?')[0]} is not HTTPS, so it was not fetched.`)
-    const response = await get(at, { redirect: 'manual', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs) })
-    if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
-      at = new URL(response.headers.get('location')!, at).href
-      await response.body?.cancel()
-      continue
-    }
-    return response
-  }
-  throw new Error(`${url} redirected too many times.`)
-}
-
 /** How a size is said: "1.2 MB", "820 MB", "5.9 GB". */
 export function sizeSaid(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
@@ -144,32 +126,36 @@ export function sizeSaid(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} kB`
 }
 
+/** What a host before this one read (`KEPT_RELEASES`). One that cannot be read is none, and the first look reads as before. */
+function readKept(file: string): { releases: [string, string[]][]; needs: [string, string | null][] } {
+  try {
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { releases?: object | null; needs?: object | null; privateRead?: unknown }
+    const isTag = (tag: unknown): tag is string => typeof tag === 'string' && isRelease(tag)
+    /* "None" from a host that read signed out only may be a private release's 404: read again. */
+    const isNeed = (one: [string, unknown]): one is [string, string | null] => typeof one[1] === 'string' || (one[1] === null && kept.privateRead === true)
+    return {
+      releases: Object.entries(kept.releases ?? {}).flatMap(([url, list]): [string, string[]][] => (Array.isArray(list) ? [[url, releasesNewestFirst(list.filter(isTag))]] : [])),
+      needs: Object.entries(kept.needs ?? {}).filter(isNeed),
+    }
+  } catch {
+    return { releases: [], needs: [] }
+  }
+}
+
 /**
  * Where a module's releases and each one's protocol need are read from: the update feed for a
  * repository it lists, otherwise the remote's tags (`TagLister`) and each tag's `package.json`.
  * Both kept, so an answer is not asked for twice.
  */
-function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable<BundleDeps['fetch']>, now: () => number, keptAt: string | null = null) {
-  const needs = new Map<string, { need: string | null; at: number; ok: boolean }>()
+function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: Get, privates: ReturnType<typeof privateReleases>, now: () => number, keptAt: string | null = null) {
+  /* `guess`: taken as none because no login here reads it. Good enough to update by, asked again after `NEED_RETRY_MS`, never kept. */
+  const needs = new Map<string, { need: string | null; at: number; ok: boolean; guess?: boolean }>()
   const releasesOf = new Map<string, string[]>()
 
-  /* What a host before this one read: a list that cannot be read is no list, and the first look reads as before. */
   if (keptAt) {
-    try {
-      const kept = JSON.parse(readFileSync(keptAt, 'utf8')) as { releases?: unknown; needs?: unknown }
-      if (kept.releases && typeof kept.releases === 'object') {
-        for (const [url, list] of Object.entries(kept.releases)) {
-          if (Array.isArray(list)) releasesOf.set(url, releasesNewestFirst(list.filter((tag): tag is string => typeof tag === 'string' && isRelease(tag))))
-        }
-      }
-      if (kept.needs && typeof kept.needs === 'object') {
-        for (const [key, need] of Object.entries(kept.needs)) {
-          if (need === null || typeof need === 'string') needs.set(key, { need, at: now(), ok: true })
-        }
-      }
-    } catch {
-      /* None kept yet, or not one this host can use. */
-    }
+    const kept = readKept(keptAt)
+    for (const [url, list] of kept.releases) releasesOf.set(url, list)
+    for (const [key, need] of kept.needs) needs.set(key, { need, at: now(), ok: true })
   }
 
   /** Keep what was read, for the next host's first look. Written only when it changed; a failure to write costs only that. */
@@ -178,7 +164,8 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     if (!keptAt) return
     const text = `${JSON.stringify({
       releases: Object.fromEntries(releasesOf),
-      needs: Object.fromEntries([...needs].filter(([, one]) => one.ok).map(([key, one]) => [key, one.need])),
+      privateRead: true,
+      needs: Object.fromEntries([...needs].filter(([, one]) => one.ok && !one.guess).map(([key, one]) => [key, one.need])),
     })}\n`
     if (text === keptText) return
     /* Beside the copies, in the folder a bundle was installed into: never made here. */
@@ -192,19 +179,22 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
     }
   }
 
-  /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS) and kept. */
+  /** A tag's protocol need: the feed's when it has the release, else its package.json's pin, read once from GitHub's raw files (HTTPS; a private repository's with the login) and kept. */
   async function needOf(source: Source, tag: string): Promise<string | null> {
     const fed = deps.feed?.releasesOf(source.repo)?.find((one) => one.tag === tag)
     if (fed) return fed.protocol
     const key = `${source.repo}\u0000${tag}`
     const known = needs.get(key)
-    if (known && (known.ok || now() - known.at < NEED_RETRY_MS)) return known.need
+    if (known && ((known.ok && !known.guess) || now() - known.at < NEED_RETRY_MS)) return known.need
     try {
-      const response = await getHttps(get, `https://raw.githubusercontent.com/${source.repo}/${tag}/package.json`, SMALL_TIMEOUT_MS)
+      const response = await getHttps(get, `https://raw.githubusercontent.com/${source.repo}/${tag}/package.json`, { timeoutMs: SMALL_TIMEOUT_MS })
       if (!response.ok) {
         await response.body?.cancel()
-        needs.set(key, { need: null, at: now(), ok: response.status === 404 })
-        return null
+        const theirs = response.status === 404 ? await privates.packageOf(source.repo, tag) : null
+        const need = theirs && typeof theirs === 'object' ? protocolPin(theirs.text.slice(0, 256 * 1024)) : null
+        needs.set(key, { need, at: now(), ok: theirs !== null, guess: theirs === 'unreadable' })
+        keep()
+        return need
       }
       const need = protocolPin((await response.text()).slice(0, 256 * 1024))
       needs.set(key, { need, at: now(), ok: true })
@@ -252,42 +242,13 @@ function releaseReader(deps: Pick<BundleDeps, 'tags' | 'feed'>, get: NonNullable
   return { needOf, releases, known, knows }
 }
 
-/** The releases found with no bundle (repository, tag): when each was first and last asked for one. */
-function missingBundles(now: () => number) {
-  const missing = new Map<string, { first: number; asked: number }>()
-
-  /**
-   * Whether an update to `tag` should wait for its bundle rather than go the git way: true from the
-   * first time it was found with none, for `BUNDLE_WAIT_MS`. Kept in memory: a host started again
-   * waits again, which only delays a release that publishes no bundle.
-   */
-  function waitsForBundle(source: Source, tag: string): boolean {
-    const key = `${source.repo}\u0000${tag}`
-    const first = missing.get(key)?.first ?? now()
-    missing.set(key, { first, asked: now() })
-    return now() - first < BUNDLE_WAIT_MS
-  }
-
-  /**
-   * Until when a release last found with no bundle is left alone: `BUNDLE_ASK_EVERY_MS` after it was
-   * asked, or the end of its wait (`BUNDLE_WAIT_MS`) when that is sooner. Null: ask now.
-   */
-  function quietUntil(source: Source, tag: string): number | null {
-    const one = missing.get(`${source.repo}\u0000${tag}`)
-    if (!one) return null
-    const until = Math.min(one.asked + BUNDLE_ASK_EVERY_MS, one.first + BUNDLE_WAIT_MS)
-    return now() < until ? until : null
-  }
-
-  return { waitsForBundle, quietUntil }
-}
-
 export function bundleDesk(deps: BundleDeps) {
   const get = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init))
   const have = deps.have ?? PACKAGE_VERSION
   const log = deps.log ?? (() => {})
   const now = deps.now ?? Date.now
-  const { needOf, releases, known, knows } = releaseReader(deps, get, now, join(deps.root, KEPT_RELEASES))
+  const privates = privateReleases(get, deps.login, now)
+  const { needOf, releases, known, knows } = releaseReader(deps, get, privates, now, join(deps.root, KEPT_RELEASES))
   const carries = new Map<string, { has: boolean; at: number }>()
 
   const incoming = join(deps.root, INCOMING)
@@ -303,25 +264,29 @@ export function bundleDesk(deps: BundleDeps) {
     return `https://github.com/${source.repo}/releases/download/${tag}/${file}`
   }
 
-  /** Whether `tag` of the module has a bundle, and its published sha256. One small download; nothing else is asked. */
+  /** Whether `tag` of the module has a bundle, and its published sha256. One small download; only when there is none is more asked (`privateReleases.ts`). */
   async function find(source: Source, tag: string, signal?: AbortSignal): Promise<Found> {
     if (!isRelease(tag) || !REPO.test(source.repo) || !ID.test(source.id)) return { ok: false, none: true, why: `${tag} is not a release of ${source.repo}.` }
     const name = bundleArchiveName(source.id, tag.slice(1))
     const url = assetUrl(source, tag, name)
+    const checked = (url: string, sum: string): Found => {
+      const sha256 = checksumOf(sum)
+      return sha256 ? { ok: true, tag, url, sha256 } : { ok: false, none: false, why: `${name}.sha256 on ${source.repo} ${tag} says no sha256.` }
+    }
     try {
-      const response = await getHttps(get, `${url}.sha256`, SMALL_TIMEOUT_MS, signal)
+      const response = await getHttps(get, `${url}.sha256`, { timeoutMs: SMALL_TIMEOUT_MS, signal })
       if (response.status === 404) {
         await response.body?.cancel()
-        return { ok: false, none: true, why: `${source.repo} ${tag} has no ready-built bundle.` }
+        const looked = await privates.look(source.repo, tag, name, signal)
+        if (looked === 'none') return { ok: false, none: true, why: `${source.repo} ${tag} has no ready-built bundle.` }
+        if (looked === 'unreadable') return { ok: false, none: true, unreadable: true, why: `${source.repo} is private, and the GitHub CLI (gh) has no login here that reads it.` }
+        return checked(looked.url, looked.sum)
       }
       if (!response.ok) {
         await response.body?.cancel()
         return { ok: false, none: false, why: `${source.repo} ${tag}'s bundle could not be asked for: ${response.status}.` }
       }
-      const text = (await response.text()).slice(0, 1024)
-      const sha256 = checksumOf(text)
-      if (!sha256) return { ok: false, none: false, why: `${name}.sha256 on ${source.repo} ${tag} says no sha256.` }
-      return { ok: true, tag, url, sha256 }
+      return checked(url, (await response.text()).slice(0, 1024))
     } catch (error) {
       return { ok: false, none: false, why: `${source.repo} ${tag}'s bundle could not be asked for: ${(error as Error).message}` }
     }
@@ -329,7 +294,7 @@ export function bundleDesk(deps: BundleDeps) {
 
   /** The archive, its bytes counted into the job's step as they arrive and held to the cap. */
   async function download(url: string, job?: Job | null, signal?: AbortSignal): Promise<Uint8Array> {
-    const response = await getHttps(get, url, DOWNLOAD_TIMEOUT_MS, signal)
+    const response = await getHttps(get, url, { timeoutMs: DOWNLOAD_TIMEOUT_MS, signal, ...(await privates.asFile(url)) })
     if (!response.ok || !response.body) throw new Error(`The bundle could not be downloaded: ${response.status}.`)
     const said = Number(response.headers.get('content-length') ?? '')
     const total = Number.isFinite(said) && said > 0 ? said : null
@@ -364,7 +329,7 @@ export function bundleDesk(deps: BundleDeps) {
    */
   async function stage(source: Source, tag: string, job?: Job | null, signal?: AbortSignal, into?: string): Promise<Staged> {
     const found = await find(source, tag, signal)
-    if (!found.ok) return { ok: false, why: found.why, none: found.none }
+    if (!found.ok) return { ok: false, why: found.why, none: found.none, ...(found.unreadable ? { unreadable: true } : {}) }
     job?.say('cloning', tag)
     let archive: Uint8Array
     try {
@@ -578,7 +543,7 @@ export function bundleDesk(deps: BundleDeps) {
     return existsSync(dir) && statSync(dir).isDirectory() ? sizeOf(dir) : { files: 0, bytes: 0 }
   }
 
-  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming, ...missingBundles(now) }
+  return { sourceOf, find, stage, swap, rollback, settle, read, newestFor, bundled, measure, sweepIncoming, ...missingBundles(now, join(deps.root, KEPT_MISSING)) }
 }
 
 export type BundleDesk = ReturnType<typeof bundleDesk>

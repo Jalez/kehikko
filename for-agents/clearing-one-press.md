@@ -1,0 +1,1 @@
+- propose_clearing now opens the person's Inbox at the proposal (when they look at that project), and you get a report of their answer. Do not ask them to approve a batch in your conversation first: their one press there decides.

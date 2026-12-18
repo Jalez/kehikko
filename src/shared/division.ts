@@ -115,6 +115,8 @@ export const ANSWERED_BY_THE_SERVER = [
      it how that came out (`notify` in `server/messages/messageRoutes.ts`). A page has no
      asker's token: `answer` declines it there. */
   'messages.notify',
+  /* Protocol 2.194.0: the same SERVER takes such a notice back while the session was not handed it (`server/messages/withdraw.ts`). */
+  'messages.withdraw',
   /* Protocol 2.75.0: a module's SERVER tells every session at a place its own
      news (`tell` in `server/messages/messageRoutes.ts`), at most one a minute to each
      session, the rest merged. A page has no project to name: `answer`
@@ -139,6 +141,8 @@ export const ANSWERED_BY_THE_SERVER = [
      SERVER (`/host/server-ask`, `taskReported` in `server/server.ts`); `answer`
      declines it from a page. */
   'tasks.report',
+  /* Protocol 2.192.0: when an agent module's sessions last made a tool call, from its SERVER (`server/messages/toolReports.ts`). */
+  'sessions.tools',
   /* 2.110.0: a restart this host asked a work queue to hold may go, or was cancelled: the queue's server asks, through `/host/server-ask`. */
   'restart.release',
   /* Protocol 2.114.0: a module's own notice on a project's board, ended, and the board for one of its sessions, from its
@@ -302,7 +306,8 @@ export function unanswered(): string[] {
 /**
  * Fail now, with the names in it.
  *
- * Called at the top of both halves. A host that will not start is a bad
+ * Called at the top of the server's half, which serves the page built from this same file. Not in the page: it would
+ * carry the server's whole list to every first load to learn what the server has just checked. A host that will not start is a bad
  * morning; a host that refuses correct calls with the wrong reason is a week of
  * somebody else's time spent looking in their own code for a fault that is
  * here.
@@ -328,16 +333,15 @@ export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.repor
 
 /**
  * The methods this host will answer for a module that declared `uses` — the
- * greeting's `answers` (protocol 1.4.0): what the protocol speaks and this host
- * keeps (`ANSWERED_BY_THE_SERVER`, `ANSWERED_BY_THE_VIEW`), less what it always
+ * greeting's `answers` (protocol 1.4.0): what the protocol speaks, all of which this host
+ * keeps (`assertEveryMethodIsAnswered`, or the server would not have started), less what it always
  * refuses, held to the module's own `declares.uses` exactly as a call is
  * (`hold` in `grants.ts`). Names no module. At most `LIMITS.ANSWERS` and `LIMITS.ANSWERS_MORE`: the greeting
  * splits them (`splitAnswers`, protocol 2.118.0).
  */
 export function answeredFor(uses: readonly string[]): string[] {
-  const kept = new Set<string>([...ANSWERED_BY_THE_SERVER, ...ANSWERED_BY_THE_VIEW])
   return METHOD_NAMES.filter((method) => {
-    if (!kept.has(method) || ALWAYS_REFUSED.has(method)) return false
+    if (ALWAYS_REFUSED.has(method)) return false
     return !hold(method, (capability) => uses.includes(capability)).held
   }).slice(0, LIMITS.ANSWERS + LIMITS.ANSWERS_MORE)
 }

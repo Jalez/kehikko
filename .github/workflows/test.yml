@@ -1,5 +1,5 @@
 # The host's tests on every pull request and on main: `bun run verify` — the
-# storage boundary, docs/behaviour.md up to date, types, the unit suite and the
+# storage boundary, the security guards (dev/security-checks.ts), docs/behaviour.md up to date, types, the unit suite and the
 # behaviour suite's quick tier (a real host per scenario, `behaviour/`). Browser
 # tests do not run here (KEHIKOT_BROWSER_TESTS is unset, so they skip, the
 # behaviour suite's screens tier too); they run on bee, see CLAUDE.md.
@@ -35,9 +35,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Each runner's part of `bun run verify` (VERIFY_STEPS, dev/verify.ts). The unit suite ran 473 s in one
-      # job; it is cut in shards of equal time (test/timings.json), and the checks that do not depend on the
-      # platform (storage, behaviour.md, use-cases, test-files, typecheck, quarantine) run once, on ubuntu.
+      # Each runner's part of `bun run verify` (VERIFY_STEPS, dev/verify.ts). There are no unit tests: behaviour is
+      # tested by the scenarios (`behaviour/`), and `bun test` runs only the checks left in test/. Everything
+      # runs on ubuntu; macOS runs the checks and the scenarios.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,9 +45,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          ubuntu='{"os":"ubuntu-latest","part":"checks","steps":"storage,behaviour.md,use-cases,test-files,typecheck,quarantine,behaviour"}'
-          for i in 1 2 3 4; do ubuntu="$ubuntu,{\"os\":\"ubuntu-latest\",\"part\":\"unit $i/4\",\"steps\":\"unit:$i/4\"}"; done
-          macos='{"os":"macos-latest","part":"unit 1/2","steps":"unit:1/2,behaviour"},{"os":"macos-latest","part":"unit 2/2","steps":"unit:2/2"}'
+          ubuntu='{"os":"ubuntu-latest","part":"all","steps":"storage,security,door-list,official,icons,behaviour.md,use-cases,test-files,for-agents,sidecar,update-feed,host-shape,route-reasons,typecheck,quarantine,checks,behaviour"}'
+          macos='{"os":"macos-latest","part":"checks and scenarios","steps":"checks,behaviour"}'
           both="[$ubuntu,$macos]"
           if [ "$EVENT" != pull_request ]; then
             echo "include=$both" >> "$GITHUB_OUTPUT"
@@ -78,6 +77,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # The checkout is this change merged with its base as the run began, but `origin/<base>` is the base now: a job
+      # that waited half an hour for a runner read a budget main had gained since as one this change removed.
+      - name: The base is the one this was merged with
+        if: github.event_name == 'pull_request'
+        run: git update-ref "refs/remotes/origin/${{ github.base_ref }}" HEAD^1
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -90,7 +95,7 @@ jobs:
         run: git show "origin/${{ github.base_ref }}:test/quarantine.json" > "$RUNNER_TEMP/quarantine-base.json" 2>/dev/null || rm -f "$RUNNER_TEMP/quarantine-base.json"
 
       # The scoreboard's budgets only go down: none removed, none raised (dev/scoreboard/budgets.mjs, docs/scoreboard.md).
-      # What the checkout itself measures is held by test/scoreboard-budgets.test.ts in the suite below.
+      # What the checkout itself measures is held by test/scoreboard-budgets.test.ts in the checks below.
       - name: Budgets only go down
         if: github.event_name == 'pull_request'
         run: |

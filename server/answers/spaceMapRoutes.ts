@@ -24,8 +24,8 @@ export interface SpaceMapRouteDeps {
   map: SpaceMap
   /** The person's cancel of one waiting start (`SpaceRuns.unqueue`). Absent: declined. */
   unqueue?(project: Project, params: unknown): Promise<SpacesUnqueueResult>
-  /** Whether a module is registered here. */
-  known(module: string): boolean
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  known(module: string): boolean | Promise<boolean>
   /** Whether its manifest, as the last sweep read it, asks for the capability. */
   may(module: string, capability: string): boolean
   /** The project with that id, or null. */
@@ -46,7 +46,7 @@ export function spaceMapDesk(deps: SpaceMapRouteDeps): Desk {
       const method = body.method
       if (typeof method !== 'string' || !SPACE_EDIT_METHODS.has(method)) return json({ ok: false, error: `An edit is ${[...SPACE_EDIT_METHODS].join(', ')}.` }, 400)
       const no = (why: string) => json({ ok: true, data: declinedEdit(method, why) })
-      if (!deps.known(body.module)) return no(SPACE_EDIT_ROUTE_SAYS.module)
+      if (!(await deps.known(body.module))) return no(SPACE_EDIT_ROUTE_SAYS.module)
       const held = hold(method, (capability) => deps.may(body.module as string, capability))
       if (held.held) return no(held.why)
       const pressed = body.pressed === true

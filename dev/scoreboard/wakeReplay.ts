@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { wakePace, type DigestFact } from 'kehikot-module-protocol'
 
 import { QUIET_MS, WakeFold, ofItsBudget, weigh, type Weighed } from '../../server/agents/orchestrator/wakeRules.ts'
-import { isNews } from '../../server/agents/orchestrator/wakeNews.ts'
 
 /**
  * A parent's wakes replayed through the watcher's rules (`server/agents/orchestrator/wakeRules.ts`): the context diet's
@@ -36,14 +35,6 @@ export interface Rules {
   weigh(items: readonly Weighed[], saidLately: (fact: DigestFact) => boolean): { facts: DigestFact[]; wakes: number }
   quietMs: number
   folds: boolean
-}
-
-/** The rules before this change: every run's event, every news kind wakes but a thread's message, nothing folded. */
-export const BEFORE: Rules = {
-  told: () => true,
-  weigh: (items) => ({ facts: items.map((one) => one.fact), wakes: items.filter((one) => isNews(one.fact) && one.fact.kind !== 'thread-reply').length }),
-  quietMs: 0,
-  folds: false,
 }
 
 /** The rules now: `ofItsBudget`, `weigh`, `WakeFold` — the watcher's own. */

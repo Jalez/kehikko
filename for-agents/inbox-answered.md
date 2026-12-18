@@ -1,0 +1,2 @@
+- read_inbox lists a question already answered (by the person, a space's conversation or a message) under Working, not "Needs the person": it waits on its conversation now, as the person's count already said.
+- A decision a conversation asked is put away as answered once that conversation reports any later state, finished as well as working.

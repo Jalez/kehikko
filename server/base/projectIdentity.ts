@@ -235,11 +235,6 @@ export function kehikotInGit(root: string): boolean {
   return answerOf(root).kehikot
 }
 
-/** Forget what git said; for tests. */
-export function forgetGitAnswers(): void {
-  answers.clear()
-}
-
 /** Whether git tracks `.kehikot/project.json` in this folder — a copy made before the rule existed. */
 export function projectFileTracked(root: string): boolean {
   return projectFileInGit(root) === 'tracked'
@@ -289,11 +284,6 @@ export function mainFolderOf(root: string): string | null {
 }
 
 let log: (line: string) => void = (line) => console.warn(line)
-
-/** Where this file's lines go. Tests pass a collector; the server leaves the default. */
-export function setIdentityLog(next: (line: string) => void): void {
-  log = next
-}
 
 const said = new Set<string>()
 

@@ -20,6 +20,10 @@ export interface PinnedView {
   onToggle(): void
   /** The menu opened: read the pins again, so a gone project or epic is said now. */
   onOpen(): void
+  /** The key of the kehikko a pin's space uses now (`kehikkoOfSpace`): a pin onto it is marked as the space's own. */
+  spaceKehikko?(pin: PinnedPlace): string | null
+  /** The key of the kehikko on screen now. */
+  kehikkoHere?: string | null
 }
 
 export interface PinnedDeps {
@@ -29,6 +33,10 @@ export interface PinnedDeps {
   go(place: Place): void
   /** Say a refusal on the host's error line. */
   trouble(why: string): void
+  /** The key of the kehikko a pin's space uses now; absent, no pin is marked as its space's own. */
+  spaceKehikko?(pin: PinnedPlace): string | null
+  /** The key of the kehikko on screen now. */
+  kehikkoHere?: string | null
 }
 
 /**
@@ -102,5 +110,7 @@ export function usePinnedPlaces(deps: PinnedDeps): PinnedView {
     },
     onToggle,
     onOpen: read,
+    spaceKehikko: (pin) => depsRef.current.spaceKehikko?.(pin) ?? null,
+    kehikkoHere: deps.kehikkoHere ?? null,
   }
 }

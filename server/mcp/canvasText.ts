@@ -181,7 +181,7 @@ function partsLines(project: Project | null, about: Pick<Subject, 'epic' | 'part
 }
 
 /** An epic's direct sub-spaces with the picked ones marked, what the picks narrow to, and picks that name no sub-space. */
-export function pickedPartsLines(epic: string, parts: readonly { id: string; heading: string }[], picks: readonly string[], placedHere: boolean): string[] {
+function pickedPartsLines(epic: string, parts: readonly { id: string; heading: string }[], picks: readonly string[], placedHere: boolean): string[] {
   const has = new Set(parts.map((part) => part.id))
   const on = picks.filter((id) => has.has(id))
   const gone = picks.filter((id) => !has.has(id))
@@ -299,7 +299,7 @@ export function sizeText(p: Pick<Placement, 'x' | 'y' | 'w' | 'h' | 'wish' | 'co
 }
 
 /** What the indented lines are, said once under the containers for each kind that appears. */
-export function legendLines(
+function legendLines(
   placements: readonly Pick<Placement, 'i'>[],
   known: ReadonlyMap<string, Pick<Sighting, 'modes'>>,
   declared: CanvasTextOptions['declared'],
@@ -341,7 +341,7 @@ export function legendLines(
 }
 
 /** What the inbox says: why it is not listed, what the activity lines are, activity of modules not here, and the log's summary. */
-export function activityLines(placements: readonly Pick<Placement, 'i'>[], activity: CanvasTextOptions['activity'], earlier: readonly string[] | undefined): string[] {
+function activityLines(placements: readonly Pick<Placement, 'i'>[], activity: CanvasTextOptions['activity'], earlier: readonly string[] | undefined): string[] {
   if (activity === null) return ['', 'Activity is not listed: this kehikko is in no project, and the inbox is a project’s.']
   if (activity && activity.length) {
     const lines = [
@@ -414,7 +414,7 @@ export function activityText(row: ActivityRow): string {
     (row.muted ? ' (muted by the person)' : '') +
     (row.detail ? ` — ${quoted(row.detail)}` : '') +
     (row.question
-      ? ` — asks the person ${quoted(row.question)}` + (row.answered ? ' — the person answered it' : ' — they answer it in its conversation')
+      ? ` — asks the person ${quoted(row.question)}` + (row.answered ? ` — ${row.answered}` : ' — they answer it in its conversation')
       : '')
   )
 }

@@ -244,10 +244,3 @@ export const ownFetch = recordedHere(((input: string | URL | Request, init: Chec
     ...(init.connectMs !== undefined ? { connectMs: init.connectMs } : {}),
     ...(init.headMs !== undefined ? { headMs: init.headMs } : {}),
   })) as typeof fetch)
-
-/** How many connections this host holds open to modules on its own, right now: a relayed stream's, a check's. */
-export function ownSockets(): number {
-  let open = 0
-  for (const agent of Object.values(AGENTS)) for (const list of Object.values(agent.sockets)) open += list?.length ?? 0
-  return open
-}

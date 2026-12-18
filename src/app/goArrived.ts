@@ -1,0 +1,45 @@
+import { captured, focusWhenReleased, goesToConversation, missedSaid, waitForLanding } from '@/host/goToIt.ts'
+import { postWent } from '@/host/inboxClient.ts'
+import type { Presses } from '@/host/presses.ts'
+import type { RegistryView } from '@/host/registry.ts'
+import { moduleSaid } from '@/shared/hostIds.ts'
+import type { Entry } from '@/shared/inbox.ts'
+import type { InboxLine } from '@/shared/inboxLine.ts'
+
+/** The page's open entries of a project: the open project's, or another's it holds. */
+export function entriesIn(inbox: { open: readonly Entry[]; others: readonly { project: { id: number }; entries: readonly Entry[] }[] }, project: number, open: number | null): readonly Entry[] {
+  if (project === open) return inbox.open
+  return inbox.others.find((one) => one.project.id === project)?.entries ?? []
+}
+
+/**
+ * What telling a module its item was gone to is, once the host is there. Go to it on a module's question
+ * (protocol 2.120.0, `host/goToIt.ts`): what of its conversation is open is captured NOW, at the press; the
+ * page is asked to land on the question, and the container gets the keyboard once the key that pressed is
+ * let go. The captured entries are cleared only when the page landed (or, a module before 2.120.0, said
+ * nothing); a go that did not reach it clears none. Any other item: the module is told, as before. `say` is told when the page could not open it.
+ */
+export function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null, say: (text: string) => void): () => void {
+  if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
+  const keys = captured(entries, entry)
+  /* How long to wait, and what silence means, follows the page's protocol (`waitForLanding`). */
+  const protocol = registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol
+  return () => {
+    const landing = waitForLanding(keys, (went) => void postWent(project, went), (gone) => {
+      const missed = missedSaid(gone, moduleSaid(entry.module, entry.name))
+      if (missed) say(missed)
+    }, undefined, undefined, protocol)
+    if (!presses.opened(entry.module, entry.id, landing)) {
+      landing.cancel()
+      return
+    }
+    focusWhenReleased(() => void presses.focus(entry.module))
+  }
+}
+
+/** `jump` with `inbox` at a conversation's question: gone to as its own Go to it, when the page holds it; false for any other line. */
+export function goToQuestion(entries: readonly Entry[], line: InboxLine, go: (entry: Entry) => void): boolean {
+  const entry = entries.find((one) => one.module === line.module && one.id === line.id && goesToConversation(one))
+  if (entry) go(entry)
+  return !!entry
+}

@@ -74,12 +74,12 @@
       "unit": "/min",
       "source": "bench",
       "reading": "idleWakesPerMin",
-      "max": 1452.44,
+      "max": 432,
       "set": {
-        "value": 1262.99,
-        "noise": 189.45,
-        "on": "2026-12-16",
-        "where": "CI ubuntu-24.04, scoreboard gate of #914: the worse of base and head, each the median of 3 runs"
+        "value": 358,
+        "noise": 74,
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, the scoreboard gate on main, ten pushes from bec3fc24 to adb180f0 (after #1068 and #1060): the worst of each run’s quietest of 3; those ranged 284–358, and the 74 between them is the noise"
       },
       "owner": "PERFORMANCE",
       "history": [
@@ -87,6 +87,21 @@
           "on": "2026-12-16",
           "max": 1452.44,
           "why": "the first budget: today’s number and its noise"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 513,
+          "why": "a quiet module host is not asked and collected every 10 s (about 500 a minute), no connection is left open to a module after its pass is checked (about 75), and the bench waits out its own last request (about 290 of the host's, never its idle)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 481,
+          "why": "the same three runners read by the quietest of their 3 runs, as the gate now does, and not the median"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 432,
+          "why": "#1068 and #1060 are in: ten runs on main read 284–358 by the quietest of 3, the worst and its spread"
         }
       ]
     },
@@ -131,6 +146,116 @@
           "on": "2026-12-16",
           "max": 1045,
           "why": "the first budget: the slowest runner seen and its noise"
+        }
+      ]
+    },
+    {
+      "id": "idle-requests",
+      "name": "Idle requests a minute",
+      "unit": "/min",
+      "source": "bench",
+      "reading": "idleRequestsPerMin",
+      "max": 1,
+      "set": {
+        "value": 0,
+        "noise": 1,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-14..17: 0 in every one of 133 readings; noise: one call in the window"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "idle-cpu",
+      "name": "Idle CPU, every process",
+      "unit": "% of a core",
+      "source": "bench",
+      "reading": "idleCpu",
+      "max": 1,
+      "set": {
+        "value": 0.8,
+        "noise": 0.2,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 0.53–0.80 %"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 1,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "host-healthy",
+      "name": "Host start to answering, the host alone",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "hostHealthyMs",
+      "max": 321,
+      "set": {
+        "value": 279,
+        "noise": 42,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 163–279 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 321,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "module-start",
+      "name": "Module start: started to answering",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "moduleStartMs",
+      "max": 658,
+      "set": {
+        "value": 572,
+        "noise": 86,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, scoreboard gates of 2026-12-17: the worst of 53 readings (base and head, each of 3 runs) on runners of two speeds, which ranged 293–573 ms"
+      },
+      "owner": "PERFORMANCE",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 658,
+          "why": "the first budget: only the gate held it, each change against its own base, so a slow drift passed"
+        }
+      ]
+    },
+    {
+      "id": "door-call",
+      "name": "Door call: the host's share of its p95",
+      "unit": "ms",
+      "source": "bench",
+      "reading": "doorHostShareP95Ms",
+      "max": 0.87,
+      "set": {
+        "value": 0.72,
+        "noise": 0.15,
+        "on": "2026-12-17",
+        "where": "CI ubuntu-24.04, the worst of 12 runs of the gate on the fix, 0.32–0.72 ms by the runner’s speed (5 rounds in 5 of them, 8 in 7); noise: the gate’s allowance, about twice the widest range of one runner’s warm rounds (0.08 ms)"
+      },
+      "owner": "PERFORMANCE › Door calls",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 0.87,
+          "why": "the first budget: only the gate held it, each change against its own base; a call waited for an lsof from 14 December until its caller was named by its place token"
         }
       ]
     },
@@ -184,13 +309,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 551.46,
+      "max": 493.05,
       "exact": 0.01,
       "set": {
-        "value": 550.46,
+        "value": 492.05,
         "noise": 1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, scoreboard gate of #990 on main d854075e; 1 KB is room for what the page grows by, since the size itself is exact"
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -208,34 +333,58 @@
           "on": "2026-12-17",
           "max": 551.46,
           "why": "Radix's __name() debug calls out of the build and four schemas the page never read out of it (-5.01 KB, #990)"
+        },
+        {
+          "on": "2026-12-17",
+          "max": 509.1,
+          "why": "the settings windows, the introduction, the layout picker and the tour load when first opened (src/canvas/SettingsHost.tsx, OnboardingWindows.ts), and the grid’s propTypes are out of the build"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 495.21,
+          "why": "a module's windows load when first opened (src/app/ModuleDialogs.tsx), and the built index.html has no comments: 509.11 on main to 494.21"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 493.05,
+          "why": "#1090's lucide path keys are in too: main 506.90 to 492.05 with this change"
         }
       ]
     },
     {
-      "id": "lazy-bundle",
-      "name": "The page’s lazy chunks, gzip (fetched when first opened)",
+      "id": "page-total",
+      "name": "The whole page, gzip (its first load and its lazy chunks together)",
       "unit": "KB",
       "source": "bench",
-      "reading": "lazyGzipKb",
-      "max": 2.29,
+      "reading": "pageTotalGzipKb",
+      "max": 553.09,
       "exact": 0.01,
       "set": {
-        "value": 2.19,
-        "noise": 0.1,
-        "on": "2026-12-17",
-        "where": "CI ubuntu-24.04, #974's last scoreboard gate before it merged as 552f82a5: one lazy chunk, the Connected apps page. A chunk's size moves only with its code; 0.1 KB is the minifier's names shifting with the code around it"
+        "value": 552.09,
+        "noise": 1,
+        "on": "2026-12-18",
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
+      "replaces": {
+        "removed": "lazy-bundle",
+        "kept": "page-bundle"
+      },
       "history": [
         {
           "on": "2026-12-17",
-          "max": 4,
-          "why": "the first budget: main has no lazy chunk; room for #974's 2.19 KB page and the next (Root)"
+          "max": 556.73,
+          "why": "a swap for lazy-bundle (2.29 KB), which had no room for what moved out of the first load: the first load and its lazy chunks together. Files apart compress less well than one, which is what the sum rises by (Root)"
         },
         {
-          "on": "2026-12-17",
-          "max": 2.29,
-          "why": "#974 is in: the Connected apps page's 2.19 KB and its noise (Root)"
+          "on": "2026-12-18",
+          "max": 555.47,
+          "why": "every window loaded on demand is one file (src/canvas/Windows.ts), and the built index.html has no comments: 556.75 on main to 554.47"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 553.09,
+          "why": "#1090's lucide path keys are in too: main 554.39 to 552.09 with this change"
         }
       ]
     },
@@ -407,7 +556,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39550,
+      "max": 39354,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -430,6 +579,11 @@
           "on": "2026-12-17",
           "max": 39550,
           "why": "the project argument said shorter in 29 tools, which pays for connect_app (-61)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 39354,
+          "why": "the kehikko argument’s “left out” said shorter in 26 tools (-280), which pays for #1118’s sentence on propose_clearing (+83), unseen while the fixture was stale"
         }
       ]
     },
@@ -479,6 +633,50 @@
           "on": "2026-12-17",
           "max": 256,
           "why": "the first budget: 2 wakes; the rules before sent 20 in the same hour, 2323 tokens"
+        }
+      ]
+    },
+    {
+      "id": "redundant-report-wakes",
+      "name": "Turns started only to tell a conversation what it already read (the sequence of #1066 replayed)",
+      "unit": "turns",
+      "source": "static",
+      "reading": "redundantReportWakes",
+      "max": 0,
+      "set": {
+        "value": 0,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/reportWakes.ts: four runs told, all read in the same turn"
+      },
+      "owner": "1000x CONTEXT DIET",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 0,
+          "why": "the first budget: none; before, the same sequence started 4 turns"
+        }
+      ]
+    },
+    {
+      "id": "github-points",
+      "name": "GitHub GraphQL points an idle hour costs the person (3 projects, replayed)",
+      "unit": "points/h",
+      "source": "static",
+      "reading": "githubPointsPerHour",
+      "max": 24,
+      "set": {
+        "value": 24,
+        "noise": 0,
+        "on": "2026-12-17",
+        "where": "dev/scoreboard/githubReplay.ts; the same hour cost 3,580 before"
+      },
+      "owner": "POLLING TO PUSH",
+      "history": [
+        {
+          "on": "2026-12-17",
+          "max": 24,
+          "why": "the first budget: 3,580 before conditional reads, remembered missing refs and one ask per merged branch"
         }
       ]
     },

@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { DEFAULT_FRAME_ORIGINS, HOST_ENV } from 'kehikot-module-protocol/serve'
 import { START_TOKEN_ENV } from 'kehikot-module-protocol'
 import { secretEnv } from '../base/launchSecret.ts'
+import { Ending } from './ending.ts'
 import { idleGcEnv } from './idleGc.ts'
 import type { Registration } from './registrations.ts'
 
@@ -585,7 +586,7 @@ export type Stopped = 'stopped' | 'not-ours' | 'already-gone'
 export class Nursery {
   #held = new Map<string, Held>()
   /** What `stop` has signalled and has not been seen to exit, by id. Waited for by `ended`, and handed to `leaving` by `releaseEnding`; never signalled from here. */
-  #ending = new Map<string, Set<Held>>()
+  #ending = new Ending<Held>()
   readonly #signal: (pid: number, signal: NodeJS.Signals | 0) => void
   readonly #after: (ms: number, run: () => void) => void
 
@@ -676,8 +677,7 @@ export class Nursery {
         return 'already-gone'
       }
     }
-    const ending = this.#ending.get(id) ?? new Set()
-    this.#ending.set(id, ending.add(held))
+    this.#ending.add(id, held)
     this.#after(TERM_GRACE_MS, () => {
       /* Asked again, of the same handle, for the same reason: between the two
          signals the child may have exited and its number been reused, and the
@@ -700,18 +700,7 @@ export class Nursery {
    * here is, and nothing is signalled by waiting.
    */
   async ended(id: string, within: number = ENDED_WITHIN_MS): Promise<boolean> {
-    const until = performance.now() + within
-    for (;;) {
-      const ending = this.#ending.get(id)
-      for (const held of ending ?? []) if (!held.child.alive()) ending!.delete(held)
-      if (!ending?.size) {
-        this.#ending.delete(id)
-        return true
-      }
-      const left = until - performance.now()
-      if (left <= 0) return false
-      await new Promise((wake) => setTimeout(wake, Math.min(50, left)))
-    }
+    return this.#ending.ended(id, within)
   }
 
   /** Forget one — its registration is gone, so nothing here refers to it. */
@@ -736,13 +725,7 @@ export class Nursery {
    * running, hung, with nobody to end it.
    */
   releaseEnding(): Map<string, Held[]> {
-    const left = new Map<string, Held[]>()
-    for (const [id, ending] of this.#ending) {
-      const there = [...ending].filter((held) => held.child.alive())
-      if (there.length) left.set(id, there)
-    }
-    this.#ending.clear()
-    return left
+    return this.#ending.release()
   }
 
   /**

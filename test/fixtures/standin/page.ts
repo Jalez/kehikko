@@ -5,7 +5,7 @@
  */
 import { applyTheme, ask, connect, keepInView, onServerStanding, SERVER_DOWN, watchServer } from 'kehikot-module-protocol/client'
 
-const { id, origins, jump, activity, footer, over, inbox, starts, reads, agentAfter, cover } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: number; agentAfter: number; cover?: boolean } }).__standin
+const { id, origins, jump, activity, footer, filters, over, inbox, starts, reads, agentAfter, cover } = (window as unknown as { __standin: { id: string; origins: string[]; jump: Record<string, unknown> | null; activity: unknown[] | null; footer: unknown[] | null; filters?: unknown[] | null; over?: boolean; inbox?: boolean; starts?: Record<string, unknown> | null; reads?: number; agentAfter: number; cover?: boolean } }).__standin
 
 /* A terminal-like page (`reveal: 'over'`): what a pty would be told is every size this page sees, so
    it counts them — a `ResizeObserver` on its screen and the window's `resize` — for a driver to read
@@ -33,6 +33,14 @@ const keepLast = (covered: { top: number; bottom: number }) => {
   const shift = keepInView(covered, window.innerHeight, last.getBoundingClientRect().bottom - (new DOMMatrix(getComputedStyle(lines).transform).m42 || 0))
   lines.style.transform = shift ? `translateY(${shift}px)` : ''
 }
+/* Every key this page hears, and whether something took it before the bubble phase ended, for a driver to read
+   off `window.__standinKeys`: a find key pressed in the page is judged on what reached it. */
+const keys: { key: string; ctrl: boolean; meta: boolean; taken: boolean }[] = []
+;(window as unknown as { __standinKeys: typeof keys }).__standinKeys = keys
+window.addEventListener('keydown', (event) => {
+  setTimeout(() => keys.push({ key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, taken: event.defaultPrevented }))
+})
+
 let flag = false
 let presses = 0
 
@@ -42,7 +50,9 @@ document.getElementById('press')!.addEventListener('click', () => {
 })
 
 /* What it was told, drawn large: the frames of a switch show which epic a page is on. */
-const told = (context: { epic?: string | null; scope?: string; theme?: 'light' | 'dark'; show?: { subject: string; id: string; at?: string } | null }) => {
+const told = (context: { epic?: string | null; scope?: string; theme?: 'light' | 'dark'; show?: { subject: string; id: string; at?: string } | null; filters?: unknown }) => {
+  /* What it was told to narrow to (`filters`), for a driver to read. */
+  if (filters && context.filters) document.body.dataset.filters = JSON.stringify(context.filters)
   /* What it was asked to show (protocol 2.28.0), for a driver to read: only a module that says `shows` is told. */
   if (context.show) document.body.dataset.shown = `${context.show.subject}:${context.show.id}`
   /* In the host's theme, as a real module is: a switch is judged on what a person sees. */
@@ -60,6 +70,8 @@ const connection = connect(
   {
     onHello: (context, _state, facts) => {
       document.getElementById('greeted')!.textContent = 'greeted'
+      document.body.dataset.greeted = 'greeted'
+      if (filters) connection.filters(filters as Parameters<typeof connection.filters>[0])
       told(context)
       connection.header(header())
       if (inbox) void rows()

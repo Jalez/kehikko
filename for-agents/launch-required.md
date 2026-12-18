@@ -1,0 +1,2 @@
+- Kehikot now refuses every program that does not carry its launch key (`Authorization: Bearer …`): `/mcp`, writes, and reads under `/host/`. Doors handed by Kehikot carry it; a door from a saved MCP config that does not is told to reconnect from Kehikot or `/kehikot-here`.
+- A module's server refused for want of the key is named in the Inbox ("… cannot reach Kehikot … Update it."). `KEHIKOT_LAUNCH_REQUIRE=0` on the host is the escape hatch for one release.

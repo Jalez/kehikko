@@ -558,28 +558,6 @@ export function sentenceFor(name: string, relationship: Relationship): string {
     : `${name} can say which references somebody has picked out, and the host puts them in the context every module on the kehikko is told; nothing else is on this one. ${reacting}`
 }
 
-/** The short thing that fits in a badge. Never prose — see the essay in `Bar.tsx`. */
-export function labelFor(relationship: Relationship): string {
-  if (relationship.kind === 'navigation') return 'moves the space'
-  if (relationship.kind === 'selection') {
-    return relationship.role === 'reacts' ? 'follows the selection' : 'sets the selection'
-  }
-  if (relationship.kind === 'passage') {
-    return relationship.role === 'reacts' ? 'follows a passage' : 'points at a passage'
-  }
-  if (relationship.kind === 'location') {
-    return relationship.role === 'reacts' ? 'follows a line of a change' : 'points at a line of a change'
-  }
-  if (relationship.kind === 'address') {
-    return relationship.role === 'reacts' ? 'shows web pages' : 'opens web pages on the canvas'
-  }
-  if (relationship.kind === 'containers') {
-    return relationship.role === 'reacts' ? 'narrows to what is picked out' : 'says what it shows'
-  }
-  const others = relationship.with
-  return others.length === 1 ? (others[0]?.name ?? '') : `${others.length} modules`
-}
-
 function names(others: readonly Counterpart[]): string {
   if (others.length === 1) return others[0]?.name ?? ''
   const all = others.map((one) => one.name)

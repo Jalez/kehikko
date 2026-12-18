@@ -8,7 +8,12 @@
  * module's own registration is read from the registry when the book does not hold it yet (one async read, only
  * for a call that found nothing answering) and kept where a sweep keeps it, so the start finds it too. A module
  * whose start failed is refused in words saying what failed, never with the bare "nothing answers".
+ *
+ * After a restart every conversation comes back at once, to every module: each module is begun once, in a turn of its
+ * own (`startTurn`), or twenty starts in one go hold the host while the calls it is being started for wait.
  */
+import { oncePerKey } from '../base/atOnce.ts'
+import { startTurn } from '../base/startTurn.ts'
 import { doorWake, failedDoorLine, personStoppedDoorLine } from './lifecycle.ts'
 import type { Registration } from './registrations.ts'
 
@@ -29,6 +34,7 @@ export interface DoorWakingDeps {
 }
 
 export function doorWaking(deps: DoorWakingDeps): (id: string) => Promise<Woken> {
+  const beginning = oncePerKey<void>()
   return async (id) => {
     if (!deps.registered.has(id)) {
       const registration = await deps.registrationOf(id)
@@ -39,7 +45,10 @@ export function doorWaking(deps: DoorWakingDeps): (id: string) => Promise<Woken>
     if (rule === 'refuse') return { ok: false, why: personStoppedDoorLine(deps.name(id)) }
     if (rule === 'none' && failed) return { ok: false, why: failedDoorLine(deps.name(id), failed.line) }
     if (rule !== 'start') return null
-    deps.begin(id, 'an agent used its tools')
+    await beginning(id, async () => {
+      await startTurn()
+      if (!deps.isStarting(id)) deps.begin(id, 'an agent used its tools')
+    })
     return deps.isStarting(id) ? { ok: true } : null
   }
 }

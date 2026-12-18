@@ -123,6 +123,17 @@ export const kehikkoSettingsAnswerSchema = z.object({
 })
 export type KehikkoSettingsAnswer = z.infer<typeof kehikkoSettingsAnswerSchema>
 
+/**
+ * What the kehikko menu says of THIS kehikko's primary agent (`Canvases.tsx`), so a person sees on the kehikko itself
+ * which agent its starts and its news go to: the chosen one, or the only one there; "none chosen" with two or more and
+ * none picked. Null with no agent module on it: nothing to say. Each kehikko of a project has its own.
+ */
+export function primaryLine(answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'>): string | null {
+  if (!answer.agents.length) return null
+  const name = answer.primary === null ? null : (answer.agents.find((one) => one.id === answer.primary)?.name ?? answer.primary)
+  return `primary agent: ${name ?? 'none chosen'}`
+}
+
 /* ------------------------------------------------------------ opening it */
 
 export interface KehikkoSettingsLink {

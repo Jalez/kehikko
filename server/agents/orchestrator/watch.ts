@@ -110,6 +110,7 @@ export interface RunLook {
   /** The branch it works on, when the host knows. */
   branch?: string | null
   heard?: number | null // when anything was last heard of a run said to work (`heardOf`, #965)
+  inCall?: boolean // its module last said a tool call of it was running (`heardOf`)
 }
 
 /** A link between spaces as the watcher reads it, with its stacked mark. */

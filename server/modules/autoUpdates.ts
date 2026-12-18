@@ -4,15 +4,19 @@ import {
   AUTO_UPDATES_DEFAULT,
   decide,
   isMajor,
+  LIVE_LOOK_EVERY_MS,
   RETRY_AFTER_MS,
   type AutoDone,
   type AutoTold,
   type AutoWait,
   type Candidate,
   type Decision,
+  type Live,
   type Paused,
+  waitSaid,
 } from '../../src/shared/autoUpdates.ts'
 import { compareReleases, isRelease, releaseVersion } from '../../src/shared/moduleReleases.ts'
+import type { PageSays } from '../../src/shared/pageSpare.ts'
 import type { Checkout, Reading } from './updatePlaces.ts'
 
 /**
@@ -39,6 +43,13 @@ import type { Checkout, Reading } from './updatePlaces.ts'
  * not be stopped — is a wait (`Applied`'s `waits`), never an update made: `updated` holds only what
  * happened. With no timer of its own, a release waiting for its bundle is tried again by whatever
  * comes next once it is due (`BUNDLE_ASK_EVERY_MS`): a check, or the host deciding again (`moved`).
+ *
+ * ## Live sessions
+ *
+ * A module that can hold live sessions is asked what it holds now (`live`): when its update is found,
+ * every `LIVE_LOOK_EVERY_MS` while that waits, and once more right before it would be restarted. With
+ * none busy its update goes in. A module on screen without sessions is asked for likewise, of the
+ * windows showing it (`page`, `pageSpare.ts`). No module waiting for either, no timer.
  *
  * ## At restart
  *
@@ -75,7 +86,7 @@ export function autoUpdatesChange(body: unknown): boolean | null {
 }
 
 /** What the server knows about one module now, beside its reading. Null when it is not registered any more. */
-export type Facts = Omit<Candidate, 'on' | 'reading' | 'failed' | 'paused' | 'checking' | 'now'> & { name: string }
+export type Facts = Omit<Candidate, 'on' | 'reading' | 'live' | 'page' | 'failed' | 'paused' | 'checking' | 'now'> & { name: string }
 
 /**
  * What putting one update in place came to. `skipped`: there was nothing to do by then (another update
@@ -88,6 +99,8 @@ export type Applied =
   | { ok: 'skipped' }
   | { ok: 'waits'; until: 'bundle'; again: number }
   | { ok: 'waits'; until: 'stopped' }
+  /** Somebody came to use it while its new version was being fetched (`mayRestart`). */
+  | { ok: 'waits'; until: 'use' }
 
 export interface AutoUpdatesDeps {
   /** The switch, as it is now. */
@@ -95,6 +108,10 @@ export interface AutoUpdatesDeps {
   facts(id: string): Facts | null
   /** Put the update in place: `update()` with the restart rules of a press. */
   apply(id: string): Promise<Applied>
+  /** What a restart of it would end now (`liveSessions.ts`); null when that cannot be told. Not given: never told. */
+  live?(id: string): Promise<Live | null>
+  /** Whether its page may be loaded again now, asked of the windows showing it. Not given: an update waits until it is off screen. */
+  page?(id: string): Promise<PageSays | null>
   /** Something a page shows changed: an update began or ended, or a wait. */
   changed(): void
   /** It was moved back to an older release on its own (`back` in `moduleReleases.ts`): said in the Inbox. */
@@ -124,6 +141,11 @@ export class AutoUpdates {
   #waiting = new Map<string, AutoWait>()
   #failed = new Map<string, { target: string; at: number; why: string }>()
   #paused = new Map<string, Paused>()
+  /** What each module last said a restart would end. Kept while its update waits for that, for the words. */
+  #live = new Map<string, Live>()
+  /** What the windows showing each module last said of its page, kept like `#live`. */
+  #page = new Map<string, PageSays>()
+  #lookAgain: ReturnType<typeof setTimeout> | null = null
   #updated: AutoDone[] = []
   #queue: string[] = []
   #running = new Set<string>()
@@ -155,7 +177,64 @@ export class AutoUpdates {
       this.#readings.set(reading.id, reading)
       this.#decide(reading.id, true)
     }
-    return this.#drain()
+    return this.#drainAndLook()
+  }
+
+  /** Ask every module whose update waits for its sessions or its page how that stands now, and take those that may go. */
+  async look(): Promise<void> {
+    const waits = this.#waitsForLook()
+    await Promise.all(waits.map((id) => this.#ask(id)))
+    for (const id of waits) if (this.#waiting.has(id)) this.#decide(id, false)
+    await this.#drain()
+    this.#lookLater()
+  }
+
+  /** What its update would wait for and can be asked: its sessions, or its page on screen. */
+  #asks(id: string): 'live' | 'page' | null {
+    const facts = this.#deps.facts(id)
+    if (!facts || !facts.running || facts.kept) return null
+    if (facts.holdsShells) return this.#deps.live ? 'live' : null
+    return facts.onScreen && this.#deps.page ? 'page' : null
+  }
+
+  async #ask(id: string): Promise<void> {
+    const which = this.#asks(id)
+    const live = which === 'live' ? ((await this.#deps.live!(id).catch(() => null)) ?? null) : null
+    const page = which === 'page' ? ((await this.#deps.page!(id).catch(() => null)) ?? null) : null
+    if (live) this.#live.set(id, live)
+    else this.#live.delete(id)
+    if (page) this.#page.set(id, page)
+    else this.#page.delete(id)
+  }
+
+  /**
+   * Whether an update being put in place may still restart its module: asked once its new version is
+   * ready, which can be a minute after it was decided. A module off screen or not running may.
+   */
+  async mayRestart(id: string): Promise<boolean> {
+    const facts = this.#deps.facts(id)
+    if (!facts || !facts.running) return true
+    await this.#ask(id)
+    if (facts.holdsShells) return !this.#deps.live || this.#live.get(id)?.busy === 0
+    return !this.#deps.page || !this.#deps.facts(id)?.onScreen || this.#page.get(id) === 'spare'
+  }
+
+  #waitsForLook(): string[] {
+    const asked = (id: string, wait: AutoWait) => (wait.until === 'off-screen' || (wait.until === 'stopped' && wait.shells === true)) && this.#asks(id) !== null
+    return [...this.#waiting].filter(([id, wait]) => !this.pending(id) && asked(id, wait)).map(([id]) => id)
+  }
+
+  async #drainAndLook(): Promise<void> {
+    await Promise.all([this.#drain(), this.look()])
+  }
+
+  #lookLater(): void {
+    if (this.#lookAgain !== null || !this.#waitsForLook().length) return
+    this.#lookAgain = setTimeout(() => {
+      this.#lookAgain = null
+      void this.look()
+    }, LIVE_LOOK_EVERY_MS)
+    this.#lookAgain.unref?.()
   }
 
   /**
@@ -179,7 +258,7 @@ export class AutoUpdates {
     }
     for (const id of this.#readings.keys()) this.#decide(id, true)
     this.#deps.changed()
-    return this.#drain()
+    return this.#drainAndLook()
   }
 
   /** Queued or being put in place: the module is not to be started meanwhile. */
@@ -219,6 +298,8 @@ export class AutoUpdates {
     this.#readings.delete(id)
     this.#failed.delete(id)
     this.#paused.delete(id)
+    this.#live.delete(id)
+    this.#page.delete(id)
   }
 
   #done(id: string, name: string, from: string | null, to: string): void {
@@ -242,7 +323,7 @@ export class AutoUpdates {
   /** Modules no longer registered are forgotten. */
   forgetAllBut(ids: Iterable<string>): void {
     const keep = new Set(ids)
-    for (const map of [this.#readings, this.#waiting, this.#failed, this.#paused] as Map<string, unknown>[]) {
+    for (const map of [this.#readings, this.#waiting, this.#failed, this.#paused, this.#live, this.#page] as Map<string, unknown>[]) {
       for (const id of [...map.keys()]) if (!keep.has(id)) map.delete(id)
     }
   }
@@ -258,6 +339,8 @@ export class AutoUpdates {
       reading,
       failed: this.#failed.get(id) ?? null,
       paused: this.#paused.get(id) ?? null,
+      live: this.#live.get(id) ?? null,
+      page: this.#page.get(id) ?? null,
       checking,
       now: this.#now(),
     })
@@ -275,8 +358,8 @@ export class AutoUpdates {
     } else if (decision.do === 'wait') {
       const { do: _do, ...wait } = decision
       this.#waiting.set(id, wait)
-      if (!was || was.until !== wait.until || was.target !== wait.target) {
-        if (got) this.#deps.log(`kehikko: ${id} has ${wait.target ?? 'a newer release'} — not updated automatically yet (${wait.until})`)
+      if (!was || was.until !== wait.until || was.target !== wait.target || !was.live !== !wait.live || was.page !== wait.page) {
+        if (got) this.#deps.log(`kehikko: ${id} has ${wait.target ?? 'a newer release'} — not updated automatically yet: ${waitSaid(got.name, wait)}`)
       }
     } else this.#waiting.delete(id)
     if (JSON.stringify(was ?? null) !== JSON.stringify(this.#waiting.get(id) ?? null)) this.#deps.changed()
@@ -304,6 +387,8 @@ export class AutoUpdates {
         await Promise.all(Array.from({ length: workers }, worker))
       } finally {
         this.#draining = null
+        /* One found busy right before its restart waits again. */
+        this.#lookLater()
       }
     })()
     return this.#draining
@@ -311,7 +396,9 @@ export class AutoUpdates {
 
   async #one(id: string): Promise<void> {
     /* Decided again from what is true now: it may have come on screen, or a person may be updating it.
-       Still as the check that queued it, which already judged a failure due again. */
+       Still as the check that queued it, which already judged a failure due again. A turn may have
+       begun since its sessions were looked at: asked once more, as late as can be. */
+    if (this.#asks(id)) await this.#ask(id)
     const got = this.#candidate(id, true)
     if (!got) return
     if (got.decision.do !== 'now') {
@@ -323,6 +410,8 @@ export class AutoUpdates {
       return
     }
     const reading = this.#readings.get(id)!
+    this.#live.delete(id)
+    this.#page.delete(id)
     const from = reading.release?.installed ?? null
     const target = got.decision.target
     this.#deps.log(`kehikko: updating ${id} to ${target} automatically`)
@@ -330,6 +419,14 @@ export class AutoUpdates {
     const applied = await this.#deps.apply(id).catch((error: unknown): Applied => ({ ok: false, why: String(error) }))
     if (applied.ok === 'skipped') {
       this.#readings.delete(id)
+    } else if (applied.ok === 'waits' && applied.until === 'use') {
+      /* Decided again from what was just asked; asked again in a minute (`#lookLater`). */
+      const again = this.#candidate(id, false)?.decision
+      if (again?.do === 'wait') {
+        const { do: _do, ...wait } = again
+        this.#waiting.set(id, wait)
+      } else this.#waiting.set(id, { until: 'off-screen', target, detail: null, page: 'in-use', major: isMajor(from, target) })
+      this.#deps.log(`kehikko: ${id} came into use while ${target} was being fetched — not updated automatically yet`)
     } else if (applied.ok === 'waits') {
       this.#failed.delete(id)
       this.#paused.set(id, { target, until: applied.until, again: applied.until === 'bundle' ? applied.again : this.#now() + RETRY_AFTER_MS })

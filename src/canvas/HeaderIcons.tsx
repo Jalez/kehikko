@@ -1,4 +1,5 @@
 import {
+  Activity,
   BookOpen,
   Bot,
   Check,
@@ -65,6 +66,7 @@ import type { HeaderMenu } from 'kehikot-module-protocol'
  * says nothing — a newer host may know it.
  */
 export const HEADER_ICONS: ReadonlyMap<string, LucideIcon> = new Map<string, LucideIcon>([
+  ['activity', Activity],
   ['book-open', BookOpen],
   ['bot', Bot],
   ['check', Check],

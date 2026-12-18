@@ -730,6 +730,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   /* Protocol 2.54.0: a module's server's notice to the session that asked it;
      `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page is no asker. */
   'messages.notify': () => nothingToShow('messages.notify', { outcome: 'declined', why: NOTICE_FROM_A_PAGE }),
+  'messages.withdraw': () => nothingToShow('messages.withdraw', { withdrawn: [] }),
   /* Protocol 2.75.0: a module's server's news to the sessions at a place;
      `/host/server-ask` hands it to `server/messages/messageRoutes.ts`. A page tells no one. */
   'messages.tell': () => nothingToShow('messages.tell', { outcome: 'declined', why: TELL_FROM_A_PAGE }),
@@ -744,6 +745,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
   'notices.end': () => nothingToShow('notices.end', { outcome: 'declined', why: NOTICES_FROM_A_PAGE }),
   'notices.read': () => notMineToSay(NOTICES_FROM_A_PAGE),
   'tasks.report': () => notMineToSay(TASKS_FROM_A_PAGE),
+  'sessions.tools': () => notMineToSay('When a session last made a tool call is said by its agent module’s server (toolReporter).'),
   /* Protocol 2.110.0: answered by `/host/server-ask` (`serverAsk.ts`), for a restart this host asked a work queue to hold. */
   'restart.release': () => notMineToSay(RESTART_FROM_A_PAGE),
   /* Protocol 2.81.0: who provides a service here, with each descriptor. */

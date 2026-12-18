@@ -56,8 +56,10 @@ Each quality's `measure` in `scoreboard.json` says it in full. In short:
   (`IDLE_AFTER_MS`, past the start's GC tail), by `IDLE_HTTP_MS` (30 s on CI) left alone with a page's `/host/watch`
   stream open. It counts every call in the host's record of traffic, the CPU and memory of the host and every module,
   and on Linux their wakes: the voluntary context switches of every thread (`/proc/<pid>/task/*/status`, so Bun's
-  scavenger and GC helper threads count too; `dev/perf/procs.mjs`).
-- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight.
+  scavenger and GC helper threads count too; `dev/perf/procs.mjs`). `results.json` has them by thread
+  (`idleHostThreads`, each module's `wakesByThread`), and `WAKE_TRACE=60` (Linux, `sudo strace`) adds what each thread
+  woke from, traced after the window (`dev/perf/wakeTrace.mjs`).
+- Door call: `dev/perf/door-bench.mjs`, the host's share = the door's p95 − the module's own p95 called straight, in the fastest of eight rounds.
 - Click and switch: the browser benchmark on bee (`dev/perf/bee-perf.sh`) and WKWebView on CI (`perf.yml`).
 - Context tokens, problems noticed, failed releases, flakes, issue to fix: `dev/scoreboard/measure.ts` from the
   transcripts and GitHub. "Found by a check" is read from the issue's words today; from now on an issue carries the
@@ -81,6 +83,10 @@ when any number is worse than the base by more than its noise — over both the 
 | the page's first load, gzip | 1 KB or 0.2 % |
 | the host's share of a door call's p95 | 2 ms or 25 % |
 
+Each side is read three times. A start, idle wakes and the door call are judged by the side's best reading, since
+noise on a shared runner only adds; the rest by the median. Every number here has a budget too (below): the gate alone
+passes a drift, as it did a door call that went from 1 ms to 16 and stayed there (#881, #1033).
+
 On a scratch host with 8 official modules and no agent at work, idle requests already read 0 (first run, 2026-12-14):
 the gate holds that floor, and the live app's 150/min is what real agent modules and pages add on top, which the daily
 measurement reads.
@@ -98,17 +104,20 @@ The list is [`dev/scoreboard/budgets.json`](../dev/scoreboard/budgets.json); `de
 
 - **Held on every pull request** (`test`, part of `ci / result`): files over 64 KB and each one's size, lines in a copy,
   UI invariant violations allowed, the tokens the host door gives every agent session and the tokens an hour its wakes
-  cost a parent, and the text those wakes put into its conversation in a reference hour of sub-space events
-  (`dev/scoreboard/static.ts`, `dev/scoreboard/wakeLoad.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
-  or raised fails the pull request (`budgets.mjs ratchet` against the base).
+  cost a parent, and the text those wakes put into its conversation in a reference hour of sub-space events, the turns started only to tell a conversation what it already read, and the GitHub GraphQL points of an idle hour
+  (`dev/scoreboard/static.ts`, `dev/scoreboard/wakeLoad.ts`, `dev/scoreboard/reportWakes.ts`, `dev/scoreboard/githubReplay.ts`, `test/scoreboard-budgets.test.ts`), and the list itself: a budget removed
+  or raised fails the pull request (`budgets.mjs ratchet` against the base). One exception, a swap: a budget of one part
+  of a whole may give way to a new budget of both parts together, when the other part's budget falls at least ten times
+  what the sum rises by (`swapProblem` has the rule).
 - **Held by the scoreboard gate's runner** (`scoreboard-gate.yml`, pull requests and main): memory of every process
   together, of the biggest process, and of the biggest Worker; idle wakes a minute; cold start to the first frame and
-  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load and, apart, its lazy
-  chunks; the host's busiest answers to modules. Each budget is the number it was set from with its noise on top, so
+  to the open kehikko up; event-loop holds over 100 ms and the longest; the page's first load, and that with its
+  lazy chunks; the host's busiest answers to modules. Each budget is the number it was set from with its noise on top, so
   a slow runner does not fail a change and a real step up does.
   The first load (`pageGzipKb`) is what the page fetches to open: `index.html`, its entry chunk and every chunk that
   imports statically, with their CSS and assets, read from Vite's manifest (`dev/perf/firstLoad.mjs`). A chunk only an
   `import()` reaches, a settings page say, is fetched when first opened: it counts in `lazyGzipKb`, not the first load.
+  Both together are `pageTotalGzipKb`, a budget too: moving code between them is free, adding code is not.
   The answers' times (`messageReadMs`, `messageUnreadMs`, `statusRepeatMs`) are in the runner's speed: each round is
   timed between two rounds of fixed work of the call's own shape that runs no host code, a wide SQLite read or an answer
   written as text, and the ratio is scaled to the reference runner (`dev/perf/door-answers-bench.ts`). Of its own shape,
@@ -141,22 +150,29 @@ gate's 1 KB.)
 | Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
-| Idle wakes a minute, every process (Linux) | 1452 /min | 1452 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 432 /min | 1452 → 513 → 481 → 432 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
+| Idle requests a minute | 1 /min | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Idle CPU, every process | 1 % of a core | 1 | scoreboard gate (runner) | PERFORMANCE |
+| Host start to answering, the host alone | 321 ms | 321 | scoreboard gate (runner) | PERFORMANCE |
+| Module start: started to answering | 658 ms | 658 | scoreboard gate (runner) | PERFORMANCE |
+| Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip (the entry and its static imports) | 551 KB | 556 → 555 → 551 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| The page’s lazy chunks, gzip (fetched when first opened) | 2.29 KB | 4 → 2.29 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 493 KB | 556 → 555 → 551 → 509 → 495 → 493 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The whole page, gzip (its first load and its lazy chunks together) | 553 KB | 557 → 555 → 553 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (120 of them) | 0.285 ms | 0.319 → 0.298 → 0.285 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module (120 of them) | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.012 ms | 0.021 → 0.018 → 0.012 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
-| Tokens every agent session is given by the host door | 39550 tokens | 39654 → 39611 → 39550 | test (every PR) | 1000x CONTEXT DIET |
+| Tokens every agent session is given by the host door | 39354 tokens | 39654 → 39611 → 39550 → 39354 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 167117 tokens/h | 2214294 → 167117 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes put into a parent’s conversation (reference hour of sub-space events) | 256 tokens/h | 256 | test (every PR) | 1000x CONTEXT DIET |
+| Turns started only to tell a conversation what it already read (the sequence of #1066 replayed) | 0 turns | 0 | test (every PR) | 1000x CONTEXT DIET |
+| GitHub GraphQL points an idle hour costs the person (3 projects, replayed) | 24 points/h | 24 | test (every PR) | POLLING TO PUSH |
 | CI running time (ci, push to main, median of 10; waiting for a runner left out) | 11.88 min | 17.05 → 11.88 | CI wall (main) | GREEN MAIN |
 
 Files over 64 KB, each held at its size (no other file may pass 64 KB, and none is added):
