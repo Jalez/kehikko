@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
+import { INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type AgentSessionRef, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
@@ -8,6 +8,7 @@ import { isPermissionPrompt } from '../../src/shared/conversationPrompt.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { isMovedQuestion, isHostEntry, isHostQuestion, isReservedId, reservedSaid } from '../../src/shared/hostIds.ts'
 import { itemsIn } from './inbox.ts'
+import { addressItem, writeTargets } from './writeTo.ts'
 import { answeredAfter } from './wentOn.ts'
 import type { NoticeLink } from '../../src/shared/trackerNotices.ts'
 import type { RouteTable } from '../base/routes.ts'
@@ -66,6 +67,7 @@ export interface InboxDeps {
    * other sessions' questions, whose item may name another module's session (`heldQuestion`).
    */
   relays?(module: string): boolean
+  known(project: number): readonly AgentSessionRef[]
   messages?: Pick<AgentMessages, 'send'>
   messagesChanged?(project: number, to: { module: string; session: string }): void
   /** Say that a project's inbox is not what the pages last read. */
@@ -206,11 +208,19 @@ export function missingPlaceLine(module: string, items: readonly ActivityItem[],
   return `kehikko: ${module} reported items missing their place (${said.join('; ')}). Their place is unknown, and Go to it takes the person nowhere.`
 }
 
+/** Attach addresses only to the current list delivered to the host page. No history or stored changes. */
+function listedReply(deps: InboxDeps, project: number, body: { open: Entry[]; [key: string]: unknown }): Response {
+  if (!body.open.length) return reply(body)
+  const known = writeTargets(deps.known(project))
+  return reply({ ...body, open: body.open.map((entry) => addressItem(entry, known, deps.relays)) })
+}
+
 function writeMessage(deps: InboxDeps, project: number, body: Record<string, unknown>): Response {
   if (body.pressed !== true) return reply({ ok: false, why: ANSWER_SAYS.noPress }, 403)
   const ask = inboxSayParams.safeParse(body)
   if (!ask.success || isReservedId(ask.data.to.module)) return reply({ ok: false, why: 'Choose a session and write a message.' }, 400)
   if (!deps.messages) return reply({ ok: false, why: ANSWER_SAYS.noMessages }, 503)
+  if (!writeTargets(deps.known(project))(ask.data.to)) return reply({ ok: false, why: 'That conversation is not known in this project. Nothing was sent.' }, 409)
   const sent = deps.messages.send(project, inboxSender(), ask.data.body, { session: ask.data.to }, null)
   if (!sent.ok) return reply(sent, 429)
   deps.messagesChanged?.(project, ask.data.to)
@@ -239,14 +249,14 @@ async function answerQuestion(deps: InboxDeps, project: number, module: string |
     if (!sent.ok) return reply(sent, 409)
     deps.changed(project, sent.rev)
     deps.messagesChanged?.(project, question.to)
-    return reply({ ok: true, message: sent.id, ...inbox.snapshot(project) })
+    return listedReply(deps, project, { ok: true, message: sent.id, ...inbox.snapshot(project) })
   }
   const done = await hostActs(deps, project, entry, said.text, body.entered)
   if (!done.ok) return reply({ ok: false, why: done.why }, 409)
   /* Marked against the question pressed: one the act asked in its place stays to be answered. */
   const marked = inbox.answer(project, module, id, said.text, { entered: entry.entered, text: entry.question?.text ?? '' })
   if (marked) deps.changed(project, marked.rev)
-  return reply({ ok: true, said: done.said, ...inbox.snapshot(project) })
+  return listedReply(deps, project, { ok: true, said: done.said, ...inbox.snapshot(project) })
 }
 
 export function inboxDesk(deps: InboxDeps) {
@@ -272,7 +282,7 @@ export function inboxDesk(deps: InboxDeps) {
       }
       if (url.pathname === INBOX_ROUTES.inbox.path) {
         present(project)
-        return reply({ ok: true, ...inbox.snapshot(project) })
+        return listedReply(deps, project, { ok: true, ...inbox.snapshot(project) })
       }
       if (url.pathname === INBOX_ROUTES.log.path) {
         const narrowing = narrowingIn(url.searchParams.get('scope'), url.searchParams.get('space'))
@@ -323,14 +333,14 @@ export function inboxDesk(deps: InboxDeps) {
 
     if (url.pathname === INBOX_ROUTES.report.path) {
       if (!mayReport(module)) return notReported('A report', module)
-      if (body.silent === true) return reply({ ok: true, ...inbox.snapshot(project), news: [] })
+      if (body.silent === true) return listedReply(deps, project, { ok: true, ...inbox.snapshot(project), news: [] })
       const unplaced = body.unplaced === true
       const unreported = !unplaced && body.unreported === true
       const items = unplaced || unreported ? [] : itemsIn(body.items)
       if (items === null) return reply({ ok: false, why: 'That is not a list of activity items the protocol takes.' }, 400)
       const loadedAt = typeof body.loadedAt === 'number' && Number.isFinite(body.loadedAt) ? body.loadedAt : undefined
       const now = present(project)
-      if (unplaced && now?.placed?.has(module)) return reply({ ok: true, ...inbox.snapshot(project), news: [] })
+      if (unplaced && now?.placed?.has(module)) return listedReply(deps, project, { ok: true, ...inbox.snapshot(project), news: [] })
       const before = inbox.rev(project)
       const out = inbox.report(project, module, name, items, {
         unreported,
@@ -349,7 +359,7 @@ export function inboxDesk(deps: InboxDeps) {
       if (missing !== null && logged.get(key) !== missing) console.warn(missing)
       if (missing === null) logged.delete(key)
       else logged.set(key, missing)
-      return reply({ ok: true, ...after.body })
+      return listedReply(deps, project, { ok: true, ...after.body })
     }
 
     if (url.pathname === INBOX_ROUTES.notice.path) {
@@ -359,7 +369,7 @@ export function inboxDesk(deps: InboxDeps) {
       const kehikko = typeof body.kehikko === 'string' && body.kehikko.length <= 200 ? body.kehikko : undefined
       const out = inbox.notice(project, module, name, line.data, kehikko)
       deps.changed(project, out.rev)
-      return reply({ ok: true, rev: out.rev, open: out.open, earlier: out.earlier })
+      return listedReply(deps, project, { ok: true, rev: out.rev, open: out.open, earlier: out.earlier })
     }
 
     if (url.pathname === INBOX_ROUTES.act.path) {
@@ -370,7 +380,7 @@ export function inboxDesk(deps: InboxDeps) {
         if (!keys.success) return reply({ ok: false, why: 'went names the items it went to: keys of { module, id, entered }.' }, 400)
         const changed = inbox.went(project, keys.data).changed
         if (changed) deps.changed(project, inbox.rev(project))
-        return reply({ ok: true, changed, ...inbox.snapshot(project) })
+        return listedReply(deps, project, { ok: true, changed, ...inbox.snapshot(project) })
       }
       const narrowing = narrowingIn(body.scope, body.space)
       const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
@@ -378,7 +388,7 @@ export function inboxDesk(deps: InboxDeps) {
       const changed = acted(inbox, project, act, keys ? keys.data : null, narrowing)
       if (typeof changed === 'string') return reply({ ok: false, why: changed }, 400)
       if (changed) deps.changed(project, inbox.rev(project))
-      return reply({ ok: true, changed, ...inbox.snapshot(project) })
+      return listedReply(deps, project, { ok: true, changed, ...inbox.snapshot(project) })
     }
 
     /*
@@ -392,7 +402,7 @@ export function inboxDesk(deps: InboxDeps) {
     if (url.pathname === INBOX_ROUTES.migrate.path) {
       const migrated = inbox.migrate(project, body.seen, body.told)
       deps.changed(project, migrated.rev)
-      return reply({ ok: true, ...inbox.snapshot(project) })
+      return listedReply(deps, project, { ok: true, ...inbox.snapshot(project) })
     }
     return null
   }

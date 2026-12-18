@@ -203,6 +203,8 @@ export interface Entry {
   heard?: number
   /** Its module is not running or not answering now: it may be out of date, and is not closed. Said when read, as `heard` is. */
   quiet?: true
+  /** Read only, verified by the host for the project of this snapshot. */
+  writeTo?: { module: string; session: string }
 }
 
 /** What an offer carries beyond its place: the step to walk the kehikko to, and the step's title. Text only. */

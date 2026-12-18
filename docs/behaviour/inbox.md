@@ -101,4 +101,14 @@ Feature: The Inbox remembers what I did with it
   Scenario: A parent’s stalled run leaves the uninstall decision first
     Given the Inbox still holds a stalled run and a retired module offer
     Then only uninstalling needs me and the stalled run stays visible as status
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: A question and a report to the parent stay in its messages
+    Given Alpha receives a question and a report addressed to its conversation
+    Then Alpha reads both and neither needs me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Write to a verified conversation in the right project
+    Given the same conversation name is listed in two projects but known in only one
+    Then only the verified project offers Write to and the relayed question still needs me
 ```
