@@ -50,19 +50,19 @@ export const proposeClearing = doorTool({
   name: 'propose_clearing',
   schema: {
     description:
-      'Propose to the person that items in their Inbox be cleared — for anything your own conversation did not raise '
-      + '(those, close_my_items closes). It clears NOTHING: Kehikot files ONE item of its own in the person’s Inbox, '
-      + `"<agent> proposes clearing N items", naming your conversation, listing them and quoting your why; the person `
-      + 'presses Clear them or Keep them, or dismisses it. Only items still as you proposed them are cleared; one that needs '
-      + 'the person again by then is left, and they are told. They can undo it. Your conversation comes only from its place '
+      'Propose clearing Inbox items your conversation did not raise (close_my_items closes '
+      + 'yours). It clears NOTHING: Kehikot files ONE Inbox item, '
+      + `"<agent> proposes clearing N items", with your conversation, the items and your why; the person `
+      + 'presses Clear them or Keep them, or dismisses it. Only items unchanged since are cleared; one needing '
+      + 'the person again is left, and they are told. They can undo it. Your conversation comes only from its place '
       + `token. ids: 1 to ${CLEARING_LIMITS.IDS} keys as read_inbox prints them ("<module>/<item id>"), all in this `
-      + 'conversation’s project — tracker notices (kehikko.trackers) included; a key that names nothing, an item that is closed or put away, or another of Kehikot’s own items refuses '
-      + `the whole call in words. why: one sentence, at most ${CLEARING_LIMITS.WHY} characters, shown as plain text. One open `
-      + `proposal per conversation: while it is open, a call adds its items to it (up to ${CLEARING_LIMITS.IDS} in all) and the `
-      + `person is asked again. At most ${CLEARING_LIMITS.PER_HOUR} new proposals per project an hour. `
-      + 'The person’s one press is the decision: do NOT list the batch and ask them to approve it in your conversation first '
-      + '(a yes there clears nothing, and they would decide twice). Propose; Kehikot opens their Inbox at the proposal, its '
-      + 'buttons lit, when they are looking at this project; then tell them it is there. You are told what they pressed.',
+      + 'project, tracker notices (kehikko.trackers) included; an unknown key, a closed or put-away item, or another Kehikot item refuses '
+      + `the call. why: one plain sentence, at most ${CLEARING_LIMITS.WHY} characters. One open `
+      + `proposal per conversation; another call adds to it (up to ${CLEARING_LIMITS.IDS} in all) and `
+      + `asks again. At most ${CLEARING_LIMITS.PER_HOUR} new proposals a project an hour. `
+      + 'The person’s press is the decision: do NOT ask them to approve it in your conversation first '
+      + '(a yes there clears nothing). Kehikot opens their Inbox at it when they look at this '
+      + 'project; then tell them so. You are told what they pressed.',
     annotations: { title: 'Propose clearing Inbox items', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
