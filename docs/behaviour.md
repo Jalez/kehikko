@@ -471,6 +471,26 @@ Feature: Updating a module I have on screen
     Then it is not updated, and I am told why
 ```
 
+## Recording performance
+
+`behaviour/features/performance.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Recording performance
+  When Kehikot is slow I record what it spends its time on, and get a folder with a summary I can send. While nobody
+  uses it, it does nothing that would show up there.
+
+  @UC-PERF-1
+  Scenario: I record a few seconds of an idle app, and it stayed quiet
+    Given the app is open, and nobody uses it
+    When I record performance for 5 seconds
+    Then the recording is saved in Kehikot's logs folder, with its summary
+    And the summary names no file contents, issue titles, message text or names of spaces
+    And the summary shows no stall of the host
+    And the summary shows that nobody asked the host anything, and no module called it
+```
+
 ## Updating a module from a private repository
 
 `behaviour/features/private-modules.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -504,6 +524,62 @@ Feature: Updating a module from a private repository
     And my GitHub CLI is not logged in
     When Kehikot looks for updates
     Then it goes on to install 1.1.0 from its source, with no wait
+```
+
+## Opening a project
+
+`behaviour/features/projects.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Opening a project
+  The app opens on a project, the first time too, with a kehikko of the project's own. I can add another folder as a
+  project and switch to it. A project whose folder has gone is said, and nothing is read from or written to it.
+
+  @UC-PROJ-1
+  Scenario: The first time the app opens, my project is there with a kehikko of its own, and it is there again after a restart
+    When I open the app on my project
+    Then the project list has my project, found
+    And an agent here is told I am looking at my project, at Root
+    When the app restarts
+    And I open the app on my project
+    Then it shows the same kehikko as before
+
+  @UC-PROJ-2
+  Scenario: I switch to another project of mine
+    Given I have opened the app on my project
+    And I have added the folder "Other" as a project
+    When I switch to Other
+    Then an agent here is told I am looking at Other, at Root
+    And the project list has my project, found
+
+  @UC-PROJ-2
+  Scenario: A project whose folder has gone is said, and nothing is written there
+    Given I have opened the app on my project
+    And I have added the folder "Other" as a project
+    When Other's folder is deleted
+    Then the project list says Other's folder is missing
+    And an agent that goes to Other is told "Kehikot can't find this folder any more. It was moved, renamed or deleted."
+    And nothing made Other's folder again
+```
+
+## A module that fails recovers
+
+`behaviour/features/recovery.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: A module that fails recovers
+  Kehikot watches the modules it starts. When one dies, the module list says so, and one press restarts it.
+
+  @UC-MOD-6
+  Scenario: A module that died is said to have stopped, and I restart it
+    Given the module Alpha, which Kehikot starts and an agent is using
+    When Alpha's server dies
+    Then the module list says Alpha stopped without answering
+    When I restart Alpha from its container's menu
+    Then Alpha answers again
+    And an agent can use Alpha's tools again
 ```
 
 ## What conversations report
@@ -823,4 +899,33 @@ Feature: My issues stay current without using up my GitHub limit
     And the log says it once
     When the limit starts again
     Then the issue shows as closed, and the menu says nothing
+```
+
+## A space's own worktree
+
+`behaviour/features/worktrees.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: A space's own worktree
+  A conversation that is about to change files asks for its space's worktree, and gets one folder and branch of its
+  own, made the first time. Every conversation of the space gets the same one. Root is the project itself, and has none.
+
+  @UC-WT-1
+  Scenario: An agent in a space gets the space's own worktree, the same one every time
+    Given the project is a git repository
+    And the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And an agent conversation in Auth
+    When it asks for its worktree
+    Then it is given a folder outside the project, on a branch of Auth's own
+    And the folder is a worktree of the project
+    When another conversation in Auth asks for its worktree
+    Then it is given the same folder and branch
+
+  @UC-WT-1
+  Scenario: Root is the project itself, and has no worktree
+    Given the project is a git repository
+    And an agent conversation at Root
+    When it asks for its worktree
+    Then it is told Root works in the project folder, and no worktree is made
 ```

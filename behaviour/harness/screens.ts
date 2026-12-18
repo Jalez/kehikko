@@ -67,6 +67,48 @@ export class Person {
     return found
   }
 
+  /** The project list, as the page reads it: each project's name, folder and whether its folder is gone. */
+  async projects(): Promise<{ id: number; name: string; path: string; missing: boolean }[]> {
+    return (await body(await this.host.fetch('/host/projects'))).projects as { id: number; name: string; path: string; missing: boolean }[]
+  }
+
+  /** "Add project…" with a folder picked. */
+  async addProject(path: string): Promise<void> {
+    const added = await this.send('POST', '/host/projects', { path })
+    expect(added.status, JSON.stringify(await body(added.clone()))).toBe(201)
+  }
+
+  /** The page opens a project: it shows that project's first kehikko and says so to the host, as every page does. */
+  async openProject(path: string): Promise<{ id: number; name: string }> {
+    const project = (await this.projects()).find((one) => one.path === path)
+    if (!project) throw new Error(`no project at ${path}`)
+    const kehikko = ((await body(await this.host.fetch('/host/canvases'))).canvases as { id: number; name: string; project: number }[]).find((one) => one.project === project.id)
+    if (!kehikko) throw new Error(`${project.name} has no kehikko`)
+    const said = await body(await this.send('POST', '/host/open', { page: 'the-persons-page', kehikko: kehikko.id }))
+    expect(said.ok).toBe(true)
+    return kehikko
+  }
+
+  /** "Restart module" in a container's menu: the answer, done or why not. */
+  async restartModule(module: string): Promise<{ ok: boolean; why?: string }> {
+    return (await body(await this.send('POST', '/host/restart-module', { module }))) as { ok: boolean; why?: string }
+  }
+
+  /** A module's row in the module list: whether it answers, and its line. */
+  async moduleRow(module: string): Promise<{ condition: string; reached: boolean; line: string }> {
+    const presences = (await body(await this.host.fetch('/host/modules'))).presences as { id: string; condition: string; reached: boolean; line: string }[]
+    const row = presences.find((one) => one.id === module)
+    if (!row) throw new Error(`${module} is not in the module list`)
+    return row
+  }
+
+  /** "Record performance" in Settings › About › Diagnostics, waited for: the folder and its summary. */
+  async recordPerformance(seconds: number): Promise<{ state: string; dir: string; summary: string }> {
+    const said = await body(await this.send('POST', '/host/perf/record', { seconds, wait: true }))
+    expect(said.ok, JSON.stringify(said)).toBe(true)
+    return said as unknown as { state: string; dir: string; summary: string }
+  }
+
   /** The tree of spaces the picker shows (Root's children). */
   async spaces(): Promise<TreeNode[]> {
     const project = await this.project()
