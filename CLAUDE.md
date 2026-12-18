@@ -2580,6 +2580,7 @@
   or an unused definition fails. A space behaviour is an outline over `AT_EVERY_DEPTH`; a `<space>` sentence is
   `atEach` (`steps/places.ts`). A feature's `@world:<name>` tag picks its world; `@world:screens` (a browser) runs on
   bee and CI only: `bun run verify --screens`.
-- `docs/behaviour.md` is generated from the feature files (`bun run behaviour:doc`); never edit it by hand.
+- `docs/behaviour.md` (an index) and `docs/behaviour/<feature>.md` (a page per feature file) are generated from the
+  feature files (`bun run behaviour:doc`); never edit them by hand.
 - A new test is a scenario tagged with the use case it covers (`@UC-…`, see `docs/use-cases.md`); a new test file
   fails `bun run check:test-files`. `test/test-files.json` and `behaviour/uncovered.json` only shrink.

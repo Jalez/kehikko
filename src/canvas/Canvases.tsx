@@ -1,5 +1,5 @@
-import { ChevronUp, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
-import { useState } from 'react'
+import { Bot, ChevronUp, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -9,7 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import type { Canvas } from '@/shared/canvases.ts'
-import { openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { fetchKehikkoSettings, onKehikkoSettingsChanged, openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { primaryLine } from '@/shared/kehikkoSettings.ts'
 import { duplicateKehikko, openSaveLayout } from '@/host/onboardingClient.ts'
 import { kehikkoVisitKey, ordered } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
@@ -27,6 +28,30 @@ export function useKehikkoOrder(canvases: readonly Canvas[]): { listed: Canvas[]
   const visits = useVisits()
   const listed = ordered(canvases, sort, (one) => one.name, (one) => (one.key === undefined || one.project === null ? undefined : visits.kehikot[kehikkoVisitKey(one.project, one.key)]))
   return { listed, sort }
+}
+
+/**
+ * What the open kehikko's primary agent is, in the menu's words (`primaryLine`): read for THAT kehikko, again when
+ * another kehikko is opened, when what is placed on it changes, and when its settings change on this page. Null
+ * with no agent on it, or before the first answer; a read that fails says nothing.
+ */
+export function useOpenPrimary(open: Canvas | null): string | null {
+  const [line, setLine] = useState<string | null>(null)
+  const [heard, setHeard] = useState(0)
+  const id = open?.id ?? null
+  const placed = open ? open.placements.map((one) => one.i).join('\n') : ''
+  useEffect(() => onKehikkoSettingsChanged((changed) => (changed === id ? setHeard((was) => was + 1) : undefined)), [id])
+  useEffect(() => {
+    setLine(null)
+    if (id === null) return
+    const stop = new AbortController()
+    fetchKehikkoSettings(id, stop.signal).then(
+      (answer) => setLine(primaryLine(answer)),
+      () => undefined,
+    )
+    return () => stop.abort()
+  }, [id, placed, heard])
+  return line
 }
 
 /**
@@ -80,6 +105,8 @@ export function Canvases({
   /** Which kehikko's removal has been asked about but not yet confirmed. */
   const [arming, setArming] = useState<number | null>(null)
   const alone = canvases.length < 2
+  /* Which agent this kehikko's starts and news go to: its own choice, said on it (each kehikko has its own). */
+  const primary = useOpenPrimary(open)
   const { listed } = useKehikkoOrder(canvases)
   const others = listed.filter((one) => one.id !== open?.id)
   const removal = (canvas: Canvas): Parameters<typeof Remove>[0] => ({
@@ -107,7 +134,7 @@ export function Canvases({
      gives back only that fraction of the overflow, and the name ran off the window. The neighbours give way first. */
   return (
     <DropdownMenu open={shown} onOpenChange={setShown}>
-      <Hint label="this space’s kehikko — change it here" side="top">
+      <Hint label={primary ? `this space’s kehikko — change it here · ${primary}` : 'this space’s kehikko — change it here'} side="top">
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
@@ -166,6 +193,19 @@ export function Canvases({
             />
           )
         })}
+        {/* The open kehikko's own primary agent, and the way to change it: its settings, at Agents. */}
+        {open && primary ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              setShown(false)
+              setTimeout(() => openKehikkoSettings('agents', undefined, open.id), 0)
+            }}
+            data-kehikko-primary=""
+          >
+            <Bot className="text-muted-foreground size-3 shrink-0" />
+            <span className="min-w-0 truncate">{primary} on {open.name}</span>
+          </DropdownMenuItem>
+        ) : null}
         {open && others.length === 0 ? <NoOthers>No other kehikko to use here.</NoOthers> : null}
         <AddItem onAdd={onCreate} tour="new-kehikko">
           new kehikko…
