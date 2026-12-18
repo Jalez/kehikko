@@ -30,6 +30,7 @@ import { tracked } from './harness/tracked.ts'
 import { agentModule, onScreen, privateModule } from './harness/updates.ts'
 import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
+import { barSteps } from './steps/bar.ts'
 import { chainSteps } from './steps/chain.ts'
 import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
@@ -42,6 +43,7 @@ import { feedbackSteps } from './steps/feedback.ts'
 import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
+import { moduleExtrasSteps } from './steps/module-extras.ts'
 import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
@@ -112,6 +114,8 @@ const STEPS = [
   containersSteps,
   webSteps,
   fitsSteps,
+  moduleExtrasSteps,
+  barSteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 
 const features = featureFiles()

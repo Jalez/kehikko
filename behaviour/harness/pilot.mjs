@@ -25,6 +25,24 @@ page.on('response', (response) => {
 const CEILING = 15_000
 const locate = ({ selector, text }) => (text ? page.locator(selector, { hasText: text }).first() : page.locator(selector).first())
 
+/* A stand-in module's own page, in its frame on the kehikko (`test/fixtures/standin/`): the frame whose page says it is `id`. */
+async function standin(id) {
+  const until = Date.now() + 30_000
+  while (Date.now() < until) {
+    for (const frame of page.frames()) if ((await frame.evaluate(() => window.__standin?.id).catch(() => null)) === id) return frame
+    await page.waitForTimeout(100)
+  }
+  throw new Error(`${id}'s page is not on the kehikko`)
+}
+
+/* Where the pointer rests outside an element's box, inside the window: right of it, else under it, else over it. */
+function outside(box, { width, height }) {
+  const y = box.y + box.height / 2
+  if (box.x + box.width + 40 < width) return { x: box.x + box.width + 40, y }
+  if (box.y + box.height + 40 < height) return { x: box.x + box.width / 2, y: box.y + box.height + 40 }
+  return { x: box.x + box.width / 2, y: Math.max(2, box.y - 40) }
+}
+
 const ops = {
   goto: async ({ url }) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
@@ -37,7 +55,37 @@ const ops = {
   fill: async (said) => {
     await locate(said).fill(said.value, { timeout: CEILING })
   },
+  /* A key, or a chord (`ControlOrMeta+f`), pressed with focus on the element. */
+  press: async (said) => {
+    await locate(said).press(said.key, { timeout: CEILING })
+  },
   text: async (said) => (await locate(said).innerText({ timeout: CEILING })).trim(),
+  /* Until an element is `attached` (the default), `detached`, `visible` or `hidden`. */
+  wait: async ({ selector, state }) => {
+    await page.locator(selector).first().waitFor({ state: state ?? 'attached', timeout: CEILING })
+  },
+  /* The pointer moved onto the middle of an element, as a person's hand moves it; and off it again. */
+  point: async ({ selector }) => {
+    const box = await page.locator(selector).first().boundingBox({ timeout: CEILING })
+    if (!box) throw new Error(`"${selector}" is not drawn`)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+  },
+  pointAway: async ({ selector }) => {
+    const box = await page.locator(selector).first().boundingBox({ timeout: CEILING })
+    if (!box) throw new Error(`"${selector}" is not drawn`)
+    const to = outside(box, page.viewportSize())
+    await page.mouse.move(to.x, to.y, { steps: 6 })
+  },
+  /* In a stand-in module's own page: until its body says `want` under `key`. */
+  pageSays: async ({ module, key, want }) => {
+    const frame = await standin(module)
+    const ok = await frame
+      .waitForFunction(([key, want]) => (document.body.dataset[key] ?? '').includes(want), [key, want], { timeout: CEILING })
+      .then(() => true, () => false)
+    const had = await frame.evaluate((key) => document.body.dataset[key] ?? '', key).catch(() => '')
+    if (!ok) throw new Error(`${module}'s page never said "${want}" (its ${key} is "${had}")`)
+    return had
+  },
   /* Until the element's text holds `want`; answers the text it had last. */
   until: async ({ selector, want }) => {
     const ok = await page

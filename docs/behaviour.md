@@ -72,6 +72,49 @@ Feature: Agents and modules
     Then Alpha is not in the module list
 ```
 
+## A container's footer, filter and find, and focus mode
+
+`behaviour/features/bar.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+
+```gherkin
+@world:screens
+Feature: A container's footer, filter and find, and focus mode
+  A module says what its footer shows and what it can be narrowed by; the host draws both on its container, and what I
+  press there reaches the module. Find searches what a module's page shows, in one bar the same for every module. In
+  focus mode a container's header stays out of the way until I point at it.
+
+  @UC-BAR-1
+  Scenario: A module's footer says what it says, and my press reaches it
+    Given the module Alpha, with a footer and a filter, is on my kehikko, and I have opened the app
+    Then Alpha's footer says "Ready"
+    When I press "Compact" in Alpha's footer
+    Then Alpha is told I pressed "Compact"
+
+  @UC-BAR-1
+  Scenario: I narrow what a module shows with its filter
+    Given the module Alpha, with a footer and a filter, is on my kehikko, and I have opened the app
+    When I choose "Open only" in Alpha's filter
+    Then Alpha is told to show open ones only
+    And the kehikko keeps that choice for Alpha's container
+
+  @UC-BAR-1
+  Scenario: I find words in a module's page
+    Given the module Alpha, with a footer and a filter, is on my kehikko, and I have opened the app
+    When I press the find key in Alpha's container and type "row 42"
+    Then the find bar over Alpha says "1 of 1"
+    When I close the find bar
+    Then the find bar over Alpha is gone
+
+  @UC-CONT-2
+  Scenario: In focus mode a container's header shows while I point at it
+    Given focus mode is on, and the module Alpha is on my kehikko, and I have opened the app
+    Then Alpha's header is out of the way
+    When I point at Alpha's page
+    Then Alpha's header shows
+    When I point away from Alpha
+    Then Alpha's header is out of the way
+```
+
 ## A space’s sub-spaces are an ordered chain to done
 
 `behaviour/features/chain.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -502,6 +545,58 @@ Feature: One space, one kehikko
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+```
+
+## A module's settings, how-to, introduction and skills, and my own modules
+
+`behaviour/features/module-extras.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: A module's settings, how-to, introduction and skills, and my own modules
+  A module says what can be set, how to use it, what it is (before it ever runs) and which skills it offers my agent;
+  Kehikot shows each and does what I press, and nothing else. A module of my own, from a repository only I can read, is
+  added from there and installed like any other.
+
+  @UC-MOD-7
+  Scenario: I change a module's setting, and an agent reads what I chose
+    Given the module Alpha, with a setting only I may change, is installed, and I have opened the app on my project
+    When I set Alpha's Greeting to "Hei" in Settings
+    Then Alpha's settings say the Greeting is "Hei"
+    And an agent reading Alpha's settings is told the Greeting is "Hei", and that only I may change it
+
+  @UC-MOD-7
+  Scenario: An agent cannot change a setting only I may change
+    Given the module Alpha, with a setting only I may change, is installed, and I have opened the app on my project
+    When an agent asks Alpha itself to set the Greeting to "Moi", passing itself off as me
+    Then Alpha refuses it
+    And Alpha's settings say the Greeting is "Hello"
+
+  @UC-MOD-7
+  Scenario: I read how to use a module, and watch another's introduction before it ever starts
+    Given the module Alpha, which says how to use it, is installed
+    And the module Beta is installed and not started, with an introduction in its copy
+    When I open "How to use" for Alpha
+    Then it says "Alpha keeps a greeting for each project."
+    When I watch Beta's introduction
+    Then its first slide is "Meet Beta"
+    And Beta has still not been started
+
+  @UC-MOD-7
+  Scenario: I install a module's skill for my agent, and remove it
+    Given the module Alpha, which offers the skill alpha-notes, is installed
+    When I read alpha-notes and install it
+    Then alpha-notes is in my agent's skills, as Alpha's
+    When I remove alpha-notes
+    Then alpha-notes is no longer in my agent's skills
+
+  @UC-MOD-7
+  Scenario: I add a module of my own from my private repository, and it is installed
+    Given the module Mine is in my private repository someone/kehikko-mine on GitHub
+    When I check someone/kehikko-mine in My modules
+    Then I am shown Mine and its summary, from a private repository
+    When I add it, and wait for its install
+    Then My modules says Mine is installed
 ```
 
 ## A conversation is not told again what it already read
