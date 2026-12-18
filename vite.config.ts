@@ -75,8 +75,9 @@ const noComments: Plugin = { name: 'kehikot:no-comments', apply: 'build', transf
 const GRID_PACKAGES = /node_modules\/react-(grid-layout|resizable|draggable)\//
 const NO_PROP_TYPES = '\0kehikot/no-prop-types'
 
-/** `code` without each `_defineProperty(Name, "propTypes", {…})`. */
+/** The grid defines propTypes with a helper. Draggable assigns a top-level object with its closing brace at column zero. */
 export function withoutPropTypes(code: string): string {
+  code = code.replace(/^Draggable(?:Core)?\.propTypes = \{\n[\s\S]*?^\};$/gm, '')
   const start = /_defineProperty\(\w+, "propTypes", /
   for (let found = start.exec(code); found; found = start.exec(code)) {
     let at = code.indexOf('(', found.index)
@@ -96,7 +97,7 @@ const noPropTypes: Plugin = {
   resolveId: (id, from) => (/(^|\/)(ReactGridLayoutPropTypes|propTypes)$/.test(id) && GRID_PACKAGES.test(from ?? '') ? NO_PROP_TYPES : null),
   load: (id) =>
     id === NO_PROP_TYPES ? 'export default {}; export const resizableProps = {}, resizeHandleAxesType = undefined, resizeHandleType = undefined' : null,
-  transform: (code, id) => (GRID_PACKAGES.test(id) && code.includes('"propTypes"') ? { code: withoutPropTypes(code), map: null } : null),
+  transform: (code, id) => (GRID_PACKAGES.test(id) && code.includes('propTypes') ? { code: withoutPropTypes(code), map: null } : null),
 }
 
 /*
