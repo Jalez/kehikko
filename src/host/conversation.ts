@@ -306,6 +306,9 @@ export class Conversation {
   private readonly wentTimeoutMs: number
   private readonly pressedTimeoutMs: number
   private readonly pressed: (method: string) => boolean
+  private readonly mintShown: ((module: string) => Promise<string | null>) | null
+  /** Counts the showings told: a pass that arrives after the page was hidden, or shown again, is dropped. */
+  private showings = 0
 
   constructor(
     private readonly frame: Pick<HTMLIFrameElement, 'contentWindow'>,
@@ -336,8 +339,14 @@ export class Conversation {
       pressedTimeoutMs?: number
       /** Whether the person's press into this frame is fresh now for `method` (`pressFreshFor`, spent by `SpentPresses`); replaced in tests. */
       pressed?: (method: string) => boolean
+      /**
+       * A one-time pass proving the person showed this page (protocol 2.198.0, `SHOWN_ITEM`), minted by this host's
+       * page for each showing; null when the host would not mint one. Absent: `visible: true` goes without a pass.
+       */
+      mintShown?: (module: string) => Promise<string | null>
     } = {},
   ) {
+    this.mintShown = options.mintShown ?? null
     this.pressed = options.pressed ?? ((spent) => (method: string) => spent.take(moduleId, method, pressFreshFor(moduleId)))(new SpentPresses())
     this.name = options.name ?? moduleId
     this.entry = options.entry ?? null
@@ -757,7 +766,16 @@ export class Conversation {
   private tellVisible(): void {
     if (this.visibleTold === this.visible) return
     this.visibleTold = this.visible
-    this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: this.visible })
+    const showing = ++this.showings
+    if (!this.visible || !this.mintShown) return void this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: this.visible })
+    /* 2.198.0: shown, with a pass proving the person showed it, one per showing. Told once the pass is here, or
+       without one when none is minted; not at all when it was hidden or shown again meanwhile. */
+    void this.mintShown(this.moduleId)
+      .catch(() => null)
+      .then((pass) => {
+        if (this.closed || this.showings !== showing) return
+        this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: true, ...(pass ? { pass } : {}) })
+      })
   }
 
   /**

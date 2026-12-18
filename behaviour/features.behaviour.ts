@@ -23,6 +23,7 @@ import { featureFiles } from '../dev/behaviour.ts'
 import { idsIn } from '../dev/use-cases.ts'
 import { browserTest } from '../test/browser-gate.ts'
 import { header } from './harness/header.ts'
+import { shown } from './harness/shown.ts'
 import { withMyApp } from './harness/myApp.ts'
 import { screens } from './harness/page.ts'
 import { tracked } from './harness/tracked.ts'
@@ -41,6 +42,7 @@ import { noticesSteps } from './steps/notices.ts'
 import { reportsSteps } from './steps/reports.ts'
 import { restartSteps } from './steps/restart.ts'
 import { screensSteps } from './steps/screens.ts'
+import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
 import { trackerSteps } from './steps/tracker.ts'
@@ -60,6 +62,7 @@ const WORLDS: Record<string, (scenario: string) => Promise<GherkinWorld>> = {
   'private-module': privateModule,
   tracked,
   header,
+  shown,
   screens,
 }
 
@@ -87,6 +90,7 @@ const STEPS = [
   privateModuleSteps,
   trackerSteps,
   headerSignalSteps,
+  shownSteps,
   screensSteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 
