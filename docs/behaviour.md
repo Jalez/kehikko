@@ -7,7 +7,7 @@ fresh host with its own data folder and project, and fails on what went wrong be
 host’s log, an answer of 500 or more, a page error. What is about spaces is said at Root, at depth 1 and three
 deep, with the same steps — one rule at every depth.
 
-`bun run verify` runs them (with the type check, the unit tests and the storage check) and keeps this file up to
+`bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to
 date.
 
 ## Agents and modules
@@ -479,6 +479,12 @@ Feature: What conversations report
     Then Beta is told that conversation has ended
     When the conversation goes back to work
     Then Beta is no longer told it ended
+
+  @UC-AGENT-2
+  Scenario: A module installed a moment ago reads its mail at once
+    Given Kehikot knows the module Alpha
+    When Beta is installed
+    Then Beta’s page reads its mail at once, and is not told Kehikot has no such module
 ```
 
 ## Restarting Kehikot

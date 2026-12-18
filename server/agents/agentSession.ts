@@ -1,4 +1,4 @@
-import { AGENT_TASKS, LIMITS, agentTaskStartResult, providerOf, HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ConversationPlace, type ServiceProvider, type TasksReportParams } from 'kehikot-module-protocol'
+import { LIMITS, HOST_CALLER, SERVICE_CALLER_HEADER, SERVICE_PASS_HEADER, type ServiceProvider, type TasksReportParams } from 'kehikot-module-protocol'
 import { mintServerPass } from 'kehikot-module-protocol/serve'
 
 /**
@@ -36,9 +36,6 @@ export interface AgentSessionDeps {
 
 /** How long an agent module has to say it started the session. Under the page's own wait (10 s). */
 export const AGENT_START_MS = 8000
-
-/** The longest prompt handed over: a few lines, never a dump. */
-export const AGENT_PROMPT_MOST = 2000
 
 /** How long a start's answer is waited for before the page is told it is still starting. Under the page's own 10 s. */
 export const ANSWER_WITHIN_MS = 6000
@@ -130,37 +127,5 @@ export async function callModule(deps: Pick<AgentSessionDeps, 'originOf' | 'fetc
     throw new ModuleRefused(`it could not be reached (${error instanceof Error ? error.message : String(error)})`)
   } finally {
     clearTimeout(timer)
-  }
-}
-
-/** Start a new session in `module` with `prompt`, in the project at `root`. Every failure is said in words, naming the module. */
-export async function startAgentSession(
-  deps: AgentSessionDeps,
-  ask: {
-    module: string
-    root: string
-    prompt: string
-    title: string
-    /** Where it is filed, as the person standing there would have started it. Null is the project itself: no kehikko shows it. */
-    place?: ConversationPlace | null
-    ms?: number
-  },
-): Promise<AgentStarted> {
-  const named = deps.providers(AGENT_TASKS, ask.root).filter((one) => one.module === ask.module)
-  const provider = providerOf(AGENT_TASKS, named)
-  if (!provider) return { ok: false, why: `${named[0]?.name ?? ask.module} cannot start a session for Kehikot: it is not running here, or its version is too old to take one.`, noAgent: true }
-  const didNot = (why: string) => ({ ok: false as const, why: `${provider.name} didn’t start a session: ${why.replace(/\.$/, '')}.`.slice(0, LIMITS.REASON) })
-  const prompt = ask.prompt.slice(0, AGENT_PROMPT_MOST)
-  try {
-    const got = agentTaskStartResult.safeParse(
-      await callModule(deps, provider.module, provider.descriptor.start, { project: ask.root, brief: prompt, place: ask.place ?? null, title: ask.title.slice(0, LIMITS.TITLE) }, ask.ms ?? AGENT_START_MS),
-    )
-    if (!got.success) return didNot('it answered in a shape Kehikot does not read')
-    if (got.data.outcome !== 'started' || !got.data.session) return didNot(got.data.why || 'it gave no reason')
-    /* Accepted and still starting (2.99.0): kept, so that what the module reports of it is answered. */
-    if (got.data.pending) deps.accepted?.accepted({ module: provider.module, name: provider.name, session: got.data.session, root: ask.root, title: ask.title.slice(0, LIMITS.TITLE) })
-    return { ok: true, module: provider.module, name: provider.name, session: got.data.session, pending: got.data.pending }
-  } catch (error) {
-    return didNot(error instanceof Error ? error.message : String(error))
   }
 }

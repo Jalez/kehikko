@@ -107,7 +107,7 @@ bun install --frozen-lockfile 2>&1 | tail -1
 node_modules/.bin/playwright-core install chromium webkit >/dev/null
 
 if [ "${#FILES[@]}" -eq 0 ] && [ "$FULL" != 1 ]; then
-  mapfile -t FILES < <(grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx 2>/dev/null | grep -v '^test/browser-gate\.test\.ts$' | sort)
+  mapfile -t FILES < <(grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts 2>/dev/null | sort)
   # The behaviour suite's screens tier (`tier: 'screens'`), named as bun runs a file that is not a *.test.ts.
   mapfile -t -O "${#FILES[@]}" FILES < <(grep -l "tier: 'screens'" behaviour/*.behaviour.ts 2>/dev/null | sed 's|^|./|' | sort)
   [ "${#FILES[@]}" -gt 0 ] || { echo "bee: no browser tests in this checkout"; exit 1; }
