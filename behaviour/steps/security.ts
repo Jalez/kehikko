@@ -5,6 +5,8 @@
 import { expect } from 'bun:test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PRESS_PASS_PATH, SETTINGS_PASS_PATH } from 'kehikot-module-protocol'
+import { SECRET_REFUSAL } from 'kehikot-module-protocol/serve'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import { frameOriginFor } from '../../src/shared/moduleAddress.ts'
@@ -87,6 +89,34 @@ const launchSteps = defineSteps<Kehikot>((define) => {
   })
   define('anyone may still ask whether the app is up', async (w) => {
     expect((await w.host.fetch('/host/health', { headers: UNLAUNCHED })).status).toBe(200)
+  })
+})
+
+/*
+ * A module's server asking whether a person's pass is the person's (UC-SEC-1): `hostVouches` and `vouchPressPass` carry
+ * the key since protocol 2.205.1, so these reads are held to it like every other.
+ */
+const PASS = 'p'.repeat(32)
+const passPath = (kind: string) =>
+  kind === 'settings' ? `${SETTINGS_PASS_PATH}?pass=${PASS}&module=kehikot.alpha&key=colour` : `${PRESS_PASS_PATH}?pass=${PASS}`
+const passSteps = defineSteps<Kehikot>((define) => {
+  define('a program without the launch secret asks the app whether a {word} pass is mine', async (w, kind) => {
+    w.kept.set('kind', String(kind))
+    w.kept.set('pass', await said(await w.host.fetch(passPath(String(kind)), { headers: UNLAUNCHED })))
+  })
+  define('it is refused for want of the launch key', (w) => {
+    const pass = kept(w, 'pass')
+    expect(pass.status, words(pass)).toBe(401)
+    expect(pass.body.refused, words(pass)).toBe('secret')
+    expect(words(pass)).toBe(SECRET_REFUSAL)
+  })
+  define('the same program asks it with the launch secret', async (w) => {
+    w.kept.set('pass', await said(await w.host.fetch(passPath(String(w.kept.get('kind'))))))
+  })
+  define('the app answers that the invented pass proves nothing', (w) => {
+    const pass = kept(w, 'pass')
+    expect(pass.status, words(pass)).toBe(200)
+    expect(pass.body.person, words(pass)).toBe(false)
   })
 })
 
@@ -251,4 +281,4 @@ const nameSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const securitySteps = [...launchSteps, ...unkeyedSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
+export const securitySteps = [...launchSteps, ...passSteps, ...unkeyedSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
