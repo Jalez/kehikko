@@ -67,6 +67,70 @@ export class Person {
     return found
   }
 
+  /** The project list, as the page reads it: each project's name, folder and whether its folder is gone. */
+  async projects(): Promise<{ id: number; name: string; path: string; missing: boolean }[]> {
+    return (await body(await this.host.fetch('/host/projects'))).projects as { id: number; name: string; path: string; missing: boolean }[]
+  }
+
+  /** "Add project…" with a folder picked. */
+  async addProject(path: string): Promise<void> {
+    const added = await this.send('POST', '/host/projects', { path })
+    expect(added.status, JSON.stringify(await body(added.clone()))).toBe(201)
+  }
+
+  /** The page opens a project: it shows that project's first kehikko and says so to the host, as every page does. */
+  async openProject(path: string): Promise<{ id: number; name: string }> {
+    const project = (await this.projects()).find((one) => one.path === path)
+    if (!project) throw new Error(`no project at ${path}`)
+    const kehikko = ((await body(await this.host.fetch('/host/canvases'))).canvases as { id: number; name: string; project: number }[]).find((one) => one.project === project.id)
+    if (!kehikko) throw new Error(`${project.name} has no kehikko`)
+    const said = await body(await this.send('POST', '/host/open', { page: 'the-persons-page', kehikko: kehikko.id }))
+    expect(said.ok).toBe(true)
+    return kehikko
+  }
+
+  /**
+   * The containers on my project's kehikko, as the page stores them after a drop, a drag or a resize: every placement,
+   * whole. A container not given is taken off.
+   */
+  async arrange(placements: ({ i: string; x: number; y: number; w: number; h: number } & Record<string, unknown>)[]): Promise<void> {
+    const project = await this.project()
+    const kehikko = (await this.kehikot()).find((one) => one.project === project.id)
+    if (!kehikko) throw new Error(`${project.name} has no kehikko`)
+    const done = await this.send('PATCH', `/host/canvases/${kehikko.id}`, { placements })
+    expect(done.status, await done.clone().text()).toBe(200)
+  }
+
+  /** "Restart module" in a container's menu: the answer, done or why not. */
+  async restartModule(module: string): Promise<{ ok: boolean; why?: string }> {
+    return (await body(await this.send('POST', '/host/restart-module', { module }))) as { ok: boolean; why?: string }
+  }
+
+  /** A module's row in the module list: whether it answers, and its line. */
+  async moduleRow(module: string): Promise<{ condition: string; reached: boolean; line: string }> {
+    const presences = (await body(await this.host.fetch('/host/modules'))).presences as { id: string; condition: string; reached: boolean; line: string }[]
+    const row = presences.find((one) => one.id === module)
+    if (!row) throw new Error(`${module} is not in the module list`)
+    return row
+  }
+
+  /** "Record performance" in Settings › About › Diagnostics, waited for: the folder and its summary. */
+  async recordPerformance(seconds: number): Promise<{ state: string; dir: string; summary: string }> {
+    const said = await body(await this.send('POST', '/host/perf/record', { seconds, wait: true }))
+    expect(said.ok, JSON.stringify(said)).toBe(true)
+    return said as unknown as { state: string; dir: string; summary: string }
+  }
+
+  /** "Send feedback" in a module's menu: the answer, the issue filed or why not. */
+  async sendFeedback(module: string, title: string, text: string, kehikko: string | null, space: string | null): Promise<Record<string, unknown>> {
+    return body(await this.send('POST', '/host/feedback', { module, title, body: text, kehikko, space }))
+  }
+
+  /** "Your feedback" on a module: the issues this person filed in its repository. */
+  async feedbackOn(module: string): Promise<{ repo: string; items: { title: string; status: string; url: string }[] }> {
+    return (await body(await this.host.fetch(`/host/feedback?module=${encodeURIComponent(module)}`))) as { repo: string; items: { title: string; status: string; url: string }[] }
+  }
+
   /** The tree of spaces the picker shows (Root's children). */
   async spaces(): Promise<TreeNode[]> {
     const project = await this.project()
@@ -105,6 +169,18 @@ export class Person {
     const project = await this.project()
     const made = await this.send('POST', '/host/canvases', { name, project: project.id, placements: [] })
     expect(made.ok).toBe(true)
+  }
+
+  /** The Pin button, at a space with the kehikko named: as pressing it there pins the place. */
+  async pin(path: Path, kehikkoName: string): Promise<void> {
+    const project = await this.project()
+    const kehikko = (await this.kehikot()).find((one) => one.name === kehikkoName)
+    if (!kehikko) throw new Error(`the project has no kehikko ${kehikkoName}`)
+    const target = path.length
+      ? { project: project.id, kehikko: kehikko.key, epic: path[0], scope: 'epic', parts: path.slice(1, 2), ...(path.length > 2 ? { space: path } : {}) }
+      : { project: project.id, kehikko: kehikko.key, epic: null, scope: 'project', parts: [] }
+    const done = await this.send('POST', '/host/pinned-places', { pin: target })
+    if (!done.ok) throw new Error(`the place was not pinned: ${done.status} ${await done.text()}`)
   }
 
   /** In a space, the kehikko menu: use this kehikko here instead. */
@@ -225,6 +301,10 @@ export interface InboxItem {
   dismissed: number | null
   priority?: string
   place?: { space?: string[] }
+  entered?: number
+  closed?: number | null
+  answered?: { entered: number }
+  named?: { id: string }
 }
 
 /** The Inbox panel: what modules said, and the person's acts on it. */
@@ -244,7 +324,7 @@ export class Inbox {
   }
 
   /** What a module's page tells the Inbox: its whole list. */
-  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; place?: { epic: string; parts?: string[]; space: string[] }; question?: { text: string; to: { module: string; session: string } } }[]): Promise<void> {
+  async moduleSays(module: string, name: string, items: { id: string; state: 'attention' | 'working' | 'done'; label: string; session?: string; event?: string; since?: number; place?: { epic: string; parts?: string[]; space: string[] }; question?: { text: string; to: { module: string; session: string } } }[]): Promise<void> {
     const project = await this.person.project()
     const done = await body(
       await this.host.fetch('/host/inbox/report', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, name, items }) }),
@@ -261,6 +341,15 @@ export class Inbox {
     const found = (await this.items()).find((one) => one.label === label)
     if (!found) throw new Error(`the Inbox has no "${label}"`)
     return found
+  }
+
+  /** A press on one of the choices of a question of Kehikot's own, on the line as drawn: its words back, or why not. */
+  async press(module: string, id: string, choice: number, entered: number): Promise<{ ok: boolean; said?: string; why?: string }> {
+    const project = await this.person.project()
+    const done = await body(
+      await this.host.fetch('/host/inbox/answer', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, module, item: id, choice, entered, pressed: true }) }),
+    )
+    return done as { ok: boolean; said?: string; why?: string }
   }
 
   /** The person looked at a finished item. */

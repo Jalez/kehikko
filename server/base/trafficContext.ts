@@ -51,11 +51,6 @@ export const inFlight = (most = 5): { reason: string; ms: number }[] => {
 /* Told each time work is given a reason, so a watcher that matters only while work runs sleeps otherwise (`loopStalls.ts`). */
 let workStarted: (() => void) | null = null
 
-/** Have `listen` told each time work begins (`because`); null: nobody. One listener: the host's stall watcher. */
-export const whenWorkStarts = (listen: (() => void) | null): void => {
-  workStarted = listen
-}
-
 /* The reason most recently given to any work, for a line about a stall (`loopStalls.ts`): the timer that hears it runs outside that work. */
 let lastGiven: string | null = null
 

@@ -12,7 +12,7 @@ interface GuideOptions {
   layout: boolean
 }
 
-/** The tour, held for the page's life and loaded when it is first asked for (`OnboardingWindows.ts`). */
+/** The tour, held for the page's life and loaded when it is first asked for (`Windows.ts`). */
 export function useGuide({ facts, remember, drawer, layout }: GuideOptions) {
   const factsRef = useRef(facts)
   factsRef.current = facts
@@ -25,7 +25,7 @@ export function useGuide({ facts, remember, drawer, layout }: GuideOptions) {
     (act: (guide: Guide) => void) => {
       const mine = ++asked.current
       if (guide.current) return act(guide.current)
-      void import('./OnboardingWindows.ts').then(
+      void import('./Windows.ts').then(
         ({ Guide }) => {
           if (mine !== asked.current) return
           guide.current ??= new Guide({

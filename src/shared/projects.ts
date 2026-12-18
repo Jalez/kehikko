@@ -248,18 +248,3 @@ export function chooseProject(projects: readonly Project[], remembered: number |
   if (remembered !== null && projects.some((project) => project.id === remembered)) return remembered
   return projects[0]?.id ?? null
 }
-
-/**
- * The tooltip and label for an epic's number: only the non-zero parts, in
- * words. An epic with no parts yet says so first, because its number is then
- * its steps and not the count the parts menu shows.
- */
-export function sizeWords(parts: { parts: number; steps: number; exists: number; open: number }): string {
-  const said: string[] = []
-  if (parts.parts) said.push(`${parts.parts} ${parts.parts === 1 ? 'part' : 'parts'}`)
-  else said.push('no parts yet')
-  if (parts.steps) said.push(`${parts.steps} ${parts.steps === 1 ? 'step' : 'steps'}`)
-  if (parts.exists) said.push(`${parts.exists} already in place`)
-  if (parts.open) said.push(`${parts.open} open ${parts.open === 1 ? 'question' : 'questions'}`)
-  return said.join(' · ')
-}

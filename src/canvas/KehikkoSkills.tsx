@@ -2,13 +2,10 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
-import { Dialog } from '@/components/ui/dialog.tsx'
-import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import {
-  DELIVERY_SAID,
   draftIssue,
   fetchKehikkoSkills,
   LIMITS_SAID,
@@ -30,38 +27,6 @@ import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 type Draft = { name: string; description: string; body: string; was: string | null }
 const EMPTY: Draft = { name: '', description: '', body: '', was: null }
-
-export function KehikkoSkillsDialog({
-  open,
-  onOpenChange,
-  kehikko,
-  load = fetchKehikkoSkills,
-  save = saveKehikkoSkill,
-  remove = removeKehikkoSkill,
-}: {
-  open: boolean
-  onOpenChange(open: boolean): void
-  kehikko: { id: number; name: string } | null
-  load?: typeof fetchKehikkoSkills
-  save?: typeof saveKehikkoSkill
-  remove?: typeof removeKehikkoSkill
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent className="sm:max-w-lg" data-kehikko-skills="">
-        <ModalHeader
-          title={<>Skills for {kehikko ? kehikko.name : 'this kehikko'}</>}
-          titleClassName="text-base"
-          description={DELIVERY_SAID}
-          descriptionClassName="text-sm leading-relaxed"
-        />
-        <ModalBody>
-          <KehikkoSkillsPanel active={open} kehikko={kehikko} load={load} save={save} remove={remove} />
-        </ModalBody>
-      </ModalContent>
-    </Dialog>
-  )
-}
 
 /**
  * The list and the form, without a window around them: Kehikko settings › Skills draws this, and

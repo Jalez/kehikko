@@ -1,7 +1,7 @@
+import { ConnectedAppsPage } from './ConnectedApps.tsx'
 import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
-import { lazyPage } from './lazyPage.tsx'
 
 import { chordSaid, FIRST_PAGE, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
 import { onMac } from '@/host/openSettings.ts'
@@ -66,11 +66,6 @@ export type ModuleRef = {
   events?: readonly { id: string; says: string; state: 'working' | 'attention' | 'done'; sound?: string }[]
 }
 
-/* Connected apps is loaded when its page is opened: the page's first load does not carry it. */
-const ConnectedAppsPage = lazyPage(() => import('./ConnectedApps.tsx').then((module) => module.ConnectedAppsPage), {
-  failed: 'Connected apps could not be loaded: Kehikot may have been updated since this window opened.',
-  reload: 'Reload',
-})
 
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
   tools: { title: 'Module tools', icon: Plug },

@@ -353,16 +353,6 @@ export const answeredWords = (answer: Pick<EntryAnswer, 'text' | 'by' | 'space'>
   answer.by === 'space' ? `Answered by ${answer.space ? `${answer.space}’s conversation` : 'the space above’s conversation'}: ${answer.text}`
   : answer.by === 'session' ? `An answer from ${answer.space || 'another conversation'} was sent to it: ${answer.text}` : `Answered: ${answer.text}`
 
-/** What a row or a toast draws of an entry's question: the whole text, its choices, and the answer once given. Null for none. */
-export function askedOf(entry: Entry): { text: string; choices: string[]; answered: string | null } | null {
-  if (!isOpen(entry) || entry.state !== 'attention' || !entry.question) return null
-  return {
-    text: entry.question.text,
-    choices: entry.question.choices,
-    answered: entry.answered && isAnswered(entry) ? answeredWords(entry.answered) : null,
-  }
-}
-
 const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, normal: 1, low: 2 }
 
 /* ---- the life of an entry ---- */
@@ -757,16 +747,6 @@ export function hereness(place: Place | undefined, at: HereAt): Here {
 
 export type Scope = 'here' | 'everywhere'
 
-/**
- * The scope the panel opens in. The default is `everywhere`: what is going on in
- * other kehikot, parts and epics is what the Inbox is for, and "This kehikko"
- * is one press away. Only a person who narrowed it is remembered (`here`, per
- * project, in their browser); anything else stored is read as the default.
- */
-export function scopeFrom(stored: string | null | undefined): Scope {
-  return stored === 'here' ? 'here' : 'everywhere'
-}
-
 /** Whether a scope shows an entry. `here` shows what is here and what cannot be told apart. */
 export function inScope(place: Place | undefined, scope: Scope, at: HereAt): boolean {
   return scope === 'everywhere' || hereness(place, at) !== 'elsewhere'
@@ -793,7 +773,9 @@ const newestFirst = (a: Entry, b: Entry): number =>
   b.entered - a.entered || a.module.localeCompare(b.module) || a.id.localeCompare(b.id)
 
 export interface Sections {
+  /** What needs the person: `attention` not answered yet (`isAnswered`), the same rule as the bar's count (`needsPerson`). */
   needs: Entry[]
+  /** What is going on: `working`, and a question already answered, which waits on its conversation now, not on the person. */
   working: Entry[]
   finished: Entry[]
   /** Open `done` the person has seen, or that finished long ago (`finishedLongAgo`): still reported, no longer news. Shown among the earlier. */
@@ -805,8 +787,8 @@ export function sections(entries: readonly Entry[], now?: number): Sections {
   const open = entries.filter((one) => isOpen(one) && !isDismissed(one))
   const old = (one: Entry): boolean => now !== undefined && finishedLongAgo(one, now)
   return {
-    needs: open.filter((one) => one.state === 'attention').sort(byPressing),
-    working: open.filter((one) => one.state === 'working').sort(byPressing),
+    needs: open.filter((one) => one.state === 'attention' && !isAnswered(one)).sort(byPressing),
+    working: open.filter((one) => one.state === 'working' || (one.state === 'attention' && isAnswered(one))).sort(byPressing),
     finished: open.filter((one) => one.state === 'done' && !isSeen(one) && !old(one)).sort(newestFirst),
     seen: open.filter((one) => isSeen(one) || old(one)).sort(newestFirst),
   }
@@ -913,31 +895,6 @@ export interface Tally {
   finished: number
   /** Entries whose kehikko cannot be told. */
   unknown: number
-}
-
-export function tally(entries: readonly Entry[], at: HereAt): Tally {
-  const out: Tally = { needHere: 0, needElsewhere: 0, working: 0, finished: 0, unknown: 0 }
-  /* One conversation's questions count once (protocol 2.120.0); one answered from the Inbox before it, not at all. */
-  const counted = new Set<string>()
-  for (const entry of entries) {
-    if (!isLive(entry)) continue
-    if (entry.state === 'attention') {
-      if (!needsPerson(entry)) continue
-      const thread = threadOf(entry)
-      if (thread !== null) {
-        if (counted.has(thread)) continue
-        counted.add(thread)
-      }
-    }
-    const place = hereness(entry.place, at)
-    if (place === 'unknown') out.unknown += 1
-    if (entry.state === 'attention') {
-      if (place === 'elsewhere') out.needElsewhere += 1
-      else out.needHere += 1
-    } else if (entry.state === 'working') out.working += 1
-    else out.finished += 1
-  }
-  return out
 }
 
 /** What needs a person, in the order Next goes through it: urgent, longest waiting, the rest by age. */

@@ -152,12 +152,27 @@ export function worksWithDetail(works: WorksWith): string {
 }
 
 /**
+ * The app is new enough, yet the release is refused: this Kehikot's protocol is older than its version promises
+ * (Kehikot 0.28.2 said module protocol 2.197 while built to have 2.202). Naming the app then reads "needs Kehikot
+ * 0.28.2 or later (you have 0.28.2)", which nobody can act on: the protocol is what is missing, so say that.
+ */
+export function protocolIsWhatIsMissing(works: WorksWith | null, have: { app?: string | null }): boolean {
+  return works?.kind === 'from' && Boolean(works.from) && Boolean(have.app) && compareVersions(have.app!, works.from) >= 0
+}
+
+/** "needs module protocol 2.202 or later; this Kehikot has module protocol 2.197" — the protocol, when the app is not what is missing. */
+export function protocolMissingSaid(need: string, has: string | null | undefined): string {
+  return `needs module protocol ${protocolSaid(need)} or later${has ? `; this Kehikot has module protocol ${protocolSaid(has)}` : ''}`
+}
+
+/**
  * A release this Kehikot cannot run, said with the app versions: "1.7.0 needs
  * Kehikot 0.1.41 or later; you have 0.1.40." `app` is the running app's
  * version when this page is inside the desktop app; without it, the host's
  * protocol is what there is to compare: "…; this Kehikot has protocol 2.10."
  */
 export function needsKehikotSaid(version: string, works: WorksWith, have: { app?: string | null; protocol?: string | null } = {}): string {
+  if (protocolIsWhatIsMissing(works, have)) return `${version} ${protocolMissingSaid(works.need, have.protocol)}.`
   const youHave = have.app ? `you have ${have.app}` : have.protocol ? `this Kehikot has module protocol ${protocolSaid(have.protocol)}` : null
   const tail = youHave ? `; ${youHave}.` : '.'
   switch (works.kind) {
@@ -190,16 +205,6 @@ export function needsAppSaid(need: string, apps: readonly AppProtocol[] | null |
 /** The module-protocol detail behind it, for a tooltip or a details line: "module protocol 2.50 needed; this Kehikot has 2.49". */
 export function protocolDetailSaid(need: string, has?: string | null): string {
   return `module protocol ${protocolSaid(need)} needed${has ? `; this Kehikot has ${protocolSaid(has)}` : ''}`
-}
-
-/**
- * "Needs Kehikot 0.1.110 or later (this is 0.1.108)": a release or module the
- * running Kehikot cannot run. `app` is the running app's version when known.
- */
-export function needsNewerKehikotSaid(need: string, apps: readonly AppProtocol[] | null | undefined, app?: string | null): string {
-  const named = needsAppSaid(need, apps)
-  const sentence = named.startsWith('Kehikot') ? `Needs ${named}` : 'Needs a newer Kehikot than this one'
-  return app ? `${sentence} (this is ${app})` : sentence
 }
 
 const PROTOCOL_MENTION = /\b(?:the )?(?:module[ -])?protocol v?(\d{1,6}\.\d{1,6}(?:\.\d{1,6})?)\+?(?:( or (?:later|newer|above))|\b)/gi

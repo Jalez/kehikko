@@ -88,11 +88,6 @@ export function subjectFrom(row: { epic: string | null; scope?: 'epic' | 'projec
   return out
 }
 
-/** Whether a project is on "All epics". */
-export function allEpics(subject: Pick<ProjectSubject, 'scope'>): boolean {
-  return subject.scope === 'project'
-}
-
 /** What a project is about. A project nobody has picked for is about nothing. */
 export function subjectOf(subjects: Subjects, project: number | null): ProjectSubject {
   if (project === null) return NOTHING

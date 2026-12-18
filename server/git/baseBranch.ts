@@ -96,11 +96,6 @@ export function branchNameProblem(name: string): string | null {
 
 const defaults = new Map<string, string | null>()
 
-/** Forget the default branches read so far; for tests. */
-export function forgetOriginDefaults(): void {
-  defaults.clear()
-}
-
 /**
  * Origin's default branch, as the project's git last heard it
  * (`refs/remotes/origin/HEAD`, set by a clone or `git remote set-head`).

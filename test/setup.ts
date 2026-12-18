@@ -106,7 +106,7 @@ function pointAtScratch(): void {
   for (const { variable, scratch } of LOCATIONS) process.env[variable] = scratch
   /* And no test asks GitHub for the official module list (`officialSource.ts`). */
   process.env.KEHIKOT_OFFICIAL_LIST = 'off'
-  /* The suite holds every host it spawns to the launch (`launchRule`), whatever this release's default; the carry phase has its own test (`launch-carry-host.test.ts`). */
+  /* The suite holds every host it spawns to the launch (`launchRule`), as this release does by default; said here so a shell's own `0` is never inherited. */
   process.env.KEHIKOT_LAUNCH_REQUIRE = '1'
   /* The desktop shell's restart request is a file it watches (`server.ts`): a test's host writes a scratch one, never the app's. */
   process.env.KEHIKKO_RESTART_FILE = join(SCRATCH, 'restart-request')

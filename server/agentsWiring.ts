@@ -71,7 +71,9 @@ export interface AgentsWiringDeps
   extends Pick<Supervised, 'supervisor' | 'begin' | 'startable' | 'theirs' | 'stoppedByPerson'>,
     Pick<Catalog, 'spokenName' | 'knownName'> {
   db: Database
-  book: Pick<ModuleBook, 'callers' | 'registered' | 'lastPresences' | 'declared'>
+  book: Pick<ModuleBook, 'registered' | 'lastPresences' | 'declared'>
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  registeredNow(id: string): Promise<boolean>
   inbox: Inbox
   wakes: Wakes
   trackerNotices: TrackerNotices
@@ -119,7 +121,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   const { db, inbox, wakes, trackerNotices, trackers, agentMessages, spaceKehikot, stepNews, spaceCheckouts, spaceCheckoutRows, stepSpaces } = deps
   const { idleness, sweepSince, personName, answering, restingAgents, agentModulesOfCanvas, servicesHere, drainSoon } = deps
   const { supervisor, begin, startable, theirs, stoppedByPerson, spokenName, knownName } = deps
-  const { callers, registered, lastPresences, declared } = deps.book
+  const { registered, lastPresences, declared } = deps.book
 
   /*
    * Tasks an agent module accepted from `agent.tasks` and is still starting (protocol 2.99.0): what it
@@ -255,7 +257,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     starts: agentStarts,
     /* A parent space's switch, stop and the person's limits for what it starts (protocol 2.128.0). `orchestrator/`. */
     parentOf: (parent) => orchestration.of(parent),
-    known: (module) => callers.has(module),
+    known: deps.registeredNow,
     may: (module, capability) => declared(module, capability),
     nameOf: personName,
     pathOf: (project) => {
