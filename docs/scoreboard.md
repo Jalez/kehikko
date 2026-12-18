@@ -168,7 +168,7 @@ gate's 1 KB.)
 | Files over 64 KB | 7 files | 7 | test (every PR) | CODE HEALTH |
 | Lines in a copy (8-line runs, server/ src/ dev/) | 1521 lines | 1547 → 1521 | test (every PR) | CODE HEALTH |
 | UI invariant violations allowed | 37 violations | 37 | test (every PR) | UI IMPROVEMENTS › UI invariants |
-| Tokens every agent session is given by the host door | 39640 tokens | 39654 → 39611 → 39550 → 39640 | test (every PR) | 1000x CONTEXT DIET |
+| Tokens every agent session is given by the host door | 39550 tokens | 39654 → 39611 → 39550 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes cost a parent (Root’s 2026-12-14 replayed) | 167117 tokens/h | 2214294 → 167117 | test (every PR) | 1000x CONTEXT DIET |
 | Tokens an hour the host’s wakes put into a parent’s conversation (reference hour of sub-space events) | 256 tokens/h | 256 | test (every PR) | 1000x CONTEXT DIET |
 | Turns started only to tell a conversation what it already read (the sequence of #1066 replayed) | 0 turns | 0 | test (every PR) | 1000x CONTEXT DIET |
@@ -183,7 +183,6 @@ Files over 64 KB, each held at its size (no other file may pass 64 KB, and none 
 | `server/server.ts` | 168 KB |
 | `test/service-calls.test.ts` | 80 KB |
 | `server/trackers/reading.ts` | 80 KB |
-| `docs/behaviour.md` | 80 KB |
 | `src/App.tsx` | 72 KB |
 | `docs/README.md` | 68 KB |
 | `test/space-checkout.test.ts` | 68 KB |
