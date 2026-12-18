@@ -1,6 +1,6 @@
 @world:screens
 Feature: A module's footer items that live in ⋯
-  A module can mark footer items to stand in the footer's ⋯ at every width (protocol 2.206.0): a checklist of what a
+  A module can mark footer items to stand in the footer's ⋯ at every width (protocol 2.207.0): a checklist of what a
   copy takes and the one Copy it sets up. The host draws them only there, never along the row, however wide the
   container is; what the module did not mark is laid out as before.
 

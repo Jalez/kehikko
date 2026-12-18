@@ -1,4 +1,4 @@
-/** `features/footer-menu.feature` (the screens tier): footer items a module marks to stand in ⋯ (protocol 2.206.0). */
+/** `features/footer-menu.feature` (the screens tier): footer items a module marks to stand in ⋯ (protocol 2.207.0). */
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
