@@ -7,7 +7,7 @@
  * What a received request is about, by route: the reason a row of `in` gets when nothing more exact
  * is known. A fixed vocabulary, read through `routeReason`: a route under one of these (`/host/canvases/3`
  * under `/host/canvases`) is about the same thing. Every route `server/` answers has one
- * (`test/traffic-reasons.test.ts`); a route not here is "no reason given".
+ * (`dev/check-route-reasons.ts`, in verify); a route not here is "no reason given".
  */
 export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/call': 'a module asks',
@@ -82,6 +82,8 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/agent-restarts': 'the marks of agents’ restarts on containers',
   '/host/arranging': 'the page says the person is arranging a kehikko',
   '/host/pressed': 'the page reports a press',
+  /* Minted on the page's own press, vouched for any program that asks (`page/pressPasses.ts`, protocol 2.170.0). */
+  '/host/press-pass': 'a pass for the person’s own press',
   '/host/open': 'the page says what it has open',
   '/host/start': 'start a module',
   '/host/restart': 'restart a module',
