@@ -143,17 +143,18 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - run: bun install --frozen-lockfile
-
-      - run: bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
-
-      - name: Build the module's page
-        working-directory: module-page
+      - name: Build the probe alongside page setup
         run: |
+          swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit &
+          compiler=$!
           bun install --frozen-lockfile
-          bunx vite build --config visual/vite.config.ts
-
-      - run: swiftc -O dev/visual/wk/probe.swift -o "$RUNNER_TEMP/probe" -framework AppKit -framework WebKit
+          bun build dev/visual/wk/frames.ts --outdir dev/visual/wk/out
+          (
+            cd module-page || exit 1
+            bun install --frozen-lockfile
+            bunx vite build --config visual/vite.config.ts
+          )
+          wait "$compiler"
 
       # Three origins, as the host page and its modules are: one port each.
       - name: Serve the host page and the two pages
@@ -204,9 +205,12 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - run: bun install --frozen-lockfile
-
-      - run: swiftc -O dev/wk/driver.swift -o "$RUNNER_TEMP/driver" -framework AppKit -framework WebKit
+      - name: Build the driver alongside page setup
+        run: |
+          swiftc -O dev/wk/driver.swift -o "$RUNNER_TEMP/driver" -framework AppKit -framework WebKit &
+          compiler=$!
+          bun install --frozen-lockfile
+          wait "$compiler"
 
       - run: node dev/containers-scroll.drive.mjs
         env:
