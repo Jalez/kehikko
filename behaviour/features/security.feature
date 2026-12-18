@@ -27,7 +27,7 @@ Feature: Who the app answers
     When a program without the launch secret asks the app whether a <kind> pass is mine
     Then it is refused for want of the launch key
     When the same program asks it with the launch secret
-    Then it is not refused for want of the launch key
+    Then the app answers that the invented pass proves nothing
 
     Examples:
       | kind     |

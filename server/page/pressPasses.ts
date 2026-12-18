@@ -54,7 +54,7 @@ export class PressPasses {
   }
 }
 
-/** Mint on the page's own press; vouch for any program on this machine. */
+/** Mint on the page's own press; vouch for a caller with the launch key or session. */
 export const PRESS_PASS_ROUTES = {
   mint: { method: 'POST', path: PRESS_PASS_PATH, pageOnly: true },
   vouch: { method: 'GET', path: PRESS_PASS_PATH },

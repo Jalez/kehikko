@@ -104,9 +104,10 @@ const passSteps = defineSteps<Kehikot>((define) => {
   define('the same program asks it with the launch secret', async (w) => {
     w.kept.set('pass', await said(await w.host.fetch(passPath(String(w.kept.get('kind'))))))
   })
-  define('it is not refused for want of the launch key', (w) => {
+  define('the app answers that the invented pass proves nothing', (w) => {
     const pass = kept(w, 'pass')
-    expect(pass.status, words(pass)).not.toBe(401)
+    expect(pass.status, words(pass)).toBe(200)
+    expect(pass.body.person, words(pass)).toBe(false)
   })
 })
 
