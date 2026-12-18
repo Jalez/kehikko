@@ -1322,7 +1322,10 @@
 ## A container as a tile
 
 - Every container can be a TILE: its header, then a small square (`TILE_COLUMNS` by `TILE_ROWS`,
-  counts like `FOLDED_ROWS`). A state like a fold, personal like it, never at the same time as it:
+  counts like `FOLDED_ROWS`). More tiles stacked in a column than `TILE_ROWS` fits share the rows:
+  every tile on the canvas is drawn at `tileRows` (never under `TILE_LEAST_ROWS`), so one canvas holds
+  `tilesHeld` of them, and `dev/check-official.ts` holds the list to that, never to a count of its own.
+  A state like a fold, personal like it, never at the same time as it:
   `tiled` on the placement (`placements.tiled`, `view.json`), written untiled to `kehikot.json`
   (`shared`). `w` and `wish` keep the size it is restored to; the grid draws it at `drawnWidth`
   and `fromGrid` keeps the stored `w`. One write, `tiledTo` in `shared/columns.ts`; `folded` folding
