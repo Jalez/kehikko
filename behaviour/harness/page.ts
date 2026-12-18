@@ -9,7 +9,7 @@
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
 
-import type { World } from '../dsl.ts'
+import type { GherkinWorld as World } from 'kehikot-module-protocol/testing/gherkin'
 import { Host } from './host.ts'
 import { Agent, Person, nodeAt, type Path } from './screens.ts'
 
@@ -158,4 +158,5 @@ export class Screens implements World {
   }
 }
 
+/** The world a `@world:screens` feature plays in. */
 export const screens = (scenario: string) => Screens.open(scenario)

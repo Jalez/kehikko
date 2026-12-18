@@ -2571,13 +2571,12 @@
 - `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, use cases and test files, types, the unit tests and
   the behaviour suite — cheapest first, stopping at the first failure, replaying a step that passed on this
   exact tree. CI runs it on every pull request. Run it through the queue.
-- The behaviour suite (`behaviour/*.behaviour.ts`) is the app's specification: each scenario is
-  `given / when / then` sentences in the person's words over a real host in a fresh data folder
-  (`behaviour/harness/`), speaking only through its screen objects (the person, an agent, the Inbox, the bar).
-  A behaviour about spaces is an outline over Root, depth 1 and a deep space (`AT_EVERY_DEPTH`): one rule at
-  every depth. The screens tier (a real browser) runs on bee only: `bun run verify --screens`.
-- `docs/behaviour.md` and `behaviour/features/` are generated from the scenarios (`bun run behaviour:doc`);
-  never edit them by hand. One spec file holds one feature.
-- A new test is a scenario that names the use case it covers (`covers`, ids and writing rules in
-  `docs/use-cases.md`); a new test file fails `bun run check:test-files`. `test/test-files.json` and
-  `behaviour/uncovered.json` only shrink: take entries off, never add one.
+- The behaviour suite is the app's specification: hand-written Gherkin in `behaviour/features/*.feature`, over a
+  real host in a fresh data folder (`behaviour/harness/`), run by `behaviour/features.behaviour.ts` with the
+  protocol's `runFeatures`. A sentence runs the one definition in `behaviour/steps/` that matches it; none, several
+  or an unused definition fails. A space behaviour is an outline over `AT_EVERY_DEPTH`; a `<space>` sentence is
+  `atEach` (`steps/places.ts`). A feature's `@world:<name>` tag picks its world; `@world:screens` (a browser) runs on
+  bee and CI only: `bun run verify --screens`.
+- `docs/behaviour.md` is generated from the feature files (`bun run behaviour:doc`); never edit it by hand.
+- A new test is a scenario tagged with the use case it covers (`@UC-…`, see `docs/use-cases.md`); a new test file
+  fails `bun run check:test-files`. `test/test-files.json` and `behaviour/uncovered.json` only shrink.

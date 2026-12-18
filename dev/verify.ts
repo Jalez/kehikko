@@ -4,16 +4,17 @@
  * Cheapest first, stopping at the first failure:
  *
  *   1. storage    — `bun run check:storage`: nothing writes where it must not.
- *   2. behaviour.md — `docs/behaviour.md` and `behaviour/features/` made from the scenarios; when that changed
- *                   any, the run fails (commit them).
- *   3. use-cases  — `docs/use-cases.md` and the scenarios hold each other (`dev/use-cases.ts`).
+ *   2. behaviour.md — `docs/behaviour.md` made from the feature files (`behaviour/features/*.feature`); when that
+ *                   changed it, the run fails (commit it).
+ *   3. use-cases  — `docs/use-cases.md` lists each id once, and `behaviour/uncovered.json` only shrinks
+ *                   (`dev/use-cases.ts`); that the scenarios and the use cases hold each other is the behaviour step's.
  *   4. test-files — no new test file: a new test is a scenario (`dev/test-files.ts`).
  *   5. typecheck  — `tsc --noEmit`.
  *   6. checks     — `bun test`: what is left in `test/` holds the checkout to its rules and budgets (file sizes,
  *                   complexity, import boundaries and cycles, module-agnostic words, doc paths, the scoreboard's
  *                   budgets, the start and space-switch budgets). Behaviour is never tested there: it is a scenario.
- *   7. behaviour  — the behaviour suite (`behaviour/*.behaviour.ts`): a real host per scenario. The screens tier
- *                   skips here; it runs on bee (`--screens`, below).
+ *   7. behaviour  — the behaviour suite (`behaviour/features/*.feature`, run by `behaviour/features.behaviour.ts`):
+ *                   a real host per scenario. The screens tier skips here; it runs on bee (`--screens`, below).
  *
  * A step that passed on exactly this tree is not run again: its stamp holds a hash of every file git would
  * commit here (tracked, and new files not ignored) and the lockfile's, under `node_modules/.cache/kehikko-verify/`.
@@ -27,7 +28,7 @@
  * and behaviour steps on macOS when a change needs it (`.github/workflows/test.yml`).
  *
  * `--screens` also runs the screens tier on bee, for the branch checked out here as it is pushed
- * (`dev/bee-browser-tests.sh <branch> ./behaviour/screens.behaviour.ts`). Browsers never start on this machine.
+ * (`dev/bee-browser-tests.sh <branch> ./behaviour/features.behaviour.ts`, which plays its `@world:screens` features). Browsers never start on this machine.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -50,7 +51,7 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
-  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'What is generated from the scenarios did not match them. If files were written or removed above, commit that.' },
+  { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md did not match the feature files. If it was written above, commit that.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
@@ -111,7 +112,7 @@ for (const step of chosen(STEPS, process.env.VERIFY_STEPS)) {
 if (args.has('--screens')) {
   const branch = Bun.spawnSync(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: HOST }).stdout.toString().trim()
   console.log(`verify: screens on bee, for ${branch} as pushed …`)
-  if (run([join(HOST, 'dev/bee-browser-tests.sh'), branch, './behaviour/screens.behaviour.ts']) !== 0) {
+  if (run([join(HOST, 'dev/bee-browser-tests.sh'), branch, './behaviour/features.behaviour.ts']) !== 0) {
     console.error('verify: screens FAILED')
     process.exit(1)
   }

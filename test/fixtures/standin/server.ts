@@ -58,7 +58,7 @@ const cover = process.env.STANDIN_COVER === '1'
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
 /* `STANDIN_NOTICES=1`: this one's server tells conversations how what they asked for came out, and takes that back, as a
-   work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/notices.behaviour.ts`). */
+   work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/features/notices.feature`). */
 const notices = process.env.STANDIN_NOTICES === '1'
 let served = 0
 /* When this process started: a page's reads answered by a server started again are told apart by it. */
