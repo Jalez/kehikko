@@ -41,5 +41,17 @@ feature(
         expect((await w.person.modulesMail('kehikot.beta')).ended).toEqual([])
       }),
     ])
+
+    scenario('A module installed a moment ago reads its mail at once', { covers: ['UC-AGENT-2'] }, [
+      given<Kehikot>('Kehikot knows the module Alpha', async (w) => {
+        await w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_MESSAGES: '1' })
+        /* Kehikot knows Alpha by now, and so does not look for a newer module by itself (`server/modules/newcomers.ts`). */
+        await w.person.modulesMail('kehikot.alpha')
+      }),
+      when<Kehikot>('Beta is installed', (w) => w.host.addModule('kehikot.beta', 'Beta', { STANDIN_MESSAGES: '1' })),
+      then<Kehikot>('Beta’s page reads its mail at once, and is not told Kehikot has no such module', async (w) => {
+        expect((await w.person.modulesMail('kehikot.beta')).messages).toEqual([])
+      }),
+    ])
   },
 )

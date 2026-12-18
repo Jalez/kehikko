@@ -479,6 +479,12 @@ Feature: What conversations report
     Then Beta is told that conversation has ended
     When the conversation goes back to work
     Then Beta is no longer told it ended
+
+  @UC-AGENT-2
+  Scenario: A module installed a moment ago reads its mail at once
+    Given Kehikot knows the module Alpha
+    When Beta is installed
+    Then Beta’s page reads its mail at once, and is not told Kehikot has no such module
 ```
 
 ## Restarting Kehikot
