@@ -1,4 +1,6 @@
 /** `features/recovery.feature`: a module that fails recovers. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
@@ -26,6 +28,19 @@ async function answering(w: Kehikot): Promise<{ condition: string; reached: bool
 }
 
 export const recoverySteps = defineSteps<Kehikot>((define) => {
+  define('Alpha registers during a manifest request whose connection breaks', (w) => {
+    w.host.addStartedModule(ALPHA, 'Alpha', 0, 'Alpha', true)
+  })
+  define('I open a kehikko containing Alpha', async (w) => {
+    await w.person.arrange([{ i: ALPHA, x: 0, y: 0, w: 8, h: 10 }])
+    await w.person.openProject(w.host.project)
+    await answering(w)
+  })
+  define('Kehikot asks again without waiting for the retry timer', (w) => {
+    const elapsed = readFileSync(join(w.host.root, 'modules', ALPHA + '.json.elapsed'), 'utf8')
+    /* A retry that slept would take at least the first 300 ms interval. */
+    expect(Number(elapsed)).toBeLessThan(300)
+  })
   define('the module Alpha, which Kehikot starts and an agent is using', async (w) => {
     w.host.addStartedModule(ALPHA, 'Alpha', 0)
     /* The first use starts it. */
