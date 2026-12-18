@@ -178,6 +178,8 @@ export default defineConfig({
     },
   },
   build: {
+    /* Terser saves about 20 KB gzip on the first load at the cost of a few seconds per production build. */
+    minify: 'terser',
     outDir: 'dist',
     emptyOutDir: true,
     /* A page loaded on demand imports only the entry, which is already loaded: nothing to preload, so no preload helper in the entry. */
