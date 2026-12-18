@@ -6,6 +6,7 @@ import { pointRegistrationAt, restoreRegistration, type developmentDesk, type Mo
 import { look, type Presence } from '../modules/discover.ts'
 import { answered, gone, type Nursery, type Runnable, type Startable } from '../modules/launch.ts'
 import { exitedLine, INSTALLING_FOR_MS } from '../modules/lifecycle.ts'
+import { againLine } from '../modules/recovery.ts'
 import type { ManifestCache } from '../modules/manifests.ts'
 import type { bundleDesk } from '../modules/moduleBundles.ts'
 import type { ModuleBuilds } from '../modules/moduleBuilds.ts'
@@ -354,7 +355,7 @@ export class Restarts<V extends Viewed = Viewed> {
    * will not answer, and the reason is in what it printed.
    */
   async bringUpOnce(id: string, runnable: Runnable, within: number, onInstalling?: () => void, onStarted?: () => void, samePort = false): Promise<Came> {
-    const { exits, starting, runs, failures } = this.#deps.states
+    const { exits, starting, runs } = this.#deps.states
     const spokenName = (one: string) => this.#deps.spokenName(one)
     exits.delete(id)
     const ran = this.#deps.processes.run(id, runnable, { samePort })
@@ -404,7 +405,8 @@ export class Restarts<V extends Viewed = Viewed> {
       const detail = tail(log)
       starting.delete(id)
       runs.delete(id)
-      failures.set(id, { line: exitedLine(spokenName(id), runnable.url, exits.get(id) ?? null, log), detail })
+      /* Tried again by itself, later each time (`Recovery`): never left for a press. */
+      this.#deps.states.failed(id, (next) => ({ line: `${exitedLine(spokenName(id), runnable.url, exits.get(id) ?? null, log)} ${againLine(next)}`, detail }), Date.now())
       return { ok: false, why: `${spokenName(id)} was started and stopped again without answering. All of what it printed is in ${log}.`, detail }
     }
     /* Read after it answered, not from a sweep that began before (`sweepAfter.ts`), and not from

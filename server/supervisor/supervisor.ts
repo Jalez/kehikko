@@ -5,7 +5,6 @@ import type { Nursery, Startable } from '../modules/launch.ts'
 import { whereItRuns } from './shared.ts'
 import {
   endedTooOftenLine,
-  EXIT_RESTARTS_WINDOW_MS,
   exitedLine,
   inFlight,
   lifecycleLine,
@@ -36,6 +35,7 @@ import { ANSWERS_WITHIN_UPDATE_MS, type Restarts } from './restarts.ts'
 import type { ModuleStates } from './state.ts'
 import { TheirReturns } from './theirReturns.ts'
 import { WatchRounds } from './watchRound.ts'
+import { printedAt, Recoverer, toRecover } from './recoverer.ts'
 
 /** How long after the open kehikko is up the timeline is written, and when it is written anyway. */
 export const TIMELINE_AFTER_UP_MS = 15_000
@@ -130,7 +130,7 @@ export interface SupervisorDeps<V extends Seen = Seen> {
   /** Run `work` every `ms`, under the reason `why`, never keeping the process up for it. */
   every?: (ms: number, why: string, work: () => Promise<void>) => void
   log?: (line: string) => void
-  logs?: { file(id: string): string; tail(file: string): string[]; trim(file: string): void; installing(file: string): boolean }
+  logs?: { file(id: string): string; tail(file: string): string[]; trim(file: string): void; installing(file: string): boolean; printedAt?(file: string): number | null }
   /** Whether something answers at a module's origin: its manifest read, or a connection that was not refused. */
   answersAt?: (url: string) => Promise<boolean>
   /** A module's health door asked (`probe` in `manifests.ts`). */
@@ -161,6 +161,7 @@ export class Supervisor<V extends Seen = Seen> {
   #watching = false
   readonly #rounds: WatchRounds
   readonly #returns: TheirReturns
+  readonly #recover: Recoverer // brings a module back by itself: a hung process, a failed start's next try
 
   constructor(deps: SupervisorDeps<V>) {
     this.#deps = deps
@@ -168,7 +169,7 @@ export class Supervisor<V extends Seen = Seen> {
     this.#after = deps.after ?? ((ms, fn) => void setTimeout(fn, ms).unref?.())
     this.#every = deps.every ?? ((ms, why, work) => void setInterval(() => void because(why, work), ms).unref())
     this.#log = deps.log ?? ((line) => console.log(line))
-    this.#logs = deps.logs ?? { file: (id) => logFile(id), tail: (file) => tail(file), trim: (file) => void trim(file), installing }
+    this.#logs = deps.logs ?? { file: (id) => logFile(id), tail: (file) => tail(file), trim: (file) => void trim(file), installing, printedAt }
     this.#probe = deps.probe ?? ((url) => probe(url))
     this.#tethers = (deps.tethers ?? ((dropped) => new Tethers(dropped)))((id, quick) => this.#dropped(id, quick))
     this.#returns = new TheirReturns({
@@ -188,6 +189,7 @@ export class Supervisor<V extends Seen = Seen> {
       after: this.#after,
     })
     this.#rounds = new WatchRounds(this.#now, (id) => deps.nursery.holds(id) || this.#tethers.live?.(id) === true)
+    this.#recover = new Recoverer({ ...deps, look: async () => this.govern((await deps.sweep()).presences), told: () => deps.wakes.registryChanged(), now: this.#now, after: this.#after, log: this.#log, logs: this.#logs })
   }
 
   /** What the host is doing to one module, for `lifecycleOf`. */
@@ -202,6 +204,7 @@ export class Supervisor<V extends Seen = Seen> {
       alive,
       /* Read only for a start still in flight: it is a file read. */
       installing: ranAt !== null && alive && this.#logs.installing(this.#logs.file(id)),
+      printedAt: /* a stat, only past `STARTING_FOR_MS`: still printing is still starting */ ranAt !== null && alive && this.#now() - ranAt >= STARTING_FOR_MS ? (this.#logs.printedAt?.(this.#logs.file(id)) ?? null) : null,
       asleep: states.sleeping.has(id),
       /* Its copy is being put on a newer release, or built, or read at host start for one: started after. */
       levelling: releases.applying(id) || builds.busy(id) || auto.pending(id) || boot.holds(id),
@@ -256,7 +259,9 @@ export class Supervisor<V extends Seen = Seen> {
             log,
             printed: () => this.#logs.tail(log),
           })
-          return said ? { ...presence, ...said } : presence
+          /* When the host tries again by itself: the page's Start is then only "now" (`noticeOf`). */
+          const again = (failures.get(presence.id)?.retryAt ?? 0) > now ? { again: failures.get(presence.id)!.retryAt } : {}
+          return said ? { ...presence, ...said, ...again } : presence
         }
         /* The line is replaced, not appended to. `discover.ts` wrote a good
            sentence about a program that is not running and does not know why;
@@ -270,15 +275,12 @@ export class Supervisor<V extends Seen = Seen> {
   /**
    * Every fact the policy is allowed to consider, gathered in one place.
    *
-   * Gathering and deciding are deliberately separate functions in separate files.
-   * Everything here reads a map, a database or a directory; everything in
-   * `lifecycle.ts` is arithmetic over what this returns. That is what lets the
-   * policy — which module may be stopped, when, and what is exempt — be tested
-   * exhaustively without a process ever being created.
+   * Gathering is here (a map, a database, a directory); deciding is `lifecycle.ts`, arithmetic over
+   * what this returns — so the policy is tested exhaustively without a process ever being created.
    */
   standings(presences: readonly Presence[], now: number): Standing[] {
     const { states, nursery, idleness, startup, registered } = this.#deps
-    const { scopeRead, starting, inHand, failures, stoppedByPerson } = states
+    const { scopeRead, starting, inHand, stoppedByPerson } = states
     for (const presence of presences) if (presence.module) scopeRead.set(presence.id, presence.module)
     const { needed, warm } = this.#deps.wanted(now)
     idleness.noted(needed, now)
@@ -301,6 +303,7 @@ export class Supervisor<V extends Seen = Seen> {
     this.#deps.holds.auto.forgetAllBut(here)
     this.#deps.holds.builds.forgetAllBut(here)
     for (const id of nursery.ids) if (!here.has(id)) nursery.forget(id)
+    this.#recover.forgetAllBut(here)
 
     return presences.map((presence) => {
       const registration = registered.get(presence.id) ?? null
@@ -314,20 +317,24 @@ export class Supervisor<V extends Seen = Seen> {
          behind it. */
       if (presence.condition !== 'silent') starting.delete(presence.id)
       if (presence.reached && startup.has(`started ${presence.id}`)) startup.mark(`answered ${presence.id}`)
+      const ours = startedAt !== null
+      const isStarting = this.isStarting(presence.id, now) || inHand.has(presence.id)
       return {
         id: presence.id,
         needed: needed.has(presence.id),
         warm: warm.get(presence.id) ?? null,
         answering: presence.reached,
         startable: this.#deps.startable(registration).ok,
-        ours: startedAt !== null,
+        ours,
         keep: registration?.keep === true,
         idleSince: idleness.since(presence.id, startedAt, now),
         /* An update in hand counts too: it decides for itself whether to start
            the module again, and nothing else may in the meantime. */
-        starting: this.isStarting(presence.id, now) || inHand.has(presence.id),
-        /* Stopped by a person counts as not to be started again on its own, as a start that failed does. */
-        failed: failures.has(presence.id) || stoppedByPerson.has(presence.id),
+        starting: isStarting,
+        /* Stopped by a person counts as not to be started again on its own, as a failure whose try is not due does. */
+        failed: states.held(presence.id, now) || stoppedByPerson.has(presence.id),
+        /* Run and never answered (answering clears `starting`), or silent or busy for `HUNG_AFTER_MS`. */
+        hung: this.#recover.hung(presence.id, { ours, answers: answersNow(presence.reached, presence), starting: isStarting, neverAnswered: starting.has(presence.id) }, now),
       }
     })
   }
@@ -347,8 +354,8 @@ export class Supervisor<V extends Seen = Seen> {
    * Nothing is started that is not on an open kehikko or on another kehikko of
    * the project it is in (`toWarm`, while the person keeps a project's modules
    * running — the kehikot they arranged in the project they have open). There
-   * is no prediction beyond that and no retry loop: a start that does not take is
-   * a container that says so, with the button on it, which is where this began.
+   * is no prediction beyond that. A start that does not take is a container that says
+   * so and when the host tries again, calmer each time, only while it is wanted (`Recovery`).
    */
   begin(id: string, why = 'an open kehikko or project has it'): void {
     const { states, nursery, development, boot } = this.#deps
@@ -374,7 +381,7 @@ export class Supervisor<V extends Seen = Seen> {
     if (builds.busy(id)) return
     /* Already starting, by a press or an update, or a process of the host's is
        there: a second copy would race it for the port (`startOnce.ts`). */
-    if (inHand.has(id) || pressedStarts.has(id) || nursery.holds(id)) return
+    if (inHand.has(id) || pressedStarts.has(id) || nursery.holds(id) || this.#recover.recovering(id)) return
     /* Its process ended a moment ago and the next start after an end waits (`ExitRestarts`). */
     if (states.heldAfterEnd(id, this.#now())) return
     const registration = this.#deps.registered.get(id) ?? null
@@ -410,7 +417,10 @@ export class Supervisor<V extends Seen = Seen> {
     const registration = this.#deps.registered.get(id)
     if (!registration || registration.url !== url) return
     /* The one asker of a module the host started: every sweep meanwhile reads what this found. Where it was handed a port (`Started.handed`). */
-    const waited = await this.#deps.manifests.wait(handed ? { ...registration, url: handed } : registration, STARTING_FOR_MS)
+    const target = handed ? { ...registration, url: handed } : registration
+    let waited = await this.#deps.manifests.wait(target, STARTING_FOR_MS)
+    /* Alive and still printing is still starting (`lifecycleOf`): waited for again, within the install bound. */
+    while (!waited.up && !waited.cancelled && runs.get(id) === at && this.isStarting(id, this.#now())) waited = await this.#deps.manifests.wait(target, STARTING_FOR_MS)
     /* Replaced, stopped or ended meanwhile: whoever did that decides, and tells. */
     if ((!waited.up && waited.cancelled) || runs.get(id) !== at) return
     try {
@@ -438,10 +448,10 @@ export class Supervisor<V extends Seen = Seen> {
    *
    * What it does depends on what the process had done. One that ended before it
    * ever answered, or within `MIN_RUN_MS`, failed to start: the container says
-   * what it printed and it is NOT started again, or a broken module would be
-   * spawned in a loop. One that had been running is a module that died — a Vite
-   * config reload ends the process on purpose — and the ordinary policy starts
-   * it again if a kehikko still has it.
+   * what it printed and it is tried again later, later each time (`Recovery`): never
+   * spawned in a loop, never given up on. One that had been running is a module that
+   * died — a Vite config reload ends it on purpose — and is started again, calmer each
+   * time it keeps ending (`ExitRestarts`).
    */
   async ended(id: string, at: number, code: number | null): Promise<void> {
     const { working, inHand, runs, starting, failures, exitRestarts, exitHeld } = this.#deps.states
@@ -464,14 +474,14 @@ export class Supervisor<V extends Seen = Seen> {
       if (!presence || presence.reached) return heard.takeBack()
       if (heard.failedToStart) {
         starting.delete(id)
-        failures.set(id, { line: exitedLine(presence.name ?? this.#deps.spokenName(id), presence.at, code, logs.file(id)), detail: logs.tail(logs.file(id)) })
-        this.#log(`kehikko: ${id} stopped again${code === null ? '' : ` (exit code ${code})`} without answering — see ${logs.file(id)}`)
+        const wait = this.#recover.startFailed(id, exitedLine(presence.name ?? this.#deps.spokenName(id), presence.at, code, logs.file(id)), this.#now())
+        this.#log(`kehikko: ${id} stopped again${code === null ? '' : ` (exit code ${code})`} without answering — see ${logs.file(id)}; tried again in ${wait} s`)
       } else {
-        /* Started again on its own only so often, and each time later (`ExitRestarts`). */
+        /* Started again on its own, each time later, never given up on (`ExitRestarts`). */
         const again = exitRestarts.ended(id)
-        if (again.wait === null) {
-          failures.set(id, { line: endedTooOftenLine(presence.name ?? this.#deps.spokenName(id), again.times, logs.file(id)), detail: logs.tail(logs.file(id)) })
-          this.#log(`kehikko: ${id} ended ${again.times} times within ${EXIT_RESTARTS_WINDOW_MS / 60_000} minutes — not started again until a press`)
+        if (again.often) {
+          this.#deps.states.failed(id, (next) => ({ line: endedTooOftenLine(presence.name ?? this.#deps.spokenName(id), again.times, logs.file(id), next), detail: logs.tail(logs.file(id)) }), this.#now(), again.wait, again.times)
+          this.#log(`kehikko: ${id} ended ${again.times} times in a row — started again in ${again.wait / 1000} s`)
         } else if (again.wait > 0) {
           exitHeld.set(id, this.#now() + again.wait)
           this.#log(`kehikko: ${id} is no longer running — started again in ${again.wait / 1000} s`)
@@ -538,6 +548,7 @@ export class Supervisor<V extends Seen = Seen> {
     /* A kehikko opened while copies are still being read at host start: its copies go first. */
     this.#deps.boot.pump()
     if (mayStart) {
+      for (const id of toRecover(standing)) void this.#recover.recover(id) // hung: stopped first, started after its wait
       for (const id of toStart(standing)) this.begin(id)
       /* The rest of the open project, in the background: nothing while the
          open kehikko's own are still to start, a few at a time after. The next
@@ -570,6 +581,7 @@ export class Supervisor<V extends Seen = Seen> {
     }
 
     this.#tether(standing)
+    this.#recover.lookAgainIfHung(standing)
   }
 
   /**
@@ -637,12 +649,10 @@ export class Supervisor<V extends Seen = Seen> {
    *
    * ## Why nothing here decides anything
    *
-   * A changed bit is not a finding; it is a reason to make one. So this does no
-   * arithmetic on conditions, writes no line, and touches neither `starting` nor
-   * `sleeping`. It sweeps — the whole sweep, once, the same one the page would
-   * have asked for — and hands that to `govern`, which is where the policy lives
-   * and the only place that may start anything. A watch that had reasoned about
-   * reachability on its own would be a second, worse `discover.ts`.
+   * A changed bit is not a finding; it is a reason to make one. So this writes no line and touches
+   * neither `starting` nor `sleeping`: it sweeps once, as the page would, and hands that to `govern`,
+   * the only place that may start anything. Reasoning about reachability here would be a second,
+   * worse `discover.ts`.
    */
   async watch(standing: readonly Standing[], only?: ReadonlySet<string>): Promise<void> {
     if (this.#watching) return
@@ -720,22 +730,12 @@ export class Supervisor<V extends Seen = Seen> {
    * network — see `Sweeper.seen` in `sweep.ts`. Every thirty seconds, so the effective
    * grace is five minutes and a bit, and the "and a bit" does not matter to anything.
    *
-   * ## And the watch, on the same tick, deliberately
-   *
-   * The two are opposite halves of one question — the reaper is about the modules
-   * NOBODY is looking at, the watch about the ones somebody is — and they read
-   * the same standings, from the same clock, on the same evidence about which
-   * screens exist. Running them on one timer means one place decides how often
-   * this host thinks about a module's life, and there is no second interval to
-   * fall out of step with the first.
-   *
-   * The watch is the half that costs anything: half a dozen localhost GETs while
-   * a canvas is open, and none at all when no page reports a kehikko. See
-   * `WATCH_EVERY_MS` in `lifecycle.ts` for the whole argument and the numbers,
-   * and `watch` above for what it does with what it finds. `REAP_EVERY_MS` is
-   * kept as its own name because the reaper's number is argued from the grace
-   * period and the watch's from how fast a dead module has to stop looking alive;
-   * they agree today, and neither is the reason for the other.
+   * The watch runs on the same tick, deliberately: the reaper is about the modules NOBODY is
+   * looking at, the watch about the ones somebody is, from the same standings and clock — one place
+   * decides how often this host thinks about a module's life. The watch is the half that costs
+   * anything (`WATCH_EVERY_MS` in `lifecycle.ts` has the numbers); `REAP_EVERY_MS` keeps its own
+   * name because its number is argued from the grace period. They agree today; neither is the
+   * reason for the other.
    */
   start(): void {
     /* The sooner of the two, so that either constant may be lowered on its own

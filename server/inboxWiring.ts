@@ -3,6 +3,8 @@ import type { Database } from 'bun:sqlite'
 
 import { RESTARTS_MODULE } from '../src/shared/agentRestart.ts'
 import { CLEARING_BY, CLEARING_MODULE } from '../src/shared/clearing.ts'
+import { RECOVERY_MODULE } from '../src/shared/moduleRecovery.ts'
+import { recoveryInboxFor, type RecoveryWiring } from './modules/recoveryInbox.ts'
 import { CONNECT_INBOX_MODULE } from '../src/shared/connect.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
@@ -44,6 +46,8 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   /** The host's own Inbox questions answered by what `server.ts` makes further down: reached when answered, never before. */
   checkoutCare: () => CheckoutCareDesk
   agentRestarts: () => AgentRestarts
+  /** A module that keeps failing to come back: Try now / Open the log, the press's own start (`recoveryInbox.ts`). */
+  recovery: Omit<RecoveryWiring, 'db' | 'inbox' | 'changed' | 'stoppedByPerson'>
   retiredOffers: () => ReturnType<typeof retiredOffer>
   agentUninstalls: () => Pick<AgentUninstalls, 'answer'>
   connectedApp(item: string, text: string): Promise<{ ok: true; said: string } | { ok: false; why: string }>
@@ -54,7 +58,7 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
 type HostAnswer = NonNullable<Parameters<typeof inboxDesk>[0]['hostAnswer']>
 
 /** The host's own questions (`isHostQuestion`), each answered by what asked it: one list of the Inbox, one answer. */
-function hostAnswers(deps: InboxWiringDeps, clear: HostAnswer): Record<string, HostAnswer> {
+function hostAnswers(deps: InboxWiringDeps, clear: HostAnswer, recover: HostAnswer): Record<string, HostAnswer> {
   return {
     /* An agent's proposal to clear items: Clear them / Keep them. `clearing.ts`. */
     [CLEARING_MODULE]: clear,
@@ -72,6 +76,8 @@ function hostAnswers(deps: InboxWiringDeps, clear: HostAnswer): Record<string, H
     [UNINSTALLS_MODULE]: (_, entry, text) => deps.agentUninstalls().answer(entry, text),
     /* An app an agent connected: Revoke or Keep it. `connectApp.ts`. */
     [CONNECT_INBOX_MODULE]: (_, entry, text) => deps.connectedApp(entry.id, text),
+    /* A module that keeps failing to come back by itself: Try now or Open the log. `recoveryInbox.ts`. */
+    [RECOVERY_MODULE]: recover,
   }
 }
 
@@ -115,7 +121,9 @@ export function inboxWiring(deps: InboxWiringDeps) {
     if ('registry' in news || 'restart' in news) moduleQuiet.soon()
   })
 
-  const answers = hostAnswers(deps, (...asked) => clearing.answer(...asked))
+  /* A module that keeps failing to come back by itself: ONE item, while the host keeps trying. */
+  const recoveryInbox = recoveryInboxFor({ ...deps.recovery, stoppedByPerson: deps.stoppedByPerson, db, inbox, changed: (project, rev) => wakes.inboxChanged(project, rev) })
+  const answers = hostAnswers(deps, (...asked) => clearing.answer(...asked), (...asked) => recoveryInbox.answer(...asked))
   const inboxRoutes = inboxDesk({
     inbox,
     pathOf: (project) => projectById(db, project)?.path,
