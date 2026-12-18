@@ -22,6 +22,19 @@ Feature: Who the app answers
     Then the door answers it, and so does the list of my projects
 
   @UC-SEC-1
+  Scenario Outline: Asking whether my <kind> pass is mine needs the launch secret too
+    Given the app holds every caller to its launch
+    When a program without the launch secret asks the app whether a <kind> pass is mine
+    Then it is refused for want of the launch key
+    When the same program asks it with the launch secret
+    Then it is not refused for want of the launch key
+
+    Examples:
+      | kind     |
+      | settings |
+      | press    |
+
+  @UC-SEC-1
   Scenario: A module that calls without the launch secret is refused, and I am told to update it
     Given a module whose server calls without the launch secret
     When its server asks the app something

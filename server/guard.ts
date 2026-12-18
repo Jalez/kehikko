@@ -1,4 +1,3 @@
-import { PRESS_PASS_PATH, SETTINGS_PASS_PATH } from 'kehikot-module-protocol'
 import { carriesSecret, hasSession, launched, SECRET_REFUSAL, SECRET_REFUSED, SESSION_REFUSAL } from 'kehikot-module-protocol/serve'
 
 import { ADOPT_ROUTES } from './agents/adoptRoutes.ts'
@@ -62,10 +61,11 @@ import { CONNECT_PREFIX } from '../src/shared/connect.ts'
  *  7. Every write that says the page's `Origin` carries the session cookie AND this start's page
  *     nonce (`x-kehikot-session`, `PageNonces`) — `PAGE_ONLY` writes included, which a program is
  *     refused anyway. `POST /host/session`, where the page gets its nonce, asks the cookie alone.
- *  8. Every read under `/host/` carries the secret or the cookie — with these exceptions (`UNHELD_READS`):
+ *  8. Every read under `/host/` carries the secret or the cookie — with one exception (`UNHELD_READS`):
  *     `GET /host/health`: the desktop shell asks it before any session exists (it is how the shell
- *     knows the host is up and has written its secret), and it says only that this host is up; and
- *     `GET /host/settings-pass`, `GET /host/press-pass`, where the single-use pass asked about is the credential.
+ *     knows the host is up and has written its secret), and it says only that this host is up. A module's
+ *     server asking about a person's pass (`/host/settings-pass`, `/host/press-pass`) carries the key like
+ *     any other call (protocol 2.205.1: `hostVouches`, `vouchPressPass`).
  *  9. A read of the page itself (`/`, its scripts) is not held: it is what a session starts from,
  *     and holds nothing of the person's. `/?kehikot-launch=` sets the cookie (`launchLanding`).
  *
@@ -328,13 +328,8 @@ const NO_SECRET: Refusal = { status: 401, why: SECRET_REFUSAL, refused: SECRET_R
 const NO_SESSION: Refusal = { status: 401, why: SESSION_REFUSAL, refused: SECRET_REFUSED }
 const NO_NONCE: Refusal = { status: 401, why: NONCE_REFUSAL, refused: NONCE_REFUSED }
 
-/**
- * The reads held to nothing (rule 8): the desktop shell's liveness probe, asked before any session exists; and the two
- * where a module's server asks back whether a single-use pass is one this host minted for the person (`hostVouches`,
- * `vouchPressPass` in the protocol, which send no launch key). There the pass is the credential: without it nothing is
- * learned, and with it only "yes" — so every released module's person-only settings and presses keep working.
- */
-const UNHELD_READS = new Set(['/host/health', SETTINGS_PASS_PATH, PRESS_PASS_PATH])
+/** The one read held to nothing (rule 8): the desktop shell's liveness probe, asked before any session exists. */
+const UNHELD_READS = new Set(['/host/health'])
 
 /** Why this request is not answered, or null when it is. Reads headers only; touches nothing. */
 export function refusal(asked: Asked, self: Own, launch?: Launch): Refusal | null {
