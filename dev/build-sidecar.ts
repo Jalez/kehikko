@@ -44,6 +44,7 @@ import * as asBunFile from '../server/base/asBun.ts'
 import * as forAgentsFile from '../server/agents/forAgents.ts'
 import { assembleForAgents } from '../server/agents/forAgents.ts'
 import { olderBun, READY_BUILT_BUN } from '../server/modules/moduleBuilds.ts'
+import { protocolFacts, protocolSaidWrongly } from './protocol-said.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 
@@ -94,6 +95,13 @@ function filesUnder(dir: string): string[] {
 const { target, out } = parse(process.argv.slice(2))
 if (olderBun(Bun.version, READY_BUILT_BUN)) {
   console.error(`build:sidecar: this is Bun ${Bun.version}; the host is compiled with Bun ${READY_BUILT_BUN} or later, which it builds ready-built modules with. Update bun and run this again.`)
+  process.exit(1)
+}
+/* The protocol the host will SAY is the one it is built with: a release that says an older one refuses modules its
+   version promises (Kehikot 0.28.2, "needs Kehikot 0.28.2 or later (you have 0.28.2)"). See dev/protocol-said.ts. */
+const protocolWrong = protocolSaidWrongly(protocolFacts(ROOT))
+if (protocolWrong) {
+  console.error(`build:sidecar: ${protocolWrong}`)
   process.exit(1)
 }
 console.error(`build:sidecar: compiling with Bun ${Bun.version} (ready-built modules need ${READY_BUILT_BUN} or later)`)

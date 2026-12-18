@@ -48,6 +48,7 @@ import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
 import { projectsSteps } from './steps/projects.ts'
+import { protocolSteps } from './steps/protocol.ts'
 import { recoverySteps } from './steps/recovery.ts'
 import { reportsSteps } from './steps/reports.ts'
 import { restartSteps } from './steps/restart.ts'
@@ -105,6 +106,7 @@ const STEPS = [
   shownSteps,
   screensSteps,
   projectsSteps,
+  protocolSteps,
   recoverySteps,
   performanceSteps,
   worktreesSteps,
