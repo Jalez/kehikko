@@ -1,5 +1,5 @@
 {
-  "about": "Ceilings for a switch of space whose kehikot share modules (dev/space-switch.drive.mjs, CHECK=1, run by test/space-switch.test.ts in CI's browser job and on bee): the median over the drive's switches, per engine. Each only goes down (test/space-switch-budget.test.ts holds it against main's).",
+  "about": "Ceilings for a switch of space whose kehikot share modules (dev/space-switch.drive.mjs, CHECK=1, run by dev/ci/drives.mjs in CI's browser job): the median over the drive's switches, per engine, judged by dev/perf/space-switch-budget.mjs judge, which fails on a budget not measured and says which ones the numbers allow lower (lower writes them). Each only goes down (test/space-switch-budget.test.ts holds it against main's).",
   "budgets": [
     {
       "id": "space-switch.chromium.remounted",
