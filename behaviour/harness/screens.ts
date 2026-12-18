@@ -89,6 +89,18 @@ export class Person {
     return kehikko
   }
 
+  /**
+   * The containers on my project's kehikko, as the page stores them after a drop, a drag or a resize: every placement,
+   * whole. A container not given is taken off.
+   */
+  async arrange(placements: ({ i: string; x: number; y: number; w: number; h: number } & Record<string, unknown>)[]): Promise<void> {
+    const project = await this.project()
+    const kehikko = (await this.kehikot()).find((one) => one.project === project.id)
+    if (!kehikko) throw new Error(`${project.name} has no kehikko`)
+    const done = await this.send('PATCH', `/host/canvases/${kehikko.id}`, { placements })
+    expect(done.status, await done.clone().text()).toBe(200)
+  }
+
   /** "Restart module" in a container's menu: the answer, done or why not. */
   async restartModule(module: string): Promise<{ ok: boolean; why?: string }> {
     return (await body(await this.send('POST', '/host/restart-module', { module }))) as { ok: boolean; why?: string }

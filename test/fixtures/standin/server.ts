@@ -60,6 +60,9 @@ const long = process.env.STANDIN_LONG ?? null
 /* `STANDIN_NOTICES=1`: this one's server tells conversations how what they asked for came out, and takes that back, as a
    work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/features/notices.feature`). */
 const notices = process.env.STANDIN_NOTICES === '1'
+/* `STANDIN_SHOWS_PAGES=1`: this one shows web pages (`reacts: ['address']`), as a browser module does: an agent's
+   `open_address` is handed to it (`behaviour/features/web.feature`). */
+const showsPages = process.env.STANDIN_SHOWS_PAGES === '1'
 let served = 0
 /* When this process started: a page's reads answered by a server started again are told apart by it. */
 const born = Date.now()
@@ -78,7 +81,7 @@ const manifest = manifestSchema.parse({
   entry: '/app',
   modes: [{ id: id.split('.').pop()!, label: name, scope: 'epic' }],
   extensions: { emits: [], consumes: [] },
-  reacts: [],
+  reacts: showsPages ? ['address'] : [],
   partless: 'A stand-in for a test: it holds nothing of a part.',
   ...(shows ? { shows: ['agent-session'] } : {}),
   ...(events ? { events } : {}),
