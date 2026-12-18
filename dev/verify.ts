@@ -7,6 +7,10 @@
  *   1b. security  — `bun run check:security`: the host's own source keeps its security guards (`dev/security-checks.ts`):
  *                   the door's orchestrator guard, PAGE_ONLY and the route tables, the one writer of each thing only
  *                   one place may write, the shipped skills' `allowed-tools`.
+ *   1c. door-list — `test/fixtures/mcp-tool-list.json` is what the door answers today, and it lists the tools the door
+ *                   answers (`dev/check-door-list.ts`; `--write` writes it). The door-tokens budget is read from it.
+ *   1d. official  — `modules.json` is a list every host can use (`dev/check-official.ts`): merged, it is published.
+ *   1e. icons     — every icon name the protocol lets a module count on is drawn by the host (`dev/check-icons.tsx`).
  *   2. behaviour.md — `docs/behaviour.md` made from the feature files (`behaviour/features/*.feature`); when that
  *                   changed it, the run fails (commit it).
  *   3. use-cases  — `docs/use-cases.md` lists each id once, and `behaviour/uncovered.json` only shrinks
@@ -61,6 +65,9 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
   { name: 'security', command: ['bun', 'run', 'check:security'] },
+  { name: 'door-list', command: ['bun', 'dev/check-door-list.ts'], failed: 'If the door changed on purpose: bun dev/check-door-list.ts --write, and commit the fixture.' },
+  { name: 'official', command: ['bun', 'dev/check-official.ts'] },
+  { name: 'icons', command: ['bun', 'dev/check-icons.tsx'] },
   { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md did not match the feature files. If it was written above, commit that.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
