@@ -126,9 +126,17 @@ export const crownSteps = defineSteps<Screens>((define) => {
   /* The visual record: Alpha in every form, light and dark, a picture each (`SHOTS`). */
   define('Alpha wears the crown at about 380, 280 and 170 pixels, folded and as a tile, in light and in dark', async (w) => {
     for (const scheme of ['light', 'dark'] as const) {
-      await w.pilot.order('scheme', { scheme })
+      /* As Settings › Appearance writes it: the page draws the theme it is told (dark unless chosen). */
+      const set = await w.host.fetch('/host/settings', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+        body: JSON.stringify({ appearance: { theme: scheme } }),
+      })
+      if (!set.ok) throw new Error(`the theme could not be set to ${scheme}: ${set.status}`)
       for (const { shape, key } of FORMS) {
         await arrange(w, { [ALPHA]: shape, [BETA]: { w: WORDS } })
+        /* Opened again on each arrangement: what is shown is the arrangement as the page first draws it. */
+        await w.openPage()
         if (key === '380') await w.crowns.onName(ALPHA)
         else await w.crowns.onIcon(ALPHA)
         await w.crowns.shot(ALPHA, `${key}-${scheme}`)

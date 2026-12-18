@@ -115,10 +115,6 @@ const ops = {
     if (!ok) throw new Error(`"${selector}" never said "${want}" (it says "${had.trim()}")`)
     return had.trim()
   },
-  /* The page in the system's light or dark, as a person's computer says it. */
-  scheme: async ({ scheme }) => {
-    await page.emulateMedia({ colorScheme: scheme })
-  },
   /* One element, as it is drawn. */
   shotOf: async (said) => {
     await locate(said).screenshot({ path: said.path, timeout: CEILING })
