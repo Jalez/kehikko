@@ -1,3 +1,4 @@
+import { questionOf } from './storedQuestion.ts'
 import type { Database } from 'bun:sqlite'
 
 import { Stamps } from '../base/quietWrites.ts'
@@ -6,7 +7,6 @@ import { turnedBy } from '../../src/shared/inboxTurn.ts'
 import {
   LIMITS,
   activityItemsSchema,
-  activityQuestionSchema,
   type ActivityItem,
   type ActivityState,
   type InboxEvent,
@@ -36,7 +36,6 @@ import {
   type EntryAnswer,
   type EntryEvent,
   type EntryGo,
-  type EntryQuestion,
   type LogRow,
   type Move,
   type NoticeLine,
@@ -140,29 +139,6 @@ function eventOf(text: string | null): { named?: EntryEvent } {
   return typeof id === 'string' && id && typeof says === 'string' && says ? { named: { id, says } } : {}
 }
 
-/**
- * The stored question (protocol 2.55.0), read leniently: held to the protocol's shape again, else none.
- * None either of a row under one of the host's ids, or asked for one of them, that the host did not write.
- */
-function questionOf(text: string | null, row: { module: string; origin: string }): { question?: EntryQuestion } {
-  const stored = parseJson<unknown>(text, null)
-  /*
-   * Protocol 2.120.0: a module's question is text. Read by its words alone — one stored before with
-   * choices, `replyTo` or a relay's `to` reads without them; its `to` only when it is its own session.
-   */
-  if (!isHostEntry(row)) {
-    if (isReservedId(row.module) || typeof stored !== 'object' || stored === null) return {}
-    const { text: said, to } = stored as { text?: unknown; to?: { module?: unknown; session?: unknown } }
-    if (typeof said !== 'string' || !said.trim() || said.length > LIMITS.ACTIVITY_QUESTION) return {}
-    if (to && typeof to.module === 'string' && isReservedId(to.module)) return {}
-    const own = to && to.module === row.module && typeof to.session === 'string' && to.session.length > 0 && to.session.length <= LIMITS.SHOW_ID
-    return { question: { text: said, choices: [], ...(own ? { to: { module: row.module, session: to.session as string } } : {}) } }
-  }
-  const read = activityQuestionSchema.safeParse(stored)
-  if (!read.success) return {}
-  const { text: said, choices, to, replyTo } = read.data
-  return { question: { text: said, choices: choices ?? [], to: { module: to.module, session: to.session }, ...(replyTo !== undefined ? { replyTo } : {}) } }
-}
 
 /** The stored answer, read leniently: anything but `{ entered, at, text }` is no answer. */
 function answeredOf(text: string | null): { answered?: EntryAnswer } {
@@ -204,7 +180,7 @@ function toEntry(row: ItemRow): Entry {
     refs: Array.isArray(refs) ? refs.filter((one): one is string => typeof one === 'string') : [],
     ...(row.grp ? { group: row.grp } : {}),
     ...eventOf(row.event),
-    ...questionOf(row.question ?? null, row),
+    ...questionOf(parseJson(row.question ?? null, null), row),
     ...answeredOf(row.answered ?? null),
     ...(row.origin === 'offer' ? goOf(row.go) : {}),
     /* Protocol 2.120.0: the module's own conversation; never on what the host wrote, never too long. */
@@ -918,6 +894,24 @@ export class Inbox {
       .query<ItemRow, [number, string, string]>('select * from inbox_items where project = ? and module = ? and id = ?')
       .get(project, module, id)
     return row ? this.#named([toEntry(row)])[0]! : null
+  }
+
+  /** Send and dismiss in one database transaction. A refused send leaves the question open. */
+  reply(project: number, entry: Entry, text: string, send: () => { ok: true; id: number } | { ok: false; why: string }) {
+    return this.db.transaction(() => {
+      const current = this.entry(project, entry.module, entry.id)
+      if (!current || !isAskable(current) || isDismissed(current) || current.entered !== entry.entered ||
+          JSON.stringify(current.question) !== JSON.stringify(entry.question)) {
+        return { ok: false as const, why: 'That question changed. Read it again before replying.' }
+      }
+      const sent = send()
+      if (!sent.ok) return sent
+      const marked = this.answer(project, entry.module, entry.id, text, { entered: entry.entered, text: entry.question!.text })
+      if (!marked) throw new Error('The question changed while sending the reply.')
+      const dismissed = this.dismiss(project, [{ module: entry.module, id: entry.id }])
+      if (!dismissed.changed) throw new Error('The answered question could not be dismissed.')
+      return { ...sent, rev: dismissed.rev }
+    })()
   }
 
   /**

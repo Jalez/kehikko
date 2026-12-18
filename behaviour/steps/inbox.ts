@@ -2,7 +2,7 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
-import type { InboxItem } from '../harness/screens.ts'
+import { Agent, type InboxItem } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
 
 const ALPHA = 'kehikot.alpha'
@@ -54,6 +54,70 @@ export const inboxSteps = defineSteps<Kehikot>((define) => {
       { id: CONVERSATION, state: 'attention', label: 'Write the parser', session: CONVERSATION, question: { text: NAME_QUESTION, to: { module: ALPHA, session: CONVERSATION } } },
     ])
     expect(needsMe(await w.person.inbox().item('Write the parser'))).toBe(true)
+  })
+  define('Alpha asks for my decision with {word} and {word}', async (w, first, second) => {
+    await w.host.addModule(ALPHA, 'Alpha')
+    await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [{
+      id: CONVERSATION, state: 'attention', session: CONVERSATION, label: NAME_QUESTION,
+      question: { text: NAME_QUESTION, choices: [String(first), String(second)], to: { module: ALPHA, session: CONVERSATION } },
+    }])
+  })
+  define('Alpha replaces the question before my press', async (w) => {
+    const box = w.person.inbox()
+    const old = await box.item(NAME_QUESTION)
+    await box.moduleSays(ALPHA, 'Alpha', [{
+      id: CONVERSATION, state: 'attention', session: CONVERSATION, label: 'New question', since: old.entered,
+      question: { text: 'Do something else?', choices: ['Approve', 'Deny'], to: { module: ALPHA, session: CONVERSATION } },
+    }])
+    expect((await box.press(old.module, old.id, 0, old.entered!)).ok).toBe(false)
+  })
+  define('the new question remains unanswered and Alpha gets no approval', async (w) => {
+    const item = await w.person.inbox().item('New question')
+    expect(item.dismissed).toBeNull()
+    expect(item.answered).toBeUndefined()
+    expect(await new Agent(w.host, KEY).must('read_messages', { unread: true })).not.toContain('Approve')
+  })
+  define('I answer from the Inbox with {string}', async (w, words) => {
+    const box = w.person.inbox()
+    const { module, id, entered } = await box.item(NAME_QUESTION)
+    const choice = ['Approve', 'Deny'].indexOf(String(words))
+    expect(await box.sendWords('answer', { module, item: id, entered, ...(choice < 0 ? { answer: words } : { choice }) })).toBe(true)
+  })
+  define('Alpha receives my words {string} via the Inbox', async (w, words) => {
+    const read = await new Agent(w.host, KEY).must('read_messages', { unread: true })
+    expect(read).toContain(String(words))
+    expect(read).toContain('Inbox')
+  })
+  define('my answered question is dismissed and cannot be sent twice', async (w) => {
+    const box = w.person.inbox()
+    const item = await box.item(NAME_QUESTION)
+    expect(item.answered?.entered).toBe(item.entered!)
+    expect(item.dismissed).toBe(item.entered!)
+    expect((await box.press(item.module, item.id, 0, item.entered!)).ok).toBe(false)
+  })
+  define('I write {string} to Alpha from the Inbox', async (w, words) => {
+    const params = { to: { module: ALPHA, session: CONVERSATION }, body: words }
+    expect(await w.person.inbox().sendWords('say', params, false)).toBe(false)
+    expect(await w.person.inbox().sendWords('say', params)).toBe(true)
+  })
+  define('Alpha has a question in the former mailbox and {word} successor container', async (w, already) => {
+    await w.host.addModule(ALPHA, 'Alpha')
+    await w.host.addModule('example.mail', 'Old mailbox')
+    await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
+    await w.person.arrange([
+      { i: 'example.mail', x: 0, y: 0, w: 4, h: 5 },
+      ...(already === 'one' ? [{ i: 'example.letters', x: 5, y: 0, w: 4, h: 5 }] : []),
+    ])
+    await new Agent(w.host, KEY).must('send_message', {
+      to: { module: 'example.mail' }, body: NAME_QUESTION, kind: 'question', choices: ['Approve', 'Deny'],
+    })
+  })
+  define('the mailbox retires into the Inbox', (w) => w.host.replaceMailbox('example.mail', 'example.letters'))
+  define('the Inbox alone occupies column {int}', async (w, column) => {
+    const placements = await w.person.rectangles()
+    expect(placements.map((p) => p.i)).toEqual(['example.letters'])
+    expect(placements[0]?.x).toBe(Number(column))
   })
   define('another conversation answers it with a message', async (w) => {
     await w.agent.must('set_my_place', { project: w.host.project, epic: null })

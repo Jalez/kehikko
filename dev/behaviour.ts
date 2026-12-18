@@ -78,11 +78,14 @@ export function render(files: readonly { file: string; text: string }[]): string
     '`bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to',
     'date.',
     '',
+    `**quick** — ${TIER_WORDS.quick}.`,
+    `**screens** — ${TIER_WORDS.screens}.`,
+    '',
   ]
   for (const { file, text } of files) {
     const feature = parseFeature(file, text)
     const tier = feature.tags.includes('@world:screens') ? 'screens' : 'quick'
-    out.push(`## ${feature.name}`, '', `\`${file}\` — ${TIER_WORDS[tier]}.`, '', '```gherkin', ...text.trimEnd().split('\n'), '```', '')
+    out.push(`## ${feature.name}`, '', `\`${file}\` — ${tier}.`, '', '```gherkin', ...text.trimEnd().split('\n'), '```', '')
   }
   return `${out.join('\n').trimEnd()}\n`
 }

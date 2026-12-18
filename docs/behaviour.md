@@ -11,9 +11,12 @@ same steps — one rule at every depth.
 `bun run verify` runs them (with the type check, the checks and the storage check) and keeps this file up to
 date.
 
+**quick** — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+**screens** — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+
 ## Agents and modules
 
-`behaviour/features/agents.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/agents.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -74,7 +77,7 @@ Feature: Agents and modules
 
 ## A container's footer, filter and find, and focus mode
 
-`behaviour/features/bar.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/bar.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -125,7 +128,7 @@ Feature: A container's footer, filter and find, and focus mode
 
 ## A space’s sub-spaces are an ordered chain to done
 
-`behaviour/features/chain.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/chain.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -173,7 +176,7 @@ Feature: A space’s sub-spaces are an ordered chain to done
 
 ## My app’s errors reach the space I chose
 
-`behaviour/features/connector.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/connector.feature` — quick.
 
 ```gherkin
 @world:my-app
@@ -228,7 +231,7 @@ Feature: My app’s errors reach the space I chose
 
 ## Arranging containers
 
-`behaviour/features/containers.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/containers.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -259,7 +262,7 @@ Feature: Arranging containers
 
 ## Deleting a space can be undone
 
-`behaviour/features/delete.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/delete.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -325,7 +328,7 @@ Feature: Deleting a space can be undone
 
 ## Running a module from my own folder
 
-`behaviour/features/development.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/development.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -353,7 +356,7 @@ Feature: Running a module from my own folder
 
 ## A space knows its parent and its sub-spaces
 
-`behaviour/features/family.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/family.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -399,7 +402,7 @@ Feature: A space knows its parent and its sub-spaces
 
 ## Sending feedback as an issue
 
-`behaviour/features/feedback.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/feedback.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -425,7 +428,7 @@ Feature: Sending feedback as an issue
 
 ## A kehikko fits the window
 
-`behaviour/features/fits.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/fits.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -448,7 +451,7 @@ Feature: A kehikko fits the window
 
 ## A module's footer items that live in ⋯
 
-`behaviour/features/footer-menu.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/footer-menu.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -483,7 +486,7 @@ Feature: A module's footer items that live in ⋯
 
 ## Seeing that another conversation here is working
 
-`behaviour/features/header-signal.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/header-signal.feature` — quick.
 
 ```gherkin
 @world:header
@@ -515,7 +518,7 @@ Feature: Seeing that another conversation here is working
 
 ## The Inbox remembers what I did with it
 
-`behaviour/features/inbox.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/inbox.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -565,11 +568,50 @@ Feature: The Inbox remembers what I did with it
     When that conversation later says it finished
     Then the decision is put away as answered
     And an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario Outline: I can press a choice or write my own answer
+    Given Alpha asks for my decision with Approve and Deny
+    When I answer from the Inbox with "<reply>"
+    Then Alpha receives my words "<reply>" via the Inbox
+    And my answered question is dismissed and cannot be sent twice
+
+    Examples:
+      | reply                  |
+      | Approve                |
+      | Deny                   |
+      | Please wait for Monday |
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Write to a conversation without answering its question
+    Given Alpha asks for my decision with Red and Blue
+    When I write "Start with the parser" to Alpha from the Inbox
+    Then Alpha receives my words "Start with the parser" via the Inbox
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario Outline: An open question survives the move to the Inbox
+    Given Alpha has a question in the former mailbox and <count> successor container
+    When the mailbox retires into the Inbox
+    Then the Inbox alone occupies column <column>
+    When I answer from the Inbox with "Approve"
+    Then Alpha receives my words "Approve" via the Inbox
+    And my answered question is dismissed and cannot be sent twice
+
+    Examples:
+      | count | column |
+      | no    | 0      |
+      | one   | 5      |
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: A late press cannot approve a different request
+    Given Alpha asks for my decision with Approve and Deny
+    When Alpha replaces the question before my press
+    Then the new question remains unanswered and Alpha gets no approval
 ```
 
 ## One space, one kehikko
 
-`behaviour/features/kehikko.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/kehikko.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -618,7 +660,7 @@ Feature: One space, one kehikko
 
 ## A module's settings, how-to, introduction and skills, and my own modules
 
-`behaviour/features/module-extras.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/module-extras.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -670,7 +712,7 @@ Feature: A module's settings, how-to, introduction and skills, and my own module
 
 ## A conversation is not told again what it already read
 
-`behaviour/features/notices.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/notices.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -704,7 +746,7 @@ Feature: A conversation is not told again what it already read
 
 ## Installing a module from the official list, and proposing one for it
 
-`behaviour/features/official-modules.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/official-modules.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -733,7 +775,7 @@ Feature: Installing a module from the official list, and proposing one for it
 
 ## Updating a module I have on screen
 
-`behaviour/features/on-screen-updates.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/on-screen-updates.feature` — quick.
 
 ```gherkin
 @world:on-screen
@@ -774,7 +816,7 @@ Feature: Updating a module I have on screen
 
 ## Recording performance
 
-`behaviour/features/performance.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/performance.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -794,7 +836,7 @@ Feature: Recording performance
 
 ## A space's own kehikko, and pinned places drawn as spaces are
 
-`behaviour/features/pinned.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/pinned.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -826,7 +868,7 @@ Feature: A space's own kehikko, and pinned places drawn as spaces are
 
 ## Updating a module from a private repository
 
-`behaviour/features/private-modules.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/private-modules.feature` — quick.
 
 ```gherkin
 @world:private-module
@@ -861,7 +903,7 @@ Feature: Updating a module from a private repository
 
 ## Opening a project
 
-`behaviour/features/projects.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/projects.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -907,7 +949,7 @@ Feature: Opening a project
 
 ## Kehikot says the module protocol it has
 
-`behaviour/features/protocol.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/protocol.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -932,7 +974,7 @@ Feature: Kehikot says the module protocol it has
 
 ## A module that fails recovers
 
-`behaviour/features/recovery.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/recovery.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -951,7 +993,7 @@ Feature: A module that fails recovers
 
 ## What conversations report
 
-`behaviour/features/reports.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/reports.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -976,7 +1018,7 @@ Feature: What conversations report
 
 ## Restarting Kehikot
 
-`behaviour/features/restart.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/restart.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -993,7 +1035,7 @@ Feature: Restarting Kehikot
 
 ## Going from space to space
 
-`behaviour/features/screens.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/screens.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -1018,7 +1060,7 @@ Feature: Going from space to space
 
 ## Who the app answers
 
-`behaviour/features/security.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/security.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -1139,7 +1181,7 @@ Feature: Who the app answers
 
 ## Updating a module that runs agent sessions
 
-`behaviour/features/session-updates.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/session-updates.feature` — quick.
 
 ```gherkin
 @world:agent-module
@@ -1163,7 +1205,7 @@ Feature: Updating a module that runs agent sessions
 
 ## A shown page proves the person showed it
 
-`behaviour/features/shown.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/shown.feature` — quick.
 
 ```gherkin
 @world:shown
@@ -1184,7 +1226,7 @@ Feature: A shown page proves the person showed it
 
 ## Spaces at every depth
 
-`behaviour/features/spaces.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/spaces.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -1333,7 +1375,7 @@ Feature: Spaces at every depth
 
 ## I start and stop a space running its sub-spaces from its header
 
-`behaviour/features/subspaces.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/subspaces.feature` — quick.
 
 ```gherkin
 @world:kehikot
@@ -1362,7 +1404,7 @@ Feature: I start and stop a space running its sub-spaces from its header
 
 ## My issues stay current without using up my GitHub limit
 
-`behaviour/features/tracker.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/tracker.feature` — quick.
 
 ```gherkin
 @world:tracked
@@ -1391,7 +1433,7 @@ Feature: My issues stay current without using up my GitHub limit
 
 ## An agent shows me a web page on the kehikko
 
-`behaviour/features/web.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+`behaviour/features/web.feature` — screens.
 
 ```gherkin
 @world:screens
@@ -1409,7 +1451,7 @@ Feature: An agent shows me a web page on the kehikko
 
 ## A space's own worktree
 
-`behaviour/features/worktrees.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+`behaviour/features/worktrees.feature` — quick.
 
 ```gherkin
 @world:kehikot

@@ -130,6 +130,7 @@ import { spacesMovedBy } from './agents/orchestrator/spacesMoved.ts'
 import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
+import { migrateRetired } from './inbox/retiredMove.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
 import { UnkeyedModules } from './modules/unkeyed.ts'
 import { machineHome, sayOnce } from './inbox/machineHome.ts'
@@ -936,6 +937,9 @@ const {
 })
 
 
+// After loading the saved layouts and the last trusted catalogue, before serving a page.
+migrateRetired(db, official.retired(), official.current(), inbox, agentMessages)
+
 /* Feedback on a module, filed as an issue in its repository. The repository is
    read from the registration here, never taken from the request — see
    `feedback.ts`. The version is the module's manifest, when it is answering. */
@@ -1600,6 +1604,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   trackers,
   trackerNotices,
   agentMessages,
+  notifyRecipient: (project, to) => knocker.knock(project, 'messages', [to]),
   versionRuns,
   treeOffer,
   moduleInFlight,
