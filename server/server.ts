@@ -131,6 +131,7 @@ import { readStartsRule } from './settings/startsRule.ts'
 import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { BY as HOST_BY, RETIRED_INBOX_MODULE, RETIRED_ITEM, retiredOffer, retiredStill } from './modules/retired.ts'
+import { UnkeyedModules } from './modules/unkeyed.ts'
 import { machineHome, sayOnce } from './inbox/machineHome.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
@@ -1711,6 +1712,9 @@ const uninstalling = uninstallDesk({
   log: (line) => console.log(line),
 })
 
+/* A module's server refused for want of the launch key: ONE Inbox item names it, "… Update it." (`unkeyed.ts`). */
+const unkeyed = new UnkeyedModules({ inbox, where: () => machineWhere(), changed: (project, rev) => wakes.inboxChanged(project, rev), known: (id) => (callers.has(id) ? spokenName(id) : null), log: (line) => console.log(line) })
+
 /* The retired modules still installed: ONE Inbox item, "… are retired and still installed. Uninstall
    them?", answered with one press. See `retired.ts`. */
 const retiredOffers = retiredOffer({
@@ -2146,6 +2150,7 @@ const serverAsk = serverAskDesk({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   may: declared,
   undeclared: (module, method, capability) => console.warn(`[host] ${undeclaredLine(module, method, capability)}`),
+  vouchedFor: (module) => unkeyed.carried(module),
   /* A folder nobody picked is not answered for: a module is told of no project there either. */
   projectAt: (folder) => {
     const at = projectAt(db, folder)
@@ -3067,7 +3072,7 @@ async function answerRequest(request: Request): Promise<Response> {
     /* Before anything is routed: where this request came from, and whether it carries the launch
        secret or the page's session; then the page's landing and its nonce (`hostLaunch.ts`). */
     const gated = LAUNCH.gate(request, url)
-    if (gated) return gated
+    if (gated) return unkeyed.heard(gated, request, url)
 
     /* The host's logs and self-checks: module addresses, the page's log, diagnostics (`logRoutes.ts`), and "Record performance" (`perfRoutes.ts`). */
     const logsAnswer = await logRoutes.route(request, url)

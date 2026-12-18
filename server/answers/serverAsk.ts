@@ -62,6 +62,8 @@ export interface ServerAskDeps {
   may(module: string, capability: string): boolean
   /** A call answered though undeclared (`ANSWERED_UNDECLARED`), for one line in the log. */
   undeclared?(module: string, method: string, capability: string): void
+  /** A call the module vouched for passed the launch (`unkeyed.ts`): it reaches this host, so the Inbox stops saying it cannot. */
+  vouchedFor?(module: string): void
   /** The project this host holds at that folder, or null. Never the unpicked home fallback. */
   projectAt(folder: string): string | null
   /**
@@ -247,6 +249,7 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if (!(await deps.known(module))) return refused('module', SERVER_ASK_SAYS.module, 'unknown-module')
     /* First the pass: nothing about a module's grants or a project is said to a program that is not it. */
     if (!(await (plumbing ? untraced(() => vouched(module, pass)) : vouched(module, pass)))) return refused('pass', SERVER_ASK_SAYS.pass)
+    deps.vouchedFor?.(module)
     let held = hold(method, (capability) => deps.may(module, capability))
     /* Judged on a reading the last sweep made: a module that just started may have asked before the
        host read what it declares (it was told "does not ask for" a capability its manifest names). */

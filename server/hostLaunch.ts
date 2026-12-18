@@ -84,7 +84,9 @@ export async function openLaunch(port: number, own: Own, page: (url: URL) => str
     gate(request, url) {
       const refused = refusal({ method: request.method, pathname: url.pathname, headers: request.headers }, own, launch)
       if (refused && held(refused, rule)) {
-        const said = json({ ok: false, error: refused.why, why: refused.why, ...(refused.refused ? { refused: refused.refused } : {}) }, refused.status)
+        /* `reason` for a module's server: the protocol's `askHost` reads a refusal of that shape, and passes its words on
+           rather than taking the host for one that did not answer. */
+        const said = json({ ok: false, error: refused.why, why: refused.why, ...(refused.status === 401 ? { reason: 'failed' } : {}), ...(refused.refused ? { refused: refused.refused } : {}) }, refused.status)
         if (refused.status === 401) said.headers.set('www-authenticate', 'Bearer realm="kehikot"')
         return said
       }

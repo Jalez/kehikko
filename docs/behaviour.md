@@ -943,6 +943,25 @@ Feature: Who the app answers
     Then the door answers it, and so does the list of my projects
     And anyone may still ask whether the app is up
 
+  @UC-SEC-1
+  Scenario: Out of the box, a program without the launch secret is refused
+    When a program without the launch secret asks the app’s door for its tools
+    Then it is refused, and told how to reconnect
+    And it cannot read my projects either
+    When the same program carries the launch secret
+    Then the door answers it, and so does the list of my projects
+
+  @UC-SEC-1
+  Scenario: A module that calls without the launch secret is refused, and I am told to update it
+    Given a module whose server calls without the launch secret
+    When its server asks the app something
+    Then it is refused, and told it carried no launch key
+    And my Inbox names it and says to update it
+    When it is started again by the app, with the launch secret
+    And its server asks the app something
+    Then it is let past the launch
+    And my Inbox no longer names it
+
   @UC-SEC-2
   Scenario Outline: Only my page changes <what>
     Given the app holds every caller to its launch
