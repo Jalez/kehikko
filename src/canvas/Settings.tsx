@@ -189,6 +189,7 @@ export function SettingsDialog({
     }
     const frame = requestAnimationFrame(() => {
       look()
+      // kehikot-polling: allow looks for the shown target in the page, every 100 ms, at most 60 times
       if (tries > 0) every = setInterval(look, 100)
     })
     return () => {

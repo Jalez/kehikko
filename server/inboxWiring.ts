@@ -167,6 +167,7 @@ export function inboxWiring(deps: InboxWiringDeps) {
   })
   /* What outlived a restart is said again; what is past its Undo leaves the list. */
   clearing.restate()
+  // kehikot-polling: allow clearings past their undo leave the list; local database only, every ten minutes
   setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
   return { moduleQuiet, inboxRoutes, clearing }

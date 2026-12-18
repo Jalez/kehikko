@@ -884,7 +884,10 @@
   from it, and every row's lines come in the check's answer (`release.lines`),
   so the Updates menu opens with no notes fetches. Only a feed signed by
   `UPDATE_FEED_PUBLIC_KEY` is used; a bad, unsigned, older or slow one is
-  ignored whole and the check reads releases as before. It speaks only for a
+  ignored whole, the log says why (`checkFeed`), and the check reads releases
+  as before. While the key is `UPDATE_FEED_KEY_PLACEHOLDER` (until the person
+  runs kehikko-desktop's make-update-key.sh) no feed is asked for or published.
+  Never make, hold or commit the secret key. The feed speaks only for a
   repository the official list names. `KEHIKOT_UPDATE_FEED` is a URL or `off`
   (off whenever `KEHIKOT_OFFICIAL_LIST` is); `KEHIKOT_UPDATE_FEED_CACHE` moves
   its cache (`update-feed.json`).
@@ -1322,7 +1325,10 @@
 ## A container as a tile
 
 - Every container can be a TILE: its header, then a small square (`TILE_COLUMNS` by `TILE_ROWS`,
-  counts like `FOLDED_ROWS`). A state like a fold, personal like it, never at the same time as it:
+  counts like `FOLDED_ROWS`). More tiles stacked in a column than `TILE_ROWS` fits share the rows:
+  every tile on the canvas is drawn at `tileRows` (never under `TILE_LEAST_ROWS`), so one canvas holds
+  `tilesHeld` of them, and `dev/check-official.ts` holds the list to that, never to a count of its own.
+  A state like a fold, personal like it, never at the same time as it:
   `tiled` on the placement (`placements.tiled`, `view.json`), written untiled to `kehikot.json`
   (`shared`). `w` and `wish` keep the size it is restored to; the grid draws it at `drawnWidth`
   and `fromGrid` keeps the stored `w`. One write, `tiledTo` in `shared/columns.ts`; `folded` folding
