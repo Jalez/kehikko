@@ -108,7 +108,7 @@ function Why({ item, rows }: { item: HeaderItem; rows: Pressable }) {
 /** A label on one line, cut with an ellipsis, whole in its title. */
 function Cut({ children, className = '' }: { children: string; className?: string }) {
   return (
-    <span className={`min-w-0 truncate ${className}`} title={children}>
+    <span className={`shrink-0 whitespace-nowrap ${className}`} title={children}>
       {children}
     </span>
   )

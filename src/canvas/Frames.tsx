@@ -223,7 +223,7 @@ export function Frames({
           /* The entry is in the key, so a page whose container switched version
              — a different address, on the version's own port — is a new
              document rather than the old one pointed somewhere else. */
-          key={`${module.id}|${module.entry}|${generation}`}
+          key={`${module.id}|${module.entry}|${generation}|${rect ? Math.round(rect.width) : 0}`}
           data-frame={module.id}
           {...revealHandlers(reveals, module.id, 'frame')}
           /* Held while a switch hands over (`still`): the page being left,
