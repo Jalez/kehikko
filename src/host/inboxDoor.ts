@@ -5,7 +5,6 @@ import {
   LIMITS,
   ROOT_SPACE_NAME,
   actNeedsPress,
-  agentSessionRefSchema,
   type InboxBatchResult,
   inboxItemSchema,
   inboxLogRowSchema,
@@ -187,12 +186,9 @@ function leftOut(method: string, what: string, issue: { path: PropertyKey[]; mes
   console.warn(`[inbox] ${method}: left out ${what} — ${issue?.path.length ? issue.path.join('.') : 'it'}: ${issue?.message ?? 'malformed'}`)
 }
 
-/* The additive 2.209 field while the host still supports the 2.208 reader. */
-const addressedItem = inboxItemSchema.extend({ writeTo: agentSessionRefSchema.optional().catch(undefined) })
-
 /** An item that fits the protocol's schema, or null (and a line) for one that still does not. */
 function fitted(item: InboxItem, method = 'inbox.read'): InboxItem | null {
-  const got = addressedItem.safeParse(item)
+  const got = inboxItemSchema.safeParse(item)
   if (got.success) return got.data
   leftOut(method, `item ${clip(item.module, 64)}/${clip(item.id, 128)}`, got.error.issues[0])
   return null

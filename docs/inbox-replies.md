@@ -22,8 +22,7 @@ theirs while a parent may help answer it. Permission prompts and the retired
 module uninstall choice still need the person.
 
 The optional 2.209 field `writeTo` on an `inbox.read` item names a conversation
-known to the host in that project. The 2.208 host dependency uses a local schema
-extension until the protocol upgrade. Older readers ignore the field. Omit the
+known to the host in that project. Older readers ignore the field. Omit the
 action when it is absent. Never derive an address from a thread key or item id.
 Use the enclosing project's id for items elsewhere. On a press, `inbox.say`
 checks the address again in that project. A message leaves the item open.
