@@ -25,6 +25,7 @@ date. Each feature has a page of its own:
 - [The Inbox remembers what I did with it](behaviour/inbox.md) — on every pull request
 - [One space, one kehikko](behaviour/kehikko.md) — on every pull request
 - [A module's settings, how-to, introduction and skills, and my own modules](behaviour/module-extras.md) — on every pull request
+- [Following a module download](behaviour/module-progress.md) — on every pull request
 - [A conversation is not told again what it already read](behaviour/notices.md) — on every pull request
 - [Installing a module from the official list, and proposing one for it](behaviour/official-modules.md) — on every pull request
 - [Updating a module I have on screen](behaviour/on-screen-updates.md) — on every pull request
