@@ -124,6 +124,7 @@ export class Reveals {
     this.#holding = {
       id,
       since: Date.now(),
+      // kehikot-polling: allow a long press: fires once when a press is held, cancelled on release
       timer: setTimeout(() => {
         this.#holding = null
         this.click({ kind: 'held', id })

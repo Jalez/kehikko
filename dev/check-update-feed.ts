@@ -16,27 +16,11 @@
  *
  * Replaces `update-feed.test.ts`, deleted with the unit tests (Jalez/kehikko#1092).
  */
-import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
-
+import { throwawayKey as keypair } from '../behaviour/harness/updateFeed.ts'
 import { readPublicKey } from '../server/modules/minisign.ts'
 import { MAX_LINE, MAX_RELEASES, openFeed, type FeedRelease } from '../server/modules/updateFeed.ts'
 import { report } from './ratchet.ts'
 import { envelopeText, moduleEntry, payloadText, sameModules, type ListedRelease } from './update-feed.ts'
-
-/** A throwaway minisign keypair, and a signer that writes what `minisign -S` writes (prehashed, minisign's default). */
-function keypair(id: string) {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const keyId = Buffer.from(id.padEnd(8, '_').slice(0, 8), 'latin1')
-  const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url')
-  const line = Buffer.concat([Buffer.from('Ed', 'latin1'), keyId, raw]).toString('base64')
-  return { line, sign: (message: string) => minisig(privateKey, keyId, Buffer.from(message), 'kehikot update feed') }
-}
-
-function minisig(key: KeyObject, keyId: Buffer, message: Buffer, trusted: string): string {
-  const sig = sign(null, createHash('blake2b512').update(message).digest(), key)
-  const global = sign(null, Buffer.concat([sig, Buffer.from(trusted)]), key)
-  return `untrusted comment: signature from minisign secret key\n${Buffer.concat([Buffer.from('ED', 'latin1'), keyId, sig]).toString('base64')}\ntrusted comment: ${trusted}\n${global.toString('base64')}\n`
-}
 
 const REPO = 'Jalez/kehikko-sample'
 const OTHER = 'Jalez/kehikko-other'

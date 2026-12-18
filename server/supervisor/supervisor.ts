@@ -167,7 +167,7 @@ export class Supervisor<V extends Seen = Seen> {
     this.#deps = deps
     this.#now = deps.now ?? Date.now
     this.#after = deps.after ?? ((ms, fn) => void setTimeout(fn, ms).unref?.())
-    this.#every = deps.every ?? ((ms, why, work) => void setInterval(() => void because(why, work), ms).unref())
+    this.#every = deps.every ?? ((ms, why, work) => void setInterval(() => void because(why, work), ms).unref()) // kehikot-polling: allow the supervisor’s rounds, each under the reason its caller names (because)
     this.#log = deps.log ?? ((line) => console.log(line))
     this.#logs = deps.logs ?? { file: (id) => logFile(id), tail: (file) => tail(file), trim: (file) => void trim(file), installing, printedAt }
     this.#probe = deps.probe ?? ((url) => probe(url))
