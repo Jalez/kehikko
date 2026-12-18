@@ -218,8 +218,14 @@ export class Host {
     const dir = join(this.root, 'installed', name)
     mkdirSync(dir, { recursive: true })
     const words = ['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), this.origins()].map((word) => `'${word}'`)
-    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
+    /* Its pid is kept beside it (`exec` keeps the shell's), so a scenario can have it die as a crash would (`crash`). */
+    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\necho $$ > '${join(dir, 'pid')}'\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
     writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir }))
+  }
+
+  /** A module this host started dies, as a crash ends it: killed, with no warning. */
+  crash(name: string): void {
+    process.kill(Number(readFileSync(join(this.root, 'installed', name, 'pid'), 'utf8').trim()), 'SIGKILL')
   }
 
   /**

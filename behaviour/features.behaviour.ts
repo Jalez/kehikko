@@ -39,6 +39,9 @@ import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
 import { noticesSteps } from './steps/notices.ts'
+import { performanceSteps } from './steps/performance.ts'
+import { projectsSteps } from './steps/projects.ts'
+import { recoverySteps } from './steps/recovery.ts'
 import { reportsSteps } from './steps/reports.ts'
 import { restartSteps } from './steps/restart.ts'
 import { screensSteps } from './steps/screens.ts'
@@ -47,6 +50,7 @@ import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
 import { trackerSteps } from './steps/tracker.ts'
 import { agentModuleSteps, onScreenSteps, privateModuleSteps, updateSteps } from './steps/updates.ts'
+import { worktreesSteps } from './steps/worktrees.ts'
 
 const HOST = join(import.meta.dir, '..')
 
@@ -92,6 +96,10 @@ const STEPS = [
   headerSignalSteps,
   shownSteps,
   screensSteps,
+  projectsSteps,
+  recoverySteps,
+  performanceSteps,
+  worktreesSteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 
 const features = featureFiles()
