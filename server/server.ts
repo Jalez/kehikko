@@ -1385,7 +1385,6 @@ let going = false
  */
 const {
   states,
-  starting,
   sleeping,
   stoppedByPerson,
   failures,
@@ -1603,20 +1602,12 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   db,
   reported: (module, items) => factsCache.reported(module, items as unknown as Record<string, unknown>[]),
   book,
-  inbox,
-  wakes,
-  trackers,
-  trackerNotices,
-  agentMessages,
+  inbox, wakes, trackers, trackerNotices, agentMessages, versionRuns, treeOffer,
   notifyRecipient: (project, to) => knocker.knock(project, 'messages', [to]),
-  versionRuns,
-  treeOffer,
-  moduleInFlight,
-  sleeping,
-  stoppedByPerson,
-  failures,
+  moduleInFlight, sleeping, stoppedByPerson, failures,
   checkoutCare: () => checkoutCare,
   agentRestarts: () => agentRestarts,
+  recovery: { states, startable, restarts, pressMs: ANSWERS_WITHIN_PRESS_MS, nameOf: spokenName, where: () => machineWhere() },
   retiredOffers: () => retiredOffers,
   agentUninstalls: () => agentUninstalls, connectedApp: (item, text) => connect.answer(item, text),
 })
@@ -1684,12 +1675,10 @@ const uninstalling = uninstallDesk({
   nameOf: (id) => knownName(id) ?? known(db).get(id)?.name ?? nameFromId(id),
   projects: () => listProjects(db).filter((one) => !one.missing).map((one) => ({ id: one.id, name: one.name, path: one.path })),
   busy: (id) => inHand.has(id) || working.has(id),
-  /* By its handle, as Stop does; what this host did not start is refused before anything is touched.
-     A registration's `keep` does not hold against Uninstall: the person asked for the module to go. */
+  /* By its handle, as Stop does; what this host did not start is refused. `keep` does not hold: the person asked. */
   stop: async (id) => {
     stoppedByPerson.stop(id)
-    starting.delete(id)
-    failures.delete(id)
+    states.stopped(id)
     const registration = registered.get(id) ?? (await readRegistrations()).registrations.find((r) => r.id === id) ?? null
     if (!nursery.holds(id)) return registration && (await look(registration)).reached ? refusedStop(spokenName(id), registration, systemProcesses) : { ok: true }
     halt(id)
@@ -2278,16 +2267,16 @@ const agentRestarts = new AgentRestarts({
 })
 /* What outlived a restart of the host is said again. */
 agentRestarts.restate()
-/* A conversation waiting for a change's CI (`watch` with about.ref, Jalez/kehikko#567): judged each minute, woken by the host's word. */
+/* A conversation waiting for a change's CI (`watch` with about.ref, #567): judged each minute. */
 const refWatches = new RefWatches({ db, trackers: () => trackers, projectById: (id) => projectById(db, id), say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
 // kehikot-polling: allow ref watches judged on their minute: a conversation waiting on a change’s CI (#567)
 setInterval(() => because('ref watches: on their minute', () => refWatches.tick().catch(() => {})), REF_WATCH.EVERY_MS).unref?.()
-/** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
+/** Whether a module is this host's to restart (`restartModuleDesk().refusal`), and whether the person stopped it. */
 async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
   return { notOurs: (await restartModuleDoor.refusal(id))?.replace(/\.$/, '') ?? null, stopped: stoppedByPerson.has(id) }
 }
 
-/* "Stop", in the modules menu: the held child, by its handle, as Restart stops it; remembered until a press on Start. `stopModule.ts`. */
+/* "Stop", in the modules menu: by its handle, as Restart stops it; remembered until Start. `stopModule.ts`. */
 const stopModuleDoor = stopModuleDesk({
   registration: async (id) => (await readRegistrations()).registrations.find((r) => r.id === id) ?? null,
   busy: (id) => inHand.has(id) || working.has(id),
@@ -2295,8 +2284,7 @@ const stopModuleDoor = stopModuleDesk({
   reached: async (registration) => (await look(registration)).reached,
   stop: async (id, registration) => {
     stoppedByPerson.stop(id)
-    starting.delete(id)
-    failures.delete(id)
+    states.stopped(id)
     const was = halt(id)
     if (was === 'stopped') {
       console.log(`kehikko: stopped ${id} — a person pressed Stop; it stays stopped until they press Start`)
@@ -2381,7 +2369,7 @@ const moduleProxy = new ModuleProxy({
     registered,
     registrationOf,
     personStopped: (id) => stoppedByPerson.has(id),
-    failure: (id) => failures.get(id),
+    failure: (id) => (states.held(id, Date.now()) ? failures.get(id) : undefined),
     startable,
     name: (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id),
     begin,

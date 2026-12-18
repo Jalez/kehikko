@@ -101,11 +101,11 @@ export interface Presence {
    */
   detail?: string[]
   /**
-   * When this host started the process that is there, in ms. Absent for one it
-   * did not start. The page gives a module a new document when this changes
-   * under a frame that stayed mounted. Set in `server.ts`.
+   * When this host started the process that is there, in ms; absent for one it did not start. The
+   * page gives a module a new document when this changes under a mounted frame. Set in `server.ts`.
    */
   run?: number
+  again?: number // when the host starts it again by itself (`Recovery`); set in `told`
   /**
    * What the module calls itself, when the host got far enough to find out.
    *

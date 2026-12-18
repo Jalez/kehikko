@@ -130,7 +130,7 @@ export function showing(said: Said, found: Found | undefined, asked = true, rest
  */
 export function noticeOf(
   notice: Extract<Showing, { kind: 'notice' }>,
-  presence: { refused?: true; remedy?: true; busy?: true; detail?: string[]; fit?: NoticeFit },
+  presence: { refused?: true; remedy?: true; busy?: true; detail?: string[]; fit?: NoticeFit; again?: number },
 ): {
   line: string
   /** Above the line, for a module that does not fit: "Monitor needs a newer Kehikot". */
@@ -143,6 +143,8 @@ export function noticeOf(
   fix?: { label: string; module?: true }
   /** The page's own stack, behind "Show details", for a page that said why it failed. */
   more?: string
+  /** When the host starts it again by itself: Start is then "start now", for who will not wait. */
+  again?: number
 } {
   /* A restart that did not bring it back: what it printed last, and the same press again. */
   if (notice.restartFailed) return { line: notice.line, detail: notice.restartFailed, offer: 'retry-restart' }
@@ -167,7 +169,9 @@ export function noticeOf(
   /* The server answers and its page went silent or failed: a new document, or the module restarted
      by the host that started it. Not Start: something is running, and it is not a start it needs. */
   if (notice.page) return { line: notice.line, offer: 'restart', reload: true, ...more }
-  return { line: notice.line, detail: presence.detail, offer: 'start', ...more }
+  /* The host is bringing it back by itself (`Recovery`): said, and Start is only "now". */
+  const again = presence.again !== undefined ? { again: presence.again } : {}
+  return { line: notice.line, detail: presence.detail, offer: 'start', ...more, ...again }
 }
 
 /** What `noticeOf` reads of a presence's fit (`Presence.fit`). */
