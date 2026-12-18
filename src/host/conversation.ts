@@ -21,6 +21,7 @@ import {
 import { SpentPresses, pressFreshFor } from './gesture.ts'
 import { CARRIES } from './carry.ts'
 import { fitContext } from './fitContext.ts'
+import { VisibleTeller, type MintShown } from './visibleTeller.ts'
 import { handOn, type CanvasHands } from './handOn.ts'
 
 /** One kind of message a module sends, by its type. */
@@ -259,7 +260,7 @@ export class Conversation {
   private coveredTold = '0,0'
   /* Whether the host has this frame's page on screen now (`kehikot.visible`), and what the page was last told; `null` after a greeting. */
   private visible = true
-  private visibleTold: boolean | null = null
+  private readonly visibleTold: VisibleTeller
   private answered = false
   /* Whether this frame's page was loaded again for an unanswered greeting (`retry`); cleared by an answer. */
   private retried = false
@@ -306,9 +307,6 @@ export class Conversation {
   private readonly wentTimeoutMs: number
   private readonly pressedTimeoutMs: number
   private readonly pressed: (method: string) => boolean
-  private readonly mintShown: ((module: string) => Promise<string | null>) | null
-  /** Counts the showings told: a pass that arrives after the page was hidden, or shown again, is dropped. */
-  private showings = 0
 
   constructor(
     private readonly frame: Pick<HTMLIFrameElement, 'contentWindow'>,
@@ -339,14 +337,11 @@ export class Conversation {
       pressedTimeoutMs?: number
       /** Whether the person's press into this frame is fresh now for `method` (`pressFreshFor`, spent by `SpentPresses`); replaced in tests. */
       pressed?: (method: string) => boolean
-      /**
-       * A one-time pass proving the person showed this page (protocol 2.198.0, `SHOWN_ITEM`), minted by this host's
-       * page for each showing; null when the host would not mint one. Absent: `visible: true` goes without a pass.
-       */
-      mintShown?: (module: string) => Promise<string | null>
+      /** Mints the person's pass for each showing (protocol 2.199.0, `visibleTeller.ts`); absent, a showing carries none. */
+      mintShown?: MintShown
     } = {},
   ) {
-    this.mintShown = options.mintShown ?? null
+    this.visibleTold = new VisibleTeller(moduleId, (message) => this.post(message), options.mintShown ?? null, () => this.closed)
     this.pressed = options.pressed ?? ((spent) => (method: string) => spent.take(moduleId, method, pressFreshFor(moduleId)))(new SpentPresses())
     this.name = options.name ?? moduleId
     this.entry = options.entry ?? null
@@ -763,20 +758,7 @@ export class Conversation {
     this.tellVisible()
   }
 
-  private tellVisible(): void {
-    if (this.visibleTold === this.visible) return
-    this.visibleTold = this.visible
-    const showing = ++this.showings
-    if (!this.visible || !this.mintShown) return void this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: this.visible })
-    /* 2.198.0: shown, with a pass proving the person showed it, one per showing. Told once the pass is here, or
-       without one when none is minted; not at all when it was hidden or shown again meanwhile. */
-    void this.mintShown(this.moduleId)
-      .catch(() => null)
-      .then((pass) => {
-        if (this.closed || this.showings !== showing) return
-        this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: true, ...(pass ? { pass } : {}) })
-      })
-  }
+  private readonly tellVisible = (again = false): void => this.visibleTold.tell(this.visible, again)
 
   /**
    * Tell this module to read its material again.
@@ -955,8 +937,7 @@ export class Conversation {
     this.coveredTold = '0,0'
     this.tellCovered()
     /* And whether it is on screen, once after every greeting. */
-    this.visibleTold = null
-    this.tellVisible()
+    this.tellVisible(true)
     /* The id in `ready` is the module's own claim about its name. It is not
        how the host identifies it — that is the frame — so a mismatch is a
        fault to report and not an impersonation to defend against. Treating
