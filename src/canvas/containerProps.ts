@@ -274,6 +274,11 @@ export interface ContainerProps {
    */
   moveSessions?: { project: number }
   /**
+   * This module is an agent on the open kehikko: whether it is the kehikko's primary agent (the crown,
+   * `PrimaryCrown.tsx`), and the "Make primary agent" row of the Container menu. Absent: not an agent here.
+   */
+  primary?: import('./frameParts.ts').PrimaryParts
+  /**
    * "Expand" (`host/expand.ts`): whether this container is shown large over the canvas now, and the
    * person's change. A row of the Container menu while its page is showing and it is not folded.
    */

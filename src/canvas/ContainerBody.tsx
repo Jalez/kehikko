@@ -39,9 +39,12 @@ export type ContainerBodyProps = Pick<
     notice: ReturnType<typeof noticeOf> | null
     /** Whether "Restart module" may be pressed here, and why not. */
     can: { ok: true } | { ok: false; why: string }
+    /** This module is the kehikko's primary agent: its tile's icon wears the crown too (`PrimaryCrown.tsx`). */
+    crowned?: boolean
   }
 
 export function ContainerBody({
+  crowned = false,
   presence,
   showing,
   name,
@@ -128,6 +131,7 @@ export function ContainerBody({
                 name={name}
                 footer={source}
                 activity={activity}
+                crowned={crowned}
                 onExpand={expand && showing.kind === 'page' && !oneEpic ? () => expand.onChange(true) : undefined}
               />
             )}

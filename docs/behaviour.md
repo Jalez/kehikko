@@ -16,6 +16,7 @@ date. Each feature has a page of its own:
 - [A space’s sub-spaces are an ordered chain to done](behaviour/chain.md) — on every pull request
 - [My app’s errors reach the space I chose](behaviour/connector.md) — on every pull request
 - [Arranging containers](behaviour/containers.md) — on every pull request
+- [The primary agent wears a crown](behaviour/crown.md) — in a real browser
 - [Deleting a space can be undone](behaviour/delete.md) — on every pull request
 - [Running a module from my own folder](behaviour/development.md) — on every pull request
 - [A space knows its parent and its sub-spaces](behaviour/family.md) — on every pull request

@@ -5,6 +5,15 @@ import type { ControlParts } from './HeaderControls.tsx'
 import type { FeedbackState } from './Feedback.tsx'
 import type { StandingRow } from './Standing.tsx'
 
+/** This kehikko's primary agent, as an agent module's container offers it (`FrameParts.primary`). */
+export interface PrimaryParts {
+  crowned: boolean
+  /** The other agent modules on this kehikko, by the names the person knows them by. */
+  others: readonly { id: string; name: string }[]
+  /** Make this module (no id) or another agent here (its id) the kehikko's primary. */
+  onMake(id?: string): void
+}
+
 /*
  * What the host's own rows about a container are drawn from: the Container menu (`FrameMenu.tsx`),
  * its "?" (`HeaderHelp.tsx`) and the sections of the "⋯" (`HeaderMenus.tsx`). A file of its own so
@@ -39,6 +48,12 @@ export interface FrameParts {
    * that files one of them under another space. Absent: no row.
    */
   move?: { onMove(): void }
+  /**
+   * "Make primary agent" (`PrimaryCrown.tsx`): for an agent module on this kehikko, whether it is the kehikko's primary
+   * (then the row says so, and offers the others), the other agent modules here, and the person's press that makes one
+   * primary. Absent: not an agent here, no row.
+   */
+  primary?: PrimaryParts
   /**
    * "Expand" / "Shrink back" (`host/expand.ts`): the container shown large over the canvas for a
    * while, and put back. Nothing in the arrangement changes. Absent: no row.
