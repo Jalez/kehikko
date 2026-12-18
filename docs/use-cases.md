@@ -1,8 +1,8 @@
 # What Kehikot is for
 
 The use cases, in the person's words. An id is for good: reword a line freely, never reuse or rename its id. Each is
-covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.json`, which only shrinks
-(`bun run check:use-cases`). "Covered" means a scenario walks it, not that every word of the line is tested.
+covered by at least one scenario in `behaviour/features/`, or is in `behaviour/uncovered.json`, which only shrinks
+(the behaviour suite holds the tags; `bun run check:use-cases` the shrinking). "Covered" means a scenario walks it, not that every word of the line is tested.
 
 ## Project
 
@@ -55,7 +55,8 @@ covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.
 
 ## Writing a test
 
-- A new test is a scenario in `behaviour/`, naming what it covers: `scenario('…', { covers: ['UC-…'] }, [steps])`.
+- A new test is a scenario in `behaviour/features/*.feature`, tagged with what it covers: `@UC-…` above `Scenario:`.
+  Its sentences are bound to step definitions in `behaviour/steps/`.
   A new test file fails `bun run check:test-files`; `test/test-files.json` lists the ones from before and only shrinks.
 - One happy path through the use case, plus at most one failure: the one that matters to the person.
 - Nothing about layout: no sizes, positions, classes or colours. Steps say what the person or the agent can tell.

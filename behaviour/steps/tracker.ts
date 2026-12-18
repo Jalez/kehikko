@@ -1,0 +1,50 @@
+/** `features/tracker.feature`: my issues stay current without using up my GitHub limit. */
+import { expect } from 'bun:test'
+import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
+
+import { ISSUE, MIN, START, type Tracked } from '../harness/tracked.ts'
+
+export const trackerSteps = defineSteps<Tracked>((define) => {
+  define('a project whose GitHub issues were read', async (w) => {
+    await w.read()
+    expect(w.stateOf(ISSUE)).toBe('open')
+    w.spent()
+  })
+
+  define('the app restarts and reads again, with nothing new on GitHub', async (w) => {
+    await w.restart()
+    await w.read()
+  })
+  define('none of my limit is spent', (w) => expect(w.spent()).toEqual([]))
+  define('somebody closes an issue and the app reads again', async (w) => {
+    w.close(ISSUE)
+    await w.read()
+  })
+  define('the issue shows as closed', (w) => expect(w.stateOf(ISSUE)).toBe('closed'))
+  define('that one issue is all that was asked for', (w) => {
+    const asked = w.spent()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.match(/n\d+: /g)).toEqual([`n${ISSUE}: `])
+  })
+
+  define('its part of the limit is used, an issue is closed, and the app would read three times', async (w) => {
+    w.room = { ok: false, until: START + 120 * MIN, why: 'Kehikot’s share of your GitHub GraphQL limit is used' }
+    w.close(ISSUE)
+    for (let n = 0; n < 3; n += 1) await w.read()
+  })
+  define('nothing is spent', (w) => expect(w.spent()).toEqual([]))
+  define('no source is called failed, and the Trackers menu says why it waits', async (w) => {
+    const listing = await w.listing()
+    expect(listing.sources.map((one) => one.error)).toEqual([null])
+    expect(listing.paused).toContain('is used')
+  })
+  define('the log says it once', (w) => expect(w.waits()).toHaveLength(1))
+  define('the limit starts again', async (w) => {
+    w.room = { ok: true }
+    await w.read()
+  })
+  define('the issue shows as closed, and the menu says nothing', async (w) => {
+    expect(w.stateOf(ISSUE)).toBe('closed')
+    expect((await w.listing()).paused).toBeNull()
+  })
+})

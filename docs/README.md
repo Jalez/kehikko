@@ -537,7 +537,7 @@ the icon, the "⋯", the fold button and the name, the name cut first.
 - **A module's words are text.** Labels, groups, results and reasons are
   rendered as text and never as markup or a link. `icon` is a name looked up in
   a fixed table (`HEADER_ICONS`); a name that is not in it draws no icon. The
-  names are lucide's: `book-open`, `bot`, `check`, `circle-stop`, `code`,
+  names are lucide's: `activity`, `book-open`, `bot`, `check`, `circle-stop`, `code`,
   `columns-2`, `compass`, `copy`, `download`, `external-link`, `eye`, `file`,
   `file-down`, `file-text`, `folder`, `git-commit-horizontal`, `history`,
   `image`, `layout-list`, `link`, `list`, `list-tree`, `maximize`, `monitor`,

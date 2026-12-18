@@ -1,7 +1,7 @@
 {
   "version": 1,
   "files": {
-    "behaviour/screens.behaviour.ts": 16140,
+    "behaviour/features.behaviour.ts": 16140,
     "test/agent-jump.test.ts": 33396,
     "test/axe-still-browser.test.ts": 7000,
     "test/canvas-tint-page.test.ts": 20304,

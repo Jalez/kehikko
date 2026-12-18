@@ -4,7 +4,7 @@
  */
 import { expect } from 'bun:test'
 
-import type { World } from '../dsl.ts'
+import type { GherkinWorld as World } from 'kehikot-module-protocol/testing/gherkin'
 import { Host } from './host.ts'
 import { Agent, Person, Stranger, nodeAt, type Path, type TreeNode } from './screens.ts'
 
@@ -88,5 +88,5 @@ export class Kehikot implements World {
   }
 }
 
-/** The world maker a feature passes to `feature`. */
+/** The world a `@world:kehikot` feature plays in. */
 export const kehikot = (scenario: string) => Kehikot.open(scenario)

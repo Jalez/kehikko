@@ -60,10 +60,13 @@ jobs:
           SHOTS: ${{ runner.temp }}/shots
           SHARD: ${{ matrix.shard }}
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
+          KEHIKOT_BEHAVIOUR_WORLDS: screens
         run: |
           mkdir -p "$SHOTS"
           # The files bee picks (`dev/bee-browser-tests.sh`), as paths (`./`: bun reads a bare word as a name filter).
-          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; grep -l "tier: 'screens'" behaviour/*.behaviour.ts; } | sort | sed 's|^|./|')
+          # The behaviour suite is one file (`behaviour/features.behaviour.ts`); KEHIKOT_BEHAVIOUR_WORLDS has it play only
+          # the screens tier's features (`@world:screens`).
+          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; ! grep -lq '^@world:screens' behaviour/features/*.feature || echo behaviour/features.behaviour.ts; } | sort | sed 's|^|./|')
           # Shards of equal time, not of equal count (test/timings-browser.json, `bun dev/ci/timings.ts`): cut by
           # count, one shard ran 480 s and another 290 s.
           bun dev/ci/flaky.ts -- bun test --shard="$SHARD/4" --timings=test/timings-browser.json "${ALL[@]}"

@@ -30,7 +30,7 @@ conversation. It takes one conversation, and the person answers one question.
    (`read_inbox`), and open the app's PR. Report.
 
 **As built:** a skill is one file here, so the senders are in `SKILL.md` and not beside it.
-`behaviour/connector.behaviour.ts` takes them out of the served text and runs them against a real host, so a sender
+`behaviour/harness/connectedApp.ts` (for `behaviour/features/connector.feature`) takes them out of the served text and runs them against a real host, so a sender
 that does not work fails there. `connect_app` records the kinds, so a sender says no `hello`. The canvas picture is
 told in words, not as code: nothing here could run it.
 

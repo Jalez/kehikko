@@ -42,7 +42,7 @@ pass=()
 for pair in ${BEE_ENV:-}; do
   [[ "$pair" =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._/:@+-]*)$ ]] || { echo "BEE_ENV: not NAME=value: $pair" >&2; exit 2; }
   case "${BASH_REMATCH[1]}" in
-    HOME|TMPDIR|PATH|CI|RUN|KEEP|SHOTS|BUN_*|PLAYWRIGHT_*|GIT_CONFIG_*|KEHIKOT_BROWSER_TESTS|KEHIKOT_SCRATCH_PORTS|DISPLAY|WAYLAND_DISPLAY)
+    HOME|TMPDIR|PATH|CI|RUN|KEEP|SHOTS|BUN_*|PLAYWRIGHT_*|GIT_CONFIG_*|KEHIKOT_BROWSER_TESTS|KEHIKOT_BEHAVIOUR_WORLDS|KEHIKOT_SCRATCH_PORTS|DISPLAY|WAYLAND_DISPLAY)
       echo "BEE_ENV may not set ${BASH_REMATCH[1]}: this script sets it" >&2; exit 2 ;;
   esac
   pass+=("$pair")
@@ -108,13 +108,15 @@ node_modules/.bin/playwright-core install chromium webkit >/dev/null
 
 if [ "${#FILES[@]}" -eq 0 ] && [ "$FULL" != 1 ]; then
   mapfile -t FILES < <(grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx 2>/dev/null | grep -v '^test/browser-gate\.test\.ts$' | sort)
-  # The behaviour suite's screens tier (`tier: 'screens'`), named as bun runs a file that is not a *.test.ts.
-  mapfile -t -O "${#FILES[@]}" FILES < <(grep -l "tier: 'screens'" behaviour/*.behaviour.ts 2>/dev/null | sed 's|^|./|' | sort)
+  # The behaviour suite's screens tier (`@world:screens` features), named as bun runs a file that is not a *.test.ts.
+  ! grep -lq '^@world:screens' behaviour/features/*.feature 2>/dev/null || FILES+=(./behaviour/features.behaviour.ts)
   [ "${#FILES[@]}" -gt 0 ] || { echo "bee: no browser tests in this checkout"; exit 1; }
 fi
 echo "bee: bun test ${FILES[*]:-(the whole suite)}"
 
 [ "${#PASS[@]}" -gt 0 ] && export "${PASS[@]}"
+# Only the browser tests, unless the whole suite was asked for: the behaviour suite plays only its screens tier.
+[ "$FULL" = 1 ] || export KEHIKOT_BEHAVIOUR_WORLDS=screens
 set +e
 KEHIKOT_BROWSER_TESTS=1 KEEP=1 SHOTS="$RUN/artifacts/shots" \
   timeout -k 30 "$LIMIT" bun test "${FILES[@]}" 2>&1 | tee "$RUN/run.log"
