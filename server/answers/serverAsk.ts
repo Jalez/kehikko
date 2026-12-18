@@ -62,6 +62,8 @@ export interface ServerAskDeps {
   may(module: string, capability: string): boolean
   /** A call answered though undeclared (`ANSWERED_UNDECLARED`), for one line in the log. */
   undeclared?(module: string, method: string, capability: string): void
+  /** A call the module vouched for passed the launch (`unkeyed.ts`): it reaches this host, so the Inbox stops saying it cannot. */
+  vouchedFor?(module: string): void
   /** The project this host holds at that folder, or null. Never the unpicked home fallback. */
   projectAt(folder: string): string | null
   /**
@@ -201,25 +203,29 @@ function beforeThePass(named: unknown): Response | null {
   })
 }
 
-export function serverAskDesk(deps: ServerAskDeps) {
-  /** Whether the module at its registered origin minted this pass. Fails closed. */
-  async function vouched(module: string, pass: string): Promise<boolean> {
-    const origin = await deps.originOf(module).catch(() => null)
-    if (!origin) return false
-    const control = new AbortController()
-    const timer = setTimeout(() => control.abort(), VOUCH_MS)
-    try {
-      /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
-      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
-      if (!response.ok) return false
-      const said = serverPassResult.safeParse(await response.json())
-      return said.success && said.data.minted
-    } catch {
-      return false
-    } finally {
-      clearTimeout(timer)
-    }
+/** Whether the module at its registered origin minted this pass. Fails closed. */
+async function vouchedBy(deps: ServerAskDeps, module: string, pass: string): Promise<boolean> {
+  const origin = await deps.originOf(module).catch(() => null)
+  if (!origin) return false
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), VOUCH_MS)
+  try {
+    /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
+    const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
+    if (!response.ok) return false
+    const said = serverPassResult.safeParse(await response.json())
+    const minted = said.success && said.data.minted
+    if (minted) deps.vouchedFor?.(module)
+    return minted
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+export function serverAskDesk(deps: ServerAskDeps) {
+  const vouched = (module: string, pass: string) => vouchedBy(deps, module, pass)
 
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (url.pathname !== SERVER_ASK_ROUTES.ask.path) return null

@@ -95,9 +95,3 @@ export function usePrimaryAnswer(kehikko: number | null | undefined, placed?: st
 export function makePrimary(kehikko: number, module: string): Promise<KehikkoSettingsAnswer> {
   return postKehikkoSettings(kehikko, { primary: module })
 }
-
-/** Forget every reading: for tests. */
-export function resetPrimaryStore(): void {
-  for (const entry of entries.values()) entry.reading?.abort()
-  entries.clear()
-}

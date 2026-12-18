@@ -9,8 +9,8 @@
  * It greets the host the way a real module does (the protocol's `connect`),
  * because a page the host has not greeted is drawn hidden.
  */
-import { MANIFEST_KIND, PROTOCOL, WELL_KNOWN, manifestSchema } from 'kehikot-module-protocol'
-import { askHost, callService, serverPassReply } from 'kehikot-module-protocol/serve'
+import { MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
+import { askHost, callService, serverPassReply, settingsDoor } from 'kehikot-module-protocol/serve'
 
 const [id, name, portText, origins] = process.argv.slice(2)
 if (!id || !name || !portText || !origins) throw new Error('usage: server.ts <id> <name> <port> <origins>')
@@ -43,6 +43,9 @@ const messages = process.env.STANDIN_MESSAGES === '1'
 /* `STANDIN_FOOTER=<footer items as JSON>`: the footer this one declares (protocol 2.38.0) when the host
    says it draws one, for the footer and focus-mode drives. */
 const footer = process.env.STANDIN_FOOTER ? (JSON.parse(process.env.STANDIN_FOOTER) as unknown[]) : null
+/* `STANDIN_FILTERS=<filter groups as JSON>`: what this one says it can be narrowed by (`filters`), and the choice it is
+   told is said on its body (`data-filters`), for `behaviour/features/bar.feature`. */
+const filters = process.env.STANDIN_FILTERS ? (JSON.parse(process.env.STANDIN_FILTERS) as unknown[]) : null
 /* `STANDIN_REVEAL=over`: this one says `reveal: 'over'` (protocol 2.42.0) and is a terminal-like page:
    a screen of lines whose last line sits on the page's bottom edge, which it keeps above the host's
    rows with `keepInView`, and which counts every resize it sees (`dev/focus-reveal.drive.mjs`). */
@@ -61,8 +64,31 @@ const agentSessions = process.env.STANDIN_AGENT === '1'
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
 /* `STANDIN_NOTICES=1`: this one's server tells conversations how what they asked for came out, and takes that back, as a
-   work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/notices.behaviour.ts`). */
+   work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/features/notices.feature`). */
 const notices = process.env.STANDIN_NOTICES === '1'
+/* `STANDIN_SHOWS_PAGES=1`: this one shows web pages (`reacts: ['address']`), as a browser module does: an agent's
+   `open_address` is handed to it (`behaviour/features/web.feature`). */
+const showsPages = process.env.STANDIN_SHOWS_PAGES === '1'
+/* `STANDIN_SETTINGS=1`: this one declares one setting only the person may change, and answers its settings door
+   (protocol 2.15.0) from memory, asking the host about a person's pass (`behaviour/features/module-extras.feature`). */
+const SETTINGS: SettingField[] = process.env.STANDIN_SETTINGS === '1'
+  ? [{ key: 'greeting', label: 'Greeting', description: `What ${name} says first.`, type: 'string', default: 'Hello', scope: 'project', personOnly: true }]
+  : []
+const kept = new Map<string, Record<string, unknown>>()
+const settings = settingsDoor({
+  module: id,
+  fields: SETTINGS,
+  read: (project) => ({ values: kept.get(project ?? '') ?? {} }),
+  write: (project, key, value) => {
+    kept.set(project ?? '', { ...kept.get(project ?? ''), [key]: value })
+    return null
+  },
+})
+/* `STANDIN_ABOUT=1`: this one says how to use it (protocol 2.52.0). */
+const about = process.env.STANDIN_ABOUT === '1'
+/* `STANDIN_SKILLS=1`: this one offers one agent skill (protocol 2.5.0), and serves its text. */
+const SKILL = process.env.STANDIN_SKILLS === '1' ? `${name.toLowerCase()}-notes` : null
+const skillText = SKILL ? `---\nname: ${SKILL}\ndescription: How to keep notes with ${name}.\n---\n\nKeep one note per day with ${name}.\n` : ''
 let served = 0
 /* When this process started: a page's reads answered by a server started again are told apart by it. */
 const born = Date.now()
@@ -81,12 +107,15 @@ const manifest = manifestSchema.parse({
   entry: '/app',
   modes: [{ id: id.split('.').pop()!, label: name, scope: 'epic' }],
   extensions: { emits: [], consumes: [] },
-  reacts: [],
+  reacts: showsPages ? ['address'] : [],
   partless: 'A stand-in for a test: it holds nothing of a part.',
   ...(shows ? { shows: ['agent-session'] } : {}),
   ...(events ? { events } : {}),
   ...(revealOver ? { reveal: 'over' } : {}),
+  ...(about ? { help: { summary: `${name} keeps a greeting for each project.`, sections: [{ title: 'What it shows', points: [`The greeting ${name} says first.`] }] } } : {}),
   declares: {
+    ...(SETTINGS.length ? { settings: SETTINGS } : {}),
+    ...(SKILL ? { skills: [{ name: SKILL, summary: `How to keep notes with ${name}.`, version: '1' }] } : {}),
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
     uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
@@ -119,7 +148,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</t
 ${revealOver
   ? `<div id="screen" style="position:fixed;inset:0;overflow:hidden;font:12px ui-monospace,monospace;line-height:16px"><div id="lines" style="position:absolute;left:0;right:0;bottom:0;padding:0 6px">${Array.from({ length: 80 }, (_, i) => `<div>$ line ${i}</div>`).join('')}<div id="last">$ the prompt line_</div></div></div>`
   : `<div id="list">${Array.from({ length: 60 }, (_, i) => `<div>row ${i}</div>`).join('')}</div>`}
-<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)}, agentAfter: ${json(agentAfter)}, cover: ${json(cover)} }</script>
+<script>window.__standin = { id: ${json(id)}, origins: ${json(origins.split(' '))}, jump: ${json(jump)}, activity: ${json(activity)}, footer: ${json(footer)}, filters: ${json(filters)}, over: ${json(revealOver)}, inbox: ${json(inbox)}, starts: ${json(starts)}, reads: ${json(reads)}, agentAfter: ${json(agentAfter)}, cover: ${json(cover)} }</script>
 <script type="module">${script}</script></body></html>`
 
 /*
@@ -156,6 +185,12 @@ Bun.serve({
       })
     if (notices && pathname === '/standin/ask' && request.method === 'POST')
       return request.json().then(async (said: { method: 'messages.notify' | 'messages.withdraw'; params: never }) => Response.json(await askHost(said.method, said.params, { module: id, env: { ...process.env, KEHIKOT_ORIGINS: origins } })))
+    if (SETTINGS.length && pathname === SETTINGS_PATH)
+      return (request.method === 'POST' ? request.json().catch(() => null) : Promise.resolve(null)).then(async (body) => {
+        const said = await settings(request.method, pathname, url.searchParams, body, null)
+        return Response.json(said!.body, { status: said!.status })
+      })
+    if (SKILL && pathname === skillPath(SKILL)) return new Response(skillText, { headers: { 'content-type': 'text/markdown; charset=utf-8' } })
     if (pathname === '/healthz') return new Response('ok')
     if (cover && pathname === '/api/served') return Response.json({ served: (served += 1), born })
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */

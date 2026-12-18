@@ -21,6 +21,7 @@ import {
 import { SpentPresses, pressFreshFor } from './gesture.ts'
 import { CARRIES } from './carry.ts'
 import { fitContext } from './fitContext.ts'
+import { VisibleTeller, type MintShown } from './visibleTeller.ts'
 import { handOn, type CanvasHands } from './handOn.ts'
 
 /** One kind of message a module sends, by its type. */
@@ -259,7 +260,7 @@ export class Conversation {
   private coveredTold = '0,0'
   /* Whether the host has this frame's page on screen now (`kehikot.visible`), and what the page was last told; `null` after a greeting. */
   private visible = true
-  private visibleTold: boolean | null = null
+  private readonly visibleTold: VisibleTeller
   private answered = false
   /* Whether this frame's page was loaded again for an unanswered greeting (`retry`); cleared by an answer. */
   private retried = false
@@ -336,8 +337,11 @@ export class Conversation {
       pressedTimeoutMs?: number
       /** Whether the person's press into this frame is fresh now for `method` (`pressFreshFor`, spent by `SpentPresses`); replaced in tests. */
       pressed?: (method: string) => boolean
+      /** Mints the person's pass for each showing (protocol 2.199.0, `visibleTeller.ts`); absent, a showing carries none. */
+      mintShown?: MintShown
     } = {},
   ) {
+    this.visibleTold = new VisibleTeller(moduleId, (message) => this.post(message), options.mintShown ?? null, () => this.closed)
     this.pressed = options.pressed ?? ((spent) => (method: string) => spent.take(moduleId, method, pressFreshFor(moduleId)))(new SpentPresses())
     this.name = options.name ?? moduleId
     this.entry = options.entry ?? null
@@ -754,11 +758,7 @@ export class Conversation {
     this.tellVisible()
   }
 
-  private tellVisible(): void {
-    if (this.visibleTold === this.visible) return
-    this.visibleTold = this.visible
-    this.post({ type: MESSAGE.VISIBLE, protocol: PROTOCOL, visible: this.visible })
-  }
+  private readonly tellVisible = (again = false): void => this.visibleTold.tell(this.visible, again)
 
   /**
    * Tell this module to read its material again.
@@ -937,8 +937,7 @@ export class Conversation {
     this.coveredTold = '0,0'
     this.tellCovered()
     /* And whether it is on screen, once after every greeting. */
-    this.visibleTold = null
-    this.tellVisible()
+    this.tellVisible(true)
     /* The id in `ready` is the module's own claim about its name. It is not
        how the host identifies it — that is the frame — so a mismatch is a
        fault to report and not an impersonation to defend against. Treating

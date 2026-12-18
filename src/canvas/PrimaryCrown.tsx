@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { focusIsInModule } from '@/host/headerFocus.ts'
+import type { FrameEntry, MenuMode } from '@/host/headerOffer.ts'
 import { focusAfter, type Closing } from '@/shared/header.ts'
 import { PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
 import type { PrimaryParts } from './frameParts.ts'
@@ -84,8 +85,20 @@ export function PrimaryCrown({ name, primary }: { name: string; primary: Primary
   )
 }
 
-/** The module's icon with a small crown in its corner, for the compact header (`ContainerHeader.tsx`). */
-export function CrownedIcon({ children }: { children: ReactNode }) {
+/**
+ * How the primary agent's crown is drawn in a header (`ContainerHeader.tsx`): a button beside the name where the
+ * header has its words and is open; a badge on the icon where it is compact (icons, the "⋯", folded); none on a
+ * container that is not the kehikko's primary agent. The button stands in the box the name gives way in, so it never
+ * pushes anything on the right out of the row.
+ */
+export function crownFor(primary: PrimaryParts | undefined, mode: MenuMode, collapsed: boolean): 'button' | 'badge' | null {
+  if (!primary?.crowned) return null
+  return mode === 'words' && !collapsed ? 'button' : 'badge'
+}
+
+/** The module's icon, with a small crown in its corner when `crowned` (the compact header). */
+export function CrownedIcon({ crowned = true, children }: { crowned?: boolean; children: ReactNode }) {
+  if (!crowned) return <>{children}</>
   return (
     <Hint label={PRIMARY_CROWN} side="bottom" align="start">
       <span role="img" aria-label={PRIMARY_CROWN} data-primary-badge="" className="relative inline-flex shrink-0 cursor-default">
@@ -101,7 +114,8 @@ export function CrownedIcon({ children }: { children: ReactNode }) {
  * agent", one press; on the primary itself the row says it is the current one, and each other agent here can be made
  * primary from it.
  */
-export function PrimaryRows({ name, primary }: { name: string; primary: PrimaryParts }) {
+export function PrimaryRows({ name, primary, entries }: { name: string; primary: PrimaryParts | undefined; entries: readonly FrameEntry[] }) {
+  if (!primary || !entries.includes('primary')) return null
   if (!primary.crowned) {
     return (
       <DropdownMenuItem className={ROW} data-frame="primary" data-primary="make" title={makePrimarySaid(name)} onSelect={() => primary.onMake()}>

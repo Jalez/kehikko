@@ -67,8 +67,10 @@ export interface NoticeDeps {
   resolve(token: string): Promise<{ here: Here | null }>
   /** A module's registered name: the host names no module itself. */
   nameOf(module: string): string | null
-  /** Whether a module is registered here. */
+  /** Whether the last sweep read a module: for a list of notices, which looks for no module on disk. */
   known(module: string): boolean
+  /** Whether a module a request names is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  registered?(module: string): boolean | Promise<boolean>
   /** The host knows the module is not running (`moduleQuiet.ts`): its sessions' notices may be out of date. */
   quiet(module: string): boolean
   hasProject(project: number): boolean
@@ -478,7 +480,7 @@ export function noticeDesk(deps: NoticeDeps) {
     const held = notices.one(project, asked.data.id)
     if (!held) return json({ ok: true, data: { outcome: 'no-such-notice', why: NOTICES_SAY.none } })
     const { module, session } = held.notice.from
-    if (session === null || !deps.known(module)) return json({ ok: true, data: { outcome: 'declined', why: NOTICE_ROUTE_SAYS.noReply } })
+    if (session === null || !((await deps.registered?.(module)) ?? deps.known(module))) return json({ ok: true, data: { outcome: 'declined', why: NOTICE_ROUTE_SAYS.noReply } })
     const there = deps.projectOf(project)
     if (held.token !== null && there && notices.saysBoard(module) && (await sessions.closedNow(module, held.token, there.path))) {
       settle(project)

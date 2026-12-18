@@ -19,8 +19,8 @@ import { FoldControl } from './FoldControl.tsx'
 import { ContainerHelpMenu, FrameMenu, HeaderMenus, type FrameParts } from './HeaderMenus.tsx'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
-import { CrownedIcon, PrimaryCrown } from './PrimaryCrown.tsx'
-import { SettingsButton } from './ModuleSettings.tsx'
+import { CrownedIcon, PrimaryCrown, crownFor } from './PrimaryCrown.tsx'
+import { SettingsButton } from './SettingsButton.tsx'
 import { RefreshButton } from './Refreshing.tsx'
 import { ReloadedMark } from './Reloading.tsx'
 import { StandingChip } from './Standing.tsx'
@@ -133,8 +133,7 @@ export function ContainerHeader({
   onRemove,
 }: ContainerHeaderProps) {
   const { ownOverflow, frameEntries, overflowControls, overflowHelp, helpEntries } = overflowParts(layout)
-  /* How the primary agent's crown is drawn at this width (`PrimaryCrown.tsx`): none on any other container. */
-  const crown = frameParts.primary?.crowned ? (layout.mode === 'words' && !collapsed ? 'button' : 'badge') : null
+  const crown = crownFor(frameParts.primary, layout.mode, collapsed)
   /*
    * The header, inside a wrapper that does nothing at all most of the time.
    *
@@ -323,16 +322,10 @@ export function ContainerHeader({
         {/* The module's icon, decorative beside its name (`ModuleIcon.tsx`). Kept at every width:
             second in `ROW_PRIORITY`, after the checkbox — it says which container this is when the
             name has been cut to nothing. */}
-        {/* The kehikko's primary agent wears a crown (`PrimaryCrown.tsx`): compact — icons, the "⋯", folded — as a
-            badge on this icon; with words, as a button beside the name, below. */}
         {layout.row.includes('icon') ? (
-          crown === 'badge' ? (
-            <CrownedIcon>
-              <ModuleIcon id={presence.id} name={name} className="text-muted-foreground size-3.5 shrink-0" />
-            </CrownedIcon>
-          ) : (
+          <CrownedIcon crowned={crown === 'badge'}>
             <ModuleIcon id={presence.id} name={name} className="text-muted-foreground size-3.5 shrink-0" />
-          )
+          </CrownedIcon>
         ) : null}
         {/*
          * The name and what gives way before it — version, branch mark, a folded container's state —
@@ -347,8 +340,7 @@ export function ContainerHeader({
         <span data-header-left className="flex min-w-0 flex-1 items-center overflow-hidden [gap:inherit]">
         {/* An agent reloaded this page: before the name, which gives way to it. */}
         {reloaded ? <ReloadedMark mark={reloaded} onSeen={onReloadSeen} /> : null}
-        {/* Inside the box that gives way, so the crown never pushes anything on the right out of the row. */}
-        {crown === 'button' && frameParts.primary ? <PrimaryCrown name={name} primary={frameParts.primary} /> : null}
+        {crown === 'button' ? <PrimaryCrown name={name} primary={frameParts.primary!} /> : null}
         {presence.module?.summary ? (
           <Hint label={presence.module.summary} side="bottom" align="start">
             <span data-testid="header-name" title={nameTitle} className="min-w-0 shrink cursor-default truncate text-xs font-medium">{name}</span>

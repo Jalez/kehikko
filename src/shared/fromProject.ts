@@ -137,11 +137,6 @@ export interface ElsewhereProject {
   kehikot: ElsewhereKehikko[]
 }
 
-/** Recent first, then by name: the order the dialog lists projects in. */
-export function byRecent<P extends { name: string; visited: number | null }>(projects: readonly P[]): P[] {
-  return [...projects].sort((a, b) => (b.visited ?? 0) - (a.visited ?? 0) || a.name.localeCompare(b.name))
-}
-
 /** The projects whose name or folder holds every word typed, case and accents aside. */
 export function findProjects<P extends { name: string; path: string }>(projects: readonly P[], query: string): P[] {
   const fold = (text: string) => text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()

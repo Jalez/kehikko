@@ -14,7 +14,7 @@ import { standingOf } from '@/host/coverFit.ts'
 import { frameEntriesOf, helpEntriesOf, type FrameParts } from './HeaderMenus.tsx'
 import { controlsOf, type ControlParts } from './HeaderControls.tsx'
 import { useFeedback } from './Feedback.tsx'
-import { FOLD_IN_MENU_BELOW, layoutOf, modeFor, pinsFor } from '@/host/headerOffer.ts'
+import { FOLD_IN_MENU_BELOW, layoutOf, modeFor, pinsFor, roomFor, signalFormFor } from '@/host/headerOffer.ts'
 import { foldAct } from './FoldControl.tsx'
 import { noticeOf } from '@/host/standing.ts'
 import { foldDrawn, rowsHide, type ShowRows } from '@/shared/rows.ts'
@@ -153,6 +153,8 @@ export function Container({
   const pressing = useStandingPress(standing?.action ?? null, presence.id, onStarted, can.ok ? onRestart : undefined)
   /* What the module declared, as it declared it: the host's own rows are the Container menu's. */
   const items = header
+  /* The width the rest of the header is drawn at: less the room a module's signal takes (`roomFor`). Only while its page is showing, as its items are. */
+  const room = roomFor(width, showing.kind === 'page' ? items : [])
   /* For the dot and the header's controls, which are the page's and are
      offered only while the page is what is showing. */
   const mode: ShowRows = rowsMode ?? (reveals ? 'hover' : 'always')
@@ -204,7 +206,7 @@ export function Container({
     primary,
     expand: expand && showing.kind === 'page' && !collapsed && !oneEpic ? expand : undefined,
     fold:
-      width !== null && width < FOLD_IN_MENU_BELOW
+      room !== null && room < FOLD_IN_MENU_BELOW
         ? { ...foldAct({ collapsed, tiled, makes: collapseMakes, foldedBy, rows: foldRows === 2 && footerDrawn ? 2 : 1, onCollapse, onTile }), shut: collapsed || tiled }
         : undefined,
     standing: collapsed && standing ? standingRows(standing, pressing, () => onCollapse(false)) : undefined,
@@ -220,9 +222,10 @@ export function Container({
   const page = showing.kind === 'page'
   const layout = layoutOf(
     { items: page ? items : [], frame: frameEntriesOf(frameParts), help: helpEntriesOf(frameParts), controls: page ? controlsOf(controlParts) : [] },
-    modeFor(width),
-    pinsFor(width),
+    modeFor(room),
+    pinsFor(room),
     fold,
+    signalFormFor(width),
   )
 
   return (

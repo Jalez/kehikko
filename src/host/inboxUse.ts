@@ -40,9 +40,3 @@ export function offersInboxUse(manifest: { declares: { uses?: readonly string[] 
   const uses = manifest?.declares.uses ?? []
   return uses.includes('activity:report') || uses.includes('events:emit')
 }
-
-/** What the Inbox panel says of the muted modules: never mute silently. */
-export const mutedWords = (count: number): string => `${count} ${count === 1 ? 'module' : 'modules'} muted`
-
-/** The by-line's offer on an entry. */
-export const stopWords = (name: string): string => `Stop showing ${name} here`

@@ -151,7 +151,7 @@ export function FrameRows({ parts, entries }: { parts: FrameParts; entries: read
           <span className="flex-1 first-letter:uppercase">{parts.fold.label}</span>
         </DropdownMenuItem>
       ) : null}
-      {has('primary') && parts.primary ? <PrimaryRows name={name} primary={parts.primary} /> : null}
+      <PrimaryRows name={name} primary={parts.primary} entries={entries} />
       {has('scope') && scope ? (
         <DropdownMenuItem className={ROW} title={scopeTooltip(scope)} data-frame="scope" data-scope={scope.active} disabled={!onSettings} onSelect={onSettings}>
           <ScopeIcon scope={scope.active} className="text-muted-foreground size-3.5" />
@@ -346,7 +346,7 @@ export function FrameMenu({
  * What the Container menu says about a module's tools: the word on the row, the
  * sentence behind it, and whether it is the state somebody should act on.
  * `null` for a module with no MCP door, which has no row. The sentences are
- * the ones the plug had; see `ToolsMark` in `Tools.tsx`, which the host's own
+ * the ones the plug had; see `ToolsMark.tsx`, which the host's own
  * strip still draws.
  */
 export function toolsSaying(

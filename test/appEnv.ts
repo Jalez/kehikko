@@ -21,7 +21,7 @@ export const APP_ENV_PREFIXES = ['KEHIKOT_', 'KEHIKKO_'] as const
  * every browser test on bee was skipped and the run passed with nothing tested. `test/app-env.test.ts` holds this list
  * to the names that script sets and the suite reads.
  */
-export const SUITE_SWITCHES: readonly string[] = ['KEHIKOT_BROWSER_TESTS', 'KEHIKOT_SCRATCH_PORTS', 'KEHIKOT_UI_INVARIANTS']
+export const SUITE_SWITCHES: readonly string[] = ['KEHIKOT_BROWSER_TESTS', 'KEHIKOT_BEHAVIOUR_WORLDS', 'KEHIKOT_SCRATCH_PORTS', 'KEHIKOT_UI_INVARIANTS']
 
 /**
  * Set once the suite's own process has dropped the shell's: a test that runs `bun test` again in a child (a DOM test in

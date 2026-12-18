@@ -82,7 +82,6 @@ let state: State | null = null
 let checking: Promise<State> | null = null
 let deps: Deps | null = null
 let tries = 0
-let cancel: (() => void) | null = null
 /** A try after the first passed: frames that were framed on their ports move only as `settleFrames` lets them. */
 let late = false
 /** `settleFrames` has run since the late pass. Until it has, every frame stays where it is. */
@@ -139,7 +138,7 @@ async function attempt(using: Deps): Promise<void> {
   }
   /* Said once, and again only when the reason changed: a page retrying all day writes one line a minute, not one warning. */
   if (found.why && (n === 1 || was?.why !== found.why)) tell(false, found.why, using.fetch)
-  if (retry !== null) cancel = using.later(() => void attempt(using), retry)
+  if (retry !== null) using.later(() => void attempt(using), retry)
 }
 
 /** What one try says in the page log. */
@@ -345,18 +344,4 @@ export function onAddresses<V extends { presences: Array<{ module?: { entry: str
       ? { pins: view.pins.map((pin) => (pin.presence?.module ? { ...pin, presence: { ...pin.presence, module: framedOn(pin.presence.module) } } : pin)) }
       : {}),
   }
-}
-
-/** For tests. */
-export function resetAddressCheck(): void {
-  cancel?.()
-  cancel = null
-  state = null
-  checking = null
-  deps = null
-  tries = 0
-  late = false
-  settled = false
-  stay.clear()
-  listeners.clear()
 }

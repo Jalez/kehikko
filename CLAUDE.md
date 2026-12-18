@@ -1,5 +1,15 @@
 # Kehikko host — notes for agents
 
+## Behaviour is tested by scenarios
+
+- Every test of what the app does is a scenario in `behaviour/` that names its use case
+  (`docs/use-cases.md` says how). New behaviour comes with its scenario; a fix comes with the scenario
+  that walks the case it broke.
+- `test/` holds only checks of the checkout itself: sizes, complexity, import rules, module-agnostic
+  words, doc paths, budgets. `test/test-files.json` lists them and only shrinks (`bun run check:test-files`).
+- Logic a scenario cannot reach (a parser, a pure algorithm, a security boundary) is still walked by
+  the scenario that uses it; put the case in its steps.
+
 ## The app names no module and no vendor
 
 - The whole app is module agnostic and vendor agnostic, not only the Inbox:
@@ -31,7 +41,7 @@
   notice) offers a press that gets out of it, or names the act only the person can take ("stop it
   there") and that act gets out. A button drawn in that state is one the server takes.
 - The lifecycle model (`test/lifecycle/model.ts`) walks every state a module reaches and
-  holds each to that; `test/lifecycle-model.test.ts` fails on a dead end. It presses the real code:
+  holds each to that; `bun dev/lifecycle-findings.ts` lists the dead ends. It presses the real code:
   `planHalt` (`haltPlan.ts`, the restart guard's order), the route desks, `proveListener`, and what the
   page draws from — `rowShows`/`rowPresses`, `noticeOf`, `runControl`, `restartable`. A new button
   is drawn from one of those, or added to `offered` in the model.
@@ -188,8 +198,7 @@
   Off macOS it is a no-op and "Locate…" is the way back.
 - This host never creates a project's folder: every write under a project
   makes its folders through `makeUnderRoot` (`server/base/projectRoot.ts`), and
-  `test/project-writes.test.ts` fails on any other folder-making call in
-  `server/`. A folder at a project's path holding nothing but `.kehikot/` that
+  never through any other folder-making call in `server/`. A folder at a project's path holding nothing but `.kehikot/` that
   the host cannot vouch for (`projects.folder`, the folder's device and inode;
   or, for an older row, born with its `.kehikot/`) is a GHOST an older host
   made: `projectRootExists` says missing, nothing is written into it, a
@@ -213,7 +222,7 @@
   addresses off, `server/modules/moduleProxy.ts`; on by default), `KEHIKOT_WATCH_REPEATS`
   (`1`: the scratch drive's watch on reads answered the same, `server/base/repeats.ts`), `KEHIKOT_LAUNCH_DIR`,
   `KEHIKOT_LAUNCH_REQUIRE` (`1` holds every caller to the launch secret and hands it to modules, `0` only
-  carries it; unset, this release's default — `launchRule`, docs/launch-secret.md). Process plumbing between the desktop shell and this host
+  carries it; unset, this release's default, which is `1` — `launchRule`, docs/launch-secret.md). Process plumbing between the desktop shell and this host
   (`KEHIKKO_RESTART_FILE`, `KEHIKKO_SHELL_LAUNCH` (the shell opens the page with the launch code), and the shell's own `KEHIKKO_HOST_DIR`,
   `KEHIKKO_PORT`, `KEHIKKO_API_PORT`) keeps its `KEHIKKO_` name.
 - Run `bun run check:storage` before finishing; it scans this host,
@@ -312,12 +321,9 @@
 ## Browser tests run on bee
 
 - Browsers (Playwright's Chromium, its headless shell, WebKit) start only on bee,
-  our CI machine — never on this Mac, by an agent, a test or a drive. A test
-  that launches Playwright or spawns a `dev/` drive is declared with
-  `browserTest` (`test/browser-gate.ts`): it runs when `KEHIKOT_BROWSER_TESTS=1`
-  and is skipped otherwise, so a plain `bun test` here starts no browser.
-  `test/browser-gate.test.ts` fails a test file that reaches a browser any
-  other way.
+  our CI machine — never on this Mac, by an agent, a check or a drive. The screens tier of
+  `behaviour/` and a check that spawns a `dev/` drive (`browserTest`, `test/browser-gate.ts`) run
+  when `KEHIKOT_BROWSER_TESTS=1` and are skipped otherwise, so a plain `bun test` here starts no browser.
 - Run them with `dev/bee-browser-tests.sh <ref>` from this Mac, on a branch or
   sha already pushed: it fetches that ref into a fresh run directory on bee,
   installs, runs the browser tests, streams the output and exits with their
@@ -350,7 +356,7 @@
   (`drawnIn` holds it). A press in a module's page waits for `untilPressable`
   (`dev/module-page.mjs`): Playwright does not see the host's cover over it.
 - A drive that calls `process.exit` in a `finally` catches first, or a throw reads as
-  "all good" (`test/browser-gate.test.ts`).
+  "all good".
 
 ## The shared layout and the person's view
 
@@ -373,9 +379,7 @@
   a host before 24 columns refuses it ("(cols)"), and the database marks each
   placement (`placements.cols`, `finerColumns`). Layout files are version 3
   (24 columns); `modules.json` keeps its `layouts` at version 2 so released
-  apps still read the published list, and this host doubles them on read. The
-  pre-split reader in `test/fixtures/pre-split/reader.ts` is frozen — never
-  edit it to pass a test; it confirms the refusal. Legacy personal fields in it are read into
+  apps still read the published list, and this host doubles them on read. Legacy personal fields in it are read into
   `view.json` only when there is none, and dropped on the next write. Folds
   are written unfolded (`shared`), so a fold is no diff.
 
@@ -419,7 +423,7 @@
   so someone with a project, an epic and a kehikko — whose WAIT steps are all
   done and so skipped — is walked through the bar and never offered "Create your
   first epic". A new control in the bar gets a stop (`data-tour`, a frame, and
-  its place in `test/tour-steps.test.ts`). Stops into the example container are
+  its place in the tour's steps). Stops into the example container are
   counted from the page, not from where the tour stands (`shownExplanations`).
 - Layouts are in the kehikko menu (new kehikko… opens the picker) and on the
   empty canvas, never in Help. The built-ins start with Design, Research,
@@ -706,7 +710,7 @@
 - It draws and switches only: which pages stay mounted is the frames layer's.
 - Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
   Settings › Appearance's border choice in the same rules as `.container-frame`.
-  Never a `border-t` or a colour of its own (`test/app-edge.test.ts`).
+  Never a `border-t` or a colour of its own.
 
 ## Switching kehikot is warm
 
@@ -767,7 +771,7 @@
 - What agents read says spaces, like what the person reads: door instructions
   and tool descriptions lead with `space` and call `epic`/`parts` "older name,
   still accepted"; `create_epic`/`set_parts` point to `edit_space` as preferred
-  (`test/tools-say-spaces.test.ts` holds it). Places in notes, markers and a
+  Places in notes, markers and a
   door's sentences are the protocol's `spaceWords` (`space Auth › Login`).
 - A project's spaces are one tree, to any depth. `.kehikot/host/spaces.json` is
   the truth for its SHAPE at every depth (`server/projects/spaces.ts`); the epic
@@ -954,7 +958,7 @@
   (`src/shared/layouts.ts`) keep their own explicit placements.
 - A container that appears on the open kehikko is ringed and scrolled into view
   (`showLanded` in `src/App.tsx`, `[data-landed]` in `index.css`), never focused.
-  `dev/place-in-gaps.drive.mjs` (run by `test/place-in-gaps.test.ts`, on bee) checks it.
+  `dev/place-in-gaps.drive.mjs` checks it, on bee.
 
 ## Protocol pin before a module's release
 
@@ -1173,7 +1177,7 @@
 - Revealed rows PUSH: they are in the column at height 0 and grow to a row, the
   body shrinks and the page (positioned from the body's measured rect) shrinks
   with it. Never `position: absolute` or an overlay for them (`index.css`; the
-  rules are held by `test/reveal.test.ts`). `prefers-reduced-motion`: no
+  rules are in `index.css`). `prefers-reduced-motion`: no
   transition. A folded or selected container keeps its header shown.
 - The ONE exception: a module whose manifest says `reveal: 'over'` (protocol
   2.42.0 — the terminal-like modules). Its container carries
@@ -1221,7 +1225,7 @@
   one of six motions (`COVER_MOTIONS`) picked by `motionOf` (`src/host/coverMotion.ts`) from a hash of
   the icon key and the id — never a table of ids. The CSS is `src/waiting.css`.
 - Only `transform` and `opacity` animate, no timer drives anything, and `prefers-reduced-motion` stills
-  it all (`test/cover-motion.test.ts` reads the CSS). A stopped or failed module never moves.
+  it all. A stopped or failed module never moves.
 - The line is the host's phase (`coverSentence`, `src/host/standing.ts`): "Connecting…" while the
   server answers and the page has not said `ready` (`connecting` on the cover); the module's own words win.
 - The cover gives way to the page in one cross-fade (`useCoverLeaving`, `src/canvas/useCoverLeaving.ts`):
@@ -1434,7 +1438,7 @@
 ## A web address on the canvas
 
 - `address.open` (protocol 2.16.0, capability `address:open`) hands a page to the open
-  kehikko. All of it is `src/shared/address.ts` (pure; `test/address.test.ts` is its table):
+  kehikko. All of it is `src/shared/address.ts` (pure):
   a container whose module says `reacts: ['address']` (the Browser) is a READER, and the
   address goes into `context.address` stamped with `by` (from the registration, never the
   frame) and `at`, answered `shown`. With no reader the person gets an OFFER
@@ -1728,7 +1732,7 @@
   (`server/trackers/shelf.ts`): `reading.json` (everything but the rows) and the rows in
   `rows.<repository>.<n>.json`, `BUCKETS` files per repository by row identity. Never one big
   file again, never a row's `detail` on disk, never a synchronous read or write of it but the
-  way out (`writeNow`, from `flushWrites`; `test/tracker-shelf.test.ts` guards both). It loads
+  way out (`writeNow`, from `flushWrites`). It loads
   off the loop on the first question (`Trackers.ready`; every read waits for it), and a write
   (`ShelfWriter.write`, held back by `READING_SAVE_MS`) writes only the files that changed apart
   from their times. The old single `tracker-reading.json` is read once into it and left.
@@ -1746,8 +1750,7 @@
   `updatedAt` — and an old closed item is read once. Whole reads: the first, a
   changed `reads`, once per `WHOLE_EVERY_MS`, and the person's Refresh all
   (`ReadBy 'press'`, which also reads every named ref). Never add a read on the
-  schedule that does not go through the probe; `test/tracker-incremental.test.ts`
-  counts the processes an idle canvas starts.
+  schedule that does not go through the probe.
 - A project's sources are its git remotes plus `<project>/.kehikot/host/trackers.json`.
   The ONE writer of that file is `editTrackers` in `server/trackers/edit.ts`
   (one edit per call, whole file kept, no change → no write); the page reaches it
@@ -1967,7 +1970,7 @@
   registry the sync tidies against: never removed as a gone module's.
 - Their text names no origin, so a development host and the app keep one
   install between them. A new one is a folder under `skills/` and an entry in
-  `OWN_SKILLS`; `test/own-skills.test.ts` holds what each must say.
+  `OWN_SKILLS`.
 - `/kehikko-spaces` is the ONE skill for getting spaces in shape: split, make a
   roadmap of existing sub-spaces (restructure, order, link — host tools only, no
   module needed), move/rename/nest, adopt items no space holds. It replaced
@@ -2030,7 +2033,7 @@
 - Module pages must take a real click, typing and the wheel, in WebKit (the
   app's engine) and Chromium. `dev/pages-take-input.drive.mjs` proves it with
   `page.mouse`/`page.keyboard` at coordinates and `elementFromPoint`, and
-  `test/pages-take-input.test.ts` runs it on bee (see "Browser tests run on bee").
+  `dev/pages-take-input.drive.mjs` runs it on bee (see "Browser tests run on bee").
   0.1.54–0.1.55 shipped a full-canvas wrapper over the pages that took every
   click: any layer over the pages is `pointer-events: none`, and a test that
   uses `locator.click()` or a dispatched event cannot see a layer in the way.
@@ -2052,7 +2055,7 @@
   animated: `useRects` must read where it is), and only what comes or goes fades.
   Never fade a page that is on both, and never animate the incoming grid's items.
   While pages are held they keep what they were told (`toldAt`): one context each.
-  `dev/keep-frames.drive.mjs` (`test/keep-frames.test.ts`, on bee) is the gate.
+  `dev/keep-frames.drive.mjs` (on bee) is the gate.
 - A switch still preparing after `slowMs` shows a 2 px bar along the top of the canvas (`Arranging` in
   `src/app/CanvasSurface.tsx`, `.switch-bar` in `src/skeleton.css`): no room, no pointer, still under reduced
   motion. A list being read is `SkeletonList` (`src/components/ui/skeleton.tsx`), its words for a screen reader.
@@ -2073,8 +2076,7 @@
 
 ## A module's jump into another project (protocol 2.28.0)
 
-- `view.goto { project, show }`: every rule is `src/shared/navigate.ts` (`planJump`; its table is
-  `test/navigate.test.ts`); `App.tsx` carries it out with `onProject` (the person's own switch, the
+- `view.goto { project, show }`: every rule is `src/shared/navigate.ts` (`planJump`); `App.tsx` carries it out with `onProject` (the person's own switch, the
   calm switch) and then the in-project goto (`gotoHere`) once that project's epics are read
   (`jumping`, `goElsewhere`'s rule). The answer waits for the arrival, at most `ARRIVAL_WAIT_MS`.
 - Answered only for a module whose manifest says it (`declares.navigates`). A project is found by
@@ -2088,7 +2090,7 @@
 - `context.show` goes only to the containers on the kehikko the move ended on whose manifests say
   `shows` the subject (`showReceivers`, through `contextsFor`). In memory by kehikko id, like an
   address; never stored. The host names no module.
-- `dev/cross-project-jump.drive.mjs` (`test/cross-project-jump.test.ts`, on bee) presses it in a
+- `dev/cross-project-jump.drive.mjs` (on bee) presses it in a
   stand-in's page (`STANDIN_JUMP`, `STANDIN_SHOWS`).
 
 ## The record of traffic (protocol 2.20.0)
@@ -2109,7 +2111,7 @@
   `routeReason` (`ROUTE_REASONS`, a path under a route is that route's, the
   desktop app's page files are "the page loads Kehikot"), and the innermost
   wins. Anything without one is shown as "no reason given". A new route gets an
-  entry (`test/traffic-reasons.test.ts` fails without one); work started by a
+  entry; work started by a
   timer, a socket event or another module's poke (`agentSync`, the tethers, the
   backfill, auto-update's first look) carries its own `because`. Sanitize with the protocol's `trafficTarget`/`trafficPath`,
   never by hand; never record a body, a header or a query value.
@@ -2184,7 +2186,7 @@
   `test/traffic-counts.test.ts` (on bee) fails a page load that asks an endpoint twice.
   That is a steady load. A COLD start — six modules the host starts, some slow — is
   `dev/cold-start.drive.mjs` (plain HTTP, the page's requests made as `App.tsx` makes
-  them; `test/cold-start.test.ts`) and `dev/cold-start-page.drive.mjs` (the real page,
+  them) and `dev/cold-start-page.drive.mjs` (the real page,
   on bee): besides its start wait, a manifest at most once before the page arrives
   (the first sweep) and once after (the page's first look) — and, with a real page, once
   more for the proxy's check of who answers before a frame is forwarded (`IDENTIFY_REASON`,
@@ -2282,8 +2284,7 @@
   `ModalBody` (the only thing that scrolls; `scroll={false}` when it holds a
   list and a pane that scroll on their own, marked `data-modal-scroll`) and an
   optional `ModalFooter` for actions. Never a bare `DialogContent` or a close
-  placed over the content; `test/modal-layout-dom.test.tsx` holds every window
-  to it, and a new window gets a case there.
+  placed over the content.
 
 ## Modules at stable addresses
 
@@ -2330,7 +2331,7 @@
   frozen top, counted at assembly (`assembleForAgents`: in `dev/build-sidecar.ts` for the
   app, at start in development). On a PR branch, in CI too, it is PROVISIONAL. Merged, it
   never changes: a deleted file's number stays taken. Never rename a file
-  (`test/for-agents.test.ts` refuses it) and never move main except by merging into it.
+  and never move main except by merging into it.
   A shallow clone refuses to assemble (the build stops; a development host says only the
   frozen sections), so a checkout that builds the host needs `fetch-depth: 0`.
 - People read a module's notes without that section (`withoutForAgents`
@@ -2414,7 +2415,7 @@
 - The New kehikko dialog's "From another project" and the door's `create_kehikko`
   with `from` share ONE writer: `copyKehikko` in `server/projects/fromProject.ts`. The
   rules (what is copied, what is not) are `src/shared/fromProject.ts`; change them
-  there and in `test/from-project.test.ts`, never in a caller.
+  there, never in a caller.
 - The arrangement always comes; General (connection choices), Skills and Primary
   agent are checkboxes, all on by default. Never copy a container's
   `selected`, `pinned`, `filters` or `version`, a module's state, or the
@@ -2535,7 +2536,7 @@
   (`role: 'tree'`, `agent_starts.parent`/`depth`). `ORCHESTRATOR_TOOLS`
   classifies EVERY tool: `allowed`, `pinned` (its own project only) or
   `refused` (said in words). A new tool in `names.ts` must be classified there,
-  or the typecheck and `test/parents.test.ts` fail. Never loosen a `refused`
+  or the typecheck fails. Never loosen a `refused`
   entry.
 - A parent's starts count against the person's limits under the topmost
   running parent above it (`ParentOf.top`, `underParents`), never against an
@@ -2570,13 +2571,12 @@
 - `bun run verify` answers it: the storage check, `docs/behaviour.md` up to date, use cases and test files, types, the unit tests and
   the behaviour suite — cheapest first, stopping at the first failure, replaying a step that passed on this
   exact tree. CI runs it on every pull request. Run it through the queue.
-- The behaviour suite (`behaviour/*.behaviour.ts`) is the app's specification: each scenario is
-  `given / when / then` sentences in the person's words over a real host in a fresh data folder
-  (`behaviour/harness/`), speaking only through its screen objects (the person, an agent, the Inbox, the bar).
-  A behaviour about spaces is an outline over Root, depth 1 and a deep space (`AT_EVERY_DEPTH`): one rule at
-  every depth. The screens tier (a real browser) runs on bee only: `bun run verify --screens`.
-- `docs/behaviour.md` and `behaviour/features/` are generated from the scenarios (`bun run behaviour:doc`);
-  never edit them by hand. One spec file holds one feature.
-- A new test is a scenario that names the use case it covers (`covers`, ids and writing rules in
-  `docs/use-cases.md`); a new test file fails `bun run check:test-files`. `test/test-files.json` and
-  `behaviour/uncovered.json` only shrink: take entries off, never add one.
+- The behaviour suite is the app's specification: hand-written Gherkin in `behaviour/features/*.feature`, over a
+  real host in a fresh data folder (`behaviour/harness/`), run by `behaviour/features.behaviour.ts` with the
+  protocol's `runFeatures`. A sentence runs the one definition in `behaviour/steps/` that matches it; none, several
+  or an unused definition fails. A space behaviour is an outline over `AT_EVERY_DEPTH`; a `<space>` sentence is
+  `atEach` (`steps/places.ts`). A feature's `@world:<name>` tag picks its world; `@world:screens` (a browser) runs on
+  bee and CI only: `bun run verify --screens`.
+- `docs/behaviour.md` is generated from the feature files (`bun run behaviour:doc`); never edit it by hand.
+- A new test is a scenario tagged with the use case it covers (`@UC-…`, see `docs/use-cases.md`); a new test file
+  fails `bun run check:test-files`. `test/test-files.json` and `behaviour/uncovered.json` only shrink.

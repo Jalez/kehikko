@@ -8,11 +8,9 @@ import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalHeader } from '@/components/ui/modal.tsx'
 import type { AgentAwareness } from '@/host/registry.ts'
-import { toolsSaid } from './toolsSaid.ts'
 import { notAnswering } from '@/host/reachable.ts'
 import { Hint } from './Hint.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
-import { IconButton } from './IconButton.tsx'
 
 /**
  * A module's tools: what they are, and whether any agent has been told.
@@ -43,7 +41,7 @@ import { IconButton } from './IconButton.tsx'
  * list is not visible anywhere else in this system; the only way to read it was
  * to ask an agent what tools it had.
  *
- * So the mark is now a control, and it is drawn whenever there is a door:
+ * So the mark is now a control (`ToolsMark.tsx`), and it is drawn whenever there is a door:
  *
  *   - **`untold` and `elsewhere` keep the loud mark.** An unplugged icon at full
  *     foreground weight. Something is wrong and the container says so from across the
@@ -97,47 +95,6 @@ import { IconButton } from './IconButton.tsx'
  * the-session caveat is shown to both without exception.
  */
 
-/** The control on the container header. It opens the window below. */
-export function ToolsMark({
-  agent,
-  name,
-  about = 'module',
-  onOpen,
-}: {
-  /** What the sweep read from the agent's configuration. `undefined` draws nothing. */
-  agent: AgentAwareness | undefined
-  name: string
-  /** Whose door: a module's, or the host's own. Only the wording differs. */
-  about?: 'module' | 'host'
-  onOpen(): void
-}) {
-  const said = toolsSaid(agent, name, about)
-  if (!said) return null
-  const { wrong, label, title } = said
-
-  return (
-    <IconButton
-      label={title}
-      about={label}
-      side="bottom"
-      /* `pointer-events-auto` explicitly. The container is `pointer-events-none` so
-           the module's page shows through it, and every part that has to be
-           pressed opts back in one at a time — see the essay in `Container.tsx`. A
-           control that forgot this looks perfectly normal and is dead. */
-      className={
-          wrong
-            ? 'text-foreground pointer-events-auto size-6 cursor-default'
-            : 'text-muted-foreground hover:text-foreground pointer-events-auto size-6 cursor-default'
-        }
-      /* Stops the grid reading the press as the start of a drag, which would
-           make this button unpressable. */
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={onOpen}
-    >
-      {wrong ? <Unplug className="size-3" /> : <Plug className="size-3" />}
-    </IconButton>
-  )
-}
 
 /** What the host's server said about one module's door. Mirrors `/host/tools`. */
 interface AtTheDoor {

@@ -1,6 +1,6 @@
-import { Cable, FileJson, Lock, Plus, Settings as Gear, SlidersHorizontal, X } from 'lucide-react'
+import { Cable, FileJson, Lock, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { ModeChoice, useDevelopment } from './Development.tsx'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -16,14 +16,11 @@ import {
   numberOf,
   SETTINGS_READ_MS,
   savedSaid,
-  settingsHint,
-  settingsPlaceFor,
   type SetAnswer,
   type SettingField,
   type SettingsAnswer,
   type SettingsListed,
 } from '@/shared/moduleSettings.ts'
-import { modeFor, type MenuMode } from './HeaderMenus.tsx'
 import { AgentsMayReload, AgentsMayRestart } from './Reloading.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { ConnectionsTab, type ConnectionsProps } from './Connections.tsx'
@@ -34,6 +31,7 @@ import { scopeTooltip, type ContainerScope } from '@/shared/scope.ts'
 import { ScopeControl, ScopeIcon } from './Scope.tsx'
 import { revealTarget, TARGET_ATTR } from '@/host/settingsTarget.ts'
 import { IconButton } from './IconButton.tsx'
+import { settingsFileOpener } from '@/host/settingsFileOpener.ts'
 
 /**
  * A module's settings, drawn from what it declared (`declares.settings`, protocol 2.15.0) and
@@ -80,14 +78,6 @@ export interface SettingsProject {
   name: string
 }
 
-/**
- * Show a file read-only in a module that opens files (`opens: ['file']`, protocol 2.33.0): the page sets this
- * (`App.tsx`), and answers whether it could. Without one, the file is shown in a dialog here.
- */
-let opener: ((path: string) => boolean) | null = null
-export function setSettingsFileOpener(open: ((path: string) => boolean) | null): void {
-  opener = open
-}
 
 /* ------------------------------------------------------------------ *
  * The form
@@ -186,7 +176,7 @@ export function ModuleSettingsForm({
     setFileWhy(null)
     const got = await api.file(module, project)
     if (!got.ok) return setFileWhy(got.why)
-    if (opener?.(got.path)) return onOpened?.()
+    if (settingsFileOpener()?.(got.path)) return onOpened?.()
     setShown({ file: got.file, text: got.text })
   }
 
@@ -541,46 +531,3 @@ export function ModuleSettingsDialog({
   )
 }
 
-/** How wide the header this is drawn in is, as a menu mode, kept as it is resized. */
-function useHeaderMode(anchor: RefObject<HTMLElement | null>): MenuMode {
-  const [mode, setMode] = useState<MenuMode>('words')
-  useLayoutEffect(() => {
-    const header = anchor.current?.closest<HTMLElement>('.container-grip')
-    if (!header) return
-    const measure = () => setMode(modeFor(header.offsetWidth || null))
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const watching = new ResizeObserver(measure)
-    watching.observe(header)
-    return () => watching.disconnect()
-  }, [anchor])
-  return mode
-}
-
-/**
- * The gear in a container's header, for a module that declared settings. Icon-only, with the
- * tooltip "<Module> settings". Under 220 px it is not drawn: "Settings…" is then a Container row in
- * the one "⋯" (`settingsPlaceFor`). `mode` is for tests;
- * left out, the header is measured.
- */
-export function SettingsButton({ name, onOpen, mode: asked, side }: { name: string; onOpen(): void; mode?: MenuMode; side?: 'top' | 'bottom' | 'left' | 'right' }) {
-  const anchor = useRef<HTMLSpanElement>(null)
-  const measured = useHeaderMode(anchor)
-  const place = settingsPlaceFor(asked ?? measured)
-  return (
-    <span ref={anchor} className="contents" data-settings-place={place}>
-      {place === 'button' ? (
-        <IconButton
-          label={settingsHint(name)}
-          side={side}
-          data-settings-button
-          className="text-muted-foreground hover:text-foreground pointer-events-auto size-6 shrink-0 cursor-default"
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={onOpen}
-        >
-          <Gear className="size-3" aria-hidden />
-        </IconButton>
-      ) : null}
-    </span>
-  )
-}
