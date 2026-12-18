@@ -273,8 +273,9 @@ async function switches(page) {
   await pressAt(page, page.locator(PROJECT_MENU).first())
   await pressAt(page, page.locator('[role="menuitem"]', { hasText: 'project-a' }).first())
   await page.waitForTimeout(800)
-  await pressAt(page, page.locator('button[aria-label="switch kehikko"]'))
-  await pressAt(page, page.locator('[role="menuitem"]', { hasText: 'Wide' }).first())
+  /* And the kehikko switch the other way, read like the first: every page glides back, the one that moves farthest
+     (Gamma, across the canvas) included. */
+  await one('kehikko back', page.locator('button[aria-label="switch kehikko"]'), page.locator('[role="menuitem"]', { hasText: 'Wide' }).first())
   await page.waitForTimeout(800)
   return done
 }
