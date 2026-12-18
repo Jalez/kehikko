@@ -77,8 +77,14 @@ export interface PinnedPlace {
   id: number
   /** Where picking it goes now: a part that is gone is left out. */
   target: PinTarget
-  /** "CS-DEGREE › thesis › methods · Wide". Text, never markup. */
+  /** "Shop › web › checkout · Wide". Text, never markup. */
   label: string
+  /**
+   * The same label in its pieces, for the row the space picker draws (`SpaceRow`): the names above the space
+   * (the project first), the space's own name (Root for the project), and the kehikko's name (null for none).
+   * Absent from an older host's answer: then the row says the label whole.
+   */
+  crumbs?: PinCrumbs
   /** Why it cannot be gone to (project, kehikko, epic or every part gone), or null. Greyed, and still unpinnable. */
   stale: string | null
   /** A sentence when some parts are gone and the rest are kept, or null. */
@@ -138,8 +144,15 @@ function targetAt(project: number, kehikko: string | null, ids: readonly string[
   return normalTarget({ project, kehikko, epic, scope: 'epic', parts, ...(ids.length > 2 ? { space: [...ids] } : {}) })
 }
 
-/** The label of a place, from its names: "CS-DEGREE › thesis › methods, results · Wide". */
-export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko' | 'space'>, names: PinNames): string {
+/** A pin's label in pieces: the names above its space (the project first), the space's own, and its kehikko's. */
+export interface PinCrumbs {
+  above: string[]
+  name: string
+  kehikko: string | null
+}
+
+/** The pieces of a place's label, from its names. */
+export function crumbsOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko' | 'space'>, names: PinNames): PinCrumbs {
   const crumbs = [names.project]
   /* The whole project is its root space, called Root: the project's name (a pin may be in any project), then Root. */
   const { ids, picked } = spaceOf(target)
@@ -147,8 +160,13 @@ export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'ke
     ids.forEach((id, i) => crumbs.push((i === 0 ? names.epic : i === 1 ? names.parts[id] : undefined) ?? names.spaces?.[id] ?? id))
     if (picked.length) crumbs.push(picked.map((id) => names.parts[id] ?? id).join(', '))
   } else crumbs.push(ROOT_SPACE_NAME)
-  const kehikko = target.kehikko === null ? '' : ` · ${names.kehikko ?? target.kehikko}`
-  return `${crumbs.join(SEP)}${kehikko}`
+  return { above: crumbs.slice(0, -1), name: crumbs[crumbs.length - 1]!, kehikko: target.kehikko === null ? null : (names.kehikko ?? target.kehikko) }
+}
+
+/** The label of a place, from its names: "Shop › web › checkout, results · Wide". */
+export function labelOf(target: Pick<PinTarget, 'scope' | 'epic' | 'parts' | 'kehikko' | 'space'>, names: PinNames): string {
+  const { above, name, kehikko } = crumbsOf(target, names)
+  return `${[...above, name].join(SEP)}${kehikko === null ? '' : ` · ${kehikko}`}`
 }
 
 const sorted = (parts: readonly string[]) => [...new Set(parts)].sort()
@@ -297,6 +315,7 @@ export function followPin(stored: StoredPin, facts: PinFacts): { place: PinnedPl
       target,
       /* A pin with some parts gone is still named by every part it was made with (the note says which are gone). */
       label: labelOf(note ? keep : target, names),
+      crumbs: crumbsOf(note ? keep : target, names),
       stale,
       note,
       ...(stale ? { instead: instead ? { target: instead, label: labelOf(instead, names) } : null } : {}),
@@ -360,6 +379,7 @@ export const pinnedPlaceSchema = z.object({
   id: z.number(),
   target: targetSchema,
   label: z.string(),
+  crumbs: z.object({ above: z.array(z.string()), name: z.string(), kehikko: z.string().nullable() }).optional(),
   stale: z.string().nullable(),
   note: z.string().nullable(),
   instead: z.object({ target: targetSchema, label: z.string() }).nullable().optional(),

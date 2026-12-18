@@ -29,9 +29,17 @@ export function kehikkoForEdit(project: number, subjects: Subjects, edit: Subjec
  * The name of the kehikko each space of a project uses (by space key; the root space is ''), for the space
  * picker's rows: read as the list draws. Null where no project is open.
  */
-export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas[]): ((space: string) => string | null) | null {
+export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas[]): ((space: string) => { key: string; name: string } | null) | null {
   if (project === null) return null
-  return (space) => kehikkoOfSpace(spaceKehikotNow(), project, space, canvases)?.name ?? null
+  return (space) => {
+    const found = kehikkoOfSpace(spaceKehikotNow(), project, space, canvases)
+    return found ? { key: kehikkoKeyOf(found), name: found.name } : null
+  }
+}
+
+/** A kehikko's key as a row compares it: its own, else its id. */
+export function kehikkoKeyOf(canvas: Pick<Canvas, 'id' | 'key'>): string {
+  return canvas.key ?? String(canvas.id)
 }
 
 /** The same for a place a go is made to: the key of its space's kehikko, or null. */

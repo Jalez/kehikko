@@ -47,6 +47,7 @@ import { moduleExtrasSteps } from './steps/module-extras.ts'
 import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
+import { pinnedSteps } from './steps/pinned.ts'
 import { projectsSteps } from './steps/projects.ts'
 import { protocolSteps } from './steps/protocol.ts'
 import { recoverySteps } from './steps/recovery.ts'
@@ -106,6 +107,7 @@ const STEPS = [
   headerSignalSteps,
   shownSteps,
   screensSteps,
+  pinnedSteps,
   projectsSteps,
   protocolSteps,
   recoverySteps,

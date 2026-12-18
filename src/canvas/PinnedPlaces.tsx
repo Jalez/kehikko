@@ -1,10 +1,16 @@
 import { ArrowDown, ArrowUp, Pin, PinOff } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { Button } from '@/components/ui/button.tsx'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
 import { endsGesture } from '@/host/gestures.ts'
-import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS } from '@/shared/pinnedPlaces.ts'
+import { loadVisits, useVisits } from '@/host/pickerStore.ts'
+import { spaceLives, type SpaceActivity, type SpaceLife } from '@/host/spaceRecency.ts'
+import { movedBy, movedOnto, PIN_CHORD, PINNED_SAYS, spaceOf, type PinnedPlace } from '@/shared/pinnedPlaces.ts'
+import { keyOf, type LevelRow } from '@/shared/spaces.ts'
+import type { RowKehikko } from './KehikkoMark.tsx'
+import { SpaceRow } from './SpaceRow.tsx'
 import { Hint } from './Hint.tsx'
 import { HIT_AREA } from './Menu.tsx'
 import type { PinnedView } from './usePinnedPlaces.ts'
@@ -13,6 +19,11 @@ import { IconButton } from './IconButton.tsx'
 /**
  * The pinned places, right after the breadcrumb, and the Pin button beside
  * them (`src/shared/pinnedPlaces.ts` has every rule).
+ *
+ * Each pin is drawn by the space picker's own row (`SpaceRow`, `kind: 'menu'`), so a pin shows what its space's row
+ * shows — its name, where it is, how it is (its dot and its words, for a pin in the open project), its kehikko in its
+ * own border when it is the space's own, the eye when it is where you are — and a change to that row is a change here.
+ * What only a pin has is passed in: its move up and down, its Unpin, and why it cannot be gone to.
  *
  * The menu lists each pin by its label — project › epic › parts · kehikko —
  * newest first unless the person put them in another order (drag a row onto
@@ -26,11 +37,13 @@ import { IconButton } from './IconButton.tsx'
  * On the strip it gives way first: "Pinned" and its count at 900 pixels and
  * wider, the pin alone under it. The Pin button is an icon at every width.
  */
-export function PinnedMenu({ view }: { view: PinnedView }) {
+export function PinnedMenu({ view, spaces = null }: { view: PinnedView; spaces?: PinnedSpaces | null }) {
   const [dragging, setDragging] = useState<number | null>(null)
+  const [open, setOpen] = useState(false)
   const ids = view.places.map((one) => one.id)
   const count = view.places.length
   const said = `${PINNED_SAYS.menu} — ${count}`
+  const lives = usePinLives(open ? spaces : null)
 
   /* A reorder drag ends however the hand lets go: released outside the menu or the window, the window left, Escape. */
   const held = dragging !== null
@@ -41,9 +54,10 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
 
   return (
     <DropdownMenu
-      onOpenChange={(open) => {
+      onOpenChange={(next) => {
         setDragging(null)
-        if (open) view.onOpen()
+        setOpen(next)
+        if (next) view.onOpen()
       }}
     >
       <Hint label={said} align="start">
@@ -66,109 +80,159 @@ export function PinnedMenu({ view }: { view: PinnedView }) {
           </Button>
         </DropdownMenuTrigger>
       </Hint>
-      <DropdownMenuContent align="start" className="max-h-[60vh] w-80 overflow-auto" data-testid="pinned-list">
+      <DropdownMenuContent align="start" className="max-h-[60vh] w-80 max-w-[calc(100vw-8px)] overflow-auto" data-testid="pinned-list">
         <DropdownMenuLabel>{PINNED_SAYS.menu.toLowerCase()}</DropdownMenuLabel>
         {view.places.map((pin, i) => {
-            const up = i > 0
-            const down = i < count - 1
-            const stale = pin.stale !== null
-            return (
-              <DropdownMenuItem
-                key={pin.id}
-                data-pinned={pin.id}
-                data-stale={stale || undefined}
-                aria-disabled={stale || undefined}
-                draggable
-                onDragStart={(event) => {
+          const up = i > 0
+          const down = i < count - 1
+          const stale = pin.stale !== null
+          const { ids: path } = spaceOf(pin.target)
+          const inOpen = lives !== null && pin.target.project === lives.project
+          /* What the space row says of a space, said of the pin's: its name, where it is, how it is, its kehikko. */
+          const row: LevelRow = pin.crumbs
+            ? { ids: path, name: pin.crumbs.name, children: 0, above: pin.crumbs.above }
+            : { ids: path, name: pin.label, children: 0, above: [] }
+          return (
+            <SpaceRow
+              key={pin.id}
+              kind="menu"
+              row={row}
+              current={view.here?.id === pin.id}
+              life={inOpen ? lives.of.get(keyOf(path)) : undefined}
+              now={lives?.now ?? 0}
+              kehikko={pinKehikko(pin, view)}
+              said={pin.label}
+              dim={stale}
+              tools={
+                <>
+                  <Tool label={PINNED_SAYS.upRow(pin.label)} shortcut="Alt+↑" off={!up} onPress={() => view.onOrder(movedBy(ids, pin.id, -1))}>
+                    <ArrowUp className="size-3" />
+                  </Tool>
+                  <Tool label={PINNED_SAYS.downRow(pin.label)} shortcut="Alt+↓" off={!down} onPress={() => view.onOrder(movedBy(ids, pin.id, 1))}>
+                    <ArrowDown className="size-3" />
+                  </Tool>
+                </>
+              }
+              end={
+                <IconButton
+                  look="bare"
+                  label={PINNED_SAYS.unpinRow(pin.label)}
+                  shortcut={PINNED_SAYS.unpinKey}
+                  data-testid="pinned-unpin"
+                  className={`text-muted-foreground hover:text-foreground relative ${HIT_AREA} shrink-0`}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    view.onUnpin(pin.id)
+                  }}
+                >
+                  <PinOff className="size-3" />
+                </IconButton>
+              }
+              after={pin.stale || pin.note ? <PinWhy pin={pin} onRepin={() => view.onRepin(pin.id)} /> : null}
+              onPick={(event) => {
+                /* A stale pin goes nowhere; the menu stays for its unpin. */
+                if (stale) {
+                  event?.preventDefault()
+                  return
+                }
+                view.onGo(pin)
+              }}
+              attrs={{
+                'data-pinned': pin.id,
+                'data-stale': stale || undefined,
+                'aria-disabled': stale || undefined,
+                style: dragging === pin.id ? { opacity: 0.5 } : undefined,
+                draggable: true,
+                onDragStart: (event) => {
                   setDragging(pin.id)
                   event.dataTransfer.effectAllowed = 'move'
                   event.dataTransfer.setData('text/plain', String(pin.id))
-                }}
-                onDragOver={(event) => {
+                },
+                onDragOver: (event) => {
                   if (dragging === null || dragging === pin.id) return
                   event.preventDefault()
                   event.dataTransfer.dropEffect = 'move'
-                }}
-                onDrop={(event) => {
+                },
+                onDrop: (event) => {
                   event.preventDefault()
                   if (dragging !== null && dragging !== pin.id) view.onOrder(movedOnto(ids, dragging, pin.id))
                   setDragging(null)
-                }}
-                onDragEnd={() => setDragging(null)}
-                onSelect={(event) => {
-                  /* A stale pin goes nowhere; the menu stays for its unpin. */
-                  if (stale) {
-                    event.preventDefault()
-                    return
-                  }
-
-                  view.onGo(pin)
-                }}
-                onKeyDown={(event) => {
+                },
+                onDragEnd: () => setDragging(null),
+                onKeyDown: (event) => {
                   const moving = event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
                   if (event.key !== 'Delete' && event.key !== 'Backspace' && !moving) return
                   event.preventDefault()
                   if (!moving) view.onUnpin(pin.id)
                   else if (event.key === 'ArrowUp' && up) view.onOrder(movedBy(ids, pin.id, -1))
                   else if (event.key === 'ArrowDown' && down) view.onOrder(movedBy(ids, pin.id, 1))
-                }}
-                className={`group/row items-start ${dragging === pin.id ? 'opacity-50' : ''}`}
-              >
-                <span className={`flex min-w-0 flex-1 flex-col ${stale ? 'text-muted-foreground' : ''}`}>
-                  <span className="truncate" title={pin.label} data-testid="pinned-row-label">
-                    {pin.label}
-                  </span>
-                  {pin.stale || pin.note ? (
-                    <span className="text-muted-foreground text-[11px] leading-snug whitespace-normal" data-testid="pinned-row-why">
-                      {pin.stale ?? pin.note}
-                    </span>
-                  ) : null}
-                  {pin.stale && pin.instead ? (
-                    <span
-                      role="button"
-                      tabIndex={-1}
-                      data-testid="pinned-instead"
-                      className="text-foreground mt-0.5 self-start text-[11px] underline underline-offset-2 whitespace-normal"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        view.onRepin(pin.id)
-                      }}
-                    >
-                      {PINNED_SAYS.instead(pin.instead.label)}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 pt-0.5">
-                  <span className="hidden items-center gap-1.5 group-hover/row:inline-flex group-focus/row:inline-flex">
-                    <Tool label={PINNED_SAYS.upRow(pin.label)} shortcut="Alt+↑" off={!up} onPress={() => view.onOrder(movedBy(ids, pin.id, -1))}>
-                      <ArrowUp className="size-3" />
-                    </Tool>
-                    <Tool label={PINNED_SAYS.downRow(pin.label)} shortcut="Alt+↓" off={!down} onPress={() => view.onOrder(movedBy(ids, pin.id, 1))}>
-                      <ArrowDown className="size-3" />
-                    </Tool>
-                  </span>
-                  <IconButton
-                    look="bare"
-                    label={PINNED_SAYS.unpinRow(pin.label)}
-                    shortcut={PINNED_SAYS.unpinKey}
-                    data-testid="pinned-unpin"
-                    className={`text-muted-foreground hover:text-foreground relative ${HIT_AREA} shrink-0`}
-                    onClick={(event) => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      view.onUnpin(pin.id)
-                    }}
-                  >
-                    <PinOff className="size-3" />
-                  </IconButton>
-                </span>
-              </DropdownMenuItem>
-            )
-          })}
+                },
+              }}
+            />
+          )
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** What the pinned rows read of the open project, to say of a pin in it what the space picker says of its space. */
+export interface PinnedSpaces {
+  project: number | null
+  tree: readonly SpaceNode[]
+  activity?: readonly SpaceActivity[]
+}
+
+/** How each space of the open project is (`spaceLives`, as the space picker reads it), read while the menu is open. */
+function usePinLives(spaces: PinnedSpaces | null): { project: number; of: Map<string, SpaceLife>; now: number } | null {
+  const visits = useVisits()
+  const [now, setNow] = useState(Date.now)
+  const shown = spaces !== null
+  useEffect(() => {
+    if (!shown) return
+    setNow(Date.now())
+    void loadVisits()
+  }, [shown])
+  const tree = spaces?.tree
+  const project = spaces?.project ?? null
+  const activity = spaces?.activity
+  const of = useMemo(() => (tree && project !== null ? spaceLives(tree, project, visits, activity ?? [], now) : null), [tree, project, visits, activity, now])
+  return of && project !== null ? { project, of, now } : null
+}
+
+/** A pin's kehikko as the row marks it: bordered when it is its space's own, marked again when it is on screen. */
+export function pinKehikko(pin: PinnedPlace, view: Pick<PinnedView, 'spaceKehikko' | 'kehikkoHere'>): RowKehikko | null {
+  const key = pin.target.kehikko
+  if (key === null) return null
+  const name = pin.crumbs?.kehikko ?? key
+  return { name, own: view.spaceKehikko?.(pin) === key, current: view.kehikkoHere != null && view.kehikkoHere === key }
+}
+
+/** Under a pin's row: why it cannot be gone to, or what of it is gone, and the nearest place to pin instead. */
+function PinWhy({ pin, onRepin }: { pin: PinnedPlace; onRepin(): void }) {
+  return (
+    <div className="flex flex-col pr-1 pb-1 pl-7">
+      <span className="text-muted-foreground text-[11px] leading-snug whitespace-normal" data-testid="pinned-row-why">
+        {pin.stale ?? pin.note}
+      </span>
+      {pin.stale && pin.instead ? (
+        <span
+          role="button"
+          tabIndex={-1}
+          data-testid="pinned-instead"
+          className="text-foreground mt-0.5 cursor-pointer self-start text-[11px] underline underline-offset-2 whitespace-normal"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            onRepin()
+          }}
+        >
+          {PINNED_SAYS.instead(pin.instead.label)}
+        </span>
+      ) : null}
+    </div>
   )
 }
 

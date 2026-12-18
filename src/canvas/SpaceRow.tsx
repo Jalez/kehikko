@@ -6,12 +6,14 @@ import { BUCKET_WORDS, lifeWords, type Bucket, type SpaceLife } from '@/host/spa
 import { PARENT_WORDS } from '@/shared/orchestrator.ts'
 import { keyOf, type LevelRow } from '@/shared/spaces.ts'
 import { ActivityDot } from './Activity.tsx'
-import { MenuRow } from './MenuRow.tsx'
+import { KehikkoMark, type RowKehikko } from './KehikkoMark.tsx'
+import { MenuRow, type MenuRowProps } from './MenuRow.tsx'
 import { RowCheckouts, type CheckoutRows } from './SpaceCheckouts.tsx'
 import { IconButton } from './IconButton.tsx'
 
 /**
- * One space in the space picker's list, and the ONLY way a space is drawn there: the space the list shows (its
+ * One space in the space picker's list, and the ONLY way a space is drawn there — and in the pinned places, whose rows
+ * are this same component (`kind: 'menu'`), so whatever a space row shows a pin shows too. The space the list shows (its
  * head, the root space included) and each of its children alike, in the row every menu of the bar draws
  * (`MenuRow`), with the same look as every other row. What differs is data: the head is not gone into and stands
  * above its children; an action that cannot apply to a space is absent from its `actions` (the root space has no
@@ -48,44 +50,148 @@ export interface SpaceRowActions {
 
 export interface SpaceRowProps {
   row: LevelRow
-  index: number
+  /**
+   * Where the row stands. `list` (the default): a row of the space picker's grid, the keyboard moving by
+   * `aria-activedescendant`. `menu`: an item of a Radix menu — the pinned places (`PinnedPlaces.tsx`) — that the arrow
+   * keys reach and its own press picks. Everything a row shows is the same in both.
+   */
+  kind?: 'list' | 'menu'
+  index?: number
   /** The space the list shows, above its children: it is where the list is, so it has no way in. */
-  head: boolean
-  focused: boolean
+  head?: boolean
+  focused?: boolean
   current: boolean
-  holdsCurrent: boolean
+  holdsCurrent?: boolean
   /** A child of the space the project is on: a checkbox for picking several, and whether it is ticked. */
-  sibling: boolean
-  ticked: boolean
-  under: number
+  sibling?: boolean
+  ticked?: boolean
+  under?: number
   life: SpaceLife | undefined
   now: number
   /** The time heading this row opens, if it opens one. */
-  bucket: Bucket | undefined
-  describedBy: string | undefined
-  /** The name of the kehikko in use in the space; null for none. */
-  kehikko: string | null
-  checkouts: CheckoutRows | null
+  bucket?: Bucket | undefined
+  describedBy?: string | undefined
+  /** The kehikko the row names: the space's own, bordered (`KehikkoMark.tsx`); null for none. */
+  kehikko: RowKehikko | null
+  checkouts?: CheckoutRows | null
   /** Null where nothing may be edited. */
-  actions: SpaceRowActions | null
+  actions?: SpaceRowActions | null
+  /** More of the row's own presses, after its space actions, shown the same way: a pin's move up and down. */
+  tools?: ReactNode
+  /** At the row's end, always shown: a pin's Unpin. */
+  end?: ReactNode
   /** A rename box in place of the name, while one is typed. */
-  editor: ReactNode
-  /** What stands under the row: the sentence of an armed removal, a new space's name box. Null for nothing. */
-  after: ReactNode
+  editor?: ReactNode
+  /** What stands under the row: the sentence of an armed removal, a new space's name box, why a pin cannot be gone to. Null for nothing. */
+  after?: ReactNode
   /** Whether the tour points at its + (the first row). */
-  tourAdd: boolean
-  onPick(): void
-  onInto(): void
-  onTicked(): void
-  onHover(): void
+  tourAdd?: boolean
+  /** Greyed: a pin whose place cannot be gone to. */
+  dim?: boolean
+  /** Its whole name, said on hover where the row has no room; absent: its name and how it is. */
+  said?: string
+  /** A press on it. In a menu, the item's `onSelect` event, to keep the menu open. */
+  onPick(event?: Event): void
+  /** Into the space: absent, no way in is drawn (a pin). */
+  onInto?: () => void
+  onTicked?: () => void
+  onHover?: () => void
+  /** What else the row's element carries, beside its own: a pin's id, its drag and its keys. */
+  attrs?: MenuRowProps['attrs']
 }
 
 export function SpaceRow(props: SpaceRowProps) {
-  const { row, index, head, focused, current, life, now, bucket } = props
+  const { row, kind = 'list', index = 0, head = false, focused = false, current, life, now, bucket } = props
   const key = keyOf(row.ids)
-  const said = lifeWords(life, now)
+  const said = props.said ?? lifeWords(life, now)
   /* A row stands for its whole subtree: its dot is the worst inside it too. */
   const dot = life?.markBelow ?? null
+  const under = props.under ?? 0
+  const sibling = props.sibling ?? false
+  const ticked = props.ticked ?? false
+  const inList = kind === 'list'
+  const line = (
+    <MenuRow
+      kind={kind}
+      current={current}
+      focused={focused}
+      name={row.name}
+      said={said || undefined}
+      lead={sibling ? <Checkbox checked={ticked} onCheckedChange={props.onTicked} aria-label={`pick ${row.name} beside its siblings`} data-space-check /> : null}
+      marks={
+        <>
+          {row.above.length ? (
+            <span className="text-muted-foreground max-w-[45%] min-w-0 shrink truncate text-[11px] font-normal max-[300px]:max-w-[25%]" data-space-where title={`in ${row.above.join(' › ')}`}>
+              in {row.above.join(' › ')}
+            </span>
+          ) : null}
+          <ParentsMark row={row} />
+          <KehikkoMark kehikko={props.kehikko} space={row.name} />
+        </>
+      }
+      actions={
+        props.editor || (!props.actions && !props.tools) ? null : (
+          <>
+            {props.actions ? <RowActions actions={props.actions} name={row.name} tourAdd={props.tourAdd ?? false} /> : null}
+            {props.tools}
+          </>
+        )
+      }
+      pinned={!!props.actions?.remove?.armed}
+      editor={props.editor}
+      dim={props.dim ?? false}
+      trail={
+        <>
+          {props.checkouts ? <RowCheckouts rows={props.checkouts} ids={row.ids} open={false} /> : null}
+          {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
+          {head || !props.onInto ? null : (
+            /* Into the space: its children, the same way, and its own Finish and Delete space…. Every space has one;
+               its count says how many spaces are under it, when there are any. */
+            <IconButton
+              look="bare"
+              tabIndex={-1}
+              label={`go into ${row.name}${under ? `, ${under} space${under === 1 ? '' : 's'} under it` : ''}${props.holdsCurrent ? ' (contains the current space)' : ''}`}
+              className="text-muted-foreground hover:text-foreground relative flex shrink-0 items-center tabular-nums"
+              onClick={props.onInto}
+              data-space-into
+            >
+              {/* In a very narrow window the count gives its room to the name; it is still in the arrow's name. */}
+              {under ? <span className="max-[300px]:hidden">{under}</span> : null}
+              <ChevronRight aria-hidden className="size-3" />
+              {props.holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
+            </IconButton>
+          )}
+          {props.end}
+        </>
+      }
+      onPick={(event) => props.onPick(event)}
+      attrs={{
+        ...(inList
+          ? {
+              id: `space-row-${key}`,
+              'aria-describedby': props.describedBy,
+              role: 'gridcell',
+              'aria-selected': current || (sibling && ticked),
+              'data-row': index,
+            }
+          : {}),
+        'data-space-row': key,
+        'data-space-head': head || undefined,
+        /* The current one is not a choice, so the pointer does not light it up. */
+        onMouseEnter: () => {
+          if (!current) props.onHover?.()
+        },
+        ...props.attrs,
+      }}
+    />
+  )
+  if (!inList)
+    return (
+      <>
+        {line}
+        {props.after}
+      </>
+    )
   return (
     <div role="row">
       {bucket ? (
@@ -93,71 +199,7 @@ export function SpaceRow(props: SpaceRowProps) {
           {BUCKET_WORDS[bucket]}
         </div>
       ) : null}
-      <MenuRow
-        kind="list"
-        current={current}
-        focused={focused}
-        name={row.name}
-        said={said || undefined}
-        lead={props.sibling ? <Checkbox checked={props.ticked} onCheckedChange={props.onTicked} aria-label={`pick ${row.name} beside its siblings`} data-space-check /> : null}
-        marks={
-          <>
-            {row.above.length ? (
-              <span className="text-muted-foreground max-w-[45%] min-w-0 shrink truncate text-[11px] font-normal" data-space-where title={`in ${row.above.join(' › ')}`}>
-                in {row.above.join(' › ')}
-              </span>
-            ) : null}
-            <ParentsMark row={row} />
-            <KehikkoInUse name={props.kehikko} space={row.name} />
-          </>
-        }
-        actions={
-          props.editor ? null : (
-            <>
-              {props.actions ? <RowActions actions={props.actions} name={row.name} tourAdd={props.tourAdd} /> : null}
-            </>
-          )
-        }
-        pinned={!!props.actions?.remove?.armed}
-        editor={props.editor}
-        trail={
-          <>
-            <RowCheckouts rows={props.checkouts} ids={row.ids} open={false} />
-            {dot ? <ActivityDot state={dot} what={dot === life?.mark ? row.name : `inside ${row.name}`} /> : null}
-            {head ? null : (
-              /* Into the space: its children, the same way, and its own Finish and Delete space…. Every space has one;
-                 its count says how many spaces are under it, when there are any. */
-              <IconButton
-                look="bare"
-                tabIndex={-1}
-                label={`go into ${row.name}${props.under ? `, ${props.under} space${props.under === 1 ? '' : 's'} under it` : ''}${props.holdsCurrent ? ' (contains the current space)' : ''}`}
-                className="text-muted-foreground hover:text-foreground relative flex shrink-0 items-center tabular-nums"
-                onClick={props.onInto}
-                data-space-into
-              >
-                {/* In a very narrow window the count gives its room to the name; it is still in the arrow's name. */}
-                {props.under ? <span className="max-[300px]:hidden">{props.under}</span> : null}
-                <ChevronRight aria-hidden className="size-3" />
-                {props.holdsCurrent ? <span aria-hidden data-space-holds-current className="bg-primary absolute -top-px -right-px size-1.5 rounded-full" /> : null}
-              </IconButton>
-            )}
-          </>
-        }
-        onPick={props.onPick}
-        attrs={{
-          id: `space-row-${key}`,
-          'aria-describedby': props.describedBy,
-          role: 'gridcell',
-          'aria-selected': current || (props.sibling && props.ticked),
-          'data-row': index,
-          'data-space-row': key,
-          'data-space-head': head || undefined,
-          /* The current one is not a choice, so the pointer does not light it up. */
-          onMouseEnter: () => {
-            if (!current) props.onHover()
-          },
-        }}
-      />
+      {line}
       {props.after ? <div role="gridcell">{props.after}</div> : null}
     </div>
   )
@@ -248,18 +290,5 @@ function ParentsMark({ row }: { row: LevelRow }) {
     <span data-space-parents={row.home ? 'listed' : 'home'} className="text-muted-foreground max-w-[30%] min-w-0 shrink truncate text-[11px] font-normal max-[300px]:hidden" title={said}>
       {said}
     </span>
-  )
-}
-
-/**
- * The kehikko in use in a space, beside it: muted text, never a link, and nothing when the space has none. The space's
- * name wins the room: this takes at most a fifth of it, truncates first, and is left out in a narrow window.
- */
-function KehikkoInUse({ name, space }: { name: string | null; space: string }) {
-  if (!name) return null
-  return (
-    <bdi data-space-kehikko className="text-muted-foreground max-w-[20%] min-w-0 shrink-[10] truncate text-[11px] font-normal max-[480px]:hidden" title={`The kehikko in use in ${space}: ${name}`}>
-      {name}
-    </bdi>
   )
 }
