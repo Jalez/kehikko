@@ -17,4 +17,11 @@ Feature: A module that fails recovers
     When I restart Alpha from its container's menu
     Then Alpha answers again
     And an agent can use Alpha's tools again
+
+  @UC-MOD-6
+  Scenario: Alpha registers while its first answer is still on the way
+    Given Alpha registers during a manifest request whose connection breaks
+    When I open a kehikko containing Alpha
+    Then Kehikot asks again without waiting for the retry timer
+    And Alpha answers again
 ```
