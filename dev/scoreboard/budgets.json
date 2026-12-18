@@ -556,7 +556,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39550,
+      "max": 39354,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -579,6 +579,11 @@
           "on": "2026-12-17",
           "max": 39550,
           "why": "the project argument said shorter in 29 tools, which pays for connect_app (-61)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 39354,
+          "why": "the kehikko argument’s “left out” said shorter in 26 tools (-280), which pays for #1118’s sentence on propose_clearing (+83), unseen while the fixture was stale"
         }
       ]
     },

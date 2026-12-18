@@ -15,7 +15,7 @@
  * turn does not move — the project's holdings (`/host/epics`) and the parents' view (`/host/orchestrator`) — are
  * counted. With CHECK=1 this fails when there are more than `MOST_REREADS` of them.
  *
- * Browser tests run on bee only (`dev/bee-browser-tests.sh`, `test/idle-page.test.ts`).
+ * Browser tests run on bee only (`dev/bee-browser-tests.sh`) and in CI's browser job (`dev/ci/drives.mjs`).
  *
  *     CHECK=1 node dev/idle-page.drive.mjs
  */
