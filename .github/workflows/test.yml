@@ -1,5 +1,5 @@
 # The host's tests on every pull request and on main: `bun run verify` — the
-# storage boundary, docs/behaviour.md up to date, types, the unit suite and the
+# storage boundary, the security guards (dev/security-checks.ts), docs/behaviour.md up to date, types, the unit suite and the
 # behaviour suite's quick tier (a real host per scenario, `behaviour/`). Browser
 # tests do not run here (KEHIKOT_BROWSER_TESTS is unset, so they skip, the
 # behaviour suite's screens tier too); they run on bee, see CLAUDE.md.
@@ -45,7 +45,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          ubuntu='{"os":"ubuntu-latest","part":"all","steps":"storage,behaviour.md,use-cases,test-files,typecheck,quarantine,checks,behaviour"}'
+          ubuntu='{"os":"ubuntu-latest","part":"all","steps":"storage,security,behaviour.md,use-cases,test-files,typecheck,quarantine,checks,behaviour"}'
           macos='{"os":"macos-latest","part":"checks and scenarios","steps":"checks,behaviour"}'
           both="[$ubuntu,$macos]"
           if [ "$EVENT" != pull_request ]; then

@@ -57,16 +57,16 @@ export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
   async function moduleSettingsAnswer(request: Request, url: URL): Promise<Response | null> {
     const body = ((await request.json().catch(() => null)) ?? {}) as { module?: unknown; project?: unknown; key?: unknown; value?: unknown }
     const project = typeof body.project === 'number' ? projectById(db, body.project) : null
-    if (url.pathname === '/host/module-settings/list') {
+    if (url.pathname === SETTINGS_ROUTES.settingsList.path) {
       return json({ ok: true, modules: await settingsListed() })
     }
     const module = moduleIn(body.module)
     if (!module) return json({ ok: false, why: 'Which module.' }, 400)
     if (body.project !== undefined && body.project !== null && !project) return json({ ok: false, why: 'There is no project with that id.' }, 404)
     const path = project?.path ?? null
-    if (url.pathname === '/host/module-settings') return json(await moduleSettings.read(module, path))
-    if (url.pathname === '/host/module-settings/file') return json(await moduleSettings.file(module, path))
-    if (url.pathname === '/host/module-settings/set') {
+    if (url.pathname === SETTINGS_ROUTES.settings.path) return json(await moduleSettings.read(module, path))
+    if (url.pathname === SETTINGS_ROUTES.settingsFile.path) return json(await moduleSettings.file(module, path))
+    if (url.pathname === SETTINGS_ROUTES.settingsSet.path) {
       if (typeof body.key !== 'string' || body.key.length > LIMITS.SETTING_KEY) return json({ ok: false, why: 'Which setting.' }, 400)
       const changed = await moduleSettings.set(module, path, body.key, body.value)
       /* The person's change, relayed from this page and saved by the module:
@@ -128,7 +128,7 @@ export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
     async route(request, url) {
       const answered = await table.route(request, url)
       if (answered) return answered
-      if (url.pathname.startsWith('/host/module-settings') && request.method === 'POST') return moduleSettingsAnswer(request, url)
+      if (url.pathname.startsWith(SETTINGS_ROUTES.settings.path) && request.method === 'POST') return moduleSettingsAnswer(request, url)
       return null
     },
   }
