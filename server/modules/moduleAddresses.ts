@@ -26,8 +26,8 @@ export function addressesOn(env: Record<string, string | undefined>): boolean {
 export interface AddressesSaid {
   on: boolean
   /**
-   * Whether a frame may be given its `*.kehikot.localhost` address: this host holds `::1` at its
-   * port as well as 127.0.0.1, so nothing else can answer one first.
+   * Whether a frame may be given its `*.kehikot.localhost` address. This requires both loopback
+   * listeners and a module that can work without a same-site session cookie.
    */
   frames: boolean
   /** Why not, when `on` and not `frames`. */
@@ -45,8 +45,12 @@ let lastCheck: { ok: boolean; why: string | null } | null = null
 
 export const moduleAddresses = {
   /** This host holds `::1` at its port. */
-  held(port: number): void {
-    state = { port, frames: true }
+  held(port: number, requiresSession: boolean): void {
+    // The host page is on 127.0.0.1. A *.kehikot.localhost frame is cross-site, so its
+    // SameSite=Strict cookie never reaches the terminal handshake. Keep machine routes stable.
+    state = requiresSession
+      ? { port, frames: false, why: 'Frames keep their own ports so the browser sends the session cookie.' }
+      : { port, frames: true }
   },
   /** It could not: a frame given a `*.localhost` address might reach another program on `::1`. */
   notHeld(port: number, error: string): void {

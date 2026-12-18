@@ -3,6 +3,11 @@ Feature: Who the app answers
   The app runs on my machine, where any program and any page in a browser can reach it. It answers my own page, the programs I started and the modules I installed, each only as far as it may: a program without the launch secret gets nothing, only my page changes what is mine to change, a module gets what it declared, and nothing reaches outside where it may.
 
   @UC-SEC-1
+  Scenario: A module keeps its session when I open its terminal
+    When my page asks where to open module frames
+    Then frames keep their own ports and programs keep their stable addresses
+
+  @UC-SEC-1
   Scenario: A program without the launch secret is refused
     Given the app holds every caller to its launch
     When a program without the launch secret asks the app’s door for its tools
@@ -20,6 +25,19 @@ Feature: Who the app answers
     And it cannot read my projects either
     When the same program carries the launch secret
     Then the door answers it, and so does the list of my projects
+
+  @UC-SEC-1
+  Scenario Outline: Asking whether my <kind> pass is mine needs the launch secret too
+    Given the app holds every caller to its launch
+    When a program without the launch secret asks the app whether a <kind> pass is mine
+    Then it is refused for want of the launch key
+    When the same program asks it with the launch secret
+    Then the app answers that the invented pass proves nothing
+
+    Examples:
+      | kind     |
+      | settings |
+      | press    |
 
   @UC-SEC-1
   Scenario: A module that calls without the launch secret is refused, and I am told to update it

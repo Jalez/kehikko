@@ -33,11 +33,13 @@ import { updateFeedWorld } from './harness/updateFeed.ts'
 import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
 import { barSteps } from './steps/bar.ts'
+import { footerMenuSteps } from './steps/footer-menu.ts'
 import { chainSteps } from './steps/chain.ts'
 import { clearingSteps } from './steps/clearing.ts'
 import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
 import { containersSteps } from './steps/containers.ts'
+import { crownSteps } from './steps/crown.ts'
 import { deleteSteps } from './steps/delete.ts'
 import { developmentSteps } from './steps/development.ts'
 import { familySteps } from './steps/family.ts'
@@ -116,6 +118,7 @@ const STEPS = [
   headerSignalSteps,
   shownSteps,
   screensSteps,
+  crownSteps,
   pinnedSteps,
   primarySteps,
   projectsSteps,
@@ -131,6 +134,7 @@ const STEPS = [
   fitsSteps,
   moduleExtrasSteps,
   barSteps,
+  footerMenuSteps,
   securitySteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 

@@ -258,6 +258,71 @@ export class ContainerScreen {
   }
 }
 
+/* A container on the kehikko, by its module (`Container.tsx`), and the crown its header and tile wear (`PrimaryCrown.tsx`). */
+const CONTAINER = (module: string) => `[data-module="${module}"]`
+const CROWN = '[data-primary-crown]'
+const BADGE = '[data-primary-badge]'
+const CROWN_WORDS = 'Primary agent of this kehikko'
+/* The Container menu's trigger: its own, or the one "⋯" under 220 px. */
+const FRAME_MENU = (module: string) => `${CONTAINER(module)} header :is([data-menu="frame"], [data-menu="more"])`
+
+/** The containers' crowns: which container is this kehikko's primary agent, as the person sees it. */
+export class Crowns {
+  constructor(private readonly pilot: Pilot) {}
+
+  /** Until `module`'s header wears the crown beside its name, saying what it means. */
+  async onName(module: string): Promise<void> {
+    const crown = `${CONTAINER(module)} header ${CROWN}`
+    await this.pilot.order('wait', { selector: crown, state: 'visible' })
+    const said = await this.pilot.order<string | null>('attr', { selector: crown, name: 'aria-label' })
+    if (said !== CROWN_WORDS) throw new Error(`the crown says "${said}", not "${CROWN_WORDS}"`)
+  }
+
+  /** Until `module`'s icon wears the small crown (the header's, or a tile's), saying what it means, and no crown button is drawn. */
+  async onIcon(module: string): Promise<void> {
+    const badge = `${CONTAINER(module)} ${BADGE}`
+    await this.pilot.order('wait', { selector: badge, state: 'visible' })
+    const said = (await this.pilot.order<string | null>('attr', { selector: badge, name: 'aria-label' })) ?? (await this.pilot.order<string | null>('attr', { selector: badge, name: 'title' }))
+    if (said !== CROWN_WORDS) throw new Error(`the small crown says "${said}", not "${CROWN_WORDS}"`)
+    await this.pilot.order('wait', { selector: `${CONTAINER(module)} ${CROWN}`, state: 'detached' })
+  }
+
+  /** Until `module`'s container wears no crown at all. */
+  async none(module: string): Promise<void> {
+    await this.pilot.order('wait', { selector: `${CONTAINER(module)} :is(${CROWN}, ${BADGE})`, state: 'detached' })
+  }
+
+  /** How many containers on the kehikko wear a crown, now. */
+  async worn(): Promise<number> {
+    return this.pilot.order<number>('count', { selector: `[data-module]:has(${CROWN}, ${BADGE})` })
+  }
+
+  /** "Make primary agent" in `module`'s Container menu. */
+  async makePrimary(module: string): Promise<void> {
+    await this.pilot.order('click', { selector: FRAME_MENU(module) })
+    await this.pilot.order('click', { selector: '[data-frame="primary"][data-primary="make"]' })
+  }
+
+  /** From the crown on `module`, make the agent `other` primary instead. */
+  async switchFromCrown(module: string, other: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${CONTAINER(module)} header ${CROWN}` })
+    await this.pilot.order('click', { selector: `[data-menu-content="primary"] [data-primary-agent="${other}"]` })
+  }
+
+  /** `module`'s Container menu says it is the primary agent now, as the current one; the menu closed again. */
+  async menuSaysCurrent(module: string): Promise<void> {
+    await this.pilot.order('click', { selector: FRAME_MENU(module) })
+    await this.pilot.order('until', { selector: '[data-frame="primary"][data-primary="current"]', want: 'current' })
+    await this.pilot.order('press', { selector: '[data-frame="primary"][data-primary="current"]', key: 'Escape' })
+  }
+
+  /** A picture of `module`'s container, for the visual record (`SHOTS`, kept by the browser job). */
+  async shot(module: string, name: string): Promise<void> {
+    if (!process.env.SHOTS) return
+    await this.pilot.order('shotOf', { selector: CONTAINER(module), path: join(process.env.SHOTS, `crown-${name}.png`) })
+  }
+}
+
 export class Screens implements World {
   readonly person: Person
   readonly agent: Agent
@@ -265,6 +330,7 @@ export class Screens implements World {
   readonly bar: Bar
   readonly picker: SpacePicker
   readonly pinned: Pinned
+  readonly crowns: Crowns
   /** Whatever a scenario keeps between its steps. */
   readonly kept = new Map<string, unknown>()
 
@@ -275,6 +341,7 @@ export class Screens implements World {
     this.bar = new Bar(this.pilot)
     this.picker = new SpacePicker(this.pilot)
     this.pinned = new Pinned(this.pilot)
+    this.crowns = new Crowns(this.pilot)
   }
 
   static async open(scenario: string): Promise<Screens> {

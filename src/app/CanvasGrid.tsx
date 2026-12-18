@@ -32,6 +32,9 @@ import type { subjectOf } from '@/shared/subject.ts'
 import { pinnedPresence } from '@/host/versions.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { heldSpaceOf } from '@/shared/spaces.ts'
+import type { PrimaryParts } from '@/canvas/frameParts.ts'
+import { makePrimary, usePrimaryAnswer } from '@/host/primaryStore.ts'
+import { primaryOffer, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
 import type { Live } from './live.ts'
 import type { ReloadMarks } from './frameOrder.ts'
 import type { useAgentMarks } from './useAgentMarks.ts'
@@ -156,6 +159,10 @@ export function CanvasGrid({ width, moving, gliding, laid, rowHeight, rowGap, on
   wiring: CanvasWiring
 }): ReactNode {
   const margin = useMemo<[number, number]>(() => [MARGIN[0], rowGap], [rowGap])
+  /* The open kehikko's agents and primary: the one reading the kehikko menu shows too (`host/primaryStore.ts`), read
+     again when what is placed here changes, and changed at once by a press that makes another agent primary. */
+  const placed = useMemo(() => containers.map((one) => one.i).join('\n'), [containers])
+  const primary = usePrimaryAnswer(wiring.open?.id ?? null, placed)
   return (
     <Grid
       style={{ position: 'relative' }}
@@ -221,7 +228,7 @@ export function CanvasGrid({ width, moving, gliding, laid, rowHeight, rowGap, on
         /* The grid's own child, keyed by the module it holds (one container per module on a kehikko): what it
            positions, and what a switch keeps when the module is on both kehikot. */
         <div key={placement.i}>
-          <CanvasContainer placement={placement} wiring={wiring} />
+          <CanvasContainer placement={placement} wiring={wiring} primary={primary} />
         </div>
       ))}
     </Grid>
@@ -240,6 +247,7 @@ export function CanvasGrid({ width, moving, gliding, laid, rowHeight, rowGap, on
  */
 const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
   if (was.placement !== now.placement) return false
+  if (was.primary !== now.primary) return false
   for (const key of Object.keys(now.wiring) as (keyof CanvasWiring)[]) {
     if (key === 'dialogs') continue
     if (was.wiring[key] !== now.wiring[key]) return false
@@ -250,8 +258,25 @@ const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
   return (Object.keys(b) as (keyof CanvasWiring['dialogs'])[]).every((key) => a[key] === b[key])
 })
 
+/**
+ * What an agent module's container offers about the kehikko's primary agent (`PrimaryCrown.tsx`): the crown on the
+ * primary, "Make primary agent" on the others. Undefined for a module that is not an agent on this kehikko. A press
+ * writes through the one writer of the setting (`POST /host/kehikko-settings`, the page's own); the answer moves the
+ * crown on every container at once.
+ */
+function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoSettingsAnswer | null): PrimaryParts | undefined {
+  const offer = kehikko === null ? null : primaryOffer(module, answer)
+  if (!offer || kehikko === null) return undefined
+  return {
+    ...offer,
+    onMake: (id) => {
+      makePrimary(kehikko, id ?? module).catch((error: unknown) => console.warn('[kehikot] the primary agent was not changed:', error))
+    },
+  }
+}
+
 /** One placement: its module's container, or what stands in for a module this computer does not have. */
-function CanvasContainerNow({ placement, wiring }: { placement: Placement; wiring: CanvasWiring }) {
+function CanvasContainerNow({ placement, wiring, primary }: { placement: Placement; wiring: CanvasWiring; primary: KehikkoSettingsAnswer | null }) {
   const {
     byId, registry, lastModules, pinViews, live, staleOf, drawing, loadingCovers, askedFor, restarts, setGenerations, look,
     open, openId, about, drawn, signed, arrangeMark, body, headers, footerStore, reveals, presses, pressNotes, reloadMarks, clearReloadMark,
@@ -380,6 +405,7 @@ function CanvasContainerNow({ placement, wiring }: { placement: Placement; wirin
       space={heldSpaceOf(about)?.ids.join('/') || null}
       oneEpic={!waiting && coveredForScope(about.scope, presence.module, placement.pinned, placement.scope)}
       canvas={open?.id ?? null}
+      primary={primaryPartsOf(presence.id, open?.id ?? null, primary)}
       version={placement.version ?? null}
       current={waiting ? null : (presence.module?.version ?? null)}
       /* The server has written the pin and woken this page for the

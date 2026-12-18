@@ -1,5 +1,5 @@
 import {
-  INBOX_ANSWERED_THERE,
+  type AgentSessionRef,
   INBOX_ITEMS_MAX,
   INBOX_NEXT_MS,
   LIMITS,
@@ -44,7 +44,8 @@ import {
   type LogRow,
 } from '../shared/inbox.ts'
 import { mayMute, mayMuteModule } from './inboxUse.ts'
-import { isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
+import { isPermissionPrompt } from '../shared/conversationPrompt.ts'
+import { isMovedQuestion, isHostEntry, isHostQuestion, moduleSaid } from '../shared/hostIds.ts'
 import { ADOPT_BY_SKILL } from '../shared/adoption.ts'
 import { BATCH_MODULE } from '../shared/batches.ts'
 import { clearedWords, clearingAfter } from '../shared/clearing.ts'
@@ -96,6 +97,7 @@ export interface InboxDoor {
   projectName(): string | null
   log(scope: InboxScope, offset: number, limit: number): Promise<{ rows: LogRow[]; more: boolean; total: number } | null>
   act(what: 'seen' | 'dismiss' | 'forget' | 'seen-all', keys: readonly { module: string; id: string }[] | undefined, scope: InboxScope, project?: number): void
+  say(to: AgentSessionRef, body: string, project?: number): Promise<{ ok: true } | { ok: false; why: string }>
   answer(entry: Entry, said: Said, project?: number): Promise<{ ok: true } | { ok: false; why: string }>
   /** Go to an entry's place, as pressing it did. */
   open(entry: Entry, project?: number): void
@@ -244,7 +246,7 @@ export function itemOf(
     /* Protocol 2.113.0: how fresh it is, for a page to say in words. */
     ...(entry.heard !== undefined ? { heard: whole(entry.heard) } : {}),
     ...(entry.quiet ? { quiet: true as const } : {}),
-    /* Protocol 2.120.0: `question` (with its controls) only for a question of the host's own, in its exact table; a module's is `asks`, text, answered in its conversation. */
+    /* Host actions keep their own controls. Session questions use asks. */
     ...(entry.question && isHostQuestion(entry, 'answer')
       ? {
           question: {
@@ -253,7 +255,7 @@ export function itemOf(
             answered: entry.answered?.entered === entry.entered ? clip(entry.answered.text, LIMITS.MESSAGE_BODY) : null,
           },
         }
-      : entry.question && !isHostEntry(entry)
+      : entry.question && (!isHostEntry(entry) || isMovedQuestion(entry))
         ? { asks: asksOf(entry, conversation) }
         : {}),
     mutable: mayMute(entry),
@@ -279,6 +281,10 @@ function asksOf(entry: Entry, count: number): NonNullable<InboxItem['asks']> {
   return {
     text: clip(entry.question!.text, LIMITS.ACTIVITY_QUESTION),
     count: Math.max(1, Math.floor(count)),
+    ...(entry.question!.to && !isPermissionPrompt(entry) && !answered && entry.dismissed !== entry.entered ? {
+      answerHere: true,
+      choices: entry.question!.choices.length ? fitChoices(entry.question!.choices, (one) => one).map((one) => one.label) : undefined,
+    } : {}),
     ...(answered ? { answered } : {}),
     ...(thread !== null ? { thread: threadKey(thread) } : {}),
   }
@@ -426,19 +432,14 @@ const declined = (method: string, rawWhy: string): Answer => {
   if (method === 'inbox.noticeWrite') return ok({ outcome: 'declined', id: null, why })
   if (method === 'inbox.adoption' || method === 'inbox.noticeAct' || method === 'inbox.noticeReply') return ok({ outcome: 'declined', why })
   if (method === 'inbox.adopt') return ok({ outcome: 'declined', said: '', brought: [], why })
-  return ok(method === 'inbox.answer' || method === 'inbox.open' || method === 'inbox.adoptWith' ? { outcome: 'declined', why } : { outcome: 'declined', changed: 0, why })
+  return ok(method === 'inbox.say' || method === 'inbox.answer' || method === 'inbox.open' || method === 'inbox.adoptWith' ? { outcome: 'declined', why } : { outcome: 'declined', changed: 0, why })
 }
 
 /** The entry a key names, in the open project or another. */
-/**
- * `inbox.answer`: the person's answer to one of the HOST's own questions (protocol 2.120.0); any other —
- * a module's, from a page opened before the update too — is declined with `INBOX_ANSWERED_THERE`, and
- * nothing is sent.
- */
 async function answerQuestion(door: InboxDoor, method: string, params: Record<string, unknown>, project: number | undefined): Promise<Answer> {
   const entry = find(door, String(params.module), String(params.id), project)
   if (!entry?.question) return declined(method, DOOR_SAYS.noItem)
-  if (!isHostQuestion(entry, 'answer')) return ok({ outcome: 'declined', why: INBOX_ANSWERED_THERE })
+  if (!isHostQuestion(entry, 'answer') && !entry.question.to) return declined(method, DOOR_SAYS.noItem)
   let said: Said
   if (typeof params.choice === 'string') {
     const shown = fitChoices(entry.question.choices.map((text, index) => ({ text, index })), (one) => one.text)
@@ -529,6 +530,10 @@ async function answerUnchecked(
       const keys = params.keys as { module: string; id: string }[] | undefined
       door.act(params.do as 'seen' | 'dismiss' | 'forget' | 'seen-all', keys, params.scope as InboxScope, project)
       return ok({ outcome: 'done', changed: keys?.length ?? 0, why: '' })
+    }
+    case 'inbox.say': {
+      const got = await door.say(params.to as AgentSessionRef, String(params.body), project)
+      return got.ok ? ok({ outcome: 'sent', why: '' }) : declined(method, got.why)
     }
     case 'inbox.answer':
       return answerQuestion(door, method, params, project)
