@@ -556,7 +556,7 @@
       "unit": "tokens",
       "source": "static",
       "reading": "doorTokens",
-      "max": 39633,
+      "max": 39354,
       "set": {
         "value": 39654,
         "noise": 0,
@@ -582,8 +582,8 @@
         },
         {
           "on": "2026-12-18",
-          "max": 39633,
-          "why": "#1118 told propose_clearing that the person’s one press is the decision (+83); the fixture this is read from was regenerated only after it merged (#1120), so the growth was not seen then"
+          "max": 39354,
+          "why": "the kehikko argument’s “left out” said shorter in 26 tools (-280), which pays for #1118’s sentence on propose_clearing (+83), unseen while the fixture was stale"
         }
       ]
     },
