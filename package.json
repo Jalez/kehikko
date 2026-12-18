@@ -69,6 +69,7 @@
     "protocol-2.82.0": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.204.1",
     "protocol-2.85.0": "git+ssh://git@github.com/Jalez/kehikko-protocol.git#v2.204.1",
     "tailwindcss": "^4.3.3",
+    "terser": "5",
     "typescript": "^5.9.3",
     "vite": "^7.3.6"
   },
