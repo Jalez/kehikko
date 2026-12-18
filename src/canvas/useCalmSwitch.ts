@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Framing, Rect } from '@/host/framing.ts'
-import { gliders, toldAt, type Glide, type Snapshot } from '@/host/glide.ts'
+import { gliders, timelineNow, toldAt, type Glide, type Snapshot } from '@/host/glide.ts'
 import {
   arrivalMs,
   ask,
@@ -249,7 +249,8 @@ export function useCalmSwitch({
 
   const look = looks(state, timing)
   const gliding = phase === 'arriving' && state.glide === true
-  const glide = useMemo<Glide | null>(() => (gliding ? { ms: timing.glideMs, moves: timing.glideMoves } : null), [gliding, timing])
+  /* Begun now, as `arriving` is (`since`, set as it is drawn, a moment later): its animations land by the time it is shown. */
+  const glide = useMemo<Glide | null>(() => (gliding ? { ms: timing.glideMs, moves: timing.glideMoves, startsAt: timelineNow() } : null), [gliding, timing])
   /* The containers on both kehikot move from where the still copy has them to their own places. */
   useGlideChrome(glide, incoming, outgoing)
   return {
