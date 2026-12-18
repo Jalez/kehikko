@@ -31,6 +31,7 @@ import { agentModule, onScreen, privateModule } from './harness/updates.ts'
 import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
 import { barSteps } from './steps/bar.ts'
+import { footerMenuSteps } from './steps/footer-menu.ts'
 import { chainSteps } from './steps/chain.ts'
 import { clearingSteps } from './steps/clearing.ts'
 import { commonSteps } from './steps/common.ts'
@@ -123,6 +124,7 @@ const STEPS = [
   fitsSteps,
   moduleExtrasSteps,
   barSteps,
+  footerMenuSteps,
   securitySteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
 

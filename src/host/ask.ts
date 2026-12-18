@@ -745,6 +745,10 @@ function answerInTheView(
     return succeeded(method, canvas.openSettings(moduleId, call, how?.pressed === true))
   }
 
+  /* Protocol 2.205.0's native view, a page the desktop app draws in the frame: this host draws none yet. */
+  if (method === 'view.native.open') return succeeded(method, { outcome: 'declined', why: 'This canvas draws no native view.' })
+  if (method === 'view.native.place' || method === 'view.native.close') return succeeded(method, { outcome: 'no-such-surface' })
+
   if (method === 'activity.set') {
     const { items } = parsed.data as { items: ActivityItem[] }
     if (!canvas.activity) {

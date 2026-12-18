@@ -237,6 +237,11 @@ export const ANSWERED_BY_THE_VIEW = [
      those, and the person watching is the point. See `asked` in
      `host/folds.ts`. */
   'view.fold',
+  /* A native view in a module's frame (protocol 2.205.0): a web page the desktop app draws itself. This host draws
+     none yet, so the page answers `declined` to open, and `no-such-surface` to the rest: nothing was ever opened. */
+  'view.native.open',
+  'view.native.place',
+  'view.native.close',
   /* Showing a container large over the canvas (protocol 2.58.0): the page's alone, never written,
      and it needs the person's press in the frame, which only this page sees. See `host/expand.ts`. */
   'view.expand',
