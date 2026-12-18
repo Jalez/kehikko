@@ -128,6 +128,7 @@ export function Container({
   inboxUse,
   messagesUse,
   moveSessions,
+  primary,
   expand,
   find = null,
   beneath,
@@ -202,6 +203,7 @@ export function Container({
     inbox: inboxUse,
     messages: messagesUse,
     move: moveSessions ? { onMove: () => setMoving(true) } : undefined,
+    primary,
     expand: expand && showing.kind === 'page' && !collapsed && !oneEpic ? expand : undefined,
     fold:
       room !== null && room < FOLD_IN_MENU_BELOW
@@ -369,6 +371,7 @@ export function Container({
         onRemove={onRemove}
       />
       <ContainerBody
+        crowned={primary?.crowned === true}
         presence={presence}
         showing={showing}
         name={name}

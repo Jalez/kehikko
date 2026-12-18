@@ -31,6 +31,7 @@ import { CONTROLS_TITLE, FRAME_TITLE, frameHint, type Control, type FrameEntry, 
 import { HELP_TITLE } from '@/host/helpMenu.ts'
 import { ControlRows, RemoveRow } from './HeaderControls.tsx'
 import { ReloadRow } from './Reloading.tsx'
+import { PrimaryRows } from './PrimaryCrown.tsx'
 import { RestartRow } from './RestartRow.tsx'
 import { OverflowSection, OverflowSections, contentClass, onColumnKeys, useColumns, type OverflowPart } from './OverflowColumns.tsx'
 import { focusAfter, type Closing } from '@/shared/header.ts'
@@ -95,6 +96,7 @@ export function frameEntriesOf(parts: FrameParts): FrameEntry[] {
   if (parts.standing?.length) out.push('standing')
   if (parts.expand) out.push('expand')
   if (parts.fold) out.push('fold')
+  if (parts.primary) out.push('primary')
   if (parts.scope) out.push('scope')
   if (parts.onSettings) out.push('settings')
   if (toolsSaying(parts.agent, parts.name)) out.push('tools')
@@ -149,6 +151,7 @@ export function FrameRows({ parts, entries }: { parts: FrameParts; entries: read
           <span className="flex-1 first-letter:uppercase">{parts.fold.label}</span>
         </DropdownMenuItem>
       ) : null}
+      <PrimaryRows name={name} primary={parts.primary} entries={entries} />
       {has('scope') && scope ? (
         <DropdownMenuItem className={ROW} title={scopeTooltip(scope)} data-frame="scope" data-scope={scope.active} disabled={!onSettings} onSelect={onSettings}>
           <ScopeIcon scope={scope.active} className="text-muted-foreground size-3.5" />
