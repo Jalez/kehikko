@@ -17,6 +17,7 @@
  *   4c. sidecar   — the desktop host's build keeps its names and asks `asBun` and hands over the changes for agents
  *                   before the server loads (`dev/check-sidecar.ts`).
  *   4d. update-feed — what `dev/update-feed.ts` makes opens with the host's `openFeed` (`dev/check-update-feed.ts`).
+ *   4f. host-shape — routes through `answerLogged`, no global timer replaced, zod's patch in place (`dev/check-host-shape.ts`).
  *   5. typecheck  — `tsc --noEmit`.
  *   6. checks     — `bun test`: what is left in `test/` holds the checkout to its rules and budgets (file sizes,
  *                   complexity, import boundaries and cycles, module-agnostic words, doc paths, the scoreboard's
@@ -66,6 +67,7 @@ const STEPS: Step[] = [
   { name: 'for-agents', command: ['bun', 'dev/check-for-agents.ts'] },
   { name: 'sidecar', command: ['bun', 'dev/check-sidecar.ts'] },
   { name: 'update-feed', command: ['bun', 'dev/check-update-feed.ts'] },
+  { name: 'host-shape', command: ['bun', 'dev/check-host-shape.ts'] },
   { name: 'typecheck', command: ['bun', 'x', 'tsc', '--noEmit'] },
   { name: 'quarantine', command: ['bun', 'dev/ci/flaky.ts', '--check-quarantine', ...(process.env.QUARANTINE_BASE ? [process.env.QUARANTINE_BASE] : [])] },
   { name: 'checks', command: tests(['bun', 'test']) },
