@@ -1,0 +1,128 @@
+import { Check, Crown } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu.tsx'
+import { focusIsInModule } from '@/host/headerFocus.ts'
+import { focusAfter, type Closing } from '@/shared/header.ts'
+import { PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
+import type { PrimaryParts } from './frameParts.ts'
+import { Hint } from './Hint.tsx'
+import { IconButton } from './IconButton.tsx'
+import { ROW } from './HeaderRow.tsx'
+import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
+
+/*
+ * The crown on the container of a kehikko's primary agent: the agent its starts and its shared news go to
+ * (`kehikko_settings`, per project and kehikko key, read once for the page in `host/primaryStore.ts`).
+ *
+ * Two forms, by the header's room (`layoutOf` in `host/headerOffer.ts`):
+ *
+ *  - With words (300 px and wider, open): a gold crown button between the icon and the name, inside the box the name
+ *    gives way in, so it never pushes the Container menu, fold or remove out of the row. Pressed, it lists this
+ *    kehikko's agents, the primary ticked, and any other one is made primary with one press.
+ *  - Compact (icons under 300, the "⋯" under 220, folded): the module's icon carries a small crown in its corner, with
+ *    the same words. The switch is then the Container menu's rows (`PrimaryRows`), which are there at every width.
+ *
+ * Gold is the theme's `--gold`, light and dark; the crown is never the only signal — its tooltip and name say it.
+ */
+
+/** The crown button beside the name, with the menu that switches the primary. */
+export function PrimaryCrown({ name, primary }: { name: string; primary: PrimaryParts }) {
+  const closing = useRef<Closing>('dismissed')
+  const quiet = useRef(false)
+  const [open, setOpen] = useOpen(() => {}, closing)
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          label={PRIMARY_CROWN}
+          about={primary.others.length ? 'Press to make another agent here primary.' : undefined}
+          side="bottom"
+          align="start"
+          quiet={quiet}
+          data-primary-crown=""
+          {...modal}
+          className={`text-gold hover:text-gold data-[state=open]:bg-accent pointer-events-auto relative size-5 shrink-0 cursor-default ${KEYBOARD_RING}`}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <Crown className="size-3.5" fill="currentColor" aria-hidden />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-w-64 min-w-48"
+        data-menu-content="primary"
+        onCloseAutoFocus={(event) => {
+          const to = focusAfter(closing.current, focusIsInModule(document.activeElement))
+          closing.current = 'dismissed'
+          if (to === 'trigger') returning(quiet)
+          else event.preventDefault()
+        }}
+      >
+        <DropdownMenuLabel className="py-1 text-[11px] font-normal">{PRIMARY_CROWN}</DropdownMenuLabel>
+        <DropdownMenuItem className={ROW} disabled data-primary-agent="current" title={`${name} is ${PRIMARY_CROWN.toLowerCase()}`}>
+          <Check className="size-3.5" aria-hidden />
+          <span className="flex-1 truncate">{name}</span>
+          <span className="text-muted-foreground text-[10px]">current</span>
+        </DropdownMenuItem>
+        {primary.others.length ? <DropdownMenuSeparator /> : null}
+        {primary.others.map((other) => (
+          <DropdownMenuItem key={other.id} className={ROW} data-primary-agent={other.id} title={makePrimarySaid(other.name)} onSelect={() => primary.onMake(other.id)}>
+            <span className="size-3.5" aria-hidden />
+            <span className="flex-1 truncate">{other.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The module's icon with a small crown in its corner, for the compact header (`ContainerHeader.tsx`). */
+export function CrownedIcon({ children }: { children: ReactNode }) {
+  return (
+    <Hint label={PRIMARY_CROWN} side="bottom" align="start">
+      <span role="img" aria-label={PRIMARY_CROWN} data-primary-badge="" className="relative inline-flex shrink-0 cursor-default">
+        {children}
+        <Crown className="text-gold stroke-card absolute -top-1.5 -right-1.5 size-2.5" fill="currentColor" strokeWidth={1.5} aria-hidden />
+      </span>
+    </Hint>
+  )
+}
+
+/**
+ * The Container menu's rows about the primary agent, at every width and folded: on any other agent "Make primary
+ * agent", one press; on the primary itself the row says it is the current one, and each other agent here can be made
+ * primary from it.
+ */
+export function PrimaryRows({ name, primary }: { name: string; primary: PrimaryParts }) {
+  if (!primary.crowned) {
+    return (
+      <DropdownMenuItem className={ROW} data-frame="primary" data-primary="make" title={makePrimarySaid(name)} onSelect={() => primary.onMake()}>
+        <Crown className="text-muted-foreground size-3.5" aria-hidden />
+        <span className="flex-1">Make primary agent</span>
+      </DropdownMenuItem>
+    )
+  }
+  return (
+    <>
+      <DropdownMenuItem className={ROW} disabled data-frame="primary" data-primary="current" title={`${name} is ${PRIMARY_CROWN.toLowerCase()}`}>
+        <Crown className="text-gold size-3.5" fill="currentColor" aria-hidden />
+        <span className="flex-1">Primary agent</span>
+        <span className="text-muted-foreground text-[10px]">current</span>
+      </DropdownMenuItem>
+      {primary.others.map((other) => (
+        <DropdownMenuItem key={other.id} className={ROW} data-primary-switch={other.id} title={makePrimarySaid(other.name)} onSelect={() => primary.onMake(other.id)}>
+          <span className="size-3.5" aria-hidden />
+          <span className="flex-1 truncate">{switchPrimarySaid(other.name)}</span>
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}

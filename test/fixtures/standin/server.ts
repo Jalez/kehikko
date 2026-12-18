@@ -54,6 +54,9 @@ const starts = process.env.STANDIN_STARTS ? (JSON.parse(process.env.STANDIN_STAR
 /* `STANDIN_COVER=1`: this one's page reads its own server through the protocol's `ask` every second and says what the
    protocol says of its server's standing, the cover's own sentence when it is down (`dev/server-blip.drive.mjs`). */
 const cover = process.env.STANDIN_COVER === '1'
+/* `STANDIN_AGENT=1`: this one says it runs agent sessions (`declares.agentSessions`), so the host counts it among a
+   kehikko's agents and it can be the kehikko's primary agent (`behaviour/crown.behaviour.ts`). */
+const agentSessions = process.env.STANDIN_AGENT === '1'
 /* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
@@ -88,6 +91,7 @@ const manifest = manifestSchema.parse({
     uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
+    ...(agentSessions ? { agentSessions: { loadsSkills: false } } : {}),
     ...(jump ? { navigates: ['project', 'show'] } : {}),
   },
   health: '/healthz',

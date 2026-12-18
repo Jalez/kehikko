@@ -74,6 +74,20 @@ test('every text colour of the theme meets AA on every surface it is drawn on, l
   expect(short).toEqual([])
 })
 
+/* A mark, not text (the crown on a primary agent): WCAG's 3:1 for a graphic that says something, on every surface it sits on. */
+test('the gold of the crown stands out from every surface it is drawn on, light and dark', () => {
+  const light = tokens(CSS, ':root')
+  const dark = new Map([...light, ...tokens(CSS, '.dark')])
+  const short: string[] = []
+  for (const [theme, set] of [['light', light], ['dark', dark]] as const) {
+    for (const surface of SURFACES) {
+      const ratio = contrast(set.get('gold')!, set.get(surface)!)
+      if (ratio < 3) short.push(`${theme}: --gold on --${surface} is ${ratio.toFixed(2)}:1`)
+    }
+  }
+  expect(short).toEqual([])
+})
+
 test('the measure is WCAG’s', () => {
   expect(contrast('oklch(1 0 0)', 'oklch(0 0 0)')).toBeCloseTo(21, 1)
   expect(contrast('oklch(0.5 0 0)', 'oklch(1 0 0)')).toBeCloseTo(6, 1)

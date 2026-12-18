@@ -47,6 +47,36 @@ const ops = {
     if (!ok) throw new Error(`"${selector}" never said "${want}" (it says "${had.trim()}")`)
     return had.trim()
   },
+  /* How many elements match, now. */
+  count: async ({ selector }) => page.locator(selector).count(),
+  /* Until exactly `want` elements match; answers how many did last. */
+  countUntil: async ({ selector, want }) => {
+    const ok = await page
+      .waitForFunction(([selector, want]) => document.querySelectorAll(selector).length === want, [selector, want], { timeout: CEILING })
+      .then(() => true, () => false)
+    const had = await page.locator(selector).count()
+    if (!ok) throw new Error(`"${selector}" matched ${had}, never ${want}`)
+    return had
+  },
+  /* Until at least one element matches. */
+  present: async ({ selector }) => {
+    await page.waitForSelector(selector, { state: 'attached', timeout: CEILING })
+  },
+  attr: async (said) => locate(said).getAttribute(said.name, { timeout: CEILING }),
+  key: async ({ key }) => {
+    await page.keyboard.press(key)
+  },
+  hover: async (said) => {
+    await locate(said).hover({ timeout: CEILING })
+  },
+  /* The page in the system's light or dark, as a person's computer says it. */
+  scheme: async ({ scheme }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+  },
+  /* One element, as it is drawn. */
+  shotOf: async (said) => {
+    await locate(said).screenshot({ path: said.path, timeout: CEILING })
+  },
   settled: async () => {
     await page
       .waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 50 })

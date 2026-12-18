@@ -106,12 +106,76 @@ export class SpacePicker {
   }
 }
 
+/* A container on the kehikko, by its module (`Container.tsx`), and the crown its header and tile wear (`PrimaryCrown.tsx`). */
+const CONTAINER = (module: string) => `[data-module="${module}"]`
+const CROWN = '[data-primary-crown]'
+const BADGE = '[data-primary-badge]'
+const CROWN_WORDS = 'Primary agent of this kehikko'
+
+/** The containers' crowns: which container is this kehikko's primary agent, as the person sees it. */
+export class Crowns {
+  constructor(private readonly pilot: Pilot) {}
+
+  /** Until `module`'s header wears the crown beside its name, saying what it means; answers its words. */
+  async onName(module: string): Promise<string> {
+    await this.pilot.order('countUntil', { selector: `${CONTAINER(module)} header ${CROWN}`, want: 1 })
+    const said = await this.pilot.order<string>('attr', { selector: `${CONTAINER(module)} header ${CROWN}`, name: 'aria-label' })
+    if (said !== CROWN_WORDS) throw new Error(`the crown says "${said}", not "${CROWN_WORDS}"`)
+    return said
+  }
+
+  /** Until `module`'s icon wears the small crown (the header's, or the tile's), saying what it means, and no crown button is drawn. */
+  async onIcon(module: string): Promise<void> {
+    await this.pilot.order('present', { selector: `${CONTAINER(module)} ${BADGE}` })
+    const said = (await this.pilot.order<string | null>('attr', { selector: `${CONTAINER(module)} ${BADGE}`, name: 'aria-label' }))
+      ?? (await this.pilot.order<string | null>('attr', { selector: `${CONTAINER(module)} ${BADGE}`, name: 'title' }))
+    if (said !== CROWN_WORDS) throw new Error(`the badge says "${said}", not "${CROWN_WORDS}"`)
+    await this.pilot.order('countUntil', { selector: `${CONTAINER(module)} ${CROWN}`, want: 0 })
+  }
+
+  /** Until `module`'s container wears no crown at all. */
+  async none(module: string): Promise<void> {
+    await this.pilot.order('countUntil', { selector: `${CONTAINER(module)} :is(${CROWN}, ${BADGE})`, want: 0 })
+  }
+
+  /** Until exactly one container on the kehikko wears a crown. */
+  async onlyOne(): Promise<void> {
+    await this.pilot.order('countUntil', { selector: `[data-module]:has(${CROWN}, ${BADGE})`, want: 1 })
+  }
+
+  /** "Make primary agent" in `module`'s Container menu (or its "⋯"). */
+  async makePrimary(module: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${CONTAINER(module)} header :is([data-menu="frame"], [data-menu="more"])` })
+    await this.pilot.order('click', { selector: '[data-frame="primary"][data-primary="make"]' })
+  }
+
+  /** From the crown on `module`, make the agent `other` primary instead. */
+  async switchFromCrown(module: string, other: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${CONTAINER(module)} header ${CROWN}` })
+    await this.pilot.order('click', { selector: `[data-menu-content="primary"] [data-primary-agent="${other}"]` })
+  }
+
+  /** `module`'s Container menu says it is the primary agent now, as the current one. */
+  async menuSaysCurrent(module: string): Promise<void> {
+    await this.pilot.order('click', { selector: `${CONTAINER(module)} header :is([data-menu="frame"], [data-menu="more"])` })
+    await this.pilot.order('until', { selector: '[data-frame="primary"][data-primary="current"]', want: 'current' })
+    await this.pilot.order('key', { key: 'Escape' })
+  }
+
+  /** A picture of `module`'s container, for the visual record (`SHOTS`). */
+  async shot(module: string, name: string): Promise<void> {
+    if (!process.env.SHOTS) return
+    await this.pilot.order('shotOf', { selector: CONTAINER(module), path: join(process.env.SHOTS, `crown-${name}.png`) })
+  }
+}
+
 export class Screens implements World {
   readonly person: Person
   readonly agent: Agent
   readonly pilot: Pilot
   readonly bar: Bar
   readonly picker: SpacePicker
+  readonly crowns: Crowns
 
   private constructor(readonly host: Host) {
     this.person = new Person(host)
@@ -119,6 +183,7 @@ export class Screens implements World {
     this.pilot = new Pilot()
     this.bar = new Bar(this.pilot)
     this.picker = new SpacePicker(this.pilot)
+    this.crowns = new Crowns(this.pilot)
   }
 
   static async open(scenario: string): Promise<Screens> {
