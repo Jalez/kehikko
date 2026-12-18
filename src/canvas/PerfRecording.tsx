@@ -39,6 +39,7 @@ export function PerfRecording() {
   /* While a window runs: the page's clock for the countdown, and one wait at a time for the result. */
   useEffect(() => {
     if (!busy) return
+    // kehikot-polling: allow the countdown’s clock while a recording runs: the page’s own time, no request
     const tick = setInterval(() => setNow(Date.now()), 1000)
     const abort = new AbortController()
     void (async () => {

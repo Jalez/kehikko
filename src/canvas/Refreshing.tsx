@@ -182,6 +182,7 @@ export function RefreshChoices({
 function Ago({ at }: { at: string | null }) {
   const [, retick] = useState(0)
   useEffect(() => {
+    // kehikot-polling: allow moves the "ago" text on: the page’s own clock, no request
     const timer = setInterval(() => retick((n) => n + 1), RETICK_MS)
     return () => clearInterval(timer)
   }, [])

@@ -45,5 +45,6 @@ date. Each feature has a page of its own:
 - [Spaces at every depth](behaviour/spaces.md) — on every pull request
 - [I start and stop a space running its sub-spaces from its header](behaviour/subspaces.md) — on every pull request
 - [My issues stay current without using up my GitHub limit](behaviour/tracker.md) — on every pull request
+- [Reading module updates from Kehikot's signed feed](behaviour/update-feed.md) — on every pull request
 - [An agent shows me a web page on the kehikko](behaviour/web.md) — in a real browser
 - [A space's own worktree](behaviour/worktrees.md) — on every pull request

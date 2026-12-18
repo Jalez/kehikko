@@ -36,7 +36,8 @@ import { bounded } from './officialSource.ts'
  * list already names — it is looked up by the list entry's `repo` — so it can never add a module,
  * change where one is installed from, or reach a module somebody made themselves.
  *
- * With no public key baked in (until the person makes the keypair), it is off: nothing is asked.
+ * Until the person makes the keypair (`dev/make-update-key.sh` in Jalez/kehikko-desktop), the key is
+ * `UPDATE_FEED_KEY_PLACEHOLDER` and the feed is off: nothing is asked, and the host says why once.
  *
  * ## When it asks
  *
@@ -50,10 +51,30 @@ import { bounded } from './officialSource.ts'
 export const PUBLISHED_FEED = `https://${HOST_REPO.split('/')[0]!.toLowerCase()}.github.io/${HOST_REPO.split('/')[1]}/updates.json`
 
 /**
- * The minisign public key the feed must be signed with: the second line of `minisign.pub`
- * (`RWQ…`). Empty until the person makes the keypair; while empty the feed is off.
+ * What `UPDATE_FEED_PUBLIC_KEY` holds until the person has made the keypair. Not a key: while it is
+ * there no feed is trusted, the host asks for none and says so, and the workflow publishes none.
  */
-export const UPDATE_FEED_PUBLIC_KEY = ''
+export const UPDATE_FEED_KEY_PLACEHOLDER = 'PLACEHOLDER-run-make-update-key.sh-in-kehikko-desktop-and-paste-the-public-key-here'
+
+/**
+ * The minisign public key the feed must be signed with: the second line of `minisign.pub`
+ * (`RWQ…`), as `bash dev/make-update-key.sh` in Jalez/kehikko-desktop prints it. The placeholder
+ * until then; while it is the placeholder the feed is off (`trustedKey`).
+ */
+export const UPDATE_FEED_PUBLIC_KEY: string = UPDATE_FEED_KEY_PLACEHOLDER
+
+/** The key a feed must be signed with, or why there is none: the placeholder, nothing, or a line that is not a key. */
+export function trustedKey(line: string): { key: PublicKey } | { why: string } {
+  if (!line.trim()) return { why: 'no public key is baked into this host (UPDATE_FEED_PUBLIC_KEY is empty)' }
+  if (line.trim() === UPDATE_FEED_KEY_PLACEHOLDER) {
+    return { why: 'UPDATE_FEED_PUBLIC_KEY is still the placeholder: the feed\'s keypair has not been made (dev/make-update-key.sh in Jalez/kehikko-desktop)' }
+  }
+  try {
+    return { key: readPublicKey(line) }
+  } catch {
+    return { why: 'UPDATE_FEED_PUBLIC_KEY is not a minisign public key' }
+  }
+}
 
 export const FEED_FORMAT = 1
 export const MAX_BYTES = 512 * 1024
@@ -131,16 +152,31 @@ export function readPayload(text: string): Feed {
   return { generated: raw.generated, modules }
 }
 
-/** The served file: its payload when `key` signed it, null for anything else. */
-export function openFeed(text: string, key: PublicKey): Feed | null {
+/**
+ * The served file: its payload when `key` signed it, and otherwise why it is refused — unsigned, signed by
+ * anyone else (or edited after it was signed), or not a feed at all. Never a payload that did not verify.
+ */
+export function checkFeed(text: string, key: PublicKey): { feed: Feed } | { refused: string } {
+  let envelope: { signed?: unknown; minisig?: unknown }
   try {
-    const envelope = JSON.parse(text) as { signed?: unknown; minisig?: unknown }
-    if (typeof envelope.signed !== 'string' || typeof envelope.minisig !== 'string') return null
-    if (!verifyMinisign(Buffer.from(envelope.signed, 'utf8'), envelope.minisig, key)) return null
-    return readPayload(envelope.signed)
+    envelope = JSON.parse(text) as typeof envelope
   } catch {
-    return null
+    return { refused: 'it is not JSON' }
   }
+  if (!envelope || typeof envelope.signed !== 'string') return { refused: 'it holds no signed payload' }
+  if (typeof envelope.minisig !== 'string' || !envelope.minisig.trim()) return { refused: 'it is not signed' }
+  if (!verifyMinisign(Buffer.from(envelope.signed, 'utf8'), envelope.minisig, key)) return { refused: 'its signature is not by the key this host trusts' }
+  try {
+    return { feed: readPayload(envelope.signed) }
+  } catch (error) {
+    return { refused: `it does not read: ${(error as Error).message}` }
+  }
+}
+
+/** The served file: its payload when `key` signed it, null for anything else (`checkFeed` says why). */
+export function openFeed(text: string, key: PublicKey): Feed | null {
+  const checked = checkFeed(text, key)
+  return 'feed' in checked ? checked.feed : null
 }
 
 /**
@@ -159,7 +195,7 @@ export function withFeedLines(release: ModuleRelease, feed: { releasesOf(repo: s
 export interface FeedDeps {
   /** Null turns the feed off. */
   url: string | null
-  /** The public key's line; empty turns the feed off. Default `UPDATE_FEED_PUBLIC_KEY`. */
+  /** The public key's line; empty, the placeholder or not a key turns the feed off. Default `UPDATE_FEED_PUBLIC_KEY`. */
   publicKey?: string
   /** Where the last good feed is kept. See `updateFeedFile`. */
   cache: string
@@ -173,12 +209,10 @@ export function updateFeed(deps: FeedDeps) {
   const now = deps.now ?? Date.now
   const timeoutMs = deps.timeoutMs ?? FETCH_TIMEOUT_MS
   const ask: NonNullable<FeedDeps['fetch']> = (url, init) => because('the update feed', () => (deps.fetch ?? fetch)(url, init))
-  let key: PublicKey | null = null
-  try {
-    key = readPublicKey(deps.publicKey ?? UPDATE_FEED_PUBLIC_KEY)
-  } catch {
-    key = null
-  }
+  const baked = trustedKey(deps.publicKey ?? UPDATE_FEED_PUBLIC_KEY)
+  const key: PublicKey | null = 'key' in baked ? baked.key : null
+  /* Asked for nowhere, said once: a feed somebody points this host at is refused before it is fetched. */
+  if (deps.url && 'why' in baked) deps.log?.(`the update feed is off: ${baked.why}`)
   const url = key ? deps.url : null
   let feed: Feed | null = null
   let etag: string | null = null
@@ -226,8 +260,9 @@ export function updateFeed(deps: FeedDeps) {
       } else {
         if (!response.ok) throw new Error(`answered ${response.status}`)
         const body = await bounded(response, MAX_BYTES)
-        const opened = openFeed(body, trusted)
-        if (!opened) throw new Error('it is not signed by the key this host trusts, or does not read')
+        const checked = checkFeed(body, trusted)
+        if ('refused' in checked) throw new Error(checked.refused)
+        const opened = checked.feed
         if (feed && Date.parse(opened.generated) < Date.parse(feed.generated)) throw new Error(`it is older (${opened.generated}) than the one held (${feed.generated})`)
         const tag = response.headers.get('etag')
         feed = opened
