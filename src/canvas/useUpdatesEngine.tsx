@@ -206,6 +206,7 @@ export function useUpdatesEngine({
 
   /* The tooltip's "4 minutes ago" has to move while nobody is touching it. */
   useEffect(() => {
+    // kehikot-polling: allow moves the tooltip’s "4 minutes ago" on: the page’s own clock, no request
     const tick = setInterval(() => dispatch({ type: 'ticked', now: new Date() }), 30_000)
     return () => clearInterval(tick)
   }, [])
@@ -255,6 +256,7 @@ export function useUpdatesEngine({
   last.current = lastAt
   useEffect(() => {
     const first = setTimeout(() => void run(false), FIRST_CHECK_AFTER_MS)
+    // kehikot-polling: allow the quiet update check, every half hour; nothing pushes a release
     const every = setInterval(() => void run(false), BACKGROUND_EVERY_MS)
     const onFocus = () => {
       if (Date.now() - last.current > ON_FOCUS_AFTER_MS) void run(false)
@@ -418,6 +420,7 @@ export function useUpdatesEngine({
   const elsewhere = phase.kind !== 'updating' && check !== null && Object.keys(check.progress).length > 0
   useEffect(() => {
     if (!elsewhere) return
+    // kehikot-polling: allow reads an update another page started until it is done, then stops
     const again = setInterval(() => void reread(), PROGRESS_EVERY_MS)
     return () => clearInterval(again)
   }, [elsewhere, reread])

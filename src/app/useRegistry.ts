@@ -160,6 +160,7 @@ export function useRegistry({ registry, setRegistry, trouble, setTrouble, setLoo
         if (line) decide('addresses', line)
         if (result.moved.length) void look()
       }
+      // kehikot-polling: allow frames waiting to move to their stable address are settled again, only while some wait
       if (framesWaiting()) timer = setTimeout(settle, SETTLE_MS)
     }
     const stop = onAddressesChange(settle)
@@ -260,6 +261,7 @@ export function useRegistry({ registry, setRegistry, trouble, setTrouble, setLoo
          would otherwise run forever on a canvas left open on a dead host. */
       if (document.visibilityState === 'visible') void look()
       waiting = Math.min(waiting * 2, LONGEST_RETRY_MS)
+      // kehikot-polling: allow reads the registry again after a wait that doubles, only while the page is visible and it failed
       timer = window.setTimeout(again, waiting)
     }
 

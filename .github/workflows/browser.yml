@@ -99,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space-switch, starts, keep-frames, switches, header-fit]
+        group: [space-switch, starts, keep-frames, switches, switch-frames, header-fit]
     steps:
       - uses: actions/checkout@v4
         with:

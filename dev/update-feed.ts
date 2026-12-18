@@ -1,6 +1,11 @@
 /**
  * Makes the update feed (`server/modules/updateFeed.ts`), for `.github/workflows/update-feed.yml`.
  *
+ *   bun dev/update-feed.ts ready
+ *     Says `ready=true` on `$GITHUB_OUTPUT` when `UPDATE_FEED_PUBLIC_KEY` is a key (`trustedKey`), and
+ *     otherwise `ready=false` with a notice saying why: until the person pastes the public key
+ *     `dev/make-update-key.sh` (Jalez/kehikko-desktop) printed, nothing is built, signed or published.
+ *
  *   bun dev/update-feed.ts build <payload.json>
  *     Reads every official module's releases (GitHub's API, `GITHUB_TOKEN`), each one's protocol
  *     pin (its `package.json` at the tag, from raw.githubusercontent — kept from the feed already
@@ -21,8 +26,8 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { OFFICIAL } from '../server/modules/official.ts'
 import { protocolPin } from '../server/modules/moduleReleases.ts'
-import { readPublicKey, verifyMinisign } from '../server/modules/minisign.ts'
-import { FEED_FORMAT, MAX_LINE, MAX_LINES, MAX_RELEASES, openFeed, PUBLISHED_FEED, UPDATE_FEED_PUBLIC_KEY, type Feed, type FeedRelease } from '../server/modules/updateFeed.ts'
+import { verifyMinisign } from '../server/modules/minisign.ts'
+import { FEED_FORMAT, MAX_LINE, MAX_LINES, MAX_RELEASES, openFeed, PUBLISHED_FEED, trustedKey, UPDATE_FEED_PUBLIC_KEY, type Feed, type FeedRelease } from '../server/modules/updateFeed.ts'
 import { noteSummaries } from '../src/host/updateSummaries.ts'
 import { isRelease, releasesNewestFirst } from '../src/shared/moduleReleases.ts'
 
@@ -72,10 +77,11 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<R
 
 /** The feed already published, when it verifies; null otherwise (first run, no key yet, or anything wrong with it). */
 async function published(): Promise<Feed | null> {
-  if (!UPDATE_FEED_PUBLIC_KEY) return null
+  const baked = trustedKey(UPDATE_FEED_PUBLIC_KEY)
+  if (!('key' in baked)) return null
   try {
     const response = await get(PUBLISHED_FEED)
-    return response.ok ? openFeed(await response.text(), readPublicKey(UPDATE_FEED_PUBLIC_KEY)) : null
+    return response.ok ? openFeed(await response.text(), baked.key) : null
   } catch {
     return null
   }
@@ -129,20 +135,29 @@ export function envelopeText(signed: string, minisig: string): string {
 function envelope(payloadFile: string, signatureFile: string, out: string): void {
   const signed = readFileSync(payloadFile, 'utf8')
   const minisig = readFileSync(signatureFile, 'utf8')
-  if (!UPDATE_FEED_PUBLIC_KEY) throw new Error('UPDATE_FEED_PUBLIC_KEY in server/modules/updateFeed.ts is empty: hosts would ignore this feed. Put the public key there first.')
-  if (!verifyMinisign(Buffer.from(signed, 'utf8'), minisig, readPublicKey(UPDATE_FEED_PUBLIC_KEY))) {
+  const baked = trustedKey(UPDATE_FEED_PUBLIC_KEY)
+  if ('why' in baked) throw new Error(`${baked.why}: hosts would ignore this feed. Put the public key in server/modules/updateFeed.ts first.`)
+  if (!verifyMinisign(Buffer.from(signed, 'utf8'), minisig, baked.key)) {
     throw new Error('the signature does not verify with UPDATE_FEED_PUBLIC_KEY: the secret key and the baked-in public key are not a pair')
   }
   writeFileSync(out, envelopeText(signed, minisig))
   console.log(`${out} written and verified`)
 }
 
+/** Whether the host has a key to check a feed with; a notice saying why not when it does not. */
+function ready(): void {
+  const baked = trustedKey(UPDATE_FEED_PUBLIC_KEY)
+  if ('why' in baked) console.log(`::notice::No update feed is built: ${baked.why}.`)
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `ready=${'key' in baked}\n`)
+}
+
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2)
-  if (command === 'build' && args[0]) await build(args[0])
+  if (command === 'ready') ready()
+  else if (command === 'build' && args[0]) await build(args[0])
   else if (command === 'envelope' && args.length === 3) envelope(args[0]!, args[1]!, args[2]!)
   else {
-    console.error('usage: bun dev/update-feed.ts build <payload.json> | envelope <payload.json> <payload.json.minisig> <updates.json>')
+    console.error('usage: bun dev/update-feed.ts ready | build <payload.json> | envelope <payload.json> <payload.json.minisig> <updates.json>')
     process.exit(2)
   }
 }

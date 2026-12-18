@@ -34,6 +34,7 @@ export interface ArmedClock {
 
 const realTimers = {
   every(ms: number, run: () => void): unknown {
+    // kehikot-polling: allow runs what its owner hands it, which says its own reason (the hold) or calls nothing
     const handle = setInterval(run, ms)
     ;(handle as { unref?: () => void }).unref?.()
     return handle

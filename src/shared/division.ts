@@ -275,6 +275,7 @@ export const ANSWERED_BY_THE_VIEW = [
   'inbox.log',
   'inbox.act',
   'inbox.answer',
+  'inbox.say',
   'inbox.open',
   'inbox.use',
   /* Protocol 2.88.0: adopting a tracker item no epic names, the same way: the page's, on the person's press. */

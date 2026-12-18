@@ -22,7 +22,7 @@ const PAGE_ONLY_PATHS = [
   '/host/agent-reload', '/host/agent-restart', '/host/agent-restarts/seen', '/host/arranging', '/host/base-branch', '/host/connect/apps', '/host/connect/routes',
   '/host/connections', '/host/development', '/host/frame-code', '/host/headers', '/host/inbox/act', '/host/inbox/adopt-many', '/host/inbox/afters',
   '/host/inbox/answer', '/host/inbox/batch/undo', '/host/inbox/clearing/undo', '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report',
-  '/host/inbox/retrack', '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untrack-many', '/host/inbox/untracked', '/host/inbox/use',
+  '/host/inbox/retrack', '/host/inbox/say', '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untrack-many', '/host/inbox/untracked', '/host/inbox/use',
   '/host/instance-view', '/host/kehikko-settings', '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open',
   '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt', '/host/mine/check', '/host/mine/install',
   '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings', '/host/module-settings/file', '/host/module-settings/list',

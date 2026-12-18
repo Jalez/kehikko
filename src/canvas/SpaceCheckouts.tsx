@@ -51,6 +51,7 @@ export function useCheckouts(project: number | null, isOpen: boolean, read: Read
       }
     }
     void look()
+    // kehikot-polling: allow reads a project’s checkouts only while its list is open; nothing pushes them
     const tick = setInterval(() => void look(), every)
     return () => {
       clearInterval(tick)

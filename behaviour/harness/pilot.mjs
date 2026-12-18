@@ -142,6 +142,12 @@ const ops = {
       if (!element) throw new Error(`nothing is ${selector}`)
       return { down: element.scrollHeight > element.clientHeight + 1, across: element.scrollWidth > element.clientWidth + 1 }
     }, selector),
+  /* An element's drawn width in pixels, once it is there. */
+  width: async ({ selector }) => {
+    const box = await page.locator(selector).first().boundingBox({ timeout: CEILING })
+    if (!box) throw new Error(`"${selector}" is not drawn`)
+    return box.width
+  },
   /* Whether an element is wholly inside the window. */
   inView: async ({ selector }) =>
     page.evaluate((selector) => {

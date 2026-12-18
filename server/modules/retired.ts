@@ -123,7 +123,7 @@ const stopSaid = (one: Stoppable, stopped: StoppedAnswerer): string =>
   `kehikko: process ${one.answerer.pid}, answering as ${one.id}, ${stopped.ok ? `was stopped on a press${stopped.killed ? ' (it needed SIGKILL)' : ''}` : `was not stopped on a press — ${stopped.why}`}`
 
 export interface RetiredOfferDeps {
-  inbox: Pick<Inbox, 'report' | 'entry' | 'openIn'>
+  inbox: Pick<Inbox, 'report' | 'entry' | 'openIn' | 'notice'>
   /** The projects to speak in (the open ones, else the first). */
   where(): number[]
   changed(project: number, rev: number): void
@@ -131,8 +131,6 @@ export interface RetiredOfferDeps {
   still(): Promise<{ id: string; name: string }[] | null>
   /** One full Uninstall, project data kept. */
   uninstall(id: string): Promise<UninstallOutcome>
-  /** One line in the Inbox, said where the person is. */
-  tell(line: string): void
   /**
    * Whether the module answered at the last sweep (no new look: what the sweep already saw); null when not
    * known. A refusal because of a process Kehikot did not start stands while this is true (`retiredFailure.ts`).
@@ -210,13 +208,22 @@ export class RetiredOffer {
     return this.#look(false)
   }
 
+  /** Say it once in the project holding the offer. */
+  #tell(line: string): void {
+    const { inbox } = this.#deps
+    const project = machineHome(inbox.openIn(RETIRED_INBOX_MODULE, RETIRED_ITEM), this.#deps.where())
+    if (project === null) return
+    const out = inbox.notice(project, RETIRED_INBOX_MODULE, BY.name, { epic: '', message: line, level: 'done', refs: [] }, undefined, 'normal', 'host')
+    this.#deps.changed(project, out.rev)
+  }
+
   /** Uninstall each, fully; a success is told, a refusal is kept for the item, which then says it in place of the question. */
   async #run(modules: readonly { id: string; name: string }[]): Promise<{ ok: true; said: string }> {
     const lines: string[] = []
     const refused: Failed[] = []
     for (const one of modules) {
       const done = await this.#deps.uninstall(one.id)
-      if (done.ok) this.#deps.tell(done.said)
+      if (done.ok) this.#tell(done.said)
       else refused.push(refusedOf(one, done))
       lines.push(done.ok ? done.said : `${one.name} was not uninstalled: ${done.why}`)
     }
