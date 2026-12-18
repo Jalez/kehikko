@@ -22,7 +22,8 @@ import { sha256, type BundleInfo } from 'kehikot-module-protocol/bundle'
 import { launchAddress } from '../../server/base/launchSecret.ts'
 import type { Filed } from './gh.ts'
 
-const HOST_DIR = join(import.meta.dir, '..', '..')
+const HARNESS_DIR = import.meta.dir
+const HOST_DIR = join(HARNESS_DIR, '..', '..')
 const KEEP = process.env.KEEP === '1'
 
 /** A port the system says is free now. */
@@ -143,7 +144,8 @@ export class Host {
    * was given is `filed`.
    */
   github(): void {
-    writeFileSync(join(this.root, 'bin', 'gh'), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dir, 'gh.ts')}' "$@"\n`, { mode: 0o755 })
+    const github = join(HARNESS_DIR, 'gh.ts')
+    writeFileSync(join(this.root, 'bin', 'gh'), `#!/bin/sh\nexec '${process.execPath}' '${github}' "$@"\n`, { mode: 0o755 })
   }
 
   /** The issues filed on that GitHub, oldest first. */
