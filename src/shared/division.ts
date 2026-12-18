@@ -252,8 +252,7 @@ export const ANSWERED_BY_THE_VIEW = [
      missing from its greeting's `answers` and does without. */
   'page.window',
   /* A web page drawn by the app itself in part of a module's frame (protocol 2.205.0): where the frame is on the canvas
-     and whether it is moving are the page's. This host draws none yet: it always says so (`ALWAYS_REFUSED`), a module
-     finds them missing from its greeting's `answersMore` and keeps its own way of showing pages. */
+     and whether it is moving are the page's. */
   'view.native.open',
   'view.native.place',
   'view.native.close',
@@ -336,7 +335,7 @@ export function assertEveryMethodIsAnswered(): void {
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
  * has no store to file a stage report in).
  */
-export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window', 'view.native.open', 'view.native.place', 'view.native.close'])
+export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window'])
 
 /**
  * The methods this host will answer for a module that declared `uses` — the

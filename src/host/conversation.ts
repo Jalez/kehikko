@@ -276,6 +276,7 @@ export class Conversation {
    * followed from. Cleared by the next greeting; said only while unanswered.
    */
   private failure: { message: string; where: string; stack: string } | null = null
+  private documentNumber = 0
   private closed = false
   private nextGoto = 1
   private nextFind = 1
@@ -362,6 +363,7 @@ export class Conversation {
    * either side wondering which of them is confused.
    */
   greet(context: ModuleContext, state: string | null = null, answers: readonly string[] | null = null): void {
+    this.documentNumber++
     if (this.closed) return
     this.greeted = true
     this.answered = false
@@ -1008,15 +1010,12 @@ export class Conversation {
   }
 
   private heardRequest(message: Heard<typeof MESSAGE.REQUEST>): boolean {
-    /* Answered asynchronously, and the id is carried through so that exactly
-       one response goes back for exactly one question. Nothing is queued and
-       nothing is deduplicated: a module that asks twice gets two answers,
-       which is what it asked for. */
-    /* Read NOW, synchronously, while the event that carried the request is
-       being handled: the person's activation is transient. */
+    /* Capture activation now. An asynchronous response, especially a DevTools address,
+       belongs only to the requesting document, even across a reload of the same frame. */
     const pressed = this.pressed(message.method)
+    const documentNumber = this.documentNumber
     void this.ask(message.method, message.params, { pressed }).then((answer) => {
-      if (this.closed) return
+      if (this.closed || documentNumber !== this.documentNumber) return
       this.post(
         answer.ok
           ? { type: MESSAGE.RESPONSE, id: message.id, ok: true, data: answer.data }
