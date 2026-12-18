@@ -162,6 +162,7 @@ export class PerfRecorder {
       heap: [],
       untap: [],
       timer: setTimeout(() => void this.#finish(), length),
+      // kehikot-polling: allow a recording’s memory and stall watch, once a second while the person records
       ticker: setInterval(() => because('performance: a recording’s memory and stall watch', () => this.#tick()), 1000),
       early: false,
       done,

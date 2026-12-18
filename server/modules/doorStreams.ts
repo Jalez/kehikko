@@ -264,6 +264,7 @@ export class DoorStreams {
     if (!this.#listened(door)) return this.#forgetIfQuiet(door)
     const wait = door.retryMs
     door.retryMs = Math.min(door.retryMs * 2, this.#retryMostMs)
+    // kehikot-polling: allow a dropped door watch tried again after a wait that doubles, only while someone listens
     door.retry = setTimeout(() => {
       door.retry = null
       this.#watch(door)
@@ -361,6 +362,7 @@ export class DoorStreams {
 
   #beating(): void {
     if (this.#beat) return
+    // kehikot-polling: allow a keep-alive comment into the open door streams this host serves: no network, no program
     this.#beat = setInterval(() => this.#beatAll(), this.#beatMs)
     this.#beat.unref?.()
   }

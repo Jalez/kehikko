@@ -1,5 +1,5 @@
 import { Bot, ChevronUp, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -9,7 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import type { Canvas } from '@/shared/canvases.ts'
-import { fetchKehikkoSettings, onKehikkoSettingsChanged, openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { usePrimaryAnswer } from '@/host/primaryStore.ts'
 import { primaryLine } from '@/shared/kehikkoSettings.ts'
 import { duplicateKehikko, openSaveLayout } from '@/host/onboardingClient.ts'
 import { kehikkoVisitKey, ordered } from '@/shared/pickerOrder.ts'
@@ -36,22 +37,10 @@ export function useKehikkoOrder(canvases: readonly Canvas[]): { listed: Canvas[]
  * with no agent on it, or before the first answer; a read that fails says nothing.
  */
 export function useOpenPrimary(open: Canvas | null): string | null {
-  const [line, setLine] = useState<string | null>(null)
-  const [heard, setHeard] = useState(0)
-  const id = open?.id ?? null
   const placed = open ? open.placements.map((one) => one.i).join('\n') : ''
-  useEffect(() => onKehikkoSettingsChanged((changed) => (changed === id ? setHeard((was) => was + 1) : undefined)), [id])
-  useEffect(() => {
-    setLine(null)
-    if (id === null) return
-    const stop = new AbortController()
-    fetchKehikkoSettings(id, stop.signal).then(
-      (answer) => setLine(primaryLine(answer)),
-      () => undefined,
-    )
-    return () => stop.abort()
-  }, [id, placed, heard])
-  return line
+  /* The one reading of it, shared with the crown on the primary's container (`host/primaryStore.ts`). */
+  const answer = usePrimaryAnswer(open?.id ?? null, placed)
+  return answer ? primaryLine(answer) : null
 }
 
 /**

@@ -208,6 +208,7 @@ export async function readSteps(fetcher: typeof fetch = fetch): Promise<void> {
       again = false
       void readSteps(fetcher)
     } else if ((active || Object.values(jobs).some((job) => job.step === 'done')) && listeners.size > 0) {
+      // kehikot-polling: allow reads /host/steps again while a job runs and someone listens, then stops
       timer = setTimeout(() => void readSteps(fetcher), READ_EVERY_MS)
     }
   }

@@ -175,6 +175,7 @@ class Workers {
     this.#tell = tell
     this.#sampler = sampler
     this.#watch = watch
+    // kehikot-polling: allow the watchdog in the module host’s own process: a message to each Worker, no network, no program
     this.#timer = setInterval(() => this.#rounds(), watch.everyMs)
     this.#timer.unref()
   }

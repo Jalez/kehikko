@@ -16,11 +16,13 @@ date. Each feature has a page of its own:
 - [A space’s sub-spaces are an ordered chain to done](behaviour/chain.md) — on every pull request
 - [My app’s errors reach the space I chose](behaviour/connector.md) — on every pull request
 - [Arranging containers](behaviour/containers.md) — on every pull request
+- [The primary agent wears a crown](behaviour/crown.md) — in a real browser
 - [Deleting a space can be undone](behaviour/delete.md) — on every pull request
 - [Running a module from my own folder](behaviour/development.md) — on every pull request
 - [A space knows its parent and its sub-spaces](behaviour/family.md) — on every pull request
 - [Sending feedback as an issue](behaviour/feedback.md) — on every pull request
 - [A kehikko fits the window](behaviour/fits.md) — in a real browser
+- [A module's footer items that live in ⋯](behaviour/footer-menu.md) — in a real browser
 - [Seeing that another conversation here is working](behaviour/header-signal.md) — on every pull request
 - [The Inbox remembers what I did with it](behaviour/inbox.md) — on every pull request
 - [One space, one kehikko](behaviour/kehikko.md) — on every pull request
@@ -45,5 +47,6 @@ date. Each feature has a page of its own:
 - [Spaces at every depth](behaviour/spaces.md) — on every pull request
 - [I start and stop a space running its sub-spaces from its header](behaviour/subspaces.md) — on every pull request
 - [My issues stay current without using up my GitHub limit](behaviour/tracker.md) — on every pull request
+- [Reading module updates from Kehikot's signed feed](behaviour/update-feed.md) — on every pull request
 - [An agent shows me a web page on the kehikko](behaviour/web.md) — in a real browser
 - [A space's own worktree](behaviour/worktrees.md) — on every pull request

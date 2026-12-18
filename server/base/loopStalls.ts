@@ -190,6 +190,7 @@ export class LoopStalls {
     this.#last = now
     if (this.#heap) this.#readHeap(now)
     if (this.#cpu) this.#lastCpu = this.#cpu()
+    // kehikot-polling: allow measures how late it fires, only while work runs: no network, no program, no disk
     this.#timer = setInterval(() => this.tick(), this.#every)
     this.#timer.unref?.()
   }

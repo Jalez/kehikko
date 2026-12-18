@@ -69,6 +69,7 @@ export function watchClicks(doc: Document, win: Window, move: (event: ClickEvent
     /* A fresh blur is a fresh press into a page: the same page as last time is news again. */
     seen = null
     setTimeout(fromFrame, 0)
+    // kehikot-polling: allow reads which frame has focus while the window is blurred, a press between pages shows nothing else
     if (!poll) poll = setInterval(fromFrame, pollMs)
   }
   const onFocus = (event: Event) => {

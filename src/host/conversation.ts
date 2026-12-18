@@ -493,6 +493,7 @@ export class Conversation {
   /** Look again after `ms`, unless an answer or a new greeting comes first. */
   private again(ms: number): void {
     if (this.readyTimer) clearTimeout(this.readyTimer)
+    // kehikot-polling: allow a module’s greeting deadline, looked at again once; no request
     this.readyTimer = setTimeout(() => this.deadline(), Math.max(1, ms))
   }
 
