@@ -150,7 +150,7 @@ gate's 1 KB.)
 | Memory, every process at rest (host, module host, modules) | 312 MB | 312 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest process | 161 MB | 161 | scoreboard gate (runner) | PERFORMANCE |
 | Memory, the biggest Worker’s heap | 4.7 MB | 4.7 | scoreboard gate (runner) | PERFORMANCE |
-| Idle wakes a minute, every process (Linux) | 481 /min | 1452 → 513 → 481 | scoreboard gate (runner) | PERFORMANCE |
+| Idle wakes a minute, every process (Linux) | 432 /min | 1452 → 513 → 481 → 432 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the first frame (first module page answered) | 613 ms | 613 | scoreboard gate (runner) | PERFORMANCE |
 | Cold start to the open kehikko up | 1045 ms | 1045 | scoreboard gate (runner) | PERFORMANCE |
 | Idle requests a minute | 1 /min | 1 | scoreboard gate (runner) | PERFORMANCE |
