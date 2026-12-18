@@ -15,12 +15,22 @@ async function alphasTools(w: Kehikot): Promise<string[]> {
   return client.tools
 }
 
+/** Alpha's row in the module list once it says Alpha answers, as the page shows it after the news that it does. */
+async function answering(w: Kehikot): Promise<{ condition: string; reached: boolean }> {
+  for (let tries = 0; tries < 200; tries++) {
+    const row = await w.person.moduleRow(ALPHA)
+    if (row.reached && row.condition === 'ready') return row
+    await Bun.sleep(50)
+  }
+  return w.person.moduleRow(ALPHA)
+}
+
 export const recoverySteps = defineSteps<Kehikot>((define) => {
   define('the module Alpha, which Kehikot starts and an agent is using', async (w) => {
     w.host.addStartedModule(ALPHA, 'Alpha', 0)
     /* The first use starts it. */
     expect(await alphasTools(w)).toEqual(['ping'])
-    expect((await w.person.moduleRow(ALPHA)).condition).toBe('ready')
+    expect((await answering(w)).condition).toBe('ready')
   })
   define("Alpha's server dies", (w) => w.host.crash('Alpha'))
   define('the module list says Alpha stopped without answering', async (w) => {
@@ -40,7 +50,7 @@ export const recoverySteps = defineSteps<Kehikot>((define) => {
     expect(said.ok, said.why).toBe(true)
   })
   define('Alpha answers again', async (w) => {
-    const row = await w.person.moduleRow(ALPHA)
+    const row = await answering(w)
     expect(row.condition).toBe('ready')
     expect(row.reached).toBe(true)
   })
