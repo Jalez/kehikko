@@ -21,6 +21,7 @@ date. Each feature has a page of its own:
 - [A space knows its parent and its sub-spaces](behaviour/family.md) — on every pull request
 - [Sending feedback as an issue](behaviour/feedback.md) — on every pull request
 - [A kehikko fits the window](behaviour/fits.md) — in a real browser
+- [A module's footer items that live in ⋯](behaviour/footer-menu.md) — in a real browser
 - [Seeing that another conversation here is working](behaviour/header-signal.md) — on every pull request
 - [The Inbox remembers what I did with it](behaviour/inbox.md) — on every pull request
 - [One space, one kehikko](behaviour/kehikko.md) — on every pull request
