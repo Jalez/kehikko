@@ -166,7 +166,7 @@ async function hostOf(which: keyof typeof checkouts, n: number) {
     KEHIKOT_FRAME_DB: inRun('frame.sqlite'), KEHIKOT_MODULES_DIR: inRun('modules'), KEHIKOT_VERSIONS_DIR: inRun('versions'), KEHIKOT_INSTALLS_DIR: inRun('installed'),
     KEHIKOT_OFFICIAL_CACHE: inRun('official-modules.json'), KEHIKOT_APP_PROTOCOLS_CACHE: inRun('app-protocols.json'), KEHIKOT_GITHUB_CACHE: inRun('github-cache.json'),
     KEHIKOT_GITHUB_ACCOUNT: inRun('github-account.json'), KEHIKOT_MY_MODULES: inRun('my-modules.json'), KEHIKOT_BROWSER_PROFILE: inRun('browser-profile'),
-    KEHIKOT_LOGS_DIR: inRun('logs'), KEHIKOT_LAUNCH_DIR: inRun('launch'), KEHIKOT_OFFICIAL_LIST: 'off', KEHIKOT_ONBOARDING: 'off', KEHIKOT_SEED_PROJECT: inRun('project'), KEHIKKO_RESTART_FILE: inRun('restart'),
+    KEHIKOT_LOGS_DIR: inRun('logs'), KEHIKOT_LAUNCH_DIR: inRun('launch'), KEHIKOT_OFFICIAL_LIST: 'off', KEHIKOT_LAUNCH_REQUIRE: '0' /* its requests carry no launch: the carry phase, as before it was required */, KEHIKOT_ONBOARDING: 'off', KEHIKOT_SEED_PROJECT: inRun('project'), KEHIKKO_RESTART_FILE: inRun('restart'),
     START_HOLDS_OUT: inRun('heard.json'), START_HOLDS_GITHUB: GITHUB, ...(PROFILE ? { START_HOLDS_PROFILE: '1' } : {}),
   }
   const headers = { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' }

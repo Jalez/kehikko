@@ -88,6 +88,10 @@ The Queue CLI keeps its node-only copy (it imports nothing else).
 3. modules: claude#138, codex#92, antigravity#73, vibe#68, opencode#71 (key via `launchKeyOf`), queue#69, terminal#31.
    Terminal and queue `/mcp` fence only under `KEHIKOT_LAUNCH_SECRET`, i.e. in the require phase.
 4. host: flip `KEHIKOT_LAUNCH_REQUIRE` default to on, plus the "update this module" attention. `=0` stays as the escape hatch for one release.
+   **Done** (2026-12-18): `REQUIRED_BY_DEFAULT = true`. A module's server refused at `/host/server-ask` for want of the key is
+   named in ONE Inbox item, "<name> cannot reach Kehikot: it calls without the launch key. Update it." (`server/modules/unkeyed.ts`,
+   list `kehikko.launch`), which it leaves on its first keyed call. The refusal carries `reason: 'failed'`, so `askHost` passes
+   `SECRET_REFUSAL` on to the module instead of reading "no host answered".
 
 ## 7. Proof
 

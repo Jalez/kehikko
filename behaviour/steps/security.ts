@@ -81,6 +81,42 @@ const launchSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
+/* A module whose server calls without the launch secret (UC-SEC-1): refused, and named in the Inbox (`unkeyed.ts`). */
+const OLD = 'kehikot.gamma'
+const UPDATE_IT = /Gamma cannot reach Kehikot: it calls without the launch key\. Update it\./
+const unkeyedSteps = defineSteps<Kehikot>((define) => {
+  define('a module whose server calls without the launch secret', async (w) => {
+    await w.host.addModule(OLD, 'Gamma', { STANDIN_NOTICES: '1', KEHIKOT_LAUNCH_SECRET: '' })
+    await w.person.modules()
+  })
+  define('its server asks the app something', async (w) => {
+    const response = await fetch(`${w.host.originOf(OLD)}/standin/ask`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ method: 'messages.withdraw', params: { token: 'no-such-session', ids: [1] } }) })
+    w.kept.set('gamma', (await response.json()) as Record<string, unknown>)
+  })
+  define('it is refused, and told it carried no launch key', (w) => {
+    const answer = w.kept.get('gamma') as { ok: boolean; why?: string }
+    expect(answer.ok, JSON.stringify(answer)).toBe(false)
+    expect(String(answer.why), JSON.stringify(answer)).toContain('launch key')
+  })
+  define('my Inbox names it and says to update it', async (w) => {
+    const labels = (await w.person.inbox().items()).map((one) => one.label)
+    expect(labels.some((label) => UPDATE_IT.test(label)), labels.join('\n')).toBe(true)
+  })
+  define('it is started again by the app, with the launch secret', async (w) => {
+    await w.host.stopModule(OLD)
+    await w.host.addModule(OLD, 'Gamma', { STANDIN_NOTICES: '1' })
+  })
+  define('it is let past the launch', (w) => {
+    const answer = w.kept.get('gamma') as { ok: boolean; why?: string }
+    /* Past the launch: whatever the host says of a session it does not hold, it is not a refusal for want of the key. */
+    expect(String(answer.why ?? ''), JSON.stringify(answer)).not.toContain('launch key')
+  })
+  define('my Inbox no longer names it', async (w) => {
+    const labels = (await w.person.inbox().items()).map((one) => one.label)
+    expect(labels.some((label) => UPDATE_IT.test(label)), labels.join('\n')).toBe(false)
+  })
+})
+
 /* What only the person's page may change (UC-SEC-2), and what a module declared (UC-SEC-3). */
 const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
   define('another site, a module’s page and a program each send a change to {word}', async (w, said_) => {
@@ -206,4 +242,4 @@ const nameSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const securitySteps = [...launchSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
+export const securitySteps = [...launchSteps, ...unkeyedSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
