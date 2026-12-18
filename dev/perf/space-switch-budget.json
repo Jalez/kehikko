@@ -77,7 +77,7 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "shownMs",
-      "max": 100,
+      "max": 1200,
       "set": {
         "value": 463,
         "noise": 737,
@@ -90,11 +90,6 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 463 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
-        },
-        {
-          "on": "2026-12-18",
-          "max": 100,
-          "why": "BROKEN ON PURPOSE: to show the drive and the judge fail; reverted in the next commit"
         }
       ]
     },
