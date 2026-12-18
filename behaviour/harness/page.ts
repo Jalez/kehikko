@@ -112,6 +112,8 @@ export class Screens implements World {
   readonly pilot: Pilot
   readonly bar: Bar
   readonly picker: SpacePicker
+  /** Whatever a scenario keeps between its steps. */
+  readonly kept = new Map<string, unknown>()
 
   private constructor(readonly host: Host) {
     this.person = new Person(host)

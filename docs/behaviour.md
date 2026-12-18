@@ -175,6 +175,37 @@ Feature: My app’s errors reach the space I chose
     And it is still running, and answers the next one
 ```
 
+## Arranging containers
+
+`behaviour/features/containers.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Arranging containers
+  I put a module on the kehikko as a container, move it, resize it, and fold it to its header and open it again. The
+  kehikko keeps what I did, after a restart too, and an agent reading the kehikko finds each container where I left it.
+
+  @UC-CONT-1
+  Scenario: I place a container, move it and resize it, and it stays where I put it
+    Given the module Alpha is installed, and I have opened the app on my project
+    When I place Alpha on the kehikko
+    Then an agent reads Alpha on the kehikko where I placed it
+    When I move Alpha and make it wider
+    Then an agent reads Alpha at its new place and size
+    When the app restarts
+    And I open the app on my project
+    Then an agent reads Alpha at its new place and size
+
+  @UC-CONT-2
+  Scenario: I fold a container to its header and expand it again
+    Given the module Alpha is installed, and I have opened the app on my project
+    And I have placed Alpha on the kehikko
+    When I fold Alpha's container
+    Then an agent reads Alpha folded to its header, where it was
+    When I expand Alpha's container
+    Then an agent reads Alpha open again, as tall as before
+```
+
 ## Deleting a space can be undone
 
 `behaviour/features/delete.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -339,6 +370,29 @@ Feature: Sending feedback as an issue
     When I send feedback on Beta: "It does not start", saying "Nothing happens."
     Then I am told Beta has no repository to send feedback to
     And no issue is filed
+```
+
+## A kehikko fits the window
+
+`behaviour/features/fits.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+
+```gherkin
+@world:screens
+Feature: A kehikko fits the window
+  The kehikko is drawn to fit the app: what is on it is all in view, and neither the app nor the kehikko scrolls. In a
+  narrow window it is the same arrangement, fitted again.
+
+  @UC-CONT-3
+  Scenario Outline: A kehikko filled side by side fits the app with no scrolling, in a <window> window too
+    Given Alpha and Beta side by side fill the kehikko I have open
+    When the window is <window>
+    Then the app does not scroll, down or across
+    And the kehikko does not scroll, and shows Alpha and Beta
+
+    Examples:
+      | window |
+      | wide   |
+      | narrow |
 ```
 
 ## Seeing that another conversation here is working
@@ -982,6 +1036,24 @@ Feature: My issues stay current without using up my GitHub limit
     And the log says it once
     When the limit starts again
     Then the issue shows as closed, and the menu says nothing
+```
+
+## An agent shows me a web page on the kehikko
+
+`behaviour/features/web.feature` — the page in a real browser — runs on bee (`dev/bee-browser-tests.sh`) and in CI, never on the Mac.
+
+```gherkin
+@world:screens
+Feature: An agent shows me a web page on the kehikko
+  An agent hands a web address to the module on my kehikko that shows pages, through the page I have open. It is shown
+  there and nowhere else: never in my own browser.
+
+  @UC-WEB-1
+  Scenario: An agent shows a page in the module that shows pages
+    Given the module Browser, which shows web pages, is on the kehikko I have open
+    When an agent shows "https://example.com/design" as "Design document"
+    Then the agent is told the module that shows pages has it
+    And an agent reading the kehikko finds "https://example.com/design" the last address shown
 ```
 
 ## A space's own worktree

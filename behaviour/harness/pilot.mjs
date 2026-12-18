@@ -52,6 +52,23 @@ const ops = {
       .waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 50 })
       .catch(() => {})
   },
+  /* The window's size, as a person drags it. */
+  viewport: async ({ width, height }) => {
+    await page.setViewportSize({ width, height })
+  },
+  /* Whether an element can be scrolled, down and across: `:root` is the app itself. */
+  scrolls: async ({ selector }) =>
+    page.evaluate((selector) => {
+      const element = selector === ':root' ? document.scrollingElement : document.querySelector(selector)
+      if (!element) throw new Error(`nothing is ${selector}`)
+      return { down: element.scrollHeight > element.clientHeight + 1, across: element.scrollWidth > element.clientWidth + 1 }
+    }, selector),
+  /* Whether an element is wholly inside the window. */
+  inView: async ({ selector }) =>
+    page.evaluate((selector) => {
+      const box = document.querySelector(selector)?.getBoundingClientRect()
+      return !!box && box.width > 0 && box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight + 1 && box.right <= innerWidth + 1
+    }, selector),
   shot: async ({ path }) => {
     await page.screenshot({ path })
   },
