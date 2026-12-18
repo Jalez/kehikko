@@ -1,11 +1,15 @@
-# The browser tests — every test file that spawns a `dev/` drive or imports Playwright, and the
-# behaviour suite's screens tier — on GitHub's own runners, in Chromium and WebKit, on every pull
+# The browser tests — the behaviour suite's screens tier, and a check that spawns a `dev/` drive — on GitHub's own runners, in Chromium and WebKit, on every pull
 # request and on main. `test.yml` skips them (KEHIKOT_BROWSER_TESTS is unset there), and they used to
 # run only when an agent ran `dev/bee-browser-tests.sh`: nine of them went stale against the
 # breadcrumbs, the tree of spaces and the agent-start bounds, failing on main, and nothing said so.
 #
-# The same files `dev/bee-browser-tests.sh` picks, in four shards of equal time. bee stays the place to run them
+# The same files `dev/bee-browser-tests.sh` picks, in one job. bee stays the place to run them
 # from the Mac before a PR; this is what holds main to them.
+#
+# And the drives that hold a budget or a rule (job `drives`, `dev/ci/drives.mjs`): the space switch against
+# `dev/perf/space-switch-budget.json`, the cold starts, a page left alone, the kept frames, the calm switch, the
+# switch's frames and the header's fit. Test files ran them until the unit tests were deleted (#1092); then they ran
+# nowhere, and the space switch's budget was ratcheted with nothing measuring it.
 #
 # Read-only, no secrets, and not pull_request_target: a fork's pull request runs its own code with a
 # read-only token on GitHub's machine, never on bee.
@@ -21,13 +25,9 @@ permissions:
 
 jobs:
   browser-tests:
-    name: browser tests (${{ matrix.shard }}/4)
+    name: browser tests
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       # The whole history and origin/main, as bee's checkout has them: some tests read both.
       - uses: actions/checkout@v4
@@ -58,27 +58,77 @@ jobs:
         env:
           KEHIKOT_BROWSER_TESTS: '1'
           SHOTS: ${{ runner.temp }}/shots
-          SHARD: ${{ matrix.shard }}
           FLAKY_REPORT: ${{ runner.temp }}/flaky.json
+          KEHIKOT_BEHAVIOUR_WORLDS: screens
         run: |
           mkdir -p "$SHOTS"
           # The files bee picks (`dev/bee-browser-tests.sh`), as paths (`./`: bun reads a bare word as a name filter).
-          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts test/*.test.tsx | grep -v '^test/browser-gate\.test\.ts$'; grep -l "tier: 'screens'" behaviour/*.behaviour.ts; } | sort | sed 's|^|./|')
-          # Shards of equal time, not of equal count (test/timings-browser.json, `bun dev/ci/timings.ts`): cut by
-          # count, one shard ran 480 s and another 290 s.
-          bun dev/ci/flaky.ts -- bun test --shard="$SHARD/4" --timings=test/timings-browser.json "${ALL[@]}"
+          # The behaviour suite is one file (`behaviour/features.behaviour.ts`); KEHIKOT_BEHAVIOUR_WORLDS has it play only
+          # the screens tier's features (`@world:screens`).
+          mapfile -t ALL < <( { grep -lE "spawn.*dev/[^'\"]*\.mjs|from ['\"]playwright|import\(['\"]playwright|from ['\"]\./browser-gate" test/*.test.ts; ! grep -lq '^@world:screens' behaviour/features/*.feature || echo behaviour/features.behaviour.ts; } | sort | sed 's|^|./|')
+          bun dev/ci/flaky.ts -- bun test "${ALL[@]}"
 
       - name: File the flaky tests
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          FLAKY_JOB: browser tests (${{ matrix.shard }}/4)
+          FLAKY_JOB: browser tests
         run: '[ ! -f "$RUNNER_TEMP/flaky.json" ] || bun dev/ci/flaky-issues.ts "$RUNNER_TEMP/flaky.json"'
 
       - uses: ./.github/actions/upload-artifact
         if: failure()
         with:
-          name: browser-shots-${{ matrix.shard }}
+          name: browser-shots
           path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
+  # The drives, a shard per group (`node dev/ci/drives.mjs --list`), each on a scratch host of its own.
+  drives:
+    name: drives (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [space-switch, starts, keep-frames, switches, header-fit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: bun install --frozen-lockfile
+
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium webkit
+
+      # As above: the page's dependencies bundled once, before any scratch host starts Vite.
+      - run: node node_modules/vite/bin/vite.js optimize
+
+      - name: Run the drives
+        env:
+          DRIVE_LOGS: ${{ runner.temp }}/drive-logs
+          BUN: bun
+        run: node dev/ci/drives.mjs "${{ matrix.group }}"
+
+      # Every space-switch budget measured, none over, and the ones this run's numbers allow lower said in the summary.
+      - name: The space switch against its budgets
+        if: matrix.group == 'space-switch' && always()
+        run: node dev/perf/space-switch-budget.mjs judge "$RUNNER_TEMP/drive-logs/space-switch-measured.jsonl"
+
+      - uses: ./.github/actions/upload-artifact
+        if: always()
+        with:
+          name: drive-logs-${{ matrix.group }}
+          path: ${{ runner.temp }}/drive-logs
           if-no-files-found: ignore

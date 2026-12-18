@@ -10,7 +10,7 @@ import type { InboxOrder } from '@/shared/inboxLine.ts'
  * go to it as Next goes (`kehikot.inbox`, `next`), which opens the row with its buttons and lights it; its own
  * `inbox.open` of that item then counts as the person's press for a few seconds, as Next's does (`NextTold`). The
  * Inbox container on this kehikko gets the keyboard; with none placed, the bar's Inbox opens and is told once its
- * frame is there. Set by `useInboxWiring` (one page, one Inbox), called by the jump (`useProjectSwitch`).
+ * frame is there. A line that is a conversation's question is gone to as its own Go to it goes instead. Set by `useInboxWiring` (one page, one Inbox), called by the jump (`useProjectSwitch`).
  */
 export const inboxGo: { current: ((line: InboxOrder['inbox']) => string | null) | null } = { current: null }
 
@@ -19,6 +19,8 @@ const TRY_MS = 150
 const TRIES = 20
 
 export interface InboxGoInputs {
+  /** Go to a line that is a conversation's question, as its Go to it does: whether it was one. */
+  toConversation?(line: InboxOrder['inbox']): boolean
   /** The module that shows the Inbox, or null. */
   inboxModule: { id: string } | null
   placedHere: boolean
@@ -31,9 +33,10 @@ export interface InboxGoInputs {
 }
 
 /** Keep `inboxGo` pointed at this page's Inbox. Null from it: gone there; a sentence: why not. */
-export function useInboxGo({ inboxModule, placedHere, projectId, rev, presses, focusInbox, setInboxOpen, nextToldRef }: InboxGoInputs): void {
+export function useInboxGo({ inboxModule, placedHere, projectId, rev, presses, focusInbox, setInboxOpen, nextToldRef, toConversation }: InboxGoInputs): void {
   const module = inboxModule?.id ?? null
   inboxGo.current = (line) => {
+    if (toConversation?.(line)) return null
     if (!module) return 'This page has no Inbox to show the line in.'
     const next = { module: line.module, id: line.id, ...(line.project !== projectId ? { project: line.project } : {}) }
     const send = () => {

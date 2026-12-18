@@ -4,7 +4,7 @@
  * them. The same counts and, with CHECK=1, the same failures — what the plain-HTTP drive cannot
  * see is whether the page itself asks for more than it says: a timer, a retry, a look on every
  * frame that loads. Browser tests run on bee only (`dev/bee-browser-tests.sh`,
- * `test/cold-start-page.test.ts`).
+ * `dev/ci/drives.mjs`, CI's browser job).
  *
  *     CHECK=1 node dev/cold-start-page.drive.mjs
  */

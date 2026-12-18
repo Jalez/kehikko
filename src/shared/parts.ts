@@ -386,18 +386,6 @@ export function edited(list: readonly ListedPart[], edit: PartsEdit): PartsSetRe
 const NOT_A_NAME = `A part is called something: one line, at most ${LIMITS.TITLE} characters.`
 
 /**
- * Where a part goes when it is moved one place up or down, as `parts.set`
- * says a place: the id it is to follow, null for first — or `undefined` when
- * it is already at that end and there is nowhere to go.
- */
-export function stepTo(parts: readonly { id: string }[], id: string, by: -1 | 1): string | null | undefined {
-  const at = parts.findIndex((part) => part.id === id)
-  if (at < 0) return undefined
-  if (by === -1) return at === 0 ? undefined : at === 1 ? null : parts[at - 2]!.id
-  return at === parts.length - 1 ? undefined : parts[at + 1]!.id
-}
-
-/**
  * Part ids, bounded before they are stored or compared.
  *
  * The same shape of function as `refsIn` in `server/projects/canvases.ts` and for its
@@ -428,69 +416,6 @@ export function partIdsIn(raw: unknown): string[] {
  */
 export function pickedIn(parts: readonly Part[], stored: readonly string[]): string[] {
   return parts.filter((part) => stored.includes(part.id)).map((part) => part.id)
-}
-
-/**
- * The stored picks that name NO part of this epic, and what the bar says
- * about them; `null` when every stored pick is a part, which is nearly always.
- *
- * `pickedIn` already stops such a pick applying, and that half was always
- * right: a focus on a part that is gone must not hide everything. What it
- * left was the other half of the same event. Somebody focuses on a part; the
- * part is removed — by a module's `parts.set`, by an agent, in another
- * window — and the bar goes from a filled, named control back to a quiet "all
- * parts" with nothing to say that anything happened. Every module on the
- * canvas widened, correctly, and the person was not told why.
- *
- * And the id was still in the store. A part made later under the same
- * heading gets the same id, so the old focus would come back by itself, on a
- * part the person had never picked.
- *
- * So it is said, and it is one press to forget: `kept` is the list to store
- * instead — the picks that are still parts. Not forgotten without the press.
- * The list of parts this page holds is read again on every change to the
- * project's material, and for the moment between a part being made in one window and
- * this one hearing of it, a pick of that part looks exactly like a pick of
- * nothing; a page that tidied up by itself would undo it.
- */
-export function goneSaid(
-  parts: readonly Part[],
-  stored: readonly string[],
-): { gone: string[]; kept: string[]; label: string; hint: string } | null {
-  const has = new Set(parts.map((part) => part.id))
-  const gone = stored.filter((id) => !has.has(id))
-  if (gone.length === 0) return null
-  const kept = pickedIn(parts, stored)
-  const one = gone.length === 1
-  return {
-    gone,
-    kept,
-    label: one ? 'a picked part is gone' : `${gone.length} picked parts are gone`,
-    hint:
-      `this project was focused on ${one ? 'a part' : `${gone.length} parts`} this epic no longer has ` +
-      `(${gone.join(', ')}) — removed, or given another id, since. ${one ? 'It narrows' : 'They narrow'} nothing: ` +
-      (kept.length === 0
-        ? 'every module is shown the whole epic. '
-        : `the focus is the ${kept.length === 1 ? 'one part' : `${kept.length} parts`} still here. `) +
-      'Press to forget it',
-  }
-}
-
-/**
- * The picks to store once the person has removed a part in the picker
- * themselves; `null` when the edit was not a remove, or the part was not
- * picked, and there is nothing to write.
- *
- * `goneSaid` is for a part that went by somebody else's doing — a module, an
- * agent, a hand in the file — where the person has to be told why every
- * module widened. Whoever pressed remove already knows, and a notice to
- * dismiss afterwards would be housekeeping for their own press. Only that
- * part's id is dropped: another stored pick that names nothing is still said.
- */
-export function unpicked(stored: readonly string[], edit: PartsEdit): string[] | null {
-  if (!('remove' in edit)) return null
-  const id = edit.remove.id
-  return stored.includes(id) ? stored.filter((one) => one !== id) : null
 }
 
 /**

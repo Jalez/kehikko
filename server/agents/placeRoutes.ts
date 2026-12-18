@@ -32,6 +32,7 @@ import {
 } from '../messages/doorPlaces.ts'
 import { epicSlugs } from '../projects/holdings.ts'
 import { skillsForSession } from '../projects/kehikkoSkills.ts'
+import { atRoot, withRootSkill } from '../projects/rootSkill.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
 import { projectAt, type Project } from '../projects/projects.ts'
@@ -401,8 +402,19 @@ export function placeDesk(deps: PlaceDeps) {
     return asking(`${module}\n${token}\n${project.path}`, () => askNow(module, token, project))
   }
   const askNow: AskRecord = async (module, token, project) => {
+    const read = await readRecord(module, token, project)
+    let said = read?.said ?? null
+    if (said || read?.closed) keepSaid(db, token, said)
+    else said = saidLast(db, token)
+    if (!read) return said
+    kept.set(token, { at: Date.now(), said })
+    if (kept.size > 500) kept.delete(kept.keys().next().value!)
+    return said
+  }
+  /** The record as its module says it now, kept nowhere; null when nothing says where the module answers. */
+  const readRecord = async (module: string, token: string, project: Project): Promise<{ said: Omit<Recorded, 'projectUid'> | null; closed: boolean } | null> => {
     const origin = await deps.originOf(module)
-    if (!origin) return saidLast(db, token)
+    if (!origin) return null
     const control = new AbortController()
     const timer = setTimeout(() => control.abort(), RECORD_ASK_MS)
     let said: Omit<Recorded, 'projectUid'> | null = null
@@ -430,11 +442,18 @@ export function placeDesk(deps: PlaceDeps) {
     } finally {
       clearTimeout(timer)
     }
-    if (said || closed) keepSaid(db, token, said)
-    else said = saidLast(db, token)
-    kept.set(token, { at: Date.now(), said })
-    if (kept.size > 500) kept.delete(kept.keys().next().value!)
-    return said
+    return { said, closed }
+  }
+
+  /**
+   * The skills a conversation is handed: the person's for its kehikko, and Kehikot's own at Root (`rootSkill.ts`, #938).
+   * Its record is read without being kept: a module asks this while it starts a conversation, maybe before it has one,
+   * and what is kept of a record is for the calls that act on it.
+   */
+  const skillsHanded = async (project: Project, kehikko: string | null, module: string, token: string) => {
+    const [written, read] = await Promise.all([kehikko === null ? undefined : skillsForSession(project.path, kehikko), readRecord(module, token, project)])
+    const record = read?.said ?? (read?.closed ? null : saidLast(db, token))
+    return atRoot(record) ? withRootSkill(written ?? []) : written
   }
 
   /* The asks an older host filed in the Inbox ("which epic is this conversation for?") go, once: nothing files them now. */
@@ -513,7 +532,7 @@ export function placeDesk(deps: PlaceDeps) {
       /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
       const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
       /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
-      const kehikkoSkills = canvas ? await skillsForSession(project.path, canvas.key) : undefined
+      const kehikkoSkills = await skillsHanded(project, canvas?.key ?? null, module, token)
       /* What an update changed for agents is not in this answer: the host says it once as its message (`agentNews.ts`, #578). */
       /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
       const guards = about ? guardsOn(canvas, about) : undefined

@@ -33,6 +33,7 @@ import {
   HEADER_MENUS,
   HEADER_MENU_NAMES,
   pinnedRuns,
+  signalRun,
   pressRefusal,
   type HeaderItem,
   type HeaderMenu,
@@ -98,6 +99,14 @@ export type RunItem = Extract<HeaderItem, { kind: 'run' }>
  */
 export function pinnedOf(items: readonly HeaderItem[]): RunItem[] {
   return pinnedRuns(items).filter((item): item is RunItem => item.kind === 'run')
+}
+
+/**
+ * The run drawn as the header's signal (protocol 2.197.0): the protocol's `signalRun`. `layoutOf`
+ * (`host/headerOffer.ts`) keeps it in the row at every width and fold, and so out of the Run menu.
+ */
+export function signalOf(items: readonly HeaderItem[]): RunItem | null {
+  return signalRun(items)
 }
 
 /** Items that named the same `group`, in the order the first of each group came. `null` is "no group". */
@@ -351,6 +360,14 @@ export function agentRefusal(items: readonly HeaderItem[], press: Pressing, modu
     ? `What an agent may press in ${module}: ${may.join(', ')}.`
     : `Nothing in ${module}'s header is for an agent to press.`
   if (!item) return `${module} has no "${shown(press.item)}" in its header now. ${offered}`
+  return standingRefusal(item, module, offered) ?? pressRefusal(items, press)
+}
+
+/**
+ * Why an item, a header's or a footer's, is not for an agent to press, or `null` when it is: the module's own
+ * tool does it, it takes a person's second press, or it is the person's. `offered` is what an agent may press there.
+ */
+export function standingRefusal(item: HeaderItem, module: string, offered: string): string | null {
   const standing = agentStanding(item)
   if (standing === 'tool') {
     return (
@@ -364,10 +381,10 @@ export function agentRefusal(items: readonly HeaderItem[], press: Pressing, modu
   if (standing === 'person') {
     return `"${item.id}" is the person's: ${module} has not marked it for agents. ${offered}`
   }
-  return pressRefusal(items, press)
+  return null
 }
 
 /** An id out of a caller's argument, cut for a sentence. */
-function shown(id: string): string {
+export function shown(id: string): string {
   return id.length > 64 ? `${id.slice(0, 64)}…` : id
 }

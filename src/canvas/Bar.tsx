@@ -20,7 +20,7 @@ import { PlaceNav, useWidthOf, type PlaceNavView } from './PlaceNav.tsx'
 import { ModuleList, ModuleListAsked, type IntroAbout } from './Modules.tsx'
 import { Updates, UpdatesProvider, useUpdates } from './Updates.tsx'
 import { HelpMenu } from './Help.tsx'
-import { ToolsMark } from './Tools.tsx'
+import { ToolsMark } from './ToolsMark.tsx'
 import { Trouble } from './Trouble.tsx'
 import { TrackerReading } from './TrackerReading.tsx'
 import type { StorageViews } from './Storage.tsx'
@@ -216,7 +216,7 @@ export function Bar({
          */}
         {pinned ? (
           <>
-            <PinnedMenu view={pinned} />
+            <PinnedMenu view={pinned} spaces={{ project: project?.id ?? null, tree: spaces.tree, activity: spaces.activity }} />
             <PinButton view={pinned} />
           </>
         ) : null}

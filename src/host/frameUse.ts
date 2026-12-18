@@ -1,3 +1,5 @@
+import type { ClickEvent } from '../shared/rows.ts'
+
 /**
  * Whether the person has been in each module's page since its document loaded, and whether that
  * document has answered the host: what decides whether a reload an agent asks for could lose
@@ -18,15 +20,24 @@
 interface Doc {
   used: boolean
   greeted: boolean
+  /** When the person was last seen in it; null before they were. */
+  at: number | null
 }
 
 export class FrameUses {
   #docs = new Map<string, Doc>()
   #waiting = new Map<string, Set<(doc: Doc) => void>>()
+  /** The frame the keyboard went into, until it leaves. */
+  #inside: string | null = null
+  readonly #now: () => number
+
+  constructor(now: () => number = Date.now) {
+    this.#now = now
+  }
 
   /** A new document in `id`'s frame. `focused`: the keyboard is in that frame now. */
   fresh(id: string, focused: boolean): void {
-    this.#docs.set(id, { used: focused, greeted: false })
+    this.#docs.set(id, { used: focused, greeted: false, at: focused ? this.#now() : null })
   }
 
   /** The frame is gone, with its document. */
@@ -37,7 +48,34 @@ export class FrameUses {
   /** The person went into it, or something was handed into it. */
   used(id: string): void {
     const doc = this.#docs.get(id)
-    if (doc) doc.used = true
+    if (!doc) return
+    doc.used = true
+    doc.at = this.#now()
+  }
+
+  /** A click this window saw (`watchClicks`): into a frame, or out of every one. */
+  clicked(event: ClickEvent): void {
+    if (event.kind === 'frame') this.entered(event.id)
+    else if (event.kind === 'chrome' || event.kind === 'outside') this.left()
+  }
+
+  /** The keyboard went into its frame: the person is in it until it goes elsewhere (`left`). */
+  entered(id: string): void {
+    if (this.#inside !== id) this.left()
+    this.#inside = id
+    this.used(id)
+  }
+
+  /** The keyboard is in no frame any more: whoever had it was in use until now. */
+  left(): void {
+    if (this.#inside !== null) this.used(this.#inside)
+    this.#inside = null
+  }
+
+  /** How long since the person was last seen in it; null when they have not been since its document loaded. */
+  sinceMs(id: string): number | null {
+    const at = this.#docs.get(id)?.at ?? null
+    return at === null ? null : Math.max(0, this.#now() - at)
   }
 
   /** Its document answered the host. */

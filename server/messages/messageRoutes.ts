@@ -1,8 +1,6 @@
 import { sendKeyed, type MessageKeys } from './messageKeys.ts'
 import {
   LIMITS,
-  messageMineParams,
-  messageMineResult,
   messageNotifyParams,
   messageNotifySessionParams,
   messagePostParams,
@@ -22,9 +20,12 @@ import { OUTSIDE, OUTSIDE_BODY, OUTSIDE_LIMIT_SAID } from '../../src/shared/outs
 
 import type { AgentMessages, Extras, Reader, Sender, SessionKey } from './agentMessages.ts'
 import { sessionIdOf } from './agentMessages.ts'
+import { mineAnswer, type EndedOf } from './mineAnswer.ts'
 import { whomFor, type Whom } from './knockWhom.ts'
 import { byToken } from './knockNames.ts'
 import { peekAnswer } from './peekAnswer.ts'
+import { toolsAnswer } from './toolReports.ts'
+import { withdrawAnswer } from './withdraw.ts'
 import { addressRefused, heard, knownElsewhere, knownIn, unreadTokens } from './addresses.ts'
 import { addressHeld, addressOf, issuerOf, projectByUid, type Here } from './doorPlaces.ts'
 import type { Database } from 'bun:sqlite'
@@ -98,8 +99,8 @@ export interface MessageDeps {
   changed(project: number, whom?: readonly Whom[]): void
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean
-  /** Whether a module is registered here (the last sweep's callers). */
-  known?(module: string): boolean
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  known?(module: string): boolean | Promise<boolean>
   /** Whether its manifest, as the last sweep read it, asks for the capability. */
   may?(module: string, capability: string): boolean
   /** Whether the person allowed this module to send as them, as this host saw it (`personGrants.ts`). */
@@ -113,6 +114,8 @@ export interface MessageDeps {
    * conversation): true working, false not, null when nothing says. Absent: nothing says.
    */
   working?(project: number, session: SessionKey): boolean | null
+  /** Protocol 2.193.0. Which of these sessions have ended, and when (`endedSessions.ts`). Absent: none is said. */
+  ended?: EndedOf
   /** The question a session waits on the person for, as the Inbox holds it (`decisionAnswers.ts`, #694); null for none. */
   decision?(project: number, session: SessionKey): string | null
 }
@@ -156,6 +159,7 @@ const SESSIONS_SEEN_MAX = 2000
 const reply = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
 
+const sentSaid = (sent: { ok: true; id: number } | { ok: false; why: string }): { ok: true; data: unknown } => ({ ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) })
 const clip = (text: string): string => (text.length > LIMITS.REASON ? `${text.slice(0, LIMITS.REASON - 1)}…` : text)
 
 /** The session a resolved place is, as a reader. */
@@ -297,16 +301,17 @@ export function messageDesk(given: MessageDeps) {
     saw(here, token)
     if (mutes.has(here.project.id, module)) return muted()
     const to = { session: { module: here.module, session: sessionIdOf(here.conversation, token) } }
-    const sent = messages.send(
+    /* Its own key (protocol 2.194.0): a notice whose answer was lost, sent again, is the same one. */
+    const sent = sendKeyed(deps.keys, here.project.id, `${module}\n→ ${to.session.module}\n${to.session.session}`, asked.data.key, () => messages.send(
       here.project.id,
       { module, session: '', name: deps.nameOf(module) ?? module, ...placeIn(here, here.project) },
       asked.data.body,
       to,
       asked.data.thread ?? null,
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true },
-    )
-    if (sent.ok) deps.changed(here.project.id, [to.session])
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    ))
+    if (sent.ok && !('repeated' in sent)) deps.changed(here.project.id, [to.session])
+    return sentSaid(sent)
   }
 
   /**
@@ -343,7 +348,7 @@ export function messageDesk(given: MessageDeps) {
       { ...(asked.data.kind !== undefined ? { kind: asked.data.kind } : {}), notice: true, observed: true },
     )
     if (sent.ok) deps.changed(here.project.id, [{ module: here.module, session: id }])
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /** One wake per project and module at the minute's end, so the sessions read again and are handed what was held. */
@@ -379,7 +384,7 @@ export function messageDesk(given: MessageDeps) {
       deps.changed(project)
       wakeWhenDue(project, module)
     }
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /**
@@ -395,8 +400,10 @@ export function messageDesk(given: MessageDeps) {
   /** `messages.send`, `messages.read`, `messages.notify` or `messages.tell`, from a module's server whose pass and grant were held already. */
   async function serverAnswer(module: string, method: string, params: unknown, root: string | null = null, into: Project | null = null): Promise<MessageAsked> {
     if (method === 'messages.notify') return notify(module, params)
+    if (method === 'messages.withdraw') return withdrawAnswer(deps, MESSAGE_ROUTE_SAYS, module, params)
     if (method === 'messages.notifySession') return notifySession(module, params)
     if (method === 'messages.tell') return tell(module, params, root)
+    if (method === 'sessions.tools') return toolsAnswer(deps.db, module, params)
     if (method === 'messages.peek') return peekAnswer((token, limit) => serverAnswer(module, 'messages.read', { token, limit }, root, into), params)
     if (method === 'messages.send') {
       const asked = messageSendParams.safeParse(params ?? {})
@@ -531,10 +538,8 @@ export function messageDesk(given: MessageDeps) {
       return { ok: false, reason: 'failed', error: MESSAGE_ROUTE_SAYS.noProject }
     }
     if (method === 'messages.mine') {
-      const asked = messageMineParams.safeParse(params ?? {})
-      if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.mine: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
-      const read = messages.mine(project, module, { limit: asked.data.limit, ...(asked.data.since !== undefined ? { since: asked.data.since } : {}) })
-      return { ok: true, data: messageMineResult.parse(read) }
+      const mine = mineAnswer(messages, deps.ended, project, module, params)
+      return mine.ok ? mine : { ok: false, reason: 'failed', error: clip(mine.why) }
     }
     const asked = messagePostParams.safeParse(params ?? {})
     if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.post: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
@@ -551,7 +556,7 @@ export function messageDesk(given: MessageDeps) {
     )
     /* Knocks only the sessions it may wake (`whomFor`). */
     if (sent.ok) deps.changed(project, whomFor(asked.data.to))
-    return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id } : { outcome: 'declined', why: sent.why }) }
+    return sentSaid(sent)
   }
 
   /**
@@ -577,7 +582,7 @@ export function messageDesk(given: MessageDeps) {
     const module = body.module
     const project = typeof body.project === 'number' && Number.isInteger(body.project) && body.project > 0 ? body.project : null
     if (project === null || !(deps.hasProject?.(project) ?? true)) return declined(MESSAGE_ROUTE_SAYS.noProject)
-    if (!(deps.known?.(module) ?? false)) return declined(MESSAGE_ROUTE_SAYS.module)
+    if (!((await deps.known?.(module)) ?? false)) return declined(MESSAGE_ROUTE_SAYS.module)
     if (!(deps.may?.(module, 'messages:as-person') ?? false)) return declined(MESSAGE_ROUTE_SAYS.notAsked('messages:as-person'))
     if (body.pressed !== true) return declined(MESSAGE_ROUTE_SAYS.noPress)
     if (!(deps.granted?.(module) ?? false)) return declined(MESSAGE_ROUTE_SAYS.notAllowed)

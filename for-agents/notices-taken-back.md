@@ -1,0 +1,1 @@
+- A module can take back its notice to you of something you asked it for, once you read the result yourself. So a result you read during a turn does not wake you after it. One you did not read is still told, once.

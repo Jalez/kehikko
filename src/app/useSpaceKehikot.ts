@@ -3,6 +3,8 @@ import { startTransition, useCallback, useEffect, useRef } from 'react'
 import type { Canvas } from '@/shared/canvases.ts'
 import { kehikkoOfSpace, placeSpaceKey, spaceKeyOf } from '@/shared/spaceKehikot.ts'
 import type { Place } from '@/shared/jump.ts'
+import { placeOf, type PinnedPlace } from '@/shared/pinnedPlaces.ts'
+import type { RowKehikko } from '@/canvas/KehikkoMark.tsx'
 import { subjectOf, withEdit, type ProjectSubject, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import { loadSpaceKehikot, rememberSpaceKehikko, spaceKehikotNow } from '@/host/spaceKehikotStore.ts'
 import { chooseOpen } from '@/host/canvasesClient.ts'
@@ -26,12 +28,24 @@ export function kehikkoForEdit(project: number, subjects: Subjects, edit: Subjec
 }
 
 /**
- * The name of the kehikko each space of a project uses (by space key; the root space is ''), for the space
- * picker's rows: read as the list draws. Null where no project is open.
+ * The kehikko each space of a project uses (by space key; the root space is ''), as the space picker's rows mark it:
+ * the space's own, and whether it is the one on screen (`KehikkoMark.tsx`). Read as the list draws; null where no
+ * project is open.
  */
-export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas[]): ((space: string) => string | null) | null {
+export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas[], open: Canvas | null): ((space: string) => RowKehikko | null) | null {
   if (project === null) return null
-  return (space) => kehikkoOfSpace(spaceKehikotNow(), project, space, canvases)?.name ?? null
+  return (space) => {
+    const found = kehikkoOfSpace(spaceKehikotNow(), project, space, canvases)
+    return found ? { name: found.name, own: true, current: found.id === open?.id } : null
+  }
+}
+
+/**
+ * What the bar's kehikko marks read (`KehikkoMark.tsx`): the key of the kehikko a pin's space uses now — a pin onto it
+ * is drawn as that space's own — and the key of the kehikko on screen, marked apart from that border.
+ */
+export function pinKehikot(canvases: readonly Canvas[], open: Canvas | null): { spaceKehikko(pin: PinnedPlace): string | null; kehikkoHere: string | null } {
+  return { spaceKehikko: (pin) => kehikkoKeyForPlace(placeOf(pin.target), canvases), kehikkoHere: open?.key ?? null }
 }
 
 /** The same for a place a go is made to: the key of its space's kehikko, or null. */

@@ -1,7 +1,6 @@
 import { landedWaitFor, type Landing as Landed } from 'kehikot-module-protocol'
 
-import { conversationOf, threadOf, type Entry } from '../shared/inbox.ts'
-import { isHostEntry } from '../shared/hostIds.ts'
+import { conversationOf, type Entry } from '../shared/inbox.ts'
 import type { Landing } from './presses.ts'
 
 /**
@@ -16,9 +15,7 @@ import type { Landing } from './presses.ts'
  * Pure but for the clock and the random token, which are passed in for the tests.
  */
 
-/** Whether an entry is a module's question that Go to it takes the person to: asked, in a conversation, not the host's. */
-export const goesToConversation = (entry: Entry): boolean =>
-  entry.state === 'attention' && entry.question !== undefined && threadOf(entry) !== null && !isHostEntry(entry)
+export { goesToConversation } from '../shared/conversationPrompt.ts'
 
 /** What the press captured: every open entry of the conversation, with the `entered` each had then. */
 export interface Captured {
@@ -89,6 +86,14 @@ export function waitForLanding(
   }
 }
 
+/**
+ * What the person is told of a go that did not reach its question, or null when it did, or when its page is from before
+ * it could say. Their question still waits for them, so the line says so: without it they read whichever
+ * conversation is on screen as the one they went to.
+ */
+export const missedSaid = ({ landed, cleared, why }: GoneTo, who: string): string | null =>
+  cleared || (landed !== 'none' && landed !== 'silent') ? null : `${why || `${who} did not say it opened the conversation.`} It still waits for you.`
+
 /* ---- the keyboard: focus only once the key that pressed Go is let go ---- */
 
 /** Keys held down in the host's own document now. A key held inside a module's frame is that frame's, and not seen here. */
@@ -122,6 +127,3 @@ export function focusWhenReleased(focus: () => void, target: (Pick<Window, 'addE
   }
   target.addEventListener('keyup', up, true)
 }
-
-/** For the tests: forget what is held. */
-export const releaseAll = (): void => held.clear()

@@ -1,3 +1,4 @@
+import type { PageSays } from './pageSpare.ts'
 import { holdsLiveSessions } from 'kehikot-module-protocol'
 
 import { releaseVersion, type ModuleRelease } from './moduleReleases.ts'
@@ -26,7 +27,11 @@ import { releaseVersion, type ModuleRelease } from './moduleReleases.ts'
  * | not running                                      | now                                         |
  * | running, not on the kehikko anybody has open     | now (restarted quietly; nobody is looking)  |
  * | running and on screen                            | when it is next off screen, or at restart   |
- * | holding shells or agent sessions, or kept        | when it next stops                          |
+ * | kept by its registration                         | when it next stops                          |
+ * | one that can hold shells or agent sessions, and  | now, on screen or not: a restart ends       |
+ * | holds none, or only idle ones (`Live`)           | nothing under way                           |
+ * | holding a busy one, or it cannot be told         | when none is busy, asked every              |
+ * |                                                  | `LIVE_LOOK_EVERY_MS`; or when it next stops |
  * | pinned in a container                            | never by itself: the pin is the person's    |
  * | only newer releases that need a newer Kehikot    | never: it waits for the app                 |
  * | on a release that needs a newer Kehikot          | back to the newest release that works here, |
@@ -69,11 +74,22 @@ export const RETRY_AFTER_MS = 25 * 60_000
  */
 export const BUNDLE_ASK_EVERY_MS = 10 * 60_000
 
+/** How often a module whose update waits for its sessions is asked again whether one is still busy. Only while one waits. */
+export const LIVE_LOOK_EVERY_MS = 60_000
+
+/** What a restart of a module would end now (`server/modules/liveSessions.ts`). */
+export interface Live {
+  /** Shells or agent sessions running in its own process. One that outlives its module is not counted. */
+  sessions: number
+  /** Those of them at work, waiting for the person, or with text typed and not sent: not to be ended now. */
+  busy: number
+}
+
 /** Why an update the switch would take is not being put in place now. */
 export type Until =
-  /** On the kehikko somebody has open: when they leave it, or at the next restart. */
+  /** On the kehikko somebody has open: when they leave its page alone and it loses nothing, when they leave the kehikko, or at the next restart. */
   | 'off-screen'
-  /** Holding live work, or kept by its registration: when it next stops. */
+  /** Holding busy sessions: when none is busy. Kept by its registration, or its sessions cannot be told: when it next stops. */
   | 'stopped'
   /** Its newer releases need a newer Kehikot. */
   | 'app'
@@ -98,7 +114,11 @@ export interface AutoWait {
   detail: string | null
   /** For `stopped`: it holds shells or agent sessions, rather than being kept. */
   shells?: boolean
+  /** For `stopped`, when it could be told: the sessions a restart would end, and how many are busy. */
+  live?: Live
   /** The move is to a new major version. */
+  /** For `off-screen`: what the windows showing it said of its page. */
+  page?: PageSays
   major?: boolean
 }
 
@@ -141,6 +161,10 @@ export interface Candidate {
   onScreen: boolean
   /** Its manifest says it holds live sessions (`holdsShells`): a restart ends the shells or sessions in it. */
   holdsShells: boolean
+  /** What a restart of it would end, as it was last told; absent or null when it was not, or cannot be. */
+  live?: Live | null
+  /** What the windows showing it say of its page (`pageSpare.ts`); absent or null when they were not asked. */
+  page?: PageSays | null
   /** Its registration says `keep`: this host never stops it. */
   kept: boolean
   /** A person's update, or another, is running on it now. */
@@ -206,8 +230,12 @@ export function decide(c: Candidate): Decision {
   if (c.failed && c.failed.target === target && (!c.checking || c.now - c.failed.at < RETRY_AFTER_MS)) {
     return { do: 'wait', until: 'retry', target, detail: c.failed.why, major }
   }
-  if (c.running && (c.holdsShells || c.kept)) return { do: 'wait', until: 'stopped', target, detail: null, shells: c.holdsShells, major }
-  if (c.running && c.onScreen) return { do: 'wait', until: 'off-screen', target, detail: null, major }
+  const idle = c.holdsShells && !c.kept && c.live?.busy === 0
+  if (c.running && (c.holdsShells || c.kept) && !idle) {
+    return { do: 'wait', until: 'stopped', target, detail: null, shells: c.holdsShells, ...(c.live && !c.kept ? { live: c.live } : {}), major }
+  }
+  /* An idle one is not held back for being on screen: an agent's module is on screen all day. */
+  if (c.running && c.onScreen && !idle && c.page !== 'spare') return { do: 'wait', until: 'off-screen', target, detail: null, ...(c.page ? { page: c.page } : {}), major }
   if (c.paused && c.paused.target === target && c.now < c.paused.again && (c.paused.until === 'bundle' || c.running)) {
     return { do: 'wait', until: c.paused.until, target, detail: null, ...(c.paused.until === 'stopped' ? { shells: c.holdsShells } : {}), major }
   }
@@ -247,8 +275,10 @@ export function waitSaid(name: string, wait: AutoWait): string {
   const to = wait.target ? releaseVersion(wait.target) : null
   switch (wait.until) {
     case 'off-screen':
-      return `${name} updates when you leave its kehikko`
+      if (wait.page === 'in-use') return `${name} updates once you have left it alone for a few minutes`
+      return wait.page === 'unsaved' ? `${name} updates when you leave its kehikko: its page may hold something you have not saved` : `${name} updates when you leave its kehikko`
     case 'stopped':
+      if (wait.live) return `${name} updates as soon as its sessions are idle: ${wait.live.busy} of ${wait.live.sessions} busy now`
       return wait.shells ? `${name} updates when its sessions end` : `${name} updates when it next stops`
     case 'app':
       return wait.detail ? `${name} needs Kehikot ${wait.detail} or later. It updates once you do.` : `${name} needs a newer Kehikot. It updates once you update Kehikot.`

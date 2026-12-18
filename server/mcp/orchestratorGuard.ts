@@ -2,13 +2,15 @@ import type { Database } from 'bun:sqlite'
 
 import type { ParentCaller as Caller } from '../../src/shared/orchestrator.ts'
 import { listCanvases } from '../projects/canvases.ts'
-import type { ToolName } from './names.ts'
+import { TOOL_NAMES, type ToolName } from './names.ts'
 import { listProjects } from '../projects/projects.ts'
 
 /**
  * What a run a parent space started may do at the host's door (protocol 2.128.0, the never-list): ONE guard, in door
  * dispatch (`call` in `mcp.ts`), reading ONE table that classifies every tool the door has. A tool missing from the
- * table does not typecheck, and `test/orchestrator-guard.test.ts` fails on a name in `names.ts` it does not find here.
+ * table does not typecheck, and `assertEveryToolIsClassified` below throws at load on a name in `names.ts` the table does
+ * not classify (or a name it classifies that the door does not have). That `call` asks the guard before any tool runs
+ * is held by `dev/security-checks.ts`.
  *
  * Who it holds:
  *  - a run of a parent's tree (`tree`), at any depth: work a parent started, which nobody typed. Held to the table.
@@ -145,6 +147,28 @@ function elsewhere(db: Database, project: number, args: Record<string, unknown>)
   }
   return false
 }
+
+/**
+ * Every tool of the door is classified, and nothing else is: checked at load, so a host whose table missed a tool
+ * never starts. The type says the same, but a cast or an `as` can hide it; this cannot.
+ */
+function assertEveryToolIsClassified(table: Readonly<Record<string, ToolClass | undefined>> = ORCHESTRATOR_TOOLS): void {
+  const kinds = new Set(['allowed', 'pinned', 'refused'])
+  const unclassified = TOOL_NAMES.filter((name) => !Object.hasOwn(table, name) || !kinds.has(table[name]?.kind ?? ''))
+  const strange = Object.keys(table).filter((name) => !(TOOL_NAMES as readonly string[]).includes(name))
+  if (unclassified.length || strange.length) {
+    throw new Error(
+      [
+        unclassified.length ? `the door's tools ${unclassified.join(', ')} are not classified in ORCHESTRATOR_TOOLS: a run a parent space started would call them unheld.` : '',
+        strange.length ? `ORCHESTRATOR_TOOLS classifies ${strange.join(', ')}, which the door does not have.` : '',
+        'Give each tool in server/mcp/names.ts a kind (allowed, pinned or refused) in server/mcp/orchestratorGuard.ts.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+  }
+}
+assertEveryToolIsClassified()
 
 export const GUARD_SAYS = {
   held: (tool: string) => `The person stopped the space that started this work, and ${tool} changes something: nothing it started asks is done until they resume it. Reading still answers.`,

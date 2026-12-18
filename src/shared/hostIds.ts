@@ -19,7 +19,7 @@
 const HOST = 'kehikko'
 
 /** The lists of the Inbox the host writes: exactly these. `Inbox` takes `'host'` for no other. */
-export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls', 'kehikko.batches', 'kehikko.connect', 'kehikko.decisions', 'kehikko.recovery'] as const
+export const HOST_LISTS = ['kehikko', 'kehikko.modules', 'kehikko.trackers', 'kehikko.notices', 'kehikko.settings', 'kehikko.whatsnew', 'kehikko.starts', 'kehikko.clearing', 'kehikko.orchestrator', 'kehikko.spaces', 'kehikko.worktrees', 'kehikko.tree', 'kehikko.restarts', 'kehikko.uninstalls', 'kehikko.batches', 'kehikko.connect', 'kehikko.decisions', 'kehikko.launch', 'kehikko.recovery'] as const
 const LISTS: ReadonlySet<string> = new Set(HOST_LISTS)
 export const isHostList = (module: string): boolean => LISTS.has(module)
 

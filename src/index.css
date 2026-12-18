@@ -137,11 +137,15 @@
   * {
     border-color: var(--border);
   }
+  /* On the root, not on `body`, where WebKit does not read it: past a module page's end a trackpad bounced this
+     document, and a quick turn back went to the bounce and not to the module (`dev/containers-scroll.drive.mjs`). */
+  html {
+    overscroll-behavior: none;
+  }
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-    overscroll-behavior: none;
     /* The host is chrome, not a document: nothing in it is selected by a drag or select all. A selection
        that started in a menu and was dragged out over the kehikko was painted over every container and
        module page it spanned, and a click into a module's page does not clear it — the canvas stayed

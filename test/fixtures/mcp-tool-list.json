@@ -36,7 +36,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "space": {
             "type": [
@@ -190,7 +190,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -220,7 +220,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "name": {
             "type": "string",
@@ -243,7 +243,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -268,7 +268,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "scope": {
             "type": "string",
@@ -316,7 +316,7 @@
     },
     {
       "name": "propose_clearing",
-      "description": "Propose to the person that items in their Inbox be cleared — for anything your own conversation did not raise (those, close_my_items closes). It clears NOTHING: Kehikot files ONE item of its own in the person’s Inbox, \"<agent> proposes clearing N items\", naming your conversation, listing them and quoting your why; the person presses Clear them or Keep them, or dismisses it. Only items still as you proposed them are cleared; one that needs the person again by then is left, and they are told. They can undo it. Your conversation comes only from its place token. ids: 1 to 50 keys as read_inbox prints them (\"<module>/<item id>\"), all in this conversation’s project — tracker notices (kehikko.trackers) included; a key that names nothing, an item that is closed or put away, or another of Kehikot’s own items refuses the whole call in words. why: one sentence, at most 200 characters, shown as plain text. One open proposal per conversation: while it is open, a call adds its items to it (up to 50 in all) and the person is asked again. At most 5 new proposals per project an hour.",
+      "description": "Propose clearing Inbox items your conversation did not raise (your own: close_my_items). It clears NOTHING: Kehikot files one item in the person’s Inbox, \"<agent> proposes clearing N items\", listing them with your why; they press Clear them or Keep them, or dismiss it. Only items still as proposed are cleared; one that needs them again is left, and they are told. They can undo it. Who proposes comes from your place token alone. ids: 1 to 50 keys as read_inbox prints them (\"<module>/<item id>\"), in this conversation’s project, tracker notices (kehikko.trackers) included; a key naming nothing, a closed or put-away item, or another of Kehikot’s own items refuses the whole call. One open proposal per conversation: a call while it is open adds to it (up to 50) and asks again. At most 5 new proposals per project an hour. Their press is the decision: do NOT ask them to approve the batch in your conversation first (a yes there clears nothing). Propose; Kehikot opens their Inbox at it, buttons lit, when they look at this project; then tell them it is there. You are told what they pressed.",
       "annotations": {
         "title": "Propose clearing Inbox items",
         "readOnlyHint": false,
@@ -365,7 +365,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -412,7 +412,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -487,7 +487,7 @@
     },
     {
       "name": "jump",
-      "description": "Jump the person’s view: to another project, kehikko, space (at any depth), or a step — any of these, and what you leave out stays where the person is. Use it when the person asks to be taken somewhere (\"take me to the auth space\", \"show me Login\", \"open the Wide kehikko in project X\"), or step by step during a walkthrough the person started; never on your own initiative otherwise — to show the person something they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go (another project with the same calm switch), on the page on screen; with no Kehikot page open nothing moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto): every container that follows a walk shows the step and says so, and the answer names them. Name the space with space: its path of ids or one id; [] or \"/\" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko (\"Jumped here by an agent\") with Go back, which restores exactly where the person was — project, kehikko, space and step; tell the person where you took them and that Go back undoes it. A jump to where the person already is is ignored, and jumps are at least a few seconds apart. This conversation’s own place (my_place) does not follow the jump; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set. inbox: { module, id } instead opens the person’s Inbox at one of Kehikot’s own lines that waits for their press (Move it, Clear them), its buttons lit — when they asked to do it: only they press it.",
+      "description": "Jump the person’s view: to another project, kehikko, space (at any depth), or a step — any of these, and what you leave out stays where the person is. Use it when the person asks to be taken somewhere (\"take me to the auth space\", \"show me Login\", \"open the Wide kehikko in project X\"), or step by step during a walkthrough the person started; never on your own initiative otherwise — to show the person something they did not ask to see, use offer_jump, which lets them decide. It goes as the person’s own pickers go (another project with the same calm switch), on the page on screen; with no Kehikot page open nothing moves. One space has one kehikko: a jump goes to a space on its own kehikko, and naming another kehikko than the one that space uses is refused: a jump never swaps it (offer_jump lets the person; a parent space’s conversation swaps a sub-space’s with edit_space swap). A step walks every container on the kehikko to it (kehikot.goto); the answer names those that follow. Name the space with space: its path of ids or one id; [] or \"/\" is Root, the whole project. epic and parts are older names, still accepted (the top-level space / its direct sub-spaces). Names are resolved strictly: an unknown project, kehikko, space or step is refused with the ones that exist (read_canvas and my_place list what is here). The page marks the jump on the kehikko (\"Jumped here by an agent\") with Go back, which restores exactly where the person was; tell them where you took them and that Go back undoes it. A jump to where the person already is is ignored, and jumps are at least a few seconds apart. This conversation’s place (my_place) does not follow; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set. inbox: { module, id } instead goes to the conversation that asks or is at a permission prompt (a space may open on another of its conversations), or opens their Inbox at a Kehikot line that waits for their press — when they asked; only they answer or press.",
       "annotations": {
         "title": "Jump the view",
         "readOnlyHint": false,
@@ -549,7 +549,7 @@
           },
           "inbox": {
             "type": "object",
-            "description": "One of Kehikot’s own Inbox lines that waits for the person’s press — { module, id } as move_to_tree, propose_clearing or read_inbox name it (e.g. { module: \"kehikko.tree\", id: \"move-to-tree\" }). Opens their Inbox at that line with its buttons lit; only they press them. Not with the other targets.",
+            "description": "An Inbox line that waits for the person, by { module, id } as read_inbox, move_to_tree or propose_clearing name it. A conversation’s question or permission prompt: goes there, as Go to it does. One of Kehikot’s own lines (e.g. { module: \"kehikko.tree\", id: \"move-to-tree\" }): opens their Inbox at it, buttons lit. Not with the other targets.",
             "properties": {
               "module": {
                 "type": "string"
@@ -642,7 +642,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "url": {
             "type": "string",
@@ -670,7 +670,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -697,7 +697,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "modules": {
             "type": "array",
@@ -806,7 +806,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "rename": {
             "type": "object",
@@ -845,7 +845,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "create": {
             "type": "object",
@@ -1191,7 +1191,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "from": {
             "type": [
@@ -1259,7 +1259,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "summary": {
             "type": "string",
@@ -1288,7 +1288,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "path": {
             "type": "array",
@@ -1322,7 +1322,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         }
       }
@@ -1354,7 +1354,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "title": {
             "type": "string",
@@ -1387,7 +1387,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "epic": {
             "type": "string",
@@ -1488,7 +1488,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1542,7 +1542,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           }
         },
         "required": []
@@ -1560,7 +1560,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "ref": {
             "type": "string",
@@ -1615,7 +1615,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "refs": {
             "type": "array",
@@ -1682,7 +1682,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "action": {
             "type": "string",
@@ -1885,7 +1885,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1909,7 +1909,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "module": {
             "type": "string",
@@ -1941,7 +1941,7 @@
           },
           "kehikko": {
             "type": "number",
-            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Leave it out to act on the one a page of this host currently has open — which only works when exactly one page has one open. Every answer says which kehikko it acted on."
+            "description": "Which kehikko (canvas) this is about, as the whole number read_canvas prints. Left out: the one a page of this host has open, when exactly one page has one open. Every answer says which kehikko it acted on."
           },
           "fold": {
             "type": "array",
@@ -2457,7 +2457,7 @@
     },
     {
       "name": "watch",
-      "description": "Wait for something without polling: it wakes you once, with one message, whether your turn still runs, you are at your prompt or put away. Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when checks — when its CI pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts 3 hours; at most 5 open. Use it after a push instead of a shell loop that reads the pipeline, and end your turn. The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in their Inbox, where they may take it back. remove: the id of one of your open watches, alone.",
+      "description": "Wait for something without polling: it wakes you once, mid-turn, at your prompt or put away. Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when checks — when its CI pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts 3 hours; at most 5 open. Use it after a push and end your turn, never gh pr checks --watch: it spends the person’s GraphQL limit (gh api …/check-runs not). The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition (done, unblocked, needs-someone, merged, report). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); at most 20 are open. why: one line the person reads in their Inbox, where they may take it back. remove: the id of one of your open watches, alone.",
       "annotations": {
         "title": "Watch a change’s CI, a space or a step",
         "readOnlyHint": false,

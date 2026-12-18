@@ -1,3 +1,4 @@
+import type { PageSays } from '@/shared/pageSpare.ts'
 import type { ConnectionsSetting } from '../shared/connections.ts'
 import { z } from 'zod'
 import { LIMITS, contentSignalSchema, isWebAddress, type ContentChange, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation, type TrackerSignal } from 'kehikot-module-protocol'
@@ -206,11 +207,6 @@ export function reportArranging(kehikko: number, arranging: boolean): void {
 let lastReport: { page: string; kehikko: number | null; at: number; said: Promise<{ started: boolean }> } | null = null
 
 const REASSERT_MS = 10 * 60_000
-
-/** For tests: as if this page had reported nothing. */
-export function forgetReports(): void {
-  lastReport = null
-}
 
 /** What `watchCanvases` calls on each piece of news, and when its stream opens. Only `woke` is required. */
 export interface CanvasWatchers {
@@ -654,7 +650,8 @@ export interface FrameOrder {
   id: string
   kehikko: number
   module: string
-  do: 'look' | 'reload'
+  /** `spare`: the host asks for itself, whether the page may be loaded again for an update (`shared/pageSpare.ts`). */
+  do: 'look' | 'reload' | 'spare'
   by: string
   reason: string
 }
@@ -667,19 +664,19 @@ export function frameOrderIn(value: unknown, page: string = pageId()): FrameOrde
   if (said.page !== page) return null
   if (!short(said.id) || !short(said.module) || !short(said.by, 200) || !short(said.reason, REASON_MOST)) return null
   if (typeof said.kehikko !== 'number' || !Number.isInteger(said.kehikko) || said.kehikko <= 0) return null
-  if (said.do !== 'look' && said.do !== 'reload') return null
+  if (said.do !== 'look' && said.do !== 'reload' && said.do !== 'spare') return null
   return { id: said.id, kehikko: said.kehikko, module: said.module, do: said.do, by: said.by, reason: said.reason }
 }
 
 /** Tell the server what became of a press it ordered: taken, or not and why; of a frame, what this page knows of it and what came of its reload. */
 export function answerPress(
   id: string,
-  came: { ok: boolean; why: string; told?: readonly Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null } },
+  came: { ok: boolean; why: string; told?: readonly Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null }; says?: PageSays },
 ): Promise<void> {
   return fetch('/host/pressed', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ page: pageId(), id, ok: came.ok, why: came.why, ...(came.told ? { told: came.told } : {}), ...(came.ignored ? { ignored: true } : {}), ...(came.frame ? { frame: came.frame } : {}), ...(came.reloaded ? { reloaded: came.reloaded } : {}) }),
+    body: JSON.stringify({ page: pageId(), id, ok: came.ok, why: came.why, ...(came.told ? { told: came.told } : {}), ...(came.ignored ? { ignored: true } : {}), ...(came.frame ? { frame: came.frame } : {}), ...(came.reloaded ? { reloaded: came.reloaded } : {}), ...(came.says ? { says: came.says } : {}) }),
   })
     .then(() => undefined)
     .catch(() => {

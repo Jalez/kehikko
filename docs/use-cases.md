@@ -1,13 +1,14 @@
 # What Kehikot is for
 
 The use cases, in the person's words. An id is for good: reword a line freely, never reuse or rename its id. Each is
-covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.json`, which only shrinks
-(`bun run check:use-cases`). "Covered" means a scenario walks it, not that every word of the line is tested.
+covered by at least one scenario in `behaviour/features/`, or is in `behaviour/uncovered.json`, which only shrinks
+(the behaviour suite holds the tags; `bun run check:use-cases` the shrinking). "Covered" means a scenario walks it, not that every word of the line is tested.
 
 ## Project
 
 - **UC-PROJ-1** I open the app on a project, the first run included.
 - **UC-PROJ-2** I switch project, and a project that is missing is said.
+- **UC-PROJ-3** I move or rename a project's folder, and a module that asks about the old folder is told where it went.
 
 ## Spaces
 
@@ -42,6 +43,7 @@ covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.
 - **UC-AGENT-1** An agent session knows its place, moves, and reports to its parent space.
 - **UC-AGENT-2** Agent sessions message each other and post notices.
 - **UC-AGENT-3** An agent gets the door's tools and skills, and only what it is granted.
+- **UC-AGENT-4** Each kehikko has its own primary agent: work started there and news to that place go to it.
 
 ## Work
 
@@ -49,16 +51,24 @@ covered by at least one scenario in `behaviour/`, or is in `behaviour/uncovered.
 - **UC-WT-1** A space has a worktree of its own.
 - **UC-DEV-1** I run a module from my own folder.
 - **UC-WEB-1** An agent shows me a web page on the kehikko.
+- **UC-APP-1** I connect an app of mine, and what it sends reaches the space I chose.
 - **UC-FEED-1** I send feedback as an issue.
 - **UC-PERF-1** I record performance, and an idle app stays quiet.
 
+## Security
+
+- **UC-SEC-1** A program without the launch secret is refused; the programs I started carry it and are answered.
+- **UC-SEC-2** Only my page changes what is mine to change: another site, a module's page and a program are refused.
+- **UC-SEC-3** A module is answered only what its manifest declared.
+- **UC-SEC-4** Nothing reaches outside where it may: a folder outside my home and projects, a path dressed as a release, a list in the app's own name.
+- **UC-SEC-5** A module's address reaches only that module's own process.
+
 ## Writing a test
 
-- A new test is a scenario in `behaviour/`, naming what it covers: `scenario('…', { covers: ['UC-…'] }, [steps])`.
-  A new test file fails `bun run check:test-files`; `test/test-files.json` lists the ones from before and only shrinks.
+- A test is a scenario in `behaviour/features/*.feature`, tagged with what it covers: `@UC-…` above `Scenario:`.
+  Its sentences are bound to step definitions in `behaviour/steps/`. There are no unit or integration tests.
+  `test/` holds only checks of the checkout (sizes, imports, budgets); a new file there fails
+  `bun run check:test-files`.
 - One happy path through the use case, plus at most one failure: the one that matters to the person.
 - Nothing about layout: no sizes, positions, classes or colours. Steps say what the person or the agent can tell.
-- Touching an old test file is the time to turn what it says about a use case into a scenario.
-- An old test file is deleted in the same pull request as the scenario that replaces it, with the evidence that
-  nothing is lost. One area at a time, never in bulk.
 - A policy check (a budget, a lint) is not a use case: it is a script in `dev/` that `bun run verify` runs.

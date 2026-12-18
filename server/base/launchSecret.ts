@@ -70,8 +70,8 @@ export const LAUNCH_REQUIRE_ENV = 'KEHIKOT_LAUNCH_REQUIRE'
  */
 export const SHELL_LAUNCH_ENV = 'KEHIKKO_SHELL_LAUNCH'
 
-/** What this release does when `KEHIKOT_LAUNCH_REQUIRE` is unset. Turned on once the modules and the desktop carry the key. */
-export const REQUIRED_BY_DEFAULT = false
+/** What this release does when `KEHIKOT_LAUNCH_REQUIRE` is unset: on, since the modules and the desktop carry the key (docs/launch-secret.md §6.4). `0` is the escape hatch for one release. */
+export const REQUIRED_BY_DEFAULT = true
 
 /**
  * What this start holds callers to (docs/launch-secret.md, "The switch").

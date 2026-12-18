@@ -12,14 +12,18 @@
  *
  * Specs never use this directly: they speak through the screen objects in `behaviour/harness/screens.ts`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
 
-import { launchAddress } from '../../server/base/launchSecret.ts'
+import { sha256, type BundleInfo } from 'kehikot-module-protocol/bundle'
 
-const HOST_DIR = join(import.meta.dir, '..', '..')
+import { launchAddress } from '../../server/base/launchSecret.ts'
+import type { Filed } from './gh.ts'
+
+const HARNESS_DIR = import.meta.dir
+const HOST_DIR = join(HARNESS_DIR, '..', '..')
 const KEEP = process.env.KEEP === '1'
 
 /** A port the system says is free now. */
@@ -42,6 +46,13 @@ function freePair(): number {
   throw new Error('no two free ports in a row')
 }
 
+/** A skill as the host hands it for a conversation. */
+export interface HandedSkill {
+  name: string
+  description: string
+  text: string
+}
+
 export class Host {
   readonly root: string
   readonly project: string
@@ -52,6 +63,14 @@ export class Host {
   /** Each stand-in module's origin, by its id. */
   private readonly origins_ = new Map<string, string>()
   private readonly failures: string[] = []
+  /**
+   * Whether this host holds every caller to its launch: `KEHIKOT_LAUNCH_REQUIRE` `1` or `0`, or unset — the release's
+   * default (`REQUIRED_BY_DEFAULT`, on), as the app runs. Read at the next start.
+   */
+  holdsTheLaunch: boolean | undefined = undefined
+  /** Where the official list is read from: none but the built-in one, until a scenario publishes one (`publish`). */
+  private officialList = 'off'
+  private listServer: ReturnType<typeof Bun.serve> | null = null
   /** Lines of the host's log already judged: a restart keeps appending to the same file. */
   private judged = 0
 
@@ -61,7 +80,7 @@ export class Host {
     private readonly options: { page?: boolean } = {},
   ) {
     this.root = realpathSync(mkdtempSync(join(tmpdir(), `kehikko-behaviour-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}-`)))
-    for (const dir of ['home', 'modules', 'versions', 'installed', 'logs', 'claude', 'project']) mkdirSync(join(this.root, dir), { recursive: true })
+    for (const dir of ['home', 'modules', 'versions', 'installed', 'logs', 'claude', 'project', 'bin']) mkdirSync(join(this.root, dir), { recursive: true })
     this.project = join(this.root, 'project')
     writeFileSync(join(this.project, 'README.md'), 'A project for one scenario.\n')
   }
@@ -92,6 +111,9 @@ export class Host {
     return {
       ...inherited,
       HOME: at('home'),
+      /* Where the host finds the person's own programs first: empty, until a scenario puts GitHub's `gh` there (`github`). */
+      PATH: `${at('bin')}:${process.env.PATH ?? ''}`,
+      BEHAVIOUR_GITHUB: at('github.json'),
       PORT: String(this.port),
       /* Where the page's server sends /host (`vite.config.ts`), and the only host the modules beside it ask:
          this one. Unset, the page talks to whatever answers on the default port. */
@@ -115,12 +137,77 @@ export class Host {
       /* The host's launch secret (`launch/<port>`): in the suite's scratch folder, where the suite reads it to
          carry the launch as Kehikot's own programs and window do (`test/launched.ts`); one file per port. */
       KEHIKOT_LAUNCH_DIR: process.env.KEHIKOT_LAUNCH_DIR || at('launch'),
-      KEHIKOT_OFFICIAL_LIST: 'off',
+      KEHIKOT_OFFICIAL_LIST: this.officialList,
       KEHIKOT_ONBOARDING: 'off',
       KEHIKOT_SEED_PROJECT: this.project,
       KEHIKKO_RESTART_FILE: at('restart'),
+      ...(this.holdsTheLaunch === undefined ? {} : { KEHIKOT_LAUNCH_REQUIRE: this.holdsTheLaunch ? '1' : '0' }),
     }
   }
+
+  /**
+   * GitHub, as the person's own `gh` reaches it (`gh.ts`): from now on the host's `gh` is that one, logged in. What it
+   * was given is `filed`.
+   */
+  github(): void {
+    const github = join(HARNESS_DIR, 'gh.ts')
+    writeFileSync(join(this.root, 'bin', 'gh'), `#!/bin/sh\nexec '${process.execPath}' '${github}' "$@"\n`, { mode: 0o755 })
+  }
+
+  /** The issues filed on that GitHub, oldest first. */
+  filed(): Filed[] {
+    const file = join(this.root, 'github.json')
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Filed[]) : []
+  }
+
+  /**
+   * A module published on GitHub and on the official list, as the host reads both: its repository is a folder here that
+   * the host's git is sent to for `https://github.com/<repo>` (the person's own git config, `url.insteadOf`), and the
+   * list is served here and read through `KEHIKOT_OFFICIAL_LIST`. The module is the stand-in, on `port`. The app restarts
+   * to read the list.
+   */
+  async publish(entry: { id: string; name: string; repo: string; summary: string }): Promise<number> {
+    const port = freePort()
+    await this.repository(entry, port)
+    this.listServer ??= Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ modules: this.listed }) })
+    this.listed.push({ ...entry, port, tags: [] })
+    this.officialList = `http://127.0.0.1:${this.listServer.port}/modules.json`
+    await this.restart()
+    return port
+  }
+
+  /**
+   * A module's repository on GitHub, as the host's git clones it and `gh` reads it (`gh.ts`): a folder here, committed
+   * on `main`, that `https://github.com/<repo>.git` is sent to (the person's own git config, `url.insteadOf`). Its
+   * `run.sh` starts the stand-in on `port`; `files` are written beside it, and its lockfile is made for them.
+   */
+  async repository(entry: { id: string; name: string; repo: string }, port: number, files: Record<string, string> = {}): Promise<string> {
+    const repository = join(this.root, 'github', entry.repo)
+    this.startable(repository, entry.id, entry.name, port)
+    rmSync(join(repository, 'pid'), { force: true })
+    writeFileSync(join(repository, 'package.json'), JSON.stringify({ name: entry.repo.split('/')[1], version: '1.0.0', private: true }))
+    writeFileSync(join(repository, '.gitignore'), 'pid\nnode_modules\n')
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(repository, path, '..'), { recursive: true })
+      writeFileSync(join(repository, path), text)
+    }
+    await Bun.$`bun install`.cwd(repository).quiet()
+    const git = (...words: string[]) => Bun.$`git -C ${repository} -c user.name=Someone -c user.email=someone@example.org ${words}`.quiet()
+    await git('init', '-q', '-b', 'main')
+    await git('add', '.')
+    await git('commit', '-q', '-m', entry.name)
+    writeFileSync(join(this.root, 'home', '.gitconfig'), `[url "${repository}"]\n\tinsteadOf = https://github.com/${entry.repo}.git\n`, { flag: 'a' })
+    return repository
+  }
+
+  /** Where a stand-in module answers, by its id: its own server, as an agent or a program could reach it. */
+  originOf(id: string): string {
+    const origin = this.origins_.get(id)
+    if (!origin) throw new Error(`no stand-in ${id}`)
+    return origin
+  }
+
+  private readonly listed: Record<string, unknown>[] = []
 
   /** The page's address, when it is served. */
   get pageUrl(): string {
@@ -134,6 +221,16 @@ export class Host {
   get launchUrl(): string {
     const dir = process.env.KEHIKOT_LAUNCH_DIR || join(this.root, 'launch')
     return launchAddress(this.api, readFileSync(join(dir, String(this.port)), 'utf8'))
+  }
+
+  /** The launch secret this host kept for its port (`launch/<port>`): what every program it started carries. '' before it started. */
+  get launchKey(): string {
+    const dir = process.env.KEHIKOT_LAUNCH_DIR || join(this.root, 'launch')
+    try {
+      return readFileSync(join(dir, String(this.port)), 'utf8').trim()
+    } catch {
+      return ''
+    }
   }
 
   async start(): Promise<void> {
@@ -168,6 +265,11 @@ export class Host {
     await this.start()
   }
 
+  /** The app quits, and stays closed. */
+  quit(): Promise<void> {
+    return this.halt()
+  }
+
   private async halt(): Promise<void> {
     const child = this.child
     this.child = null
@@ -179,33 +281,102 @@ export class Host {
   /**
    * A module beside the host: the stand-in every browser drive uses (`test/fixtures/standin/server.ts`), a real
    * module server that greets the host as any module does, registered as the person's install writes one.
+   * `env`: what else the stand-in is to do; with `STANDIN_TRAFFIC` (`this.api`) it reads who called whom, as the Monitor does (`calls`).
+   * It carries the host's launch key, as a module started under Kehikot does; `KEHIKOT_LAUNCH_SECRET: ''` in `env`
+   * starts one that does not, as a module built before the key or started by hand calls.
    */
-  async addModule(id: string, name: string): Promise<void> {
+  async addModule(id: string, name: string, env: Record<string, string> = {}, registered: { dir?: string } = {}): Promise<void> {
     const port = freePort()
     const origins = this.origins()
     const out = Bun.file(join(this.root, `${name}.log`))
-    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: this.env(), stdout: out, stderr: out })
+    const carried = { KEHIKOT_LAUNCH_SECRET: this.launchKey }
+    const child = Bun.spawn(['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), origins], { cwd: HOST_DIR, env: { ...this.env(), ...carried, ...env }, stdout: out, stderr: out })
     this.modules.set(id, child)
     const until = Date.now() + 30_000
     while (Date.now() < until && !(await fetch(`http://127.0.0.1:${port}/healthz`).then((one) => one.ok, () => false))) await Bun.sleep(25)
-    writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true }))
+    writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, keep: true, ...registered }))
     this.origins_.set(id, `http://127.0.0.1:${port}`)
+    if (!env.STANDIN_TRAFFIC) return
+    /* A host that knows other modules refuses one registered since its last sweep, until the next (`moduleServerRoute`). */
+    const answered = () => fetch(`http://127.0.0.1:${port}/traffic`).then(async (one) => ((await one.json()) as { ok?: boolean }).ok === true, () => false)
+    while (Date.now() < until && !(await answered())) await Bun.sleep(25)
+  }
+
+  /**
+   * A module this host starts itself, when a program first uses its tools, as it starts an installed one after the app
+   * restarts. `startMs`: how long it takes to come up.
+   */
+  addStartedModule(id: string, name: string, startMs: number, folder = name): void {
+    const port = freePort()
+    const dir = join(this.root, 'installed', folder)
+    this.startable(dir, id, name, port, startMs)
+    writeFileSync(join(this.root, 'modules', `${id}.json`), JSON.stringify({ url: `http://127.0.0.1:${port}`, dir }))
+  }
+
+  /** A folder this host can start a module from: its `run.sh` starts the stand-in, as `name`, on `port`. */
+  startable(dir: string, id: string, name: string, port: number, startMs = 0): void {
+    mkdirSync(dir, { recursive: true })
+    const words = ['bun', join(HOST_DIR, 'test/fixtures/standin/server.ts'), id, name, String(port), this.origins()].map((word) => `'${word}'`)
+    /* Its pid is kept beside it (`exec` keeps the shell's), so a scenario can have it die as a crash would (`crash`). */
+    writeFileSync(join(dir, 'run.sh'), `#!/bin/sh\necho $$ > '${join(dir, 'pid')}'\nsleep ${startMs / 1000}\nexec ${words.join(' ')}\n`, { mode: 0o755 })
+  }
+
+  /** The copy in `dir` is a release, as Kehikot installs one: unpacked from its ready-built bundle, `bundle.json` beside it. */
+  released(dir: string, id: string, version: string): void {
+    /* Its `run.sh` starts the stand-in; the entry a bundle names is there, and not what runs. Built with a protocol
+       from before a module took any port it is given (`ANY_PORT_SINCE`), as the stand-in binds the one it is told. */
+    writeFileSync(join(dir, 'serve.ts'), '// The stand-in is started by run.sh.\n')
+    const run = readFileSync(join(dir, 'run.sh'))
+    const serve = readFileSync(join(dir, 'serve.ts'))
+    const info: BundleInfo = {
+      format: 'kehikot.bundle', formatVersion: 1, id, version, commit: 'a'.repeat(40), entry: 'serve.ts', protocol: '2.64.0',
+      builtAt: '2026-12-01T00:00:00.000Z', bun: Bun.version, platforms: null, native: [],
+      files: { 'run.sh': { sha256: sha256(run), size: run.length, executable: true }, 'serve.ts': { sha256: sha256(serve), size: serve.length } },
+    }
+    writeFileSync(join(dir, 'bundle.json'), JSON.stringify(info))
+  }
+
+  /** The port a registered module answers on. */
+  portOf(id: string): number {
+    return Number(new URL((JSON.parse(readFileSync(join(this.root, 'modules', `${id}.json`), 'utf8')) as { url: string }).url).port)
+  }
+
+  /** A module this host started dies, as a crash ends it: killed, with no warning. */
+  crash(name: string): void {
+    process.kill(Number(readFileSync(join(this.root, 'installed', name, 'pid'), 'utf8').trim()), 'SIGKILL')
   }
 
   /**
    * A conversation a stand-in module placed, as an agent module places the conversations it starts: the module keeps
    * its record (the place) and issues the token to the host (`POST /host/place`). The token is what the conversation's
-   * door is handed (`Agent` with a token).
+   * door is handed (`Agent` with a token). Answers the skills the host handed for it, which the module loads. `kehikko`: the
+   * key of the one it is on.
    */
-  async placeConversation(module: string, token: string, conversation: string, space: readonly string[]): Promise<void> {
+  async placeConversation(module: string, token: string, conversation: string, space: readonly string[], kehikko: string | null = null): Promise<HandedSkill[]> {
     const origin = this.origins_.get(module)
     if (!origin) throw new Error(`no stand-in ${module}`)
-    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko: null, space: space.length ? [...space] : null }
+    const place = { conversation, epic: space[0] ?? null, parts: space.slice(1, 2), kehikko, space: space.length ? [...space] : null }
     const kept = await fetch(`${origin}/standin/record`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, place }) })
     if (!kept.ok) throw new Error(`${module} kept no record`)
-    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko: null }) })
-    const said = (await issued.json()) as { ok?: boolean; error?: string }
+    const issued = await this.fetch('/host/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ module, token, project: this.project, kehikko }) })
+    const said = (await issued.json()) as { ok?: boolean; error?: string; kehikkoSkills?: HandedSkill[] }
     if (!said.ok) throw new Error(`the host did not take the token: ${said.error}`)
+    return said.kehikkoSkills ?? []
+  }
+
+  /** The calls at a module's door in the host's record, each with who made it, as a module that reads the record gets them. */
+  async calls(reader: string, door: string): Promise<{ path: string; caller?: { kind: string; name: string } }[]> {
+    const read = (await (await fetch(`${this.origins_.get(reader)}/traffic`)).json()) as { ok?: boolean; data?: { calls?: { path: string; caller?: { kind: string; name: string } }[] }; error?: string }
+    if (!read.data?.calls) throw new Error(`${reader} could not read the record: ${JSON.stringify(read).slice(0, 300)}`)
+    return read.data.calls.filter((one) => one.path.startsWith(`/m/${door}/mcp`))
+  }
+
+  /** What a stand-in module's own server asks the host (`STANDIN_NOTICES`): its answer's data, or an error with why not. */
+  async moduleAsks<T>(module: string, method: string, params: unknown): Promise<T> {
+    const response = await fetch(`${this.origins_.get(module)}/standin/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params }) })
+    const said = (await response.json()) as { ok: boolean; data?: T }
+    if (!said.ok) throw new Error(`${method} was not answered: ${JSON.stringify(said)}`)
+    return said.data as T
   }
 
   /** A module's own server stops, where it runs (its registration stays). */
@@ -225,6 +396,7 @@ export class Host {
       this.page = null
     }
     for (const id of [...this.modules.keys()]) await this.stopModule(id)
+    this.listServer?.stop(true)
     if (KEEP) console.log(`scenario data kept at ${this.root}`)
     else rmSync(this.root, { recursive: true, force: true })
   }

@@ -1,5 +1,5 @@
 /**
- * `bun run check:test-files`: a new test is a scenario (`behaviour/*.behaviour.ts`), not a new test file.
+ * `bun run check:test-files`: a new test is a scenario (`behaviour/features/*.feature`), not a new test file.
  *
  * `test/test-files.json` lists the test files there were when the rule came, and only shrinks: a test file not on it
  * fails, and so does an entry whose file is gone, or whose file the branch merged into does not have. A file git sees
@@ -24,7 +24,7 @@ export function problemsOf(files: readonly string[], list: readonly string[], on
   const before = (file: string) => onBase.has(file) || onBase.has(renamed.get(file) ?? '')
   for (const file of files) {
     if (listed.has(file)) continue
-    said.push(before(file) ? `${file} is not on the list: add it.` : `${file} is a new test file. Write it as a scenario in behaviour/ instead: docs/use-cases.md says how.`)
+    said.push(before(file) ? `${file} is not on the list: add it.` : `${file} is a new test file. Write it as a scenario in behaviour/features/ instead: docs/use-cases.md says how.`)
   }
   for (const file of listed) {
     if (!here.has(file)) said.push(`${file} is gone: take it off the list.`)
