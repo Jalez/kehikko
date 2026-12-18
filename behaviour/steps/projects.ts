@@ -50,7 +50,12 @@ export const projectsSteps = defineSteps<Kehikot>((define) => {
 
   define("Other's folder is deleted", (w) => rmSync(other(w), { recursive: true, force: true }))
   define("the project list says Other's folder is missing", async (w) => {
-    const listed = (await w.person.projects()).find((one) => one.path === other(w))
+    /* The list as the page reads it again on the news that a folder went: the host notices on its own time. */
+    let listed = (await w.person.projects()).find((one) => one.path === other(w))
+    for (let tries = 0; tries < 200 && !listed?.missing; tries++) {
+      await Bun.sleep(50)
+      listed = (await w.person.projects()).find((one) => one.path === other(w))
+    }
     expect(listed?.missing).toBe(true)
   })
   define('an agent that goes to Other is told {string}', async (w, sentence) => {
