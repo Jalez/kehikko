@@ -255,6 +255,14 @@ Feature: Arranging containers
     Then an agent reads Alpha folded to its header, where it was
     When I expand Alpha's container
     Then an agent reads Alpha open again, as tall as before
+
+  @UC-CONT-2
+  Scenario: Forty containers made tiles all fit the kehikko, each the same height
+    Given forty containers, eight across, fill the kehikko I have open
+    When an agent makes every one of them a tile
+    Then an agent reads all forty as tiles of one height, none reaching past the bottom of the kehikko
+    When an agent puts every one of them back
+    Then an agent reads all forty where they were, at the height they had
 ```
 
 ## Deleting a space can be undone
