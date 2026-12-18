@@ -109,6 +109,16 @@ export class Person {
     return said as unknown as { state: string; dir: string; summary: string }
   }
 
+  /** "Send feedback" in a module's menu: the answer, the issue filed or why not. */
+  async sendFeedback(module: string, title: string, text: string, kehikko: string | null, space: string | null): Promise<Record<string, unknown>> {
+    return body(await this.send('POST', '/host/feedback', { module, title, body: text, kehikko, space }))
+  }
+
+  /** "Your feedback" on a module: the issues this person filed in its repository. */
+  async feedbackOn(module: string): Promise<{ repo: string; items: { title: string; status: string; url: string }[] }> {
+    return (await body(await this.host.fetch(`/host/feedback?module=${encodeURIComponent(module)}`))) as { repo: string; items: { title: string; status: string; url: string }[] }
+  }
+
   /** The tree of spaces the picker shows (Root's children). */
   async spaces(): Promise<TreeNode[]> {
     const project = await this.project()

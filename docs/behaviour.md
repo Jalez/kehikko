@@ -241,6 +241,34 @@ Feature: Deleting a space can be undone
     And Billing is still under Deleted
 ```
 
+## Running a module from my own folder
+
+`behaviour/features/development.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Running a module from my own folder
+  Kehikko development runs an official module from my own copy of it while I work on it, and puts it back on its
+  release when I say. Kehikot only reads my folder: it never writes there.
+
+  @UC-DEV-1
+  Scenario: I run an official module from my own folder, then from its release again
+    Given the official module Sample, run from its release
+    And my own copy of Sample in a folder of mine
+    When I turn on Kehikko development and pick my folder for Sample
+    Then Sample runs from my folder, and it is my copy that answers
+    When I put Sample back on its release
+    Then Sample runs from its release, and it is the release that answers
+
+  @UC-DEV-1
+  Scenario: A folder that is not a copy of the module is refused
+    Given the official module Sample, run from its release
+    And a folder of mine that holds some other program
+    When I turn on Kehikko development and pick that folder for Sample
+    Then I am told the folder is not Sample
+    And Sample still runs from its release
+```
+
 ## A space knows its parent and its sub-spaces
 
 `behaviour/features/family.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
@@ -285,6 +313,32 @@ Feature: A space knows its parent and its sub-spaces
       | Root                  | Auth and Billing |
       | Auth                  | Login            |
       | Auth › Login › Errors | none             |
+```
+
+## Sending feedback as an issue
+
+`behaviour/features/feedback.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Sending feedback as an issue
+  Feedback on a module goes to that module's own repository on GitHub, as an issue filed with my own GitHub login.
+  The repository is the one Kehikot knows the module comes from, never one a page names.
+
+  @UC-FEED-1
+  Scenario: I send feedback on a module, and it is an issue in the module's repository
+    Given the module Alpha, run from my own checkout of its repository on GitHub
+    When I send feedback on Alpha: "The list forgets its order", saying "After a restart the rows come back unsorted."
+    Then an issue "The list forgets its order" is filed in Alpha's repository, with what I said
+    And the issue says it was sent from Kehikot about Alpha, and where
+    And my feedback on Alpha lists it, open
+
+  @UC-FEED-1
+  Scenario: Feedback on a module with no repository is not sent anywhere
+    Given the module Beta, which runs where no repository is known
+    When I send feedback on Beta: "It does not start", saying "Nothing happens."
+    Then I am told Beta has no repository to send feedback to
+    And no issue is filed
 ```
 
 ## Seeing that another conversation here is working
@@ -428,6 +482,35 @@ Feature: A conversation is not told again what it already read
     When the app restarts
     And Beta takes back the first, and asks again because that answer was lost too
     Then the conversation is told of the other run, once
+```
+
+## Installing a module from the official list, and proposing one for it
+
+`behaviour/features/official-modules.feature` — a real host and real module servers, as the page and agents speak to them — runs on every pull request.
+
+```gherkin
+@world:kehikot
+Feature: Installing a module from the official list, and proposing one for it
+  The official list is the modules Kehikot vouches for. Install takes a module from its repository and registers it,
+  with nothing asked of me but the press. A module of mine that is not on the list can be proposed for it: an issue in
+  Kehikot's own repository, filed with my own GitHub login.
+
+  @UC-MOD-3
+  Scenario: I install a module from the official list, and it runs
+    Given the official list has the module Sample, published on GitHub
+    When I open the official list
+    Then Sample is offered, not installed
+    When I install Sample, and wait for it
+    Then the official list says Sample is installed
+    And an agent can use Sample's tools
+
+  @UC-MOD-3
+  Scenario: I propose a module of mine for the official list, once
+    Given the module Alpha, run from my own checkout of its repository on GitHub
+    When I propose Alpha for the official list
+    Then a proposal for Alpha is filed in Kehikot's own repository, naming Alpha's repository
+    When I propose Alpha again
+    Then I am pointed to the proposal already open, and no second one is filed
 ```
 
 ## Updating a module I have on screen
