@@ -884,7 +884,12 @@
   from it, and every row's lines come in the check's answer (`release.lines`),
   so the Updates menu opens with no notes fetches. Only a feed signed by
   `UPDATE_FEED_PUBLIC_KEY` is used; a bad, unsigned, older or slow one is
-  ignored whole and the check reads releases as before. It speaks only for a
+  ignored whole, the log says why (`checkFeed`), and the check reads releases
+  as before. While that key is `UPDATE_FEED_KEY_PLACEHOLDER` (until the person
+  runs kehikko-desktop's `dev/make-update-key.sh`, which sets the secret and
+  prints the public key to paste there) no feed is asked for or published, and
+  both the host and the workflow say so. Never generate, hold or commit the
+  secret key; `behaviour/features/update-feed.feature` signs with a throwaway one. It speaks only for a
   repository the official list names. `KEHIKOT_UPDATE_FEED` is a URL or `off`
   (off whenever `KEHIKOT_OFFICIAL_LIST` is); `KEHIKOT_UPDATE_FEED_CACHE` moves
   its cache (`update-feed.json`).

@@ -28,6 +28,7 @@ import { withMyApp } from './harness/myApp.ts'
 import { screens } from './harness/page.ts'
 import { tracked } from './harness/tracked.ts'
 import { agentModule, onScreen, privateModule } from './harness/updates.ts'
+import { updateFeedWorld } from './harness/updateFeed.ts'
 import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
 import { barSteps } from './steps/bar.ts'
@@ -60,6 +61,7 @@ import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
 import { trackerSteps } from './steps/tracker.ts'
+import { updateFeedSteps } from './steps/update-feed.ts'
 import { agentModuleSteps, onScreenSteps, privateModuleSteps, updateSteps } from './steps/updates.ts'
 import { webSteps } from './steps/web.ts'
 import { worktreesSteps } from './steps/worktrees.ts'
@@ -76,6 +78,7 @@ const WORLDS: Record<string, (scenario: string) => Promise<GherkinWorld>> = {
   'on-screen': onScreen,
   'agent-module': agentModule,
   'private-module': privateModule,
+  'update-feed': updateFeedWorld,
   tracked,
   header,
   shown,
@@ -105,6 +108,7 @@ const STEPS = [
   onScreenSteps,
   agentModuleSteps,
   privateModuleSteps,
+  updateFeedSteps,
   trackerSteps,
   headerSignalSteps,
   shownSteps,
