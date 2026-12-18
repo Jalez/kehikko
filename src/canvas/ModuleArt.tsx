@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { IntroArt, IntroMotion, IntroShape, IntroTone } from 'kehikot-module-protocol'
 
-import { Art } from './Intro.tsx'
+import { Art } from './Art.tsx'
 
 /**
  * A module's picture for its introduction (protocol 2.57.0), drawn by the host.

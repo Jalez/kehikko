@@ -103,8 +103,3 @@ export function forgetRead(key: string): void {
   entry.has = false
   entry.value = undefined
 }
-
-/** For tests: nothing kept, nothing out. */
-export function forgetEveryRead(): void {
-  entries.clear()
-}

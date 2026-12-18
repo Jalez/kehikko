@@ -15,7 +15,7 @@ import type { Inbox } from './inbox.ts'
  * the person.
  *
  * So after a module's list is applied, each open, not put away, `needs-decision` entry whose conversation
- * has a `working` entry of the same module that entered `working` AFTER the question was asked is put
+ * has a `working` or `done` entry of the same module that entered that state AFTER the question was asked is put
  * away (`Inbox.clearFor`: `dismissed = entered`, and an `inbox_moves` act `CLEARING_ACTS.wentOn`). That
  * is the record's own dismissal: it stays put away while the module reports the same question, Earlier
  * says why, and a NEW question (a new `since`) comes back as any dismissed item does. Nothing here
@@ -28,15 +28,16 @@ const conversationOf = (entry: Pick<Entry, 'id' | 'session'>): string => entry.s
 /** The open questions of `module` whose conversation started a new turn after asking them. Pure. */
 export function answeredByTurn(entries: readonly Entry[], module: string): Entry[] {
   const mine = entries.filter((one) => one.module === module && isOpen(one))
-  const working = mine.filter((one) => one.state === 'working')
-  if (!working.length) return []
+  /* A later turn, or the conversation said it finished: either way it went on past the question (#1113). */
+  const later = mine.filter((one) => one.state === 'working' || one.state === 'done')
+  if (!later.length) return []
   return mine.filter(
     (one) =>
       one.state === 'attention' &&
       one.named?.id === DECISION_EVENT &&
       one.session !== undefined &&
       !isDismissed(one) &&
-      working.some((turn) => turn.id !== one.id && conversationOf(turn) === one.session && turn.entered > one.entered),
+      later.some((turn) => turn.id !== one.id && conversationOf(turn) === one.session && turn.entered > one.entered),
   )
 }
 

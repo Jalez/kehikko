@@ -1,5 +1,4 @@
 import {
-  buildStamp,
   fitOf,
   fitSaid,
   LIMITS,
@@ -11,7 +10,6 @@ import {
   type Help,
   PACKAGE_VERSION,
   PROTOCOL,
-  readBuild,
   WELL_KNOWN,
   type Build,
   type Manifest,
@@ -363,20 +361,6 @@ export function resolveOnOrigin(value: string, origin: string): string | null {
  */
 /** The name a document gives, at most as long as a name is; the id when it gives none. */
 const nameOr = (named: unknown, id: string): string => (typeof named === 'string' && named.trim() ? named.trim().slice(0, LIMITS.NAME) : id)
-
-/**
- * The build a served manifest states, as one token, or null when it states
- * none or cannot be read. For the watch, which asks for the manifest anyway:
- * a different token at the same address is another process answering there.
- */
-export function stampOf(manifestText: string): string | null {
-  try {
-    const build = readBuild((JSON.parse(manifestText) as { build?: unknown } | null)?.build)
-    return build ? buildStamp(build) : null
-  } catch {
-    return null
-  }
-}
 
 export async function look(
   registration: Registration,

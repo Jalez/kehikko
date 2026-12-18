@@ -3,7 +3,8 @@ import { UNKNOWN, type Adapter, type BoardsRead, type Probe, type Read } from '.
 import { checking, identity, rowIdentity } from './identity.ts'
 import { joinBoards, later, type Listing } from './merge.ts'
 import { isOwnerWide } from '../../src/shared/trackerSources.ts'
-import { listHowFor, readAgain, type ListedBefore, type ReadBy, type ReadPlan, type SourcePlan } from './readPlan.ts'
+import { isHeldNotice } from '../../src/shared/githubShare.ts'
+import { goneAgain, listHowFor, readAgain, type ListedBefore, type ReadBy, type ReadPlan, type SourcePlan } from './readPlan.ts'
 import { holds, sourceKey, type Source } from './sources.ts'
 
 /**
@@ -25,6 +26,8 @@ export interface ReadAt {
   held: ReadonlyMap<string, TrackerRow>
   /** What was held of each source's last listing, by `sourceKey`. */
   listedBefore: ReadonlyMap<string, ListedBefore>
+  /** Identities the tracker said do not exist: not asked again for each read (`readAgain`). */
+  gone: ReadonlySet<string>
   listLimit: number
   /** Whose reading this is (the project's folder): what a probe keeps is kept per reading (`Adapter.changed`). */
   reader: string
@@ -76,7 +79,7 @@ export async function readSource(adapter: Adapter, { source, list, wanted }: Sou
     ;({ got, unread, partial, covered } = listed)
   } else if (probe.changed === false) covered = true
   const have = new Set(got.map(rowIdentity))
-  const rest = [...wanted.entries()].filter(([id]) => !have.has(id) && readAgain(at.held.get(id), source, covered, at)).map(([id, w]) => ({ ...w, id }))
+  const rest = [...wanted.entries()].filter(([id]) => !have.has(id) && (at.gone.has(id) && !at.held.has(id) ? goneAgain({ list, whole: out.listedWhole, moved: probe.changed === true }, at) : readAgain(at.held.get(id), source, covered, at))).map(([id, w]) => ({ ...w, id }))
   /* And the source's open changes whose CI was still running at the last read, named or not:
      their checks finishing is news no listing of what changed carries. Batched with the rest. */
   if (at.whole) rest.push(...stillChecking(at.held, source, have, wanted))
@@ -92,7 +95,7 @@ export async function readSource(adapter: Adapter, { source, list, wanted }: Sou
   const refused = new Set((unread?.refs ?? []).map((r) => identity(source, r.kind, r.number)))
   out.error = unread?.why ?? partial ?? null
   /* An unlisted source read cleanly by name: the probe it was asked after stands. */
-  if (!list && !unread && probe.changed) probe.keep()
+  if (!list && !unread && probe.changed) probe.keep(at.now)
   out.thin = [...refused]
   out.rows = got
   out.gone = goneOf(wanted, new Set([...have, ...rest.map((w) => w.id)]), got, refused)
@@ -124,7 +127,7 @@ async function listSource(adapter: Adapter, source: Source, at: ReadAt, probe: P
     out.listed = { since: Boolean(how.since), newest: read.newest !== undefined ? read.newest : read.rows.reduce<string | null>((most, row) => later(most, row.updatedAt), null) }
     if (!how.since) out.listedWhole = true
     covered = Boolean(how.since) && !read.unread
-    if (!read.unread) probe.keep()
+    if (!read.unread) probe.keep(at.now)
   }
   if (read.boards) out.boards = read.boards
   out.people = read.people?.unreadable ?? null
@@ -133,7 +136,7 @@ async function listSource(adapter: Adapter, source: Source, at: ReadAt, probe: P
 }
 
 /** The source's held open changes whose CI was still running, not already read or asked for: asked again by name. */
-export function stillChecking(
+function stillChecking(
   held: ReadonlyMap<string, TrackerRow>,
   source: Source,
   have: ReadonlySet<string>,
@@ -180,14 +183,18 @@ export interface Fetched {
   listedHow: Map<string, Listing>
   /** Sources listed whole, cleanly. */
   listedNow: Set<string>
+  /** Sources Kehikot's budget held back, in part or whole: as they were, with no error. */
+  waited: Set<string>
   fresh: TrackerRow[]
   gone: Set<string>
   /** Identities a read handed back without everything (`unread`): what was held of them is kept under the new fields. */
   thin: Set<string>
 }
 
-function gather(into: Fetched, key: string, read: SourceRead): void {
-  into.errors.set(key, read.error)
+function gather(into: Fetched, key: string, read: SourceRead, by: ReadBy): void {
+  /* Held back by Kehikot's own budget part way, in a read nobody pressed for: nothing failed, so nothing is called failed. */
+  if (by !== 'press' && isHeldNotice(read.error)) into.waited.add(key)
+  else into.errors.set(key, read.error)
   if (read.failedOutright) into.failedOutright.add(key)
   if (read.listed) into.listedHow.set(key, read.listed)
   if (read.listedWhole) into.listedNow.add(key)
@@ -209,6 +216,7 @@ export async function readSources(plan: ReadPlan, adapters: Adapters, at: ReadAt
     notes: new Map(),
     listedHow: new Map(),
     listedNow: new Set(),
+    waited: new Set(),
     fresh: [],
     gone: new Set(),
     thin: new Set(),
@@ -216,7 +224,7 @@ export async function readSources(plan: ReadPlan, adapters: Adapters, at: ReadAt
   await Promise.all(
     [...plan.values()].map(async (entry) => {
       const read = await readSource(adapters[entry.source.tracker], entry, at)
-      if (read) gather(fetched, sourceKey(entry.source), read)
+      if (read) gather(fetched, sourceKey(entry.source), read, at.by)
     }),
   )
   return fetched

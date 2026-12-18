@@ -1,10 +1,10 @@
+import { ConnectedAppsPage } from './ConnectedApps.tsx'
 import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
 import { Loading } from '@/components/ui/loading.tsx'
-import { lazyPage } from './lazyPage.tsx'
 
-import { chordSaid, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
-import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
+import { chordSaid, FIRST_PAGE, type HostScope, scopeLead, SECTION_SCOPE, settingsTitle, type SettingsAnswer, type SettingsSection } from '@/shared/agentSettings.ts'
+import { onMac } from '@/host/openSettings.ts'
 import { AUTO_UPDATES } from '@/shared/autoUpdates.ts'
 import { PROJECT_TRACKERS_PAGE } from '@/shared/settingsPlaces.ts'
 import { DevelopmentSetting } from './Development.tsx'
@@ -16,16 +16,11 @@ import { SettingsPages, SettingsWindow, type IconLike, type WindowPage } from '.
 import { Heading, Rows, SettingTrouble, SwitchRow } from './settingsKit.tsx'
 import { KEHIKKO_SECTION_SAID, KehikkoPage, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
 import type { KehikkoSection } from '@/shared/kehikkoSettings.ts'
-import { onOpenKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
-import { onOpenKehikkoSkills } from '@/host/kehikkoSkills.ts'
 import { AppearanceSettings } from './AppearanceSettings.tsx'
 import { About, KehikotMark } from './SettingsAbout.tsx'
 import { Section, type SectionKey } from './SettingsSections.tsx'
 import { BASE_BRANCH_DOOR, CheckoutCareSettings, ProjectModules, ProjectParents, ProjectSettings, ProjectTrackers, type BaseBranchDoor, type SettingsProject } from './SettingsProject.tsx'
 
-/* The settings client is `host/settingsClient.ts`, so a module's Tools and Skills windows
-   need not import this one back; the page reads it from here too. */
-export { fetchSettings, postSettings } from '@/host/settingsClient.ts'
 /* The pages are beside this file: the project's (`SettingsProject.tsx`), the app's drawn from the agent
    setup (`SettingsSections.tsx`) and About (`SettingsAbout.tsx`). */
 export { KEEP_RUNNING, ProjectParents, type BaseBranchDoor, type SettingsProject } from './SettingsProject.tsx'
@@ -46,7 +41,8 @@ export { PROTOCOL_MEANING } from './SettingsAbout.tsx'
  *
  * Three pieces, here and beside it so the words stay together:
  *
- *  - `AgentSettingsHost`, mounted once by the page: opens the window a link asks for —
+ *  - `AgentSettingsHost` (`SettingsHost.tsx`), mounted once by the page, which loads this file when a
+ *    window is first opened: opens the window a link asks for —
  *    the app's for the gear in the strip, ⌘, (Ctrl+, off a Mac), a module's Tools or
  *    Skills window, the sync's line in the Inbox and the desktop shell's own event;
  *    a project's for the gear on its row in the projects menu (`openProjectSettings`, the open
@@ -62,117 +58,6 @@ export { PROTOCOL_MEANING } from './SettingsAbout.tsx'
  * nav is a tab list a keyboard walks with the arrows, and focus is always ringed.
  */
 
-/** The page each window opens at until a link or the person picks another. */
-const FIRST_PAGE: Record<HostScope, SettingsSection> = { app: 'tools', project: 'project', kehikko: 'kehikko-general' }
-
-/** Mounted once by the page: ⌘, and the window wherever one is asked for. */
-export function AgentSettingsHost({
-  load = fetchSettings,
-  save = postSettings,
-  project = null,
-  projects = [],
-  modules = [],
-  trackers = null,
-  kehikot = [],
-  kehikko = null,
-  onRename = async () => ({ ok: false, why: 'Kehikot cannot rename a kehikko here.' }),
-  kehikkoApi,
-}: {
-  kehikkoApi?: KehikkoApi
-  load?: typeof fetchSettings
-  save?: typeof postSettings
-  /** The open project: a project's window is its own unless a row's gear named another. */
-  project?: SettingsProject | null
-  /** Every project the page knows, for the gear on a row of the projects menu. */
-  projects?: readonly SettingsProject[]
-  modules?: readonly ModuleRef[]
-  /** The open project's tracker reading, for its Trackers page; null with no project open. */
-  trackers?: TrackersDoor | null
-  /** Every kehikko the page knows, for a link that names one (the gear on a kehikko menu row). */
-  kehikot?: readonly KehikkoRef[]
-  /** The kehikko on screen: a kehikko's window is its own unless a link named another. */
-  kehikko?: KehikkoRef | null
-  onRename?(id: number, name: string): Promise<RenameResult>
-} = {}) {
-  const [open, setOpen] = useState(false)
-  /* Which window is open: the app's, the project's or a kehikko's. */
-  const [scope, setScope] = useState<HostScope>('app')
-  /* The page each window shows, kept while the page is open. */
-  const [pages, setPages] = useState<Record<HostScope, SettingsSection>>(FIRST_PAGE)
-  /* Which kehikko a link named; null is the one on screen. */
-  const [named, setNamed] = useState<number | null>(null)
-  /* Which project a row's gear named; null is the open one. */
-  const [namedProject, setNamedProject] = useState<number | null>(null)
-  /* The control a link named, until it has been shown. */
-  const [target, setTarget] = useState<string | null>(null)
-
-  useEffect(() => {
-    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null) => {
-      const into = at ? SECTION_SCOPE[at] : fallback
-      setScope(into)
-      if (at) setPages((was) => ({ ...was, [into]: at }))
-      setNamed(kehikkoId)
-      setNamedProject(projectId)
-      setTarget(to)
-      setOpen(true)
-    }
-    const off = [
-      onOpenSettings((at, to) => show(at, 'app', null, to)),
-      onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
-      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
-      onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
-      /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
-      onOpenModuleSettings(() => {
-        setOpen(false)
-        setTarget(null)
-      }),
-    ]
-    return () => off.forEach((one) => one())
-  }, [])
-
-  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. The app's window. */
-  useEffect(() => {
-    const mac = onMac()
-    const onKey = (event: KeyboardEvent) => {
-      if (!isSettingsChord(event, mac)) return
-      event.preventDefault()
-      setScope('app')
-      setNamed(null)
-      setOpen(true)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
-  /* Another project's window has its Project page only: the Trackers page reads the open project's trackers. */
-  const shownProject = (namedProject !== null ? projects.find((one) => one.id === namedProject) : null) ?? project
-  const shownTrackers = shownProject?.id === project?.id ? trackers : null
-
-  return (
-    <SettingsDialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) setTarget(null)
-      }}
-      load={load}
-      save={save}
-      scope={scope}
-      section={pages[scope]}
-      onSection={(page) => setPages((was) => ({ ...was, [SECTION_SCOPE[page]]: page }))}
-      project={shownProject}
-      modules={modules}
-      trackers={shownTrackers}
-      kehikko={shownKehikko}
-      onRename={onRename}
-      kehikkoApi={kehikkoApi}
-      target={target}
-      onTargetShown={() => setTarget(null)}
-    />
-  )
-}
-
 /** A registered module, as the app's Appearance page lists its sounds. */
 export type ModuleRef = {
   id: string
@@ -181,11 +66,6 @@ export type ModuleRef = {
   events?: readonly { id: string; says: string; state: 'working' | 'attention' | 'done'; sound?: string }[]
 }
 
-/* Connected apps is loaded when its page is opened: the page's first load does not carry it. */
-const ConnectedAppsPage = lazyPage(() => import('./ConnectedApps.tsx').then((module) => module.ConnectedAppsPage), {
-  failed: 'Connected apps could not be loaded: Kehikot may have been updated since this window opened.',
-  reload: 'Reload',
-})
 
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
   tools: { title: 'Module tools', icon: Plug },

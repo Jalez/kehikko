@@ -17,7 +17,8 @@
  * Every answer on a door path says `Connection: close`, so no agent's pool holds an idle socket to this host that
  * a restart can kill under it: each request opens its own connection, which on loopback costs well under a
  * millisecond. A request that names its caller (a place token, a module's pass) is never looked up by its process,
- * so a connection per request adds no lookup for those (`callers.ts`). Everything else — the page, a module's
+ * so a connection per request adds no lookup for those (`callers.ts`, `tokenCaller.ts`). One that names nobody waits
+ * for a lookup on every call, not once per connection: name the caller wherever a door can. Everything else — the page, a module's
  * page, its event streams and sockets — keeps its connections.
  *
  * It holds from the restart after the one that brought it: a host that did not say it left sockets in the pool.

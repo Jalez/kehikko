@@ -7,6 +7,7 @@ import { Worker } from 'node:worker_threads'
 import { WORKER_LEAVING, WORKER_LISTENING, WORKER_STOP, WORKER_STOPPED } from 'kehikot-module-protocol/run'
 
 import { openRun } from '../base/moduleLog.ts'
+import { processCpuMs, roundAsks, SAMPLER } from './watchdog.ts'
 import {
   HELLO_MAX,
   HELLO_MS,
@@ -57,41 +58,6 @@ import {
  *   terminated; its `exit` event says why (`killed`), with a code that is never 0.
  */
 
-/**
- * The preload each Worker runs before its module: it answers the watchdog from the Worker's own
- * event loop. Plain JS written beside the socket at start, since a compiled host has no file of its own
- * to hand a Worker (and Bun takes no `blob:` preload).
- *
- * `heapSize` is the heap as of the last collection. With Bun's GC timer off (`BUN_GC_TIMER_DISABLE`,
- * which the host sets for every module) an idle Worker is never collected, so a leak stays under the
- * ceiling forever (measured, Bun 1.4.4: 64 MB held read as 48 MB for good). So it collects first:
- * ~5 ms on 64 MB and 300k objects, once a beat, and no extra wake, since the beat already woke it.
- */
-export const SAMPLER = `import { parentPort } from 'node:worker_threads'
-import { performance as perf } from 'node:perf_hooks'
-import { heapStats } from 'bun:jsc'
-const thread = () => {
-  if (typeof process.threadCpuUsage !== 'function') return null
-  const used = process.threadCpuUsage()
-  return (used.user + used.system) / 1000
-}
-const loop = () => (typeof perf.eventLoopUtilization === 'function' ? perf.eventLoopUtilization() : null)
-let last = { at: performance.now(), cpu: thread(), loop: loop() }
-parentPort?.on('message', (said) => {
-  if (!said || said.type !== ${JSON.stringify(SAMPLE)}) return
-  const now = { at: performance.now(), cpu: thread(), loop: loop() }
-  const since = now.loop && last.loop ? perf.eventLoopUtilization(now.loop, last.loop) : null
-  const wall = now.at - last.at
-  let elu = null
-  let eluFrom = null
-  if (since && since.idle + since.active > 0) [elu, eluFrom] = [since.utilization, 'loop']
-  else if (now.cpu !== null && last.cpu !== null && wall > 0) [elu, eluFrom] = [Math.min(1, (now.cpu - last.cpu) / wall), 'cpu']
-  last = now
-  Bun.gc(true)
-  parentPort.postMessage({ type: ${JSON.stringify(SAMPLED)}, heapBytes: heapStats().heapSize, cpuMs: now.cpu, elu, eluFrom, uptimeS: process.uptime() })
-})
-`
-
 interface Held {
   state: WorkerState
   worker: Worker
@@ -120,6 +86,8 @@ export interface ModuleHostOptions {
   now?: () => Date
   /** The watchdog's ceilings (`WATCH_DEFAULTS`). */
   watch?: Partial<Watch>
+  /** The process's CPU so far, in ms (`roundAsks`); tests give their own. */
+  cpuMs?: () => number
   /**
    * After a `quit` has stopped every Worker and closed the socket: `main.ts` ends the process. `quit` is how
    * the host stops the module host, because a process holding Workers with a PTY may never get SIGTERM
@@ -194,8 +162,15 @@ class Workers {
   readonly #sampler: string
   readonly #watch: Watch
   readonly #timer: ReturnType<typeof setInterval>
+  readonly #cpuMs: () => number
+  /** The process's CPU at the last round, the beats' own left out (read again as each is answered). */
+  #cpuAt: number
+  #beatAt = -Infinity
+  #readAt = -Infinity
 
-  constructor(now: () => Date, tell: (event: Event) => void, sampler: string, watch: Watch) {
+  constructor(now: () => Date, tell: (event: Event) => void, sampler: string, watch: Watch, cpuMs: () => number = processCpuMs) {
+    this.#cpuMs = cpuMs
+    this.#cpuAt = cpuMs()
     this.#now = now
     this.#tell = tell
     this.#sampler = sampler
@@ -208,24 +183,48 @@ class Workers {
     clearInterval(this.#timer)
   }
 
-  /** One round of the watchdog: a Worker that has not answered the last one for `hungMs` is ended; the rest are asked. */
+  /** One round of the watchdog: a Worker that has not answered the last one for `hungMs` is ended; the rest are asked, when there is something to find. */
   #rounds(): void {
     const now = performance.now()
-    for (const one of this.held.values()) {
-      if (!one.state.alive || one.stopping || one.state.killed) continue
-      if (one.asked === null) {
-        one.asked = now
-        one.worker.postMessage({ type: SAMPLE })
-      } else {
-        one.state.suspect = true
-        if (now - one.asked >= this.#watch.hungMs) this.#kill(one, `its event loop did not answer for ${Math.round((now - one.asked) / 1000)} s`)
-      }
+    for (const one of this.#watched()) {
+      if (one.asked === null) continue
+      one.state.suspect = true
+      if (now - one.asked >= this.#watch.hungMs) this.#kill(one, `its event loop did not answer for ${Math.round((now - one.asked) / 1000)} s`)
     }
+    const cpu = this.#cpuMs()
+    const spentMs = cpu - this.#cpuAt
+    this.#cpuAt = cpu
+    const { everyMs, restMs } = this.#watch
+    const sampled = this.#watched().every((one) => one.state.sample !== null)
+    if (roundAsks({ now, everyMs, restMs, spentMs, sampled, beatAt: this.#beatAt, readAt: this.#readAt })) this.#ask(now)
+  }
+
+  #watched(): Held[] {
+    return [...this.held.values()].filter((one) => one.state.alive && !one.stopping && !one.state.killed)
+  }
+
+  /** Every Worker that owes no answer is asked for a sample. */
+  #ask(now: number): void {
+    this.#beatAt = now
+    for (const one of this.#watched()) {
+      if (one.asked !== null) continue
+      one.asked = now
+      one.worker.postMessage({ type: SAMPLE })
+    }
+  }
+
+  /** The stats as somebody reads them: the next rounds keep them fresh, and samples left to age are taken again now. */
+  read(): WorkerState[] {
+    const now = performance.now()
+    this.#readAt = now
+    if (now - this.#beatAt > this.#watch.everyMs * 1.5) this.#ask(now)
+    return this.states()
   }
 
   #sampled(one: Held, measured: NonNullable<ReturnType<typeof sampledFrom>>): void {
     const answeredMs = one.asked === null ? 0 : Math.round(performance.now() - one.asked)
     one.asked = null
+    this.#cpuAt = this.#cpuMs()
     one.state.suspect = false
     one.state.sample = { ...measured, at: this.#now().toISOString(), answeredMs }
     const { heapBytes } = measured
@@ -378,7 +377,7 @@ async function answer(workers: Workers, asked: Record<string, unknown>, quit: (g
     if (!stopping) return { answer: ask, ok: false, why: `${id || 'that id'} was not started here` }
     return { answer: ask, ok: true, ...(await stopping) }
   }
-  if (asked.op === 'status') return { answer: ask, ok: true, workers: workers.states() }
+  if (asked.op === 'status') return { answer: ask, ok: true, workers: workers.read() }
   return { answer: ask, ok: false, why: `no such op: ${String(asked.op)}` }
 }
 
@@ -499,7 +498,7 @@ export async function openModuleHost(options: ModuleHostOptions): Promise<Module
   /* In the folder only this user may enter. */
   const sampler = join(folder, `module-host-sampler-${process.pid}.js`)
   writeFileSync(sampler, SAMPLER, { mode: 0o600 })
-  const workers = new Workers(options.now ?? (() => new Date()), (event) => connections.tell(event), sampler, { ...WATCH_DEFAULTS, ...options.watch })
+  const workers = new Workers(options.now ?? (() => new Date()), (event) => connections.tell(event), sampler, { ...WATCH_DEFAULTS, ...options.watch }, options.cpuMs)
   const server: Server | null = path ? createServer((client) => connections.welcome(client)) : null
   if (server && path) {
     await new Promise<void>((done, fail) => {

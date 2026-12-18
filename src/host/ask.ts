@@ -53,16 +53,12 @@ export type Picked = ProjectPickResult
  */
 export type Folded = FoldResult
 import { shaped } from '../shared/shape.ts'
-import { ANSWERED_BY_THE_VIEW, assertEveryMethodIsAnswered } from '../shared/division.ts'
+import { ANSWERED_BY_THE_VIEW } from '../shared/division.ts'
 import type { Answer, Ask } from './conversation.ts'
 import { CALL_NOT_MADE } from './reachable.ts'
 import { SPACE_EDIT_METHODS, relaySpaceEdit } from './spaceEdits.ts'
 import { SERVICE_CALL_PAGE_SAYS } from './serviceCalls.ts'
 import { hold, undeclaredLine } from '../shared/grants.ts'
-
-/* The same check the server runs, run here too, because a method that neither
-   half answers is a bug that has to be loud on whichever side notices first. */
-assertEveryMethodIsAnswered()
 
 /**
  * How a framed module's question gets answered.

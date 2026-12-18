@@ -1,9 +1,6 @@
 import type { ComponentProps } from 'react'
-import { ToolsDialog } from '@/canvas/Tools.tsx'
-import { SkillsDialog } from '@/canvas/Skills.tsx'
-import { ModuleAboutDialog, ModuleHelpDialog } from '@/canvas/ModuleHelp.tsx'
-import { ModuleIntroDialog } from '@/canvas/ModuleIntro.tsx'
-import { ModuleSettingsDialog } from '@/canvas/ModuleSettings.tsx'
+import type { ModuleSettingsDialog as SettingsDialog } from '@/canvas/ModuleSettings.tsx'
+import { lazyWindow, windowSaid } from '@/canvas/lazyPage.tsx'
 import { helpFor as helpOfModule } from '@/host/moduleHelp.ts'
 import { introFor as introOfModule } from '@/host/moduleIntro.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
@@ -13,7 +10,16 @@ import type { Presence } from '@/host/registry.ts'
 import type { DialogKind, Dialogs } from './useDialogs.ts'
 
 type Kehikko = Parameters<typeof worksWithOf>[2][number]
-type SettingsProps = ComponentProps<typeof ModuleSettingsDialog>
+type SettingsProps = ComponentProps<typeof SettingsDialog>
+
+/* Each window is fetched when it is first opened (`canvas/Windows.ts`), and a file gone since is said with a Reload. */
+const windows = () => import('@/canvas/Windows.ts')
+const ToolsDialog = lazyWindow(() => windows().then((one) => one.ToolsDialog), windowSaid('Tools'))
+const SkillsDialog = lazyWindow(() => windows().then((one) => one.SkillsDialog), windowSaid('Agent skills'))
+const ModuleHelpDialog = lazyWindow(() => windows().then((one) => one.ModuleHelpDialog), windowSaid('How to use'))
+const ModuleAboutDialog = lazyWindow(() => windows().then((one) => one.ModuleAboutDialog), windowSaid('About'))
+const ModuleIntroDialog = lazyWindow(() => windows().then((one) => one.ModuleIntroDialog), windowSaid('Introduction'))
+const ModuleSettingsDialog = lazyWindow(() => windows().then((one) => one.ModuleSettingsDialog), windowSaid('Settings'))
 
 /**
  * The host's windows about one module — its tools, its agent skills, its "How

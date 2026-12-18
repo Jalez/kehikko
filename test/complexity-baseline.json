@@ -40,7 +40,7 @@
   {"file":"src/app/useProjectSwitch.ts","name":"useProjectSwitch","score":241},
   {"file":"src/app/useTrackerReading.ts","name":"useTrackerReading","score":61},
   {"file":"src/canvas/AppearancePreview.tsx","name":"Example","score":62},
-  {"file":"src/canvas/HeaderMenus.tsx","name":"HeaderMenus","score":65},
+  {"file":"src/canvas/HeaderMenus.tsx","name":"HeaderMenus","score":64},
   {"file":"src/canvas/HeaderMenus.tsx","name":"Menu","score":79},
   {"file":"src/canvas/HeaderRow.tsx","name":"Row","score":63},
   {"file":"src/canvas/Layouts.tsx","name":"LayoutPicker","score":92},

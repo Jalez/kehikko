@@ -45,6 +45,14 @@
  *   "⋯", the version and branch words go
  *   (`host/headerFit.ts`) — and of the five the name gives way first, cut with
  *   an ellipsis.
+ * - **A module's signal is kept with them** (protocol 2.197.0, `signalRun`): the
+ *   one run a module marks as what the person should see now is drawn in the
+ *   row at every width and folded, as its icon and its words ("2 others
+ *   working") from `SIGNAL_WORDS_FROM` up and its short form ("2") under it,
+ *   ahead of the name. It is drawn once: not also a pinned button nor a row of
+ *   the Run menu. Its room is made by drawing the rest of the header as it is
+ *   drawn `signalRoom` pixels narrower (`roomFor`): the menus become icons,
+ *   then one "⋯", and the fold button a row of it, sooner.
  *
  * `reachable` and `placesOf` read a layout back as action keys, so a test can
  * compare what each width offers without a browser.
@@ -52,7 +60,7 @@
 
 import type { HeaderItem, HeaderMenu } from 'kehikot-module-protocol'
 
-import { menusOf, pinnedOf, type ModuleMenu, type RunItem } from '../shared/header.ts'
+import { menusOf, pinnedOf, signalOf, type ModuleMenu, type RunItem } from '../shared/header.ts'
 
 /* ------------------------------------------------------------------ *
  * How wide
@@ -77,6 +85,27 @@ export const PINNED_BELOW = 360
  * is drawn where its kehikko puts it at every width, so a header can be this narrow (gh#847).
  */
 export const FOLD_IN_MENU_BELOW = 120
+
+/** From this many pixels of header a signal is drawn as its words; under it, as its short form. */
+export const SIGNAL_WORDS_FROM = 520
+/** The pixels a signal takes in the row, with its gap: as words (at most), and as its short form. */
+export const SIGNAL_ROOM = { words: 136, short: 88 } as const
+
+/** How a signal is drawn at a width: its words, or its short form. `null` is "not measured", the widest. */
+export type SignalForm = keyof typeof SIGNAL_ROOM
+export function signalFormFor(width: number | null): SignalForm {
+  return width === null || width >= SIGNAL_WORDS_FROM ? 'words' : 'short'
+}
+
+/**
+ * The width the rest of a header is drawn at: all of it, less the signal's room when the module declares one
+ * (protocol 2.197.0). `modeFor`, `pinsFor` and `FOLD_IN_MENU_BELOW` are asked with this, so the menus give way to
+ * the signal as they give way to a narrower container.
+ */
+export function roomFor(width: number | null, items: readonly HeaderItem[]): number | null {
+  if (width === null || !signalOf(items)) return width
+  return Math.max(0, width - SIGNAL_ROOM[signalFormFor(width)])
+}
 
 /** The mode for a header this wide. `null` is "not measured yet", which is drawn as the widest. */
 export function modeFor(width: number | null): MenuMode {
@@ -166,7 +195,7 @@ export function frameHint(entries: readonly FrameEntry[]): string {
  */
 export const ROW_PRIORITY = ['select', 'icon', 'overflow', 'fold', 'name'] as const
 /** Something the row draws: one of `ROW_PRIORITY`, or what gives way before them. */
-export type RowPart = (typeof ROW_PRIORITY)[number] | 'menus' | 'controls' | 'help' | 'gear' | 'remove' | 'pinned'
+export type RowPart = (typeof ROW_PRIORITY)[number] | 'signal' | 'menus' | 'controls' | 'help' | 'gear' | 'remove' | 'pinned'
 
 /** How far a container is folded: open, to its header, to its header and footer. */
 export type Fold = 0 | 1 | 2
@@ -198,6 +227,10 @@ export interface Trigger {
 
 export interface HeaderLayout {
   mode: MenuMode
+  /** The module's signal (protocol 2.197.0): drawn in the row at every width and fold, and so in no menu and not pinned. */
+  signal: RunItem | null
+  /** How the signal is drawn: its words, or its short form (`signalFormFor`). */
+  signalForm: SignalForm
   /** Runs drawn as buttons in the row (and so in no menu). */
   pinned: RunItem[]
   /** The settings gear is drawn in the row (and so is not a row in Container). */
@@ -216,10 +249,11 @@ export interface HeaderLayout {
  * Where everything in `offer` is drawn, at a mode and with or without room for
  * pinned buttons. `fold` moves nothing — see the file's comment.
  */
-export function layoutOf(offer: Offer, mode: MenuMode, pins: boolean, fold: Fold = 0): HeaderLayout {
+export function layoutOf(offer: Offer, mode: MenuMode, pins: boolean, fold: Fold = 0, signalForm: SignalForm = 'words'): HeaderLayout {
   void fold
-  const pinned = pins && mode === 'words' ? pinnedOf(offer.items) : []
-  const inRow = new Set(pinned.map((item) => item.id))
+  const signal = signalOf(offer.items)
+  const pinned = pins && mode === 'words' ? pinnedOf(offer.items).filter((item) => item.id !== signal?.id) : []
+  const inRow = new Set([...pinned.map((item) => item.id), ...(signal ? [signal.id] : [])])
   const menus = menusOf(offer.items.filter((item) => !inRow.has(item.id)))
   const has = new Set(offer.frame)
   const roomy = mode !== 'merged'
@@ -242,13 +276,15 @@ export function layoutOf(offer: Offer, mode: MenuMode, pins: boolean, fold: Fold
       ]
     : [{ which: 'more', sections: [...modules, ...folded, ...help, frame] }]
   const row: RowPart[] = ROW_PRIORITY.filter((part) => part !== 'fold' || !has.has('fold'))
+  /* Kept with them, ahead of the name: the name gives way to it. */
+  if (signal) row.splice(row.indexOf('name'), 0, 'signal')
   if (roomy && menus.length) row.push('menus')
   if (controls.length) row.push('controls')
   if (roomy && help.length) row.push('help')
   if (gear) row.push('gear')
   if (remove) row.push('remove')
   if (pinned.length) row.push('pinned')
-  return { mode, pinned, gear, controls, remove, triggers, row }
+  return { mode, signal, signalForm, pinned, gear, controls, remove, triggers, row }
 }
 
 /** The trigger that holds the Container rows: the overflow, last in the row. */
@@ -266,7 +302,8 @@ export type Place = 'row' | Trigger['which']
  * is drawn twice.
  */
 export function placesOf(layout: HeaderLayout): { key: string; place: Place }[] {
-  const out: { key: string; place: Place }[] = layout.pinned.map((item) => ({ key: `item:${item.id}`, place: 'row' as const }))
+  const out: { key: string; place: Place }[] = layout.signal ? [{ key: `item:${layout.signal.id}`, place: 'row' }] : []
+  out.push(...layout.pinned.map((item) => ({ key: `item:${item.id}`, place: 'row' as const })))
   out.push(...layout.controls.map((control) => ({ key: `control:${control}`, place: 'row' as const })))
   if (layout.gear) out.push({ key: 'frame:settings', place: 'row' })
   if (layout.remove) out.push({ key: 'frame:remove', place: 'row' })

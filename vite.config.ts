@@ -57,8 +57,82 @@ const preloadIsImport: Plugin = {
   load: (id) => (id === PRELOAD_HELPER ? { code: 'export const __vitePreload = (load) => load()', moduleSideEffects: false } : null),
 }
 
+/*
+ * index.html explains its inline scripts to whoever reads the source, at length: 1.9 KB gzip of the first load, which
+ * the browser never reads. The built page is the same document without its HTML comments.
+ */
+export function withoutComments(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->\n?/g, '')
+}
+
+const noComments: Plugin = { name: 'kehikot:no-comments', apply: 'build', transformIndexHtml: { order: 'post', handler: withoutComments } }
+
+/*
+ * The grid's packages still carry `propTypes`, which React 19 never reads: 1.4 KB gzip of the first load. The two files
+ * that only hold them become an empty module, and a class's own list is cut out of the file it is in. What is not
+ * recognised is left as it is, and the page-bundle budget says it is back.
+ */
+const GRID_PACKAGES = /node_modules\/react-(grid-layout|resizable|draggable)\//
+const NO_PROP_TYPES = '\0kehikot/no-prop-types'
+
+/** The grid defines propTypes with a helper. Draggable assigns a top-level object with its closing brace at column zero. */
+export function withoutPropTypes(code: string): string {
+  code = code.replace(/^Draggable(?:Core)?\.propTypes = \{\n[\s\S]*?^\};$/gm, '')
+  const start = /_defineProperty\(\w+, "propTypes", /
+  for (let found = start.exec(code); found; found = start.exec(code)) {
+    let at = code.indexOf('(', found.index)
+    for (let depth = 0; at < code.length; at += 1) {
+      if (code[at] === '(') depth += 1
+      else if (code[at] === ')' && --depth === 0) break
+    }
+    code = `${code.slice(0, found.index)}void 0${code.slice(at + 1)}`
+  }
+  return code
+}
+
+const noPropTypes: Plugin = {
+  name: 'kehikot:no-prop-types',
+  enforce: 'pre',
+  apply: 'build',
+  resolveId: (id, from) => (/(^|\/)(ReactGridLayoutPropTypes|propTypes)$/.test(id) && GRID_PACKAGES.test(from ?? '') ? NO_PROP_TYPES : null),
+  load: (id) =>
+    id === NO_PROP_TYPES ? 'export default {}; export const resizableProps = {}, resizeHandleAxesType = undefined, resizeHandleType = undefined' : null,
+  transform: (code, id) => (GRID_PACKAGES.test(id) && code.includes('propTypes') ? { code: withoutPropTypes(code), map: null } : null),
+}
+
+/*
+ * Every path of a lucide icon carries a `key` (`key: "169zse"`), a hash only React reads, as the key of that icon's
+ * own fixed list of paths: 2.6 KB gzip of the first load, where 156 icons are, because hashes do not compress. The
+ * list never changes order, so its index is the same key: the keys are cut out of the icons and `Icon` gives each path
+ * its index. What is not recognised is left as it is, and the page-bundle budget says it is back.
+ */
+const LUCIDE_ICONS = /node_modules\/lucide-react\/dist\/esm\/icons\/[^/]+\.js$/
+const LUCIDE_ICON = /node_modules\/lucide-react\/dist\/esm\/Icon\.js$/
+const PATHS_DRAWN = 'iconNode.map(([tag, attrs]) => createElement(tag, attrs))'
+
+/** An icon's file without the `key` of each of its paths. */
+export function withoutIconKeys(code: string): string {
+  return code.replace(/,\s*key: "[^"]*"/g, '')
+}
+
+/** Lucide's `Icon`, keying each path by its index; unchanged if it no longer draws them as it did. */
+export function pathsByIndex(code: string): string {
+  return code.replace(PATHS_DRAWN, 'iconNode.map(([tag, attrs], key) => createElement(tag, { key, ...attrs }))')
+}
+
+const lucideKeys: Plugin = {
+  name: 'kehikot:lucide-keys',
+  enforce: 'pre',
+  apply: 'build',
+  transform(code, id) {
+    if (LUCIDE_ICON.test(id) && code.includes(PATHS_DRAWN)) return { code: pathsByIndex(code), map: null }
+    if (LUCIDE_ICONS.test(id) && code.includes('key: "')) return { code: withoutIconKeys(code), map: null }
+    return null
+  },
+}
+
 export default defineConfig({
-  plugins: [preloadIsImport, react(), tailwindcss()],
+  plugins: [preloadIsImport, noPropTypes, noComments, lucideKeys, react(), tailwindcss()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },

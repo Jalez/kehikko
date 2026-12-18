@@ -3,10 +3,12 @@ import { footerItemsSchema, headerItemsSchema, sharedAddressSchema, sharedLocati
 import type { Pressed, Pressing } from '../../src/shared/header.ts'
 import { frameFactsIn, type FrameFacts } from '../../src/shared/frameReload.ts'
 import { toldIn, type Told } from '../../src/shared/jump.ts'
+import { PAGE_SAYS, type PageSays } from '../../src/shared/pageSpare.ts'
 import { ARRIVAL_WAIT_MS } from '../../src/shared/navigate.ts'
 import type { AddressOrder, FrameOrder, JumpOrder, PressOrder } from './wake.ts'
 import { at, type RouteTable } from '../base/routes.ts'
 import { HELD_WHY } from './heldOrders.ts'
+import { pageSaysOf } from './pageSpare.ts'
 
 /**
  * How long a `jump` waits for the page: a switch of project may take
@@ -16,7 +18,7 @@ export const JUMP_ANSWER_MS = ARRIVAL_WAIT_MS + 8000
 
 /**
  * How long a frame order waits for the page: a reload waits there for the new document to answer
- * (`PAGE_ANSWERS_MS` in `src/app/useAgentReloads.ts`, ten seconds), and this outlasts it.
+ * (`PAGE_ANSWERS_MS` in `src/app/frameOrder.ts`, ten seconds), and this outlasts it.
  */
 export const FRAME_ANSWER_MS = 14_000
 
@@ -29,7 +31,7 @@ export const FRAME_LATE = 'The window showing this kehikko did not answer in tim
  * (null: it has not).
  */
 /** `held`: the page rests while hidden, and gets the order when it is back (`heldOrders.ts`); `why` says so. */
-export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null }; held?: boolean }
+export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null }; says?: PageSays; held?: boolean }
 
 /**
  * What the modules on an open kehikko have declared for their headers, as
@@ -234,6 +236,11 @@ export class Headers {
       : null
   }
 
+  /** Every page that is listening, with the kehikko it has open. */
+  pages(hears: (page: string) => boolean): { page: string; kehikko: number }[] {
+    return [...this.#pages].flatMap(([page, { kehikko }]) => (hears(page) ? [{ page, kehikko }] : []))
+  }
+
   /** How many pages that are listening have said they have this kehikko open. */
   windows(kehikko: number, hears: (page: string) => boolean): number {
     let count = 0
@@ -368,6 +375,14 @@ export interface HeadersDeps {
  * `POST /host/pressed` `{ page, id, ok, why }`. Anything that is not this
  * host's own page was refused before it got here (`guard.ts`).
  */
+/** An answer about a frame (`Came`). What does not parse is none. */
+function aboutFrame(body: Record<string, unknown>): Pick<Came, 'frame' | 'reloaded' | 'says'> {
+  const frame = frameFactsIn(body.frame)
+  const ms = typeof body.reloaded === 'object' && body.reloaded !== null ? (body.reloaded as { ms?: unknown }).ms : undefined
+  const reloaded = ms === null || (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) ? { ms } : null
+  const says = PAGE_SAYS.find((one) => one === body.says)
+  return { ...(frame && { frame }), ...(reloaded && { reloaded }), ...(says && { says }) }
+}
 /** What this desk answers (`routes.ts`): what the page says, both the page's alone. */
 export const HEADER_ROUTES = {
   headers: { method: 'POST', path: '/host/headers', pageOnly: true },
@@ -407,20 +422,13 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
     const why = typeof body.why === 'string' ? body.why.slice(0, 600) : ''
     /* Who a turn to a step told, when the answer is to one; anything that does not parse is none. */
     const told = body.told === undefined ? null : toldIn(body.told)
-    /* `ignored`: a jump to where the person already is, left alone. */
-    const ignored = body.ignored === true
-    /* About a frame: what the page knows of it, and how long a reloaded page took. What does not parse is none. */
-    const frame = frameFactsIn(body.frame)
-    const ms = typeof body.reloaded === 'object' && body.reloaded !== null ? (body.reloaded as { ms?: unknown }).ms : undefined
-    const reloaded = ms === null || (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) ? { ms } : null
     return reply({
       ok: held.answered(body.page, body.id, {
         ok: body.ok,
         why,
         ...(told ? { told } : {}),
-        ...(ignored ? { ignored } : {}),
-        ...(frame ? { frame } : {}),
-        ...(reloaded ? { reloaded } : {}),
+        ...(body.ignored === true ? { ignored: true } : {}),
+        ...aboutFrame(body),
       }),
     })
   }
@@ -428,6 +436,7 @@ export function headersDesk(deps: HeadersDeps, held = new Headers()) {
   return {
     route,
     held,
+    pageSays: (module: string) => pageSaysOf(held, deps, module),
     /** What `mcp.ts` is handed: see `Door.headers` there. */
     door: {
       on: (kehikko: number): ReadonlyMap<string, readonly HeaderItem[]> | null =>

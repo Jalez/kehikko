@@ -36,6 +36,10 @@ export const OWN_SKILLS = [
     name: 'kehikko-performance',
     summary: 'Type /kehikko-performance, or tell your agent Kehikot is slow: it records two minutes while you work, explains in plain words what costs the time, and offers to add the summary to an issue you name.',
   },
+  {
+    name: 'kehikot-connector',
+    summary: 'Type /kehikot-connector: your agent connects an app of this project, so its errors and people’s reports reach your Inbox or an agent in the space you choose.',
+  },
   /*
    * The three skills /kehikko-spaces replaced, kept as aliases that run it, so nothing that types an old name breaks.
    * Remove them, their texts and `REPLACED_SKILLS` in the next minor release after the one that ships /kehikko-spaces.

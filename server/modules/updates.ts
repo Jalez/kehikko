@@ -8,6 +8,7 @@ import type { Job } from '../base/jobSteps.ts'
 import { streamed } from '../git/versions.ts'
 import type { Checkout, Incoming, Place, Reading, Swapped, Unreadable } from './updatePlaces.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { startTurn } from '../base/startTurn.ts'
 import { because } from '../base/traffic.ts'
 import { adoptedReadyBuilt, buildBun, markInstalled, type Built } from './moduleBuilds.ts'
 import { bundleRelease, isBundle } from './moduleBundles.ts'
@@ -76,6 +77,7 @@ function notUpdated(place: { name: string }, ran: { why: string; lock?: boolean 
 }
 
 async function git(dir: string, args: string[], timeout = LOCAL_TIMEOUT_MS, signal?: AbortSignal, retried = false): Promise<Ran> {
+  await startTurn()
   if (signal?.aborted) return { ok: false, why: CANCELLED }
   const child = Bun.spawn(['git', '-C', dir, ...args], {
     env: QUIET_ENV,
@@ -340,7 +342,7 @@ export interface Updated {
    * `again`), or its module could not be stopped and the release goes in at its next restart.
    * Never said as an update made.
    */
-  waits?: { for: 'bundle'; again: number } | { for: 'restart' }
+  waits?: { for: 'bundle'; again: number } | { for: 'restart' } | { for: 'use' }
 }
 
 export type Updating = Updated | { ok: false; why: string; status: number }
@@ -376,8 +378,9 @@ export interface UpdateHooks {
   /**
    * `'hold'` from a swap (`how.swap`): the module could not be stopped, so its new version is not
    * put in place under it — it waits (`ReleaseWaits.hold`) for the next restart, which puts it in.
+   * `'later'`, likewise only from a swap: somebody came to use it meanwhile, so nothing is touched now.
    */
-  merged?(changed: string[], how?: { swap: boolean }): Promise<void | 'hold'> | void | 'hold'
+  merged?(changed: string[], how?: { swap: boolean }): Promise<void | 'hold' | 'later'> | void | 'hold' | 'later'
   installing?(): void
   /** The copy is being built (`Place.build`): "Preparing Terminal…". */
   preparing?(): void
@@ -506,7 +509,7 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
   let staged: { ok: true; dir: string; bytes: number | null } | { ok: false; why: string }
   const got = await desk.stage(source, target, hooks.job ?? null, signal)
   if (got.ok) staged = { ok: true, dir: got.dir, bytes: got.bytes }
-  else if (got.none && desk.waitsForBundle(source, target)) {
+  else if (got.none && !got.unreadable && desk.waitsForBundle(source, target)) {
     /* A release still being published: its tag is out, its bundle not yet. Nothing changes now; a later
        look finds the bundle and swaps it in, an installed git checkout included, so it moves to
        bundles. Only a release whose bundle never comes (`BUNDLE_WAIT_MS`) goes the git way. Read in
@@ -526,9 +529,10 @@ async function updateBySwap(place: Place, before: Checkout, signal: AbortSignal 
   /* Never under a running module: one that could not be stopped keeps its folder, and the release
      waits for its next restart. Moving the folder under it left the process running from
      `.previous/` — the version before, said nowhere once the host restarted. */
-  if ((await hooks.merged?.(SWAP_CHANGED, { swap: true })) === 'hold') {
+  const stopped = await hooks.merged?.(SWAP_CHANGED, { swap: true })
+  if (stopped) {
     desk.sweepIncoming(place.id)
-    return still({ for: 'restart' })
+    return still({ for: stopped === 'hold' ? 'restart' : 'use' })
   }
   let moved: Swapped
   try {

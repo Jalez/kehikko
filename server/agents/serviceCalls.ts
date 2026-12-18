@@ -113,7 +113,8 @@ import { WORKTREE_SAYS, briefOnDemand } from '../../src/shared/worktreeOnDemand.
 
 export interface ServiceCallDeps {
   starts: AgentStarts
-  known(module: string): boolean
+  /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */
+  known(module: string): boolean | Promise<boolean>
   may(module: string, capability: string): boolean
   nameOf(module: string): string
   /** The folder of a project work can be started in: one of the person's, there, and picked. Null otherwise. */
@@ -313,9 +314,9 @@ export class ServiceCalls {
   /* ---- from a page ---- */
 
   /** A page's call, read again here: the capability, the operation, the body, and where it works (`#target`). */
-  #pageCall(ask: PageCall): { ok: true; call: Call; root: string; target: StartTarget } | { ok: false; result: ServicesCallResult } {
+  async #pageCall(ask: PageCall): Promise<{ ok: true; call: Call; root: string; target: StartTarget } | { ok: false; result: ServicesCallResult }> {
     const no = (why: string) => ({ ok: false as const, result: callDeclined(why) })
-    if (!this.deps.known(ask.module)) return no(START_SAYS.noModule)
+    if (!(await this.deps.known(ask.module))) return no(START_SAYS.noModule)
     const held = hold('services.call', (capability) => this.deps.may(ask.module, capability))
     if (held.held) return no(held.why)
     const call = readServiceCall(ask.params, { kind: 'page', pressed: true })
@@ -331,7 +332,7 @@ export class ServiceCalls {
 
   /** What the dialog shows for a page's call, or what the call is answered with instead. Starts nothing, and makes nothing. */
   async offer(ask: PageCall): Promise<{ offer: StartOffer } | { result: ServicesCallResult }> {
-    const read = this.#pageCall(ask)
+    const read = await this.#pageCall(ask)
     if (!read.ok) return { result: read.result }
     if (isStop(read.call)) {
       /* Shown in the same dialog, on the same fresh press: which conversation, whose agent, and why it is stopped. */
@@ -393,7 +394,7 @@ export class ServiceCalls {
    */
   async start(ask: PageCall & { from: PageStanding; agent: string | null; again: boolean }): Promise<StartState> {
     const failed = (why: string): StartState => ({ id: 0, agent: { module: ask.agent ?? '', name: ask.agent ? this.deps.nameOf(ask.agent) : '' }, title: '', phase: 'failed', why, where: null, session: null, at: this.deps.starts.now() })
-    const read = this.#pageCall(ask)
+    const read = await this.#pageCall(ask)
     if (!read.ok) return failed(read.result.why)
     if (isStop(read.call)) return this.#stopPressed(ask.project, ask.module, read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)

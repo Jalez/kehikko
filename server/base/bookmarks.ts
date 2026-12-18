@@ -55,11 +55,6 @@ export function bookmarks(): Bookmarks | null {
   return chosen
 }
 
-/** Use these bookmarks instead (a test's), or `null` for none; `undefined` goes back to the machine's. */
-export function setBookmarks(next: Bookmarks | null | undefined): void {
-  chosen = next
-}
-
 /** CoreFoundation's bookmarks, through `bun:ffi`. Null when anything about loading it fails. */
 export function coreFoundation(): Bookmarks | null {
   try {

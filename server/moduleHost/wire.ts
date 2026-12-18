@@ -1,10 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
-import { join } from 'node:path'
 
 import type { LeavingStatus } from 'kehikot-module-protocol/run'
 
 import { launchDerived } from '../base/launchSecret.ts'
-import { runDir } from '../base/machineDirs.ts'
 
 /**
  * What the module host (`supervisor.ts`) and the host (`client.ts`) say to
@@ -57,15 +55,19 @@ export const STOP_GRACE_MS = 2500
  * answer that is also a keepalive from its event loop. A round that finds the last one unanswered is a
  * miss and marks it `suspect`; unanswered for `hungMs` (two missed rounds by default, so a blocked loop
  * is ended within 30 s), or past `heapBytes`, it is terminated and its exit says why, so the host starts
- * it again as after a crash. Its cost is one message each way per Worker per round.
+ * it again as after a crash. Its cost is one message each way per Worker per round, and a quiet module
+ * host does not pay it: a round asks only when there is something to find (`roundAsks` in `watchdog.ts`),
+ * and at least every `restMs`.
  */
 export interface Watch {
   everyMs: number
   heapBytes: number
   hungMs: number
+  /** The longest a Worker goes unasked while the module host is quiet. */
+  restMs: number
 }
 
-export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000 }
+export const WATCH_DEFAULTS: Watch = { everyMs: 10_000, heapBytes: 512 * 1024 * 1024, hungMs: 20_000, restMs: 60_000 }
 
 /** The watchdog's ceilings from the module host's env: `KEHIKOT_WORKER_HEAP_MB`, `KEHIKOT_WORKER_HUNG_S`, `KEHIKOT_WORKER_SAMPLE_S`. */
 export function watchFrom(env: Record<string, string | undefined>): Watch {
@@ -77,6 +79,7 @@ export function watchFrom(env: Record<string, string | undefined>): Watch {
     everyMs: positive(env.KEHIKOT_WORKER_SAMPLE_S, 1000, WATCH_DEFAULTS.everyMs),
     heapBytes: positive(env.KEHIKOT_WORKER_HEAP_MB, 1024 * 1024, WATCH_DEFAULTS.heapBytes),
     hungMs: positive(env.KEHIKOT_WORKER_HUNG_S, 1000, WATCH_DEFAULTS.hungMs),
+    restMs: WATCH_DEFAULTS.restMs,
   }
 }
 
@@ -152,9 +155,6 @@ export function workerStats(states: readonly WorkerState[], pid: number): Worker
   )
 }
 
-/** macOS refuses a socket path longer than 103 bytes (`sun_path` is 104 with its NUL). */
-export const SOCKET_PATH_MAX = 103
-
 /**
  * The module host's token: for a given launch secret, or for the one this host start holds
  * (`launchDerived`, `server/base/launchSecret.ts`); null when the host holds none yet.
@@ -171,15 +171,6 @@ export function sameToken(said: unknown, expected: string): boolean {
   const a = Buffer.from(said)
   const b = Buffer.from(expected)
   return a.length === b.length && timingSafeEqual(a, b)
-}
-
-/** Where the supervisor of the host at this public port listens. */
-export function moduleHostSocket(port: number, dir: string = runDir()): string {
-  const path = join(dir, `module-host-${port}.sock`)
-  if (Buffer.byteLength(path) > SOCKET_PATH_MAX) {
-    throw new Error(`The supervisor's socket path is ${Buffer.byteLength(path)} bytes, past the ${SOCKET_PATH_MAX} a Unix socket may have: ${path}`)
-  }
-  return path
 }
 
 /** What `start` is given: one module, as `launch.ts` would spawn it. */

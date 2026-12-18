@@ -100,7 +100,7 @@ export function updateDesk(deps: UpdateDeps): Desk {
    * The page's alone (`PAGE_ONLY`): no program decides to risk a person's data.
    */
   async function update(request: Request, url: URL): Promise<Response> {
-    const stepping = url.pathname === '/host/updates/step-back'
+    const stepping = url.pathname === UPDATE_ROUTES.stepBack.path
     const body = (await request.json().catch(() => null)) as { id?: unknown; to?: unknown } | null
     if (!body || typeof body.id !== 'string') return json({ error: 'An update names one checkout.' }, 400)
     const { places } = await topLevels(updatePlaces())

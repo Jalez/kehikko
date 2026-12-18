@@ -50,12 +50,6 @@ export function countLook(needing: number, showColour: boolean, shortcut: string
 }
 
 /**
- * Where pressing the count goes: to the Inbox's container when one is on this kehikko (it is focused
- * and lit), else the small popover.
- */
-export const pressGoes = (placedHere: boolean): 'focus' | 'popover' => (placedHere ? 'focus' : 'popover')
-
-/**
  * What Alt+Shift+N does: the host keeps the chord and asks the Inbox module on this kehikko to go to
  * the next thing that needs the person (`kehikot.inbox` with `next`); with none placed, the popover.
  */

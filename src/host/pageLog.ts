@@ -22,9 +22,11 @@ import { areaIn, errorText, formatArgs, oneLine, redact, type LogLevel } from '.
  * ## Batched
  *
  * Lines wait in `buffer` and go together: every `FLUSH_MS`, at `BATCH_LINES`,
- * and on `pagehide` (with `keepalive`, so they outlive the page). The buffer
- * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A post
- * that fails is not retried and logs nothing: a log about the log would loop.
+ * and on `pagehide`. Every batch outlives the page (`keepalive`), not only the
+ * one sent as it goes: a batch already out when the page reloaded was dropped,
+ * and WebKit said so as an error in the console (gh#1034). The buffer
+ * holds at most `BUFFER_MAX`; past that the oldest go and are counted. A batch
+ * no post gets through is gone and logs nothing: a log about the log would loop.
  */
 
 export const FLUSH_MS = 3_000
@@ -40,17 +42,21 @@ export interface PageLine {
   message: string
 }
 
-type Post = (lines: PageLine[], keepalive: boolean) => void
+type Post = (lines: PageLine[]) => void
 
-const postToHost: Post = (lines, keepalive) => {
+/**
+ * Posts a batch so that it outlives the page. A browser refuses `keepalive` past 64 KiB out at once: what it
+ * refuses goes as an ordinary post. By `fetch`, never `sendBeacon`: the host takes a write only with the
+ * page's nonce, which `launchSession.ts` puts on every `fetch`.
+ */
+export const postToHost: Post = (lines) => {
   /* Only a page has a host to tell; outside one (a test) the lines are dropped. */
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') return
-  void fetch('/host/log', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ lines }),
-    keepalive,
-  }).catch(() => null)
+  if (typeof window === 'undefined') return
+  const send = (keepalive: boolean) =>
+    fetch('/host/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines }), keepalive })
+  void send(true)
+    .catch(() => send(false))
+    .catch(() => null)
 }
 
 let buffer: PageLine[] = []
@@ -69,8 +75,8 @@ export function pageLog(level: LogLevel, area: string, message: string): void {
     buffer = buffer.slice(-BUFFER_MAX)
   }
   if (buffer.length >= BATCH_LINES) flushPageLog()
-  else if (!timer && typeof setTimeout !== 'undefined') {
-    timer = setTimeout(() => flushPageLog(), FLUSH_MS)
+  else if (!timer) {
+    timer = setTimeout(flushPageLog, FLUSH_MS)
     /* Outside a page (a test), a waiting batch never keeps the process alive. */
     ;(timer as { unref?: () => void }).unref?.()
   }
@@ -81,8 +87,8 @@ export function decide(area: string, message: string): void {
   pageLog('info', area, message)
 }
 
-/** Send what waits. `keepalive` when the page is going. */
-export function flushPageLog(keepalive = false): void {
+/** Send what waits. */
+export function flushPageLog(): void {
   if (timer) {
     clearTimeout(timer)
     timer = null
@@ -94,7 +100,7 @@ export function flushPageLog(keepalive = false): void {
   while (buffer.length > 0) {
     const batch = buffer.slice(0, BATCH_LINES)
     buffer = buffer.slice(BATCH_LINES)
-    post(batch, keepalive)
+    post(batch)
   }
 }
 
@@ -134,21 +140,5 @@ export function capturePage(target: Target | undefined = typeof window === 'unde
   target.addEventListener('unhandledrejection', ((event: PromiseRejectionEvent) => {
     pageLog('error', 'unhandled rejection', errorText(event.reason))
   }) as never)
-  target.addEventListener('pagehide', (() => flushPageLog(true)) as never)
-}
-
-/** For tests: where lines go and what time it is, and a clean start. */
-export function resetPageLog(options: { post?: Post; now?: () => number } = {}): void {
-  if (timer) clearTimeout(timer)
-  timer = null
-  buffer = []
-  dropped = 0
-  captured = false
-  post = options.post ?? postToHost
-  now = options.now ?? (() => Date.now())
-}
-
-/** For tests: what waits to be sent. */
-export function pendingPageLog(): readonly PageLine[] {
-  return buffer
+  target.addEventListener('pagehide', flushPageLog as never)
 }

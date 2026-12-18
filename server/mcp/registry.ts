@@ -40,7 +40,8 @@ import { myWorktreeTool } from './tools/myWorktree.ts'
  * group) that says its name, what `tools/list` says of it, and what answers a call.
  *
  * The order is the order `tools/list` gives them in, which agents have always been given; a new tool
- * goes where it reads best, and `test/fixtures/mcp-tool-list.json` changes with it.
+ * goes where it reads best, and `test/fixtures/mcp-tool-list.json` changes with it (`bun dev/check-door-list.ts --write`;
+ * verify fails while the file and the door differ).
  */
 const REGISTERED: readonly Tool[] = [
   myPlaceTool,

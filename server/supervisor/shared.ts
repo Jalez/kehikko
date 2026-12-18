@@ -10,6 +10,7 @@ import { compiled } from '../base/asBun.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { moduleHostOver, type ModuleHostClient } from '../moduleHost/client.ts'
 import { MODULE_HOST_ENV, STOP_GRACE_MS, workerStats, type Event, type WorkerStat, type WorkerState } from '../moduleHost/wire.ts'
+import { allocatorEnv } from '../modules/allocatorEnv.ts'
 import { mintStartToken, moduleEnv, type Child, type Nursery, type Runnable, type Started } from '../modules/launch.ts'
 
 /**
@@ -86,7 +87,7 @@ export function spawnModuleHost(run: Runnable, exited: (code: number | null) => 
     const log = openSync(run.log ?? '/dev/null', 'a')
     const child = spawn(run.script, run.args ?? [], {
       cwd: run.dir,
-      env: { ...moduleEnv(run, mintStartToken()), [MODULE_HOST_ENV]: 'stdio' },
+      env: { ...allocatorEnv(), ...moduleEnv(run, mintStartToken()), [MODULE_HOST_ENV]: 'stdio' },
       detached: true,
       stdio: ['pipe', 'pipe', log],
       shell: false,

@@ -1,6 +1,12 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { BUNDLE_FILE } from 'kehikot-module-protocol/bundle'
+
 import { whyOfFailure } from './gitAuth.ts'
 import type { Watch } from '../base/jobSteps.ts'
 import { QUIET_ENV } from '../base/quietEnv.ts'
+import { startTurn } from '../base/startTurn.ts'
 import { because, noteHit } from '../base/traffic.ts'
 
 /**
@@ -157,6 +163,7 @@ export const RUN_TIMEOUT_MS = 20_000
 /** The real runner: `Bun.spawn`, the quiet environment, a timeout, and the last lines of stderr as the reason. */
 export const run: Runner = async (argv, options = {}) => {
   const timeout = options.timeoutMs ?? RUN_TIMEOUT_MS
+  await startTurn()
   let child
   try {
     child = Bun.spawn([...argv], {
@@ -208,9 +215,12 @@ export async function streamed(stream: ReadableStream<Uint8Array>, each: (text: 
  * Where a checkout's versions come from: its `origin`, or else its only remote.
  *
  * Read from the checkout the registration names, never from a request. A
- * checkout with several remotes and no `origin` is not guessed at.
+ * checkout with several remotes and no `origin` is not guessed at. A ready-built
+ * copy has no repository, and git is not started to say so: the release notes of
+ * one update ask this of every installed module.
  */
 export async function remoteOf(dir: string, runner: Runner = run): Promise<string | null> {
+  if (existsSync(join(dir, BUNDLE_FILE)) && !existsSync(join(dir, '.git'))) return null
   const origin = await runner(['git', '-C', dir, 'remote', 'get-url', 'origin'])
   if (origin.ok && origin.out) return origin.out
   const remotes = await runner(['git', '-C', dir, 'remote'])
