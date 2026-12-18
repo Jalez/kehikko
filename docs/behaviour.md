@@ -100,7 +100,7 @@ Feature: A container's footer, filter and find, and focus mode
   @UC-BAR-1
   Scenario: I find words in a module's page
     Given the module Alpha, with a footer and a filter, is on my kehikko, and I have opened the app
-    When I press the find key in Alpha's page and type "row 42"
+    When I press the find key in Alpha's container and type "row 42"
     Then the find bar over Alpha says "1 of 1"
     When I close the find bar
     Then the find bar over Alpha is gone

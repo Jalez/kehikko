@@ -55,7 +55,7 @@ const MINE_FILES = {
 /** My modules, as Settings › Modules reads them. */
 const mine = async (w: Kehikot) => ((await json(await w.host.fetch('/host/mine'))).modules as { id: string; installed: boolean; install?: { state: string; why?: string } }[]).find((one) => one.id === MINE.id)
 
-export const moduleExtrasSteps = defineSteps<Kehikot>((define) => {
+const settingsSteps = defineSteps<Kehikot>((define) => {
   define('the module Alpha, with a setting only I may change, is installed, and I have opened the app on my project', async (w) => {
     await w.host.addModule(ALPHA, 'Alpha', { STANDIN_SETTINGS: '1' })
     await w.person.openProject(w.host.project)
@@ -85,7 +85,9 @@ export const moduleExtrasSteps = defineSteps<Kehikot>((define) => {
   define('Alpha refuses it', (w) => {
     expect(w.kept.get('answer')).toMatchObject({ outcome: 'refused' })
   })
+})
 
+const aboutSteps = defineSteps<Kehikot>((define) => {
   define('the module Alpha, which says how to use it, is installed', (w) => w.host.addModule(ALPHA, 'Alpha', { STANDIN_ABOUT: '1' }))
   define('the module Beta is installed and not started, with an introduction in its copy', (w) => {
     w.host.addStartedModule(BETA, 'Beta', 0)
@@ -107,7 +109,9 @@ export const moduleExtrasSteps = defineSteps<Kehikot>((define) => {
   define('Beta has still not been started', (w) => {
     expect(existsSync(join(w.host.root, 'installed', 'Beta', 'pid'))).toBe(false)
   })
+})
 
+const skillSteps = defineSteps<Kehikot>((define) => {
   define('the module Alpha, which offers the skill alpha-notes, is installed', (w) => w.host.addModule(ALPHA, 'Alpha', { STANDIN_SKILLS: '1' }))
   /* What I read is what is written: the press carries the text's hash. */
   define('I read alpha-notes and install it', async (w) => {
@@ -132,7 +136,9 @@ export const moduleExtrasSteps = defineSteps<Kehikot>((define) => {
     expect(await alphaNotes(w)).toMatchObject({ status: 'absent' })
     expect(existsSync(join(writesTo, SKILL))).toBe(false)
   })
+})
 
+const mineSteps = defineSteps<Kehikot>((define) => {
   define('the module Mine is in my private repository someone/kehikko-mine on GitHub', async (w) => {
     w.host.github()
     await w.host.repository(MINE, 0, MINE_FILES)
@@ -161,3 +167,5 @@ export const moduleExtrasSteps = defineSteps<Kehikot>((define) => {
     expect(registered.dir).toBe(join(w.host.root, 'installed', MINE.id))
   })
 })
+
+export const moduleExtrasSteps = [settingsSteps, aboutSteps, skillSteps, mineSteps].flat()

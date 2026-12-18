@@ -146,9 +146,9 @@ export class ContainerScreen {
     await this.pilot.order('click', { selector: '[role="menuitem"]', text: option })
   }
 
-  /** The find key pressed in its page, as a person presses it with the page in front of them, and `query` typed. */
+  /** The find key pressed with the keyboard in its container (on its filter control), and `query` typed. */
   async find(query: string): Promise<void> {
-    await this.pilot.order('pressIn', { module: this.id, selector: '#field', key: 'ControlOrMeta+f' })
+    await this.pilot.order('press', { selector: `${this.at} [data-control="filter"]`, key: 'ControlOrMeta+f' })
     await this.pilot.order('wait', { selector: `${this.at} [data-find-bar] input` })
     await this.pilot.order('fill', { selector: `${this.at} [data-find-bar] input`, value: query })
   }

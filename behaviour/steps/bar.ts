@@ -45,7 +45,7 @@ export const barSteps = defineSteps<Screens>((define) => {
     expect(kept).toEqual({ show: 'open' })
   })
 
-  define(`I press the find key in Alpha's page and type "row 42"`, (w) => w.container(ALPHA).find('row 42'))
+  define(`I press the find key in Alpha's container and type "row 42"`, (w) => w.container(ALPHA).find('row 42'))
   define(`the find bar over Alpha says "1 of 1"`, (w) => w.container(ALPHA).findSays('1 of 1'))
   define('I close the find bar', (w) => w.container(ALPHA).closeFind())
   define('the find bar over Alpha is gone', (w) => w.container(ALPHA).findGone())

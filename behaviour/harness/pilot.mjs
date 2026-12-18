@@ -76,10 +76,7 @@ const ops = {
     const to = outside(box, page.viewportSize())
     await page.mouse.move(to.x, to.y, { steps: 6 })
   },
-  /* In a stand-in module's own page: a key pressed in one of its elements, and until its body says `want` under `key`. */
-  pressIn: async ({ module, selector, key }) => {
-    await (await standin(module)).locator(selector).first().press(key, { timeout: CEILING })
-  },
+  /* In a stand-in module's own page: until its body says `want` under `key`. */
   pageSays: async ({ module, key, want }) => {
     const frame = await standin(module)
     const ok = await frame
