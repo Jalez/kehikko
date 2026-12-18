@@ -20,6 +20,7 @@ import {
   type ShowAsk,
 } from 'kehikot-module-protocol'
 import { instanceSlot, instanceSpaceForWrite } from '@/shared/instances.ts'
+import { answerOptional, type nativeViews } from './nativeViews.ts'
 import { refusedInTheView } from './refusedInTheView.ts'
 import type { Emitted } from './events.ts'
 
@@ -462,6 +463,7 @@ export function makeAsk(
    * the canvas does with a call, not a framed module.
    */
   may: ((capability: string) => boolean) | null = null,
+  native?: ReturnType<typeof nativeViews>,
 ): Ask {
   return async (method, rawParams, how) => {
     if (viewMethods.has(method)) {
@@ -483,8 +485,8 @@ export function makeAsk(
       }
       if (method === 'services.call') return callService(moduleId, rawParams, how, canvas, may !== null)
       if (SPACE_EDIT_METHODS.has(method)) return spaceEdit(moduleId, method, rawParams, how, canvas, may !== null)
-      /* A page in a window of its own, a native view: this host has neither yet, and says so (`ALWAYS_REFUSED`). */
-      if (refusedInTheView(method)) return succeeded(method, refusedInTheView(method))
+      const refused = refusedInTheView(method)
+      if (refused) return succeeded(method, await answerOptional(method, rawParams, refused, may && native))
       return answerInTheView(moduleId, method, rawParams, canvas, how)
     }
 

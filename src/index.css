@@ -1161,3 +1161,17 @@ html[data-tour-corners] [data-tour-example] > .react-resizable-handle-se::after 
   font-size: 0.875rem;
   line-height: 1.4;
 }
+
+/* WebKit composites the shell's live pages behind the canvas. */
+body[data-native], [data-frame] > iframe[data-native] {
+  background-color: transparent;
+}
+body[data-native]::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--background);
+  clip-path: var(--native-clip);
+  pointer-events: none;
+}

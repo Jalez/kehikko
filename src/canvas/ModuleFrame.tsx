@@ -1,3 +1,4 @@
+import { nativeFrame } from '@/host/nativeLayer.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } from 'kehikot-module-protocol'
@@ -251,6 +252,7 @@ export function ModuleFrame({
     const frame = frameRef.current
     if (!frame) return
 
+    const native = nativeFrame(frame)
     const conversation = new Conversation(
       frame,
       framed.id,
@@ -285,7 +287,7 @@ export function ModuleFrame({
         },
       }),
       /* Held to what the manifest asks for, as the registry last read it. */
-      (capability) => usesRef.current.includes(capability)),
+      (capability) => usesRef.current.includes(capability), native),
       {
         ready: (p, build, hold) => watcherRef.current.ready(p, build, hold),
         drawn: () => watcherRef.current.drawn?.(),
@@ -344,14 +346,11 @@ export function ModuleFrame({
     }
     window.addEventListener('message', onMessage)
 
-    /* A second `load` in the same frame is a page that reloaded or navigated
-       itself: a new document, which has said nothing. Whoever holds what the
-       old one said is told BEFORE the greeting, so that the greeting does not
-       hand the new page its predecessor's passage as though a neighbour were
-       pointing there. The canvas forgets synchronously (`onDocument` in
-       `App.tsx`), which is what makes `contextRef` current on the next line. */
+    /* On reload or navigation forget the old document’s surfaces and passage before greeting
+       its successor. The canvas updates contextRef synchronously in onDocument. */
     let loads = 0
     const onLoad = () => {
+      native.reset()
       /* A frame still waiting for its code has no address: its blank document is nobody's to greet. */
       if (!frame.getAttribute('src')) return
       if (loads++ > 0) onDocumentRef.current?.(framed.id, 'replaced')
@@ -441,6 +440,7 @@ export function ModuleFrame({
     return () => {
       presses.leave(framed.id)
       bus.leave(framed.id)
+      native.reset()
       frame.removeEventListener('load', onLoad)
       window.removeEventListener('message', onMessage)
       conversation.close()

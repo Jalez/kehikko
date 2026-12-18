@@ -45,6 +45,7 @@ import { feedbackSteps } from './steps/feedback.ts'
 import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
+import { nativeSteps } from './steps/native.ts'
 import { moduleExtrasSteps } from './steps/module-extras.ts'
 import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
@@ -126,6 +127,7 @@ const STEPS = [
   webSteps,
   fitsSteps,
   moduleExtrasSteps,
+  nativeSteps,
   barSteps,
   securitySteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
