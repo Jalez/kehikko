@@ -5,6 +5,8 @@
  *     node dev/perf/space-switch-budget.mjs judge <measured.jsonl>…   CI's browser job, after the drive
  *     node dev/perf/space-switch-budget.mjs lower <measured.jsonl>…   lowers every budget the numbers allow
  *
+ * `MEASURED_IN` says where the numbers were measured, for the budget's `set.where` (a CI run's address, say).
+ *
  * `judge` fails when a reading is over its budget, and when a budget was not measured at all: a budget nobody measures
  * holds nothing, which is how this file was ratcheted for weeks with no drive running it. It says, for each budget, the
  * number measured, and the budget that number allows — the measured value with the budget's own `set.noise` on top,
@@ -71,8 +73,9 @@ function lower(files) {
     if (value === null || allows >= budget.max) continue
     console.log(`${budget.id}: ${budget.max} → ${allows} (measured ${value})`)
     budget.max = allows
-    budget.set = { ...budget.set, value, on, where: `dev/space-switch.drive.mjs, median of ${switches} space switches, as measured (${files.join(', ')})` }
-    budget.history.push({ on, max: allows, why: `measured ${value}; the budget keeps the headroom it was set with (${budget.set.noise ?? 0})` })
+    const where = process.env.MEASURED_IN ?? 'the files given'
+    budget.set = { ...budget.set, value, on, where: `dev/space-switch.drive.mjs, median of ${switches} space switches, in ${where}` }
+    budget.history.push({ on, max: allows, why: `measured ${value} in ${where}; the budget keeps the headroom it was set with (${budget.set.noise ?? 0})` })
     lowered += 1
   }
   writeFileSync(FILE, `${JSON.stringify(budgets, null, 2)}\n`)

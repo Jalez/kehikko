@@ -77,12 +77,12 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "shownMs",
-      "max": 1200,
+      "max": 1152,
       "set": {
-        "value": 463,
+        "value": 415,
         "noise": 737,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -90,6 +90,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 463 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1152,
+          "why": "measured 415 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (737)"
         }
       ]
     },
@@ -100,12 +105,12 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "settledMs",
-      "max": 1200,
+      "max": 1159,
       "set": {
-        "value": 455,
+        "value": 414,
         "noise": 745,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -113,6 +118,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 455 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1159,
+          "why": "measured 414 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (745)"
         }
       ]
     },
@@ -146,12 +156,12 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "paintMs",
-      "max": 60,
+      "max": 59,
       "set": {
-        "value": 19,
+        "value": 18,
         "noise": 41,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -159,6 +169,11 @@
           "on": "2026-12-16",
           "max": 60,
           "why": "measured 19 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 59,
+          "why": "measured 18 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (41)"
         }
       ]
     },
@@ -238,12 +253,12 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "shownMs",
-      "max": 1200,
+      "max": 1144,
       "set": {
-        "value": 543,
+        "value": 487,
         "noise": 657,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -251,6 +266,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 543 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1144,
+          "why": "measured 487 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (657)"
         }
       ]
     },
@@ -261,12 +281,12 @@
       "reducedMotion": false,
       "unit": "ms",
       "reading": "settledMs",
-      "max": 1200,
+      "max": 1176,
       "set": {
-        "value": 494,
+        "value": 470,
         "noise": 706,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -274,6 +294,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 494 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1176,
+          "why": "measured 470 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (706)"
         }
       ]
     },
@@ -353,12 +378,12 @@
       "reducedMotion": true,
       "unit": "ms",
       "reading": "shownMs",
-      "max": 1200,
+      "max": 1158,
       "set": {
-        "value": 354,
+        "value": 312,
         "noise": 846,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -366,6 +391,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 354 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1158,
+          "why": "measured 312 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (846)"
         }
       ]
     },
@@ -376,12 +406,12 @@
       "reducedMotion": true,
       "unit": "ms",
       "reading": "settledMs",
-      "max": 1200,
+      "max": 1181,
       "set": {
-        "value": 314,
+        "value": 295,
         "noise": 886,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -389,6 +419,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 314 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1181,
+          "why": "measured 295 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (886)"
         }
       ]
     },
@@ -399,12 +434,12 @@
       "reducedMotion": true,
       "unit": "ms",
       "reading": "layoutMs",
-      "max": 40,
+      "max": 38,
       "set": {
-        "value": 13.3,
+        "value": 10.9,
         "noise": 26.7,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -412,6 +447,11 @@
           "on": "2026-12-16",
           "max": 40,
           "why": "measured 13.3 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 38,
+          "why": "measured 10.9 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (26.7)"
         }
       ]
     },
@@ -422,12 +462,12 @@
       "reducedMotion": true,
       "unit": "ms",
       "reading": "paintMs",
-      "max": 60,
+      "max": 59,
       "set": {
-        "value": 15.4,
+        "value": 13.5,
         "noise": 44.6,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -435,6 +475,11 @@
           "on": "2026-12-16",
           "max": 60,
           "why": "measured 15.4 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 59,
+          "why": "measured 13.5 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (44.6)"
         }
       ]
     },
@@ -514,12 +559,12 @@
       "reducedMotion": true,
       "unit": "ms",
       "reading": "shownMs",
-      "max": 1200,
+      "max": 1168,
       "set": {
-        "value": 403,
+        "value": 371,
         "noise": 797,
-        "on": "2026-12-16",
-        "where": "bee (WSL, headless Chromium and WebKit), dev/space-switch.drive.mjs, median of 7 space switches"
+        "on": "2026-12-18",
+        "where": "dev/space-switch.drive.mjs, median of 7 space switches, in CI's browser job (Jalez/kehikko actions run 50284149557)"
       },
       "owner": "performance/canvas-rendering",
       "history": [
@@ -527,6 +572,11 @@
           "on": "2026-12-16",
           "max": 1200,
           "why": "measured 403 on bee; the ceiling leaves room for a loaded GitHub runner (a busy bee read 1225 ms shown)"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 1168,
+          "why": "measured 371 in CI's browser job (Jalez/kehikko actions run 50284149557); the budget keeps the headroom it was set with (797)"
         }
       ]
     },
