@@ -45,7 +45,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          ubuntu='{"os":"ubuntu-latest","part":"all","steps":"storage,security,behaviour.md,use-cases,test-files,typecheck,quarantine,checks,behaviour"}'
+          ubuntu='{"os":"ubuntu-latest","part":"all","steps":"storage,security,door-list,official,icons,behaviour.md,use-cases,test-files,typecheck,quarantine,checks,behaviour"}'
           macos='{"os":"macos-latest","part":"checks and scenarios","steps":"checks,behaviour"}'
           both="[$ubuntu,$macos]"
           if [ "$EVENT" != pull_request ]; then
