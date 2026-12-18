@@ -25,9 +25,6 @@ const LOOK: Record<ActivityState, string> = {
     'bg-neutral-500 dark:bg-neutral-400 motion-safe:animate-pulse motion-reduce:bg-transparent dark:motion-reduce:bg-transparent motion-reduce:ring-[1.5px] motion-reduce:ring-inset motion-reduce:ring-neutral-500 dark:motion-reduce:ring-neutral-400',
 }
 
-/** The classes a state's dot carries; exported for a test of the reduced-motion rule. */
-export const dotClasses = (state: ActivityState): string => LOOK[state]
-
 export function ActivityDot({
   state,
   what,

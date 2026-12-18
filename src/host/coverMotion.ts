@@ -48,9 +48,6 @@ export function motionOf(id: string, icon: string | null | undefined): Motion {
   return { motion, seconds, offset }
 }
 
-/** How long the cover takes to give way to the page beneath it (`.cover-leaving` in `src/waiting.css`). */
-export const COVER_LEAVE_MS = 240
-
 /** The media query that stills every motion here. */
 export const STILL_QUERY = '(prefers-reduced-motion: reduce)'
 

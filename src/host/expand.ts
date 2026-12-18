@@ -76,22 +76,6 @@ export function expandAsked(
   return { result: { outcome: 'expanded', why: '' }, next: { kehikko: call.kehikko, id: call.from } }
 }
 
-/**
- * The container that is expanded on this kehikko, or null: one expanded on another kehikko, one no
- * longer placed here, one folded and one whose page is not what is showing are all put back.
- */
-export function expandedHere(
-  now: Expanded | null,
-  kehikko: string | number | null,
-  placements: readonly { i: string; collapsed?: boolean }[],
-  showsPage: (id: string) => boolean,
-): string | null {
-  if (!now || kehikko === null || now.kehikko !== kehikko) return null
-  const placed = placements.find((one) => one.i === now.id)
-  if (!placed || placed.collapsed || !showsPage(now.id)) return null
-  return now.id
-}
-
 /** Whether a key pressed on the host's page puts the large container back. */
 export function shrinksOn(key: string): boolean {
   return key === 'Escape'

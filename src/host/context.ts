@@ -143,8 +143,6 @@ export interface Subject {
   project: Project | null
 }
 
-export const NO_SUBJECT: Subject = { epic: null, project: null }
-
 /**
  * A context as this host sends it: the protocol's, and `baseBranch`, the open
  * project's base branch (`server/git/baseBranch.ts`) — the branch agents start

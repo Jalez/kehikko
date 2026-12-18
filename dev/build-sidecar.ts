@@ -40,6 +40,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
+import * as asBunFile from '../server/base/asBun.ts'
+import * as forAgentsFile from '../server/agents/forAgents.ts'
 import { assembleForAgents } from '../server/agents/forAgents.ts'
 import { olderBun, READY_BUILT_BUN } from '../server/modules/moduleBuilds.ts'
 
@@ -116,6 +118,21 @@ try {
 
   const notes = join(work, 'FOR_AGENTS.md')
   writeFileSync(notes, forAgents)
+
+  /* The entry below imports these by name, in a string that no check reads: a name gone from its file
+     would only fail the compile, late. Each is asked for here, and the files count as used whole. */
+  const named: [Record<string, unknown>, string, string[]][] = [
+    [asBunFile, 'server/base/asBun.ts', ['asBun', 'beBun']],
+    [forAgentsFile, 'server/agents/forAgents.ts', ['embedForAgents']],
+  ]
+  for (const [file, path, names] of named) {
+    for (const name of names) {
+      if (typeof file[name] !== 'function') {
+        console.error(`build:sidecar: ${path} has no ${name}, which the binary's entry imports`)
+        process.exit(1)
+      }
+    }
+  }
 
   const lines = [
     /* First: the binary given arguments is being asked to run a script, not to be a host

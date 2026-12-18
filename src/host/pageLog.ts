@@ -142,19 +142,3 @@ export function capturePage(target: Target | undefined = typeof window === 'unde
   }) as never)
   target.addEventListener('pagehide', flushPageLog as never)
 }
-
-/** For tests: where lines go and what time it is, and a clean start. */
-export function resetPageLog(options: { post?: Post; now?: () => number } = {}): void {
-  if (timer) clearTimeout(timer)
-  timer = null
-  buffer = []
-  dropped = 0
-  captured = false
-  post = options.post ?? postToHost
-  now = options.now ?? (() => Date.now())
-}
-
-/** For tests: what waits to be sent. */
-export function pendingPageLog(): readonly PageLine[] {
-  return buffer
-}

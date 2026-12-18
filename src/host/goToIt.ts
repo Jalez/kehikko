@@ -127,6 +127,3 @@ export function focusWhenReleased(focus: () => void, target: (Pick<Window, 'addE
   }
   target.addEventListener('keyup', up, true)
 }
-
-/** For the tests: forget what is held. */
-export const releaseAll = (): void => held.clear()
