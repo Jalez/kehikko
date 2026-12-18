@@ -14,7 +14,7 @@ const HOST = join(import.meta.dir, '..')
 const LIST = 'test/test-files.json'
 
 /** The files `bun test` picks up by name, in a `git … -z` listing. */
-const testFiles = (listing: string): string[] => [...new Set(listing.split('\0').filter((file) => /[._](test|spec)\.[cm]?[jt]sx?$/.test(file)))]
+export const testFiles = (listing: string): string[] => [...new Set(listing.split('\0').filter((file) => /[._](test|spec)\.[cm]?[jt]sx?$/.test(file)))]
 
 /** `renamed` is the new name of each file git sees as renamed, with its old one. */
 export function problemsOf(files: readonly string[], list: readonly string[], onBase: ReadonlySet<string>, renamed: ReadonlyMap<string, string>): string[] {
