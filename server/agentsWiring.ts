@@ -15,6 +15,7 @@ import { RESTING_MS } from './notices/sessions.ts'
 import { epicFile } from './base/hostData.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
+import { agentsOnIn, kehikkoAtIn } from './agents/kehikkoAgents.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -52,7 +53,6 @@ import type { Wakes } from './page/wake.ts'
 import { listCanvases, type Canvas } from './projects/canvases.ts'
 import { editEpicRef, epicsIn, listEpics, readParts } from './projects/holdings.ts'
 import { epicRefHeld } from './projects/epicRefHeld.ts'
-import { readKehikkoSettings } from './projects/kehikkoSettings.ts'
 import { listProjects, projectById } from './projects/projects.ts'
 import type { SpaceCheckouts } from './projects/spaceCheckout.ts'
 import type { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
@@ -93,6 +93,8 @@ export interface AgentsWiringDeps
   restingAgents: () => { module: string; name: string }[]
   /** The agent modules placed on one kehikko (`agentModulesOfCanvas` in `server.ts`). */
   agentModulesOfCanvas: (canvas: Canvas) => string[]
+  /** The kehikot the person's pages have open, by id (`openness.every()` in `server.ts`). */
+  openKehikot: () => readonly number[]
   /** The modules that provide a service, by project and kehikko (`servicesHere` in `server.ts`), made further down. */
   servicesHere: (service: string, root: string | null, kehikko: string | null) => ReturnType<typeof providersOf>
   /** The place desk, the messages desk and the spaces' map, made further down in `server.ts`. */
@@ -187,6 +189,8 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       }
     })
   }
+  /** Which kehikko a start is about (`kehikkoAtIn`): the one named, else the space's own. */
+  const kehikkoAt = kehikkoAtIn(db, () => spaceKehikot.all(), deps.openKehikot)
   const adoption = new Adoption({
     db,
     notices: trackerNotices,
@@ -199,7 +203,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     editRef: (root, epic, ref, parts, add) => editEpicRef(root, epic, ref, parts, add),
     providers: (service, root) => servicesHere(service, root, null),
     originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
-    kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
+    kehikkoAt,
     changed: (project) => {
       const root = projectById(db, project)?.path
       const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
@@ -210,12 +214,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   /** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
   const taskAgentDeps: TaskAgentDeps = {
     providers: (service, root) => servicesHere(service, root, null),
-    agentsOn: (project, key) => {
-      const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
-      const agents = canvas ? agentModulesOfCanvas(canvas) : []
-      const names = Object.fromEntries(agents.map((id) => [id, lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)]))
-      return { agents, primary: readKehikkoSettings(db, project, key).primary, names, kehikko: canvas?.name ?? null }
-    },
+    agentsOn: agentsOnIn(db, agentModulesOfCanvas, (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)),
     resting: restingAgents,
   }
   /* Several refs moved to a space, or no longer tracked, as one act with one Undo (protocol 2.172.0). */
@@ -265,7 +264,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       const at = projectById(db, project)
       return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
     },
-    kehikkoAt: (project, key, space) => kehikkoOf(listCanvases(db), project, key, keyOf(space ?? []), spaceKehikot.all()),
+    kehikkoAt,
     taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
     providers: (service, root) => servicesHere(service, root, null),
     originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,

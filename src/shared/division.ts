@@ -251,6 +251,12 @@ export const ANSWERED_BY_THE_VIEW = [
      question, so the page's. This host opens none yet: it always says so (`ALWAYS_REFUSED`), and a module finds it
      missing from its greeting's `answers` and does without. */
   'page.window',
+  /* A web page drawn by the app itself in part of a module's frame (protocol 2.205.0): where the frame is on the canvas
+     and whether it is moving are the page's. This host draws none yet: it always says so (`ALWAYS_REFUSED`), a module
+     finds them missing from its greeting's `answersMore` and keeps its own way of showing pages. */
+  'view.native.open',
+  'view.native.place',
+  'view.native.close',
   /* What a module's things are doing now. Held per project beside the seen
      set, marked on the pickers and containers and listed in one menu — all of
      which are the page's. See `shared/activity.ts`. */
@@ -329,7 +335,7 @@ export function assertEveryMethodIsAnswered(): void {
  * whose answer is a sentence saying nothing was done (`stage.report`: this host
  * has no store to file a stage report in).
  */
-export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window'])
+export const ALWAYS_REFUSED: ReadonlySet<string> = new Set<string>(['stage.report', 'page.window', 'view.native.open', 'view.native.place', 'view.native.close'])
 
 /**
  * The methods this host will answer for a module that declared `uses` — the

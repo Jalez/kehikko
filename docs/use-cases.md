@@ -43,6 +43,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-AGENT-1** An agent session knows its place, moves, and reports to its parent space.
 - **UC-AGENT-2** Agent sessions message each other and post notices.
 - **UC-AGENT-3** An agent gets the door's tools and skills, and only what it is granted.
+- **UC-AGENT-4** Each kehikko has its own primary agent: work started there and news to that place go to it.
 
 ## Work
 
