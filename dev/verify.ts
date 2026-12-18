@@ -4,6 +4,9 @@
  * Cheapest first, stopping at the first failure:
  *
  *   1. storage    — `bun run check:storage`: nothing writes where it must not.
+ *   1b. security  — `bun run check:security`: the host's own source keeps its security guards (`dev/security-checks.ts`):
+ *                   the door's orchestrator guard, PAGE_ONLY and the route tables, the one writer of each thing only
+ *                   one place may write, the shipped skills' `allowed-tools`.
  *   2. behaviour.md — `docs/behaviour.md` made from the feature files (`behaviour/features/*.feature`); when that
  *                   changed it, the run fails (commit it).
  *   3. use-cases  — `docs/use-cases.md` lists each id once, and `behaviour/uncovered.json` only shrinks
@@ -51,6 +54,7 @@ const tests = (command: string[]) => (process.env.CI === 'true' ? ['bun', 'dev/c
 
 const STEPS: Step[] = [
   { name: 'storage', command: ['bun', 'run', 'check:storage'] },
+  { name: 'security', command: ['bun', 'run', 'check:security'] },
   { name: 'behaviour.md', command: ['bun', 'dev/behaviour.ts', 'doc-or-fail'], failed: 'docs/behaviour.md did not match the feature files. If it was written above, commit that.' },
   { name: 'use-cases', command: ['bun', 'dev/use-cases.ts'] },
   { name: 'test-files', command: ['bun', 'dev/test-files.ts'] },
