@@ -76,6 +76,22 @@ const ops = {
     const to = outside(box, page.viewportSize())
     await page.mouse.move(to.x, to.y, { steps: 6 })
   },
+  /* In a stand-in module's own page: a click on one of its elements (focus goes there as a hand puts it), then a key
+     or chord on the keyboard. Answers what the page heard: whether it held focus, and the keys it saw. */
+  keyIn: async ({ module, selector, key }) => {
+    const frame = await standin(module)
+    await frame.locator(selector).first().click({ timeout: CEILING })
+    await page.keyboard.press(key)
+    /* The page writes down what it heard once the key has gone through it. */
+    await page.waitForTimeout(200)
+    return frame
+      .evaluate(() => ({ focused: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, keys: window.__standinKeys ?? [] }))
+      .catch((error) => ({ unread: String(error?.message ?? error).split('\n')[0] }))
+  },
+  /* Text typed on the keyboard, wherever focus is. */
+  type: async ({ text }) => {
+    await page.keyboard.type(text)
+  },
   /* In a stand-in module's own page: until its body says `want` under `key`. */
   pageSays: async ({ module, key, want }) => {
     const frame = await standin(module)
