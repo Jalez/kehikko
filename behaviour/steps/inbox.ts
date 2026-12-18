@@ -27,7 +27,7 @@ const ALPHA_SAYS = [
   { id: 'tests', state: 'done' as const, label: 'Tests pass' },
 ]
 
-const recordSteps = defineSteps<Kehikot>((define) => {
+const conversationSteps = defineSteps<Kehikot>((define) => {
   const previous = new WeakMap<Kehikot, Entry[]>()
   define('the Inbox still holds a stalled run and a retired module offer', (w) => {
     const options = { now: 1000, host: true }
@@ -96,6 +96,9 @@ const recordSteps = defineSteps<Kehikot>((define) => {
     expect(rows.filter((item) => 'writeTo' in item && item.writeTo).map((item) => item.id)).toEqual(['progress', 'asked'])
     expect(rows[3]?.asks?.answerHere).toBe(true)
   })
+})
+
+const recordSteps = defineSteps<Kehikot>((define) => {
   define('Alpha reports a stopped conversation and another waiting for permission', async (w) => {
     const events = [{ id: 'stalled', says: 'Stopped without finishing', state: 'attention' }]
     await w.host.addModule(ALPHA, 'Alpha', { STANDIN_EVENTS: JSON.stringify(events) })
@@ -257,4 +260,4 @@ const resolutionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...recordSteps, ...replySteps, ...resolutionSteps]
+export const inboxSteps = [...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps]
