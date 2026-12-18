@@ -8,6 +8,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 
 - **UC-PROJ-1** I open the app on a project, the first run included.
 - **UC-PROJ-2** I switch project, and a project that is missing is said.
+- **UC-PROJ-3** I move or rename a project's folder, and a module that asks about the old folder is told where it went.
 
 ## Spaces
 
