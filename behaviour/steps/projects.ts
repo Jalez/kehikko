@@ -1,6 +1,6 @@
-/** `features/projects.feature`: opening a project, switching, and one whose folder has gone. */
+/** `features/projects.feature`: opening a project, switching, one whose folder has gone, and one that moved. */
 import { expect } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
@@ -65,5 +65,31 @@ export const projectsSteps = defineSteps<Kehikot>((define) => {
   })
   define("nothing made Other's folder again", (w) => {
     expect(existsSync(other(w))).toBe(false)
+  })
+
+  /* A move as the person makes it: the folder renamed in the Finder, then "Locate…" on the project that went missing. */
+  define("I move Other's folder to {string} and locate it there", async (w, name) => {
+    const to = join(w.host.root, String(name))
+    const project = (await w.person.projects()).find((one) => one.path === other(w))
+    expect(project, 'Other is not in the list').toBeDefined()
+    renameSync(other(w), to)
+    const located = await w.host.fetch('/host/projects/locate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+      body: JSON.stringify({ id: project!.id, path: to }),
+    })
+    expect(located.status, await located.clone().text()).toBe(200)
+    expect((await w.person.projects()).find((one) => one.id === project!.id)?.path).toBe(to)
+  })
+  /* What a module's server asks (`GET /host/is-project`, protocol `isProjectResult`), as a program on this machine. */
+  define("a module that asks whether Other's old folder is a project is told no, and that it moved to {string}", async (w, name) => {
+    const said = (await (await w.host.fetch(`/host/is-project?path=${encodeURIComponent(other(w))}`)).json()) as Record<string, unknown>
+    expect(said).toMatchObject({ ok: true, project: false, movedTo: join(w.host.root, String(name)) })
+    expect(typeof said.id).toBe('string')
+    w.kept.set('moved id', said.id)
+  })
+  define('a module that asks about {string} is told it is a project, with the same id', async (w, name) => {
+    const said = (await (await w.host.fetch(`/host/is-project?path=${encodeURIComponent(join(w.host.root, String(name)))}`)).json()) as Record<string, unknown>
+    expect(said).toMatchObject({ ok: true, project: true, id: w.kept.get('moved id') })
   })
 })
