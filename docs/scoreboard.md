@@ -160,8 +160,8 @@ gate's 1 KB.)
 | Door call: the host's share of its p95 | 0.87 ms | 0.87 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | Event-loop holds over 100 ms (cold start and idle) | 1 holds | 1 | scoreboard gate (runner) | PERFORMANCE |
 | The longest event-loop hold | 150 ms | 150 | scoreboard gate (runner) | PERFORMANCE |
-| The page’s first load, gzip (the entry and its static imports) | 495 KB | 556 → 555 → 551 → 509 → 495 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
-| The whole page, gzip (its first load and its lazy chunks together) | 555 KB | 557 → 555 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The page’s first load, gzip (the entry and its static imports) | 493 KB | 556 → 555 → 551 → 509 → 495 → 493 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
+| The whole page, gzip (its first load and its lazy chunks together) | 553 KB | 557 → 555 → 553 | scoreboard gate (runner) | PERFORMANCE › Canvas rendering |
 | A project’s messages read by a module (120 of them) | 0.285 ms | 0.319 → 0.298 → 0.285 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | A project’s unread messages, asked by a module (120 of them) | 0.154 ms | 0.171 → 0.154 | scoreboard gate (runner) | PERFORMANCE › Door calls |
 | An answer asked again with nothing new (steps.status, 50 steps) | 0.012 ms | 0.021 → 0.018 → 0.012 | scoreboard gate (runner) | PERFORMANCE › Door calls |

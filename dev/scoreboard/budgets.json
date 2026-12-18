@@ -309,13 +309,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageGzipKb",
-      "max": 495.21,
+      "max": 493.05,
       "exact": 0.01,
       "set": {
-        "value": 494.21,
+        "value": 492.05,
         "noise": 1,
         "on": "2026-12-18",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 9a8fbf3f (main dc448863 with it); 1 KB is room for what the page grows by, since the size itself is exact"
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "history": [
@@ -343,6 +343,11 @@
           "on": "2026-12-18",
           "max": 495.21,
           "why": "a module's windows load when first opened (src/app/ModuleDialogs.tsx), and the built index.html has no comments: 509.11 on main to 494.21"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 493.05,
+          "why": "#1090's lucide path keys are in too: main 506.90 to 492.05 with this change"
         }
       ]
     },
@@ -352,13 +357,13 @@
       "unit": "KB",
       "source": "bench",
       "reading": "pageTotalGzipKb",
-      "max": 555.47,
+      "max": 553.09,
       "exact": 0.01,
       "set": {
-        "value": 554.47,
+        "value": 552.09,
         "noise": 1,
         "on": "2026-12-18",
-        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 9a8fbf3f (main dc448863 with it); 1 KB is room for what the page grows by, since the size itself is exact"
+        "where": "CI ubuntu-24.04, scoreboard gate of #1085 at 10b5c955 (main 41673acd with it, #1090 in); 1 KB is room for what the page grows by, since the size itself is exact"
       },
       "owner": "PERFORMANCE › Canvas rendering",
       "replaces": {
@@ -375,6 +380,11 @@
           "on": "2026-12-18",
           "max": 555.47,
           "why": "every window loaded on demand is one file (src/canvas/Windows.ts), and the built index.html has no comments: 556.75 on main to 554.47"
+        },
+        {
+          "on": "2026-12-18",
+          "max": 553.09,
+          "why": "#1090's lucide path keys are in too: main 554.39 to 552.09 with this change"
         }
       ]
     },
