@@ -203,25 +203,29 @@ function beforeThePass(named: unknown): Response | null {
   })
 }
 
-export function serverAskDesk(deps: ServerAskDeps) {
-  /** Whether the module at its registered origin minted this pass. Fails closed. */
-  async function vouched(module: string, pass: string): Promise<boolean> {
-    const origin = await deps.originOf(module).catch(() => null)
-    if (!origin) return false
-    const control = new AbortController()
-    const timer = setTimeout(() => control.abort(), VOUCH_MS)
-    try {
-      /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
-      const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
-      if (!response.ok) return false
-      const said = serverPassResult.safeParse(await response.json())
-      return said.success && said.data.minted
-    } catch {
-      return false
-    } finally {
-      clearTimeout(timer)
-    }
+/** Whether the module at its registered origin minted this pass. Fails closed. */
+async function vouchedBy(deps: ServerAskDeps, module: string, pass: string): Promise<boolean> {
+  const origin = await deps.originOf(module).catch(() => null)
+  if (!origin) return false
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), VOUCH_MS)
+  try {
+    /* Not kept: asked once per pass, and a kept connection to an idle module wakes it ~75 times a minute, and this host too (oven-sh/bun#50825). */
+    const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
+    if (!response.ok) return false
+    const said = serverPassResult.safeParse(await response.json())
+    const minted = said.success && said.data.minted
+    if (minted) deps.vouchedFor?.(module)
+    return minted
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+export function serverAskDesk(deps: ServerAskDeps) {
+  const vouched = (module: string, pass: string) => vouchedBy(deps, module, pass)
 
   async function route(request: Request, url: URL): Promise<Response | null> {
     if (url.pathname !== SERVER_ASK_ROUTES.ask.path) return null
@@ -249,7 +253,6 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if (!(await deps.known(module))) return refused('module', SERVER_ASK_SAYS.module, 'unknown-module')
     /* First the pass: nothing about a module's grants or a project is said to a program that is not it. */
     if (!(await (plumbing ? untraced(() => vouched(module, pass)) : vouched(module, pass)))) return refused('pass', SERVER_ASK_SAYS.pass)
-    deps.vouchedFor?.(module)
     let held = hold(method, (capability) => deps.may(module, capability))
     /* Judged on a reading the last sweep made: a module that just started may have asked before the
        host read what it declares (it was told "does not ask for" a capability its manifest names). */

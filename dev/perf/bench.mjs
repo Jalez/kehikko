@@ -123,6 +123,9 @@ const ENV = {
   KEHIKOT_LOGS_DIR: at('logs'),
   /* The list this checkout was built with: what is measured is this commit's. */
   KEHIKOT_OFFICIAL_LIST: 'off',
+  /* The carry phase, as before the launch was required by default: this bench's own requests and its browser carry no
+     launch, and what it measures is the same either way. As `dev/scratch-host.mjs`. */
+  KEHIKOT_LAUNCH_REQUIRE: '0',
   KEHIKOT_SEED_PROJECT: at('project-a'),
   KEHIKKO_RESTART_FILE: at('restart'),
   KEHIKOT_ONBOARDING: 'off',
