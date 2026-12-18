@@ -63,6 +63,8 @@ export class Host {
   /** Each stand-in module's origin, by its id. */
   private readonly origins_ = new Map<string, string>()
   private readonly failures: string[] = []
+  /** Whether this host holds every caller to its launch (`KEHIKOT_LAUNCH_REQUIRE=1`), as the app does once it is on. Read at the next start. */
+  holdsTheLaunch = false
   /** Where the official list is read from: none but the built-in one, until a scenario publishes one (`publish`). */
   private officialList = 'off'
   private listServer: ReturnType<typeof Bun.serve> | null = null
@@ -136,6 +138,7 @@ export class Host {
       KEHIKOT_ONBOARDING: 'off',
       KEHIKOT_SEED_PROJECT: this.project,
       KEHIKKO_RESTART_FILE: at('restart'),
+      ...(this.holdsTheLaunch ? { KEHIKOT_LAUNCH_REQUIRE: '1' } : {}),
     }
   }
 
