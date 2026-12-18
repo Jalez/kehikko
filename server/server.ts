@@ -524,6 +524,7 @@ const forgeLogins = new ForgeLogins(db, (tracker, host) => trackers.me(tracker, 
 /* The schedule: a project somebody looked at in the last half hour is read
    whole once its `every` minutes have passed. A minute tick that decides
    nothing for a project nobody is looking at. */
+// kehikot-polling: allow tracker refresh on its schedule; decides nothing for a project nobody looked at in half an hour
 setInterval(() => because('tracker refresh: on its schedule', () => trackers.tick()), 60_000).unref?.()
 
 /**
@@ -662,8 +663,10 @@ function watchOpenProjects(): void {
 }
 /* A page that moved to another project without reopening its stream is caught
    here rather than never. */
+// kehikot-polling: allow points file watchers at the open projects: no network, no program
 setInterval(() => watchOpenProjects(), 60_000).unref?.()
 /* While a page's stream is open on a project, its trackers are peeked at once a minute, in-process (`Trackers.peek`). */
+// kehikot-polling: allow peeks at the trackers of a project only while a page’s stream is open on it
 setInterval(() => because('tracker peek: somebody is looking', () => rootsOf(openness.streaming()).forEach((root) => void trackers.peek(root).catch(() => {}))), 60_000).unref?.()
 
 /**
@@ -695,6 +698,7 @@ whenFolderGone(() => {
     followMoved()
   }, 250).unref?.()
 })
+// kehikot-polling: allow one stat per project, so a moved folder is followed even if the watcher missed it
 setInterval(() => followMoved(), FOLLOW_SAFETY_MS).unref?.()
 
 /* Protocol 2.136.0, the tree: the host's own writes of space folders are noted, so the watcher does not hear itself. */
@@ -1871,8 +1875,8 @@ const messageRoutes = messageDesk({
   },
   ended: (project, writers) => (writers.length ? endedOf(inbox.all(project), writers) : []),
 })
-/* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
 const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body), changed: (project, rev) => wakes.inboxChanged(project, rev) })
+/* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
 setInterval(() => void because('messages: the unshown told to their senders', async () => tellUnshownNow()).catch(() => undefined), 60_000).unref?.()
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
 const reorganizations = new Reorganizations({
@@ -2277,6 +2281,7 @@ const agentRestarts = new AgentRestarts({
 agentRestarts.restate()
 /* A conversation waiting for a change's CI (`watch` with about.ref, Jalez/kehikko#567): judged each minute, woken by the host's word. */
 const refWatches = new RefWatches({ db, trackers: () => trackers, projectById: (id) => projectById(db, id), say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
+// kehikot-polling: allow ref watches judged on their minute: a conversation waiting on a change’s CI (#567)
 setInterval(() => because('ref watches: on their minute', () => refWatches.tick().catch(() => {})), REF_WATCH.EVERY_MS).unref?.()
 /** Whether a module is this host's to restart (`restartModuleDesk().refusal`, the press's own judgment), and whether the person stopped it. */
 async function restartOurs(id: string): Promise<{ notOurs: string | null; stopped: boolean }> {
@@ -2648,6 +2653,7 @@ const mergedWorktrees = new MergedWorktrees({
 mergedOnRead = (project) => void mergedWorktrees.clear(project).catch(() => {})
 /* The quiet folders, looked at on start and every six hours. */
 setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
+// kehikot-polling: allow stats the worktree folders this host made, every six hours: no network, no program
 setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
 /* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
 setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()

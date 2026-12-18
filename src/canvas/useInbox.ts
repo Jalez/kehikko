@@ -631,6 +631,7 @@ export function useInbox(options: {
         }
       }
       const later = () => {
+        // kehikot-polling: allow a module greeted but not yet answering is looked at again after rereportMs
         const timer = setTimeout(() => {
           timers.current.delete(timer)
           look()
