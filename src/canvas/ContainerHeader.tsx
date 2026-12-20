@@ -323,7 +323,7 @@ export function ContainerHeader({
             second in `ROW_PRIORITY`, after the checkbox — it says which container this is when the
             name has been cut to nothing. */}
         {layout.row.includes('icon') ? (
-          <CrownedIcon crowned={crown === 'badge'}>
+          <CrownedIcon secondary={frameParts.primary?.secondary} crowned={crown === 'badge'}>
             <ModuleIcon id={presence.id} name={name} className="text-muted-foreground size-3.5 shrink-0" />
           </CrownedIcon>
         ) : null}

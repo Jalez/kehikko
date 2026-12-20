@@ -6,6 +6,15 @@
 /* The waits: a module's cover moving its own way, skeletons, the switch's bar. */
 @import './waiting.css';
 
+/* Leave the host tile's full name and readouts on the button when only the icon fits. */
+@container host-tile (height < 55px) or (width < 40px) {
+  [data-tile-name], [data-tile-readouts], [data-tile-inbox] { display: none; }
+}
+@container host-tile (height < 36px) or (width < 36px) {
+  [data-tile-icon] [role='img'] { width: 12px; height: 12px; }
+  [data-tile-icon] > [data-module-icon] { width: 20px; height: 20px; }
+}
+
 /*
  * The dark canvas, and nothing beyond it.
  *
@@ -70,7 +79,8 @@
   --success: oklch(0.5 0.13 150);
   /* Something is waiting for a press (a module has an update): a row's border, never the only signal. */
   --info: oklch(0.55 0.15 250);
-  /* An honour, never a warning: the crown on a kehikko's primary agent (`PrimaryCrown.tsx`). A mark beside a name, 3:1 on every surface. */
+  /* The silver secondary crown and gold primary crown (`PrimaryCrown.tsx`). A mark beside a name, 3:1 on every surface. */
+  --silver: oklch(0.53 0.035 255);
   --gold: oklch(0.6 0.13 80);
 
   --border: oklch(0.9 0 0);
@@ -101,6 +111,7 @@
   --destructive-foreground: oklch(0.16 0 0);
   --success: oklch(0.76 0.14 150);
   --info: oklch(0.72 0.13 250);
+  --silver: oklch(0.84 0.025 255);
   --gold: oklch(0.82 0.15 85);
 
   --border: oklch(0.26 0 0);
@@ -131,6 +142,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-info: var(--info);
+  --color-silver: var(--silver);
   --color-gold: var(--gold);
   --color-border: var(--border);
   --color-input: var(--input);

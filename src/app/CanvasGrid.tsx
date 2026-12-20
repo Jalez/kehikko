@@ -33,8 +33,10 @@ import { pinnedPresence } from '@/host/versions.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { heldSpaceOf } from '@/shared/spaces.ts'
 import type { PrimaryParts } from '@/canvas/frameParts.ts'
+import { placedStanding } from './useKehikkoAgent.ts'
 import { makePrimary, usePrimaryAnswer } from '@/host/primaryStore.ts'
-import { primaryOffer, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
+import { postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
+import { primaryOffer, agentRoleFor, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
 import type { Live } from './live.ts'
 import type { ReloadMarks } from './frameOrder.ts'
 import type { useAgentMarks } from './useAgentMarks.ts'
@@ -162,7 +164,7 @@ export function CanvasGrid({ width, moving, gliding, laid, rowHeight, rowGap, on
   /* The open kehikko's agents and primary: the one reading the kehikko menu shows too (`host/primaryStore.ts`), read
      again when what is placed here changes, and changed at once by a press that makes another agent primary. */
   const placed = useMemo(() => containers.map((one) => one.i).join('\n'), [containers])
-  const primary = usePrimaryAnswer(wiring.open?.id ?? null, placed)
+  const primary = usePrimaryAnswer(wiring.open?.id ?? null, placedStanding(placed, wiring.registry?.presences))
   return (
     <Grid
       style={{ position: 'relative' }}
@@ -266,9 +268,15 @@ const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
  */
 function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoSettingsAnswer | null): PrimaryParts | undefined {
   const offer = kehikko === null ? null : primaryOffer(module, answer)
-  if (!offer || kehikko === null) return undefined
+  if (!offer || !answer || kehikko === null) return undefined
+  const agents = answer.agents.map((one) => one.id)
+  const secondary = agentRoleFor(module, answer) === 'secondary'
   return {
     ...offer,
+    secondary,
+    onSecondary: !offer.crowned && answer.primary && agents.includes(answer.primary) ? () => {
+      postKehikkoSettings(kehikko, { secondary: secondary ? null : module }).catch((error: unknown) => console.warn('[kehikot] the secondary agent was not changed:', error))
+    } : undefined,
     onMake: (id) => {
       makePrimary(kehikko, id ?? module).catch((error: unknown) => console.warn('[kehikot] the primary agent was not changed:', error))
     },

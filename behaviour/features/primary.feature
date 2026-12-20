@@ -36,3 +36,14 @@ Feature: Each kehikko has its own primary agent
     Then its conversations are placed on Review, not on the project’s first kehikko
     When Auth uses Build, and I adopt another while on Review
     Then they are placed on Build, the kehikko Auth shows
+
+  @UC-AGENT-4
+  Scenario: A secondary agent is marked on one kehikko without changing where work goes
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    And the space Auth uses Review, and Billing uses Build
+    When I make Beta secondary on Build
+    Then only Build remembers Beta as secondary when reopened, with Alpha still receiving starts and news
+    When a module tells every session in Auth some news
+    Then on Build only Alpha’s session is handed it, and on Review only Beta’s
+    And older choices still work and the two roles always belong to different agents

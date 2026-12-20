@@ -2,9 +2,9 @@ import { nativeOnDemand } from '@/host/nativeOnDemand.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } from 'kehikot-module-protocol'
-
+import { agentRoleFor } from '@/shared/kehikkoSettings.ts'
 import { readableBy } from '@/host/readableBy.ts'
-
+import { usePrimaryAnswer } from '@/host/primaryStore.ts'
 import { whileAway, whileFrozen } from '@/host/context.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
 import { mintPressPass } from '@/host/pressPassClient.ts'
@@ -185,10 +185,12 @@ export function ModuleFrame({
      surface off when it does not (the protocol's client does that). Per frame, like the theme it rides
      with: a pinned or away frame is still told it (`whileFrozen`, `whileAway`). */
   const background = useAppearance().background
+  const agentRole = agentRoleFor(framed.id, usePrimaryAnswer(away ? null : context.kehikko?.id))
   const told: ModuleContext = useMemo(
     () => ({
       ...readableBy(context, builtWith),
       appearance: pageAppearance(background),
+      agentRole,
       pinned,
       prompt,
       filters: JSON.parse(filtersKey) as FilterChoice,
@@ -201,7 +203,7 @@ export function ModuleFrame({
          keeps is filed under it, so a kehikko swap in the space shows the same. */
       instance: instanceFor(instanceSpaceOf(context), framed.id),
     }),
-    [context, builtWith, background, pinned, prompt, filtersKey, scope, state, framed.id],
+    [context, builtWith, background, agentRole, pinned, prompt, filtersKey, scope, state, framed.id],
   )
 
   const contextRef = useRef(told)

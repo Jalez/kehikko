@@ -297,6 +297,20 @@ export class Crowns {
     return this.pilot.order<number>('count', { selector: `[data-module]:has(${CROWN}, ${BADGE})` })
   }
 
+  async secondary(module: string, action: 'make' | 'clear'): Promise<void> {
+    await this.pilot.order('click', { selector: FRAME_MENU(module) })
+    await this.pilot.order('click', { selector: `[data-secondary="${action}"]` })
+  }
+
+  async silver(module: string, where: 'header' | 'tile' | 'none'): Promise<void> {
+    const badge = `${CONTAINER(module)} [data-secondary-badge]`
+    const selector = where === 'none' ? badge : `${CONTAINER(module)} ${where === 'tile' ? '[data-tile]' : 'header'} [data-secondary-badge]`
+    await this.pilot.order('wait', { selector, state: where === 'none' ? 'detached' : 'visible' })
+    if (where === 'none') return
+    if (await this.pilot.order('count', { selector: badge }) !== 1) throw new Error('Expected one secondary crown')
+    if (await this.pilot.order('attr', { selector, name: 'aria-label' }) !== 'Secondary agent of this kehikko') throw new Error('Missing secondary label')
+  }
+
   /** "Make primary agent" in `module`'s Container menu. */
   async makePrimary(module: string): Promise<void> {
     await this.pilot.order('click', { selector: FRAME_MENU(module) })

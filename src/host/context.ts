@@ -151,7 +151,7 @@ export interface Subject {
  * after the parse, and a module that parses the context with that schema does
  * not see it.
  */
-export type WireContext = ModuleContext & { baseBranch?: string }
+export type WireContext = ModuleContext & { baseBranch?: string; agentRole?: 'primary' | 'secondary' | null }
 
 function withBaseBranch(context: ModuleContext, project: Project | null): WireContext {
   const branch = project?.baseBranch
@@ -618,7 +618,7 @@ export function whileFrozen(
      canvas produces, and answering with the held context each time would be the
      host repeating itself — the identical-broadcast problem `told` is memoised
      to avoid. */
-  const relit = held.theme !== told.theme || !sameAppearance(held, told)
+  const relit = held.theme !== told.theme || !sameAppearance(held, told) || held.agentRole !== told.agentRole
   /* Compared by content. The canvas rebuilds this record on every render out of
      a stored choice and a live offer, so identity says nothing about whether
      anybody pressed anything. */
@@ -670,6 +670,7 @@ export function whileFrozen(
     ...(sameProject ? frozen : held),
     theme: told.theme,
     ...appearanceOf(told),
+    agentRole: told.agentRole,
     filters: told.filters,
     ...(rescoped ? { scope: told.scope } : {}),
     ...(moved ? { kehikko: told.kehikko, kept: told.kept } : {}),

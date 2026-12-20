@@ -50,4 +50,16 @@ Feature: The primary agent wears a crown
     And Alpha is this kehikko’s primary agent
     When the page opens
     Then Alpha wears the crown at about 380, 280 and 170 pixels, folded and as a tile, in light and in dark
+
+  @UC-AGENT-4
+  Scenario: A secondary agent keeps its silver crown when it becomes a tile
+    Given the agent modules Alpha and Beta, and Notes, which is no agent, are on the kehikko I look at
+    And Alpha is this kehikko’s primary agent
+    When the page opens
+    And I make Beta secondary in its Container menu
+    Then Beta wears a silver crown and Alpha keeps its gold crown
+    When I reopen the page with Beta as a tile
+    Then Beta’s centered icon wears one silver crown
+    When I clear the secondary agent from Beta’s Container menu
+    Then Beta loses its silver crown and Alpha stays primary
 ```

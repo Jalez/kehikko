@@ -31,6 +31,8 @@ export const KEHIKKO_SECTIONS: readonly KehikkoSection[] = ['general', 'skills',
 /** What is kept for one kehikko. `later` is the agent modules that were there when the person said Later. */
 export interface KehikkoSettings {
   primary: string | null
+  /** A visual designation only. Older settings omit it. */
+  secondary?: string | null
   later: string[]
 }
 
@@ -114,7 +116,7 @@ export const PRIMARY_SAID = {
 
 export const agentChoiceSchema = z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })
 export const kehikkoSettingsAnswerSchema = z.object({
-  settings: z.object({ primary: z.string().nullable(), later: z.array(z.string()) }),
+  settings: z.object({ primary: z.string().nullable(), secondary: z.string().nullable().optional(), later: z.array(z.string()) }),
   agents: z.array(agentChoiceSchema),
   primary: z.string().nullable(),
   due: z.boolean(),
@@ -136,7 +138,8 @@ export function primaryLine(answer: Pick<KehikkoSettingsAnswer, 'agents' | 'prim
 
 /* ------------------------------------------------------------ the crown */
 
-/** What the crown on the primary agent's container says, as its tooltip and its accessible name (`PrimaryCrown.tsx`). */
+/** Each role has a tooltip and accessible name (`PrimaryCrown.tsx`). */
+export const SECONDARY_CROWN = 'Secondary agent of this kehikko'
 export const PRIMARY_CROWN = 'Primary agent of this kehikko'
 
 /** What a press that makes `name` primary says before it is made. */
@@ -162,6 +165,19 @@ export function crowned(module: string, answer: Pick<KehikkoSettingsAnswer, 'age
 export function primaryOffer(module: string, answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> | null): { crowned: boolean; others: { id: string; name: string }[] } | null {
   if (!answer || !answer.agents.some((one) => one.id === module)) return null
   return { crowned: crowned(module, answer), others: answer.agents.filter((one) => one.id !== module).map(({ id, name }) => ({ id, name })) }
+}
+
+export function shownSecondary(agents: readonly string[], settings: KehikkoSettings): string | null {
+  const primary = routingPrimary(agents, settings)
+  const id = settings.secondary
+  return primary && id && id !== primary && agents.includes(id) ? id : null
+}
+
+/** Only the receiving module's role travels to its page. Null clears any previous crown. */
+export function agentRoleFor(module: string, answer: KehikkoSettingsAnswer | null): 'primary' | 'secondary' | null {
+  if (!answer) return null
+  if (crowned(module, answer)) return 'primary'
+  return shownSecondary(answer.agents.map((one) => one.id), answer.settings) === module ? 'secondary' : null
 }
 
 /* ------------------------------------------------------------ opening it */

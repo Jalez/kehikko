@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 import { listCanvases, type Canvas } from './canvases.ts'
 import { copiedSaid, copyKehikko, elsewhere as kehikotElsewhere } from './fromProject.ts'
-import { editKehikkoSettings } from './kehikkoSettings.ts'
+import { editKehikkoSettings, type KehikkoSettingsEdit } from './kehikkoSettings.ts'
 import { listKehikkoSkills, removeKehikkoSkill, saveKehikkoSkill, skillsRel } from './kehikkoSkills.ts'
 import { projectById } from './projects.ts'
 import type { SpaceKehikot } from './spaceKehikot.ts'
@@ -42,6 +42,17 @@ export interface KehikkoRouteDeps {
   kehikkoSettingsAnswer(canvas: Canvas, project: number): unknown
   /** The kehikko each space uses (`spaceKehikot.ts`). */
   spaceKehikot: SpaceKehikot
+}
+
+type SettingsBody = { kehikko?: unknown; primary?: unknown; secondary?: unknown; later?: unknown }
+
+function settingsEdit(body: SettingsBody, agents: string[]): KehikkoSettingsEdit | null {
+  if ('secondary' in body) {
+    if ('primary' in body || 'later' in body) return null
+    return body.secondary === null || typeof body.secondary === 'string' ? { secondary: body.secondary } : null
+  }
+  if (body.later === true) return { later: agents }
+  return body.primary === null || typeof body.primary === 'string' ? { primary: body.primary } : null
 }
 
 export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
@@ -99,16 +110,13 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       return json(kehikkoSettingsAnswer(canvas, canvas.project))
     },
     editSettings: async (request) => {
-      const body = (await request.json().catch(() => null)) as { kehikko?: unknown; primary?: unknown; later?: unknown } | null
+      const body = (await request.json().catch(() => null)) as SettingsBody | null
       const canvas = listCanvases(db).find((one) => one.id === body?.kehikko)
       if (!body || !canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
       if (canvas.project === null) return json({ error: 'That kehikko stands in no project.' }, 409)
       const agents = agentModulesOfCanvas(canvas)
-      const edit =
-        body.later === true ? { later: agents }
-        : body.primary === null || typeof body.primary === 'string' ? { primary: body.primary as string | null }
-        : null
-      if (!edit) return json({ error: 'Say primary (a module id or null) or later: true.' }, 400)
+      const edit = settingsEdit(body, agents)
+      if (!edit) return json({ error: 'Say primary or secondary (a module id or null) or later: true.' }, 400)
       const done = editKehikkoSettings(db, canvas.project, canvas.key, edit, agents)
       if (!done.ok) return json({ error: done.why }, done.status)
       return json(kehikkoSettingsAnswer(canvas, canvas.project))

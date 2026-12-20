@@ -19,18 +19,26 @@ import { NO_SETTINGS, takesPlaceNews, type KehikkoSettings } from '../../src/sha
  * tool reads or changes them; routing reads them (`AgentMessages`' `takesNews`).
  */
 
+const ready = new WeakSet<Database>()
+
 export function ensureKehikkoSettings(db: Database): void {
+  if (ready.has(db)) return
   db.exec(`
     -- A kehikko's own settings, per project and kehikko key: the person's (kehikkoSettings.ts).
     create table if not exists kehikko_settings (
       project integer not null references projects(id) on delete cascade,
       key     text    not null,
       primary_module text,
+      secondary_module text,
       later   text    not null default '[]',
       at      integer not null,
       primary key (project, key)
     );
   `)
+  if (!db.query("select 1 from pragma_table_info('kehikko_settings') where name = 'secondary_module'").get()) {
+    db.exec('alter table kehikko_settings add column secondary_module text')
+  }
+  ready.add(db)
 }
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/
@@ -49,12 +57,12 @@ const strings = (text: string): string[] => {
 export function readKehikkoSettings(db: Database, project: number, key: string): KehikkoSettings {
   ensureKehikkoSettings(db)
   const row = db
-    .query<{ primary_module: string | null; later: string }, [number, string]>('select primary_module, later from kehikko_settings where project = ? and key = ?')
+    .query<{ primary_module: string | null; secondary_module: string | null; later: string }, [number, string]>('select primary_module, secondary_module, later from kehikko_settings where project = ? and key = ?')
     .get(project, key)
-  return row ? { primary: row.primary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
+  return row ? { primary: row.primary_module, secondary: row.secondary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
 }
 
-export type KehikkoSettingsEdit = { primary: string | null } | { later: readonly string[] }
+export type KehikkoSettingsEdit = { primary: string | null } | { secondary: string | null } | { later: readonly string[] }
 
 /**
  * The person's act: choose a primary (one of `agents`, the agent modules on the kehikko now), clear
@@ -78,14 +86,20 @@ export function editKehikkoSettings(
     if (primary !== null && (!MODULE.test(primary) || !agents.includes(primary))) {
       return { ok: false, why: 'That module is not an agent on this kehikko, so it cannot be its primary agent.', status: 400 }
     }
-    next = { primary, later: primary === null ? was.later : [] }
+    next = { primary, secondary: primary && primary !== was.secondary ? was.secondary : null, later: primary === null ? was.later : [] }
+  } else if ('secondary' in edit) {
+    const secondary = edit.secondary
+    if (secondary !== null && (!was.primary || !agents.includes(was.primary) || secondary === was.primary || !MODULE.test(secondary) || !agents.includes(secondary))) {
+      return { ok: false, why: 'Choose a primary agent and a different secondary agent on this kehikko.', status: 400 }
+    }
+    next = { ...was, secondary }
   } else {
-    next = { primary: was.primary, later: [...new Set(edit.later)].filter((one) => MODULE.test(one)).slice(0, 64) }
+    next = { ...was, later: [...new Set(edit.later)].filter((one) => MODULE.test(one)).slice(0, 64) }
   }
   db.query(
-    `insert into kehikko_settings (project, key, primary_module, later, at) values (?, ?, ?, ?, ?)
-     on conflict (project, key) do update set primary_module = excluded.primary_module, later = excluded.later, at = excluded.at`,
-  ).run(project, key, next.primary, JSON.stringify(next.later), clock())
+    `insert into kehikko_settings (project, key, primary_module, secondary_module, later, at) values (?, ?, ?, ?, ?, ?)
+     on conflict (project, key) do update set primary_module = excluded.primary_module, secondary_module = excluded.secondary_module, later = excluded.later, at = excluded.at`,
+  ).run(project, key, next.primary, next.secondary ?? null, JSON.stringify(next.later), clock())
   return { ok: true, settings: next }
 }
 

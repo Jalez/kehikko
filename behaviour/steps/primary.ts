@@ -2,6 +2,11 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import type { Define } from './places.ts'
+import { Database } from 'bun:sqlite'
+import { editKehikkoSettings, readKehikkoSettings } from '../../server/projects/kehikkoSettings.ts'
+import { agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
+import { toWireContext, whileAway, whileFrozen } from '../../src/host/context.ts'
 import { ALPHA, BETA, type TwoKehikot } from '../harness/primary.ts'
 
 export const primarySteps = defineSteps<TwoKehikot>((define) => {
@@ -14,6 +19,7 @@ export const primarySteps = defineSteps<TwoKehikot>((define) => {
     w.choose('Review', BETA)
   })
   define('Alpha is Build’s primary agent, and Review has none', (w) => w.choose('Build', ALPHA))
+  secondarySteps(define)
   define('the space Auth uses Review, and Billing uses Build', (w) => {
     w.spaces.remember(w.project, 'auth', w.key('Review'))
     w.spaces.remember(w.project, 'billing', w.key('Build'))
@@ -73,3 +79,57 @@ export const primarySteps = defineSteps<TwoKehikot>((define) => {
     expect(w.kept.get('placed')).toBe('Build')
   })
 })
+
+function secondarySteps(define: Define<TwoKehikot>) {
+  define('I make Beta secondary on Build', (w) => {
+    expect(editKehikkoSettings(w.db, w.project, w.key('Build'), { secondary: BETA }, [ALPHA, BETA]).ok).toBe(true)
+  })
+  define('only Build remembers Beta as secondary when reopened, with Alpha still receiving starts and news', (w) => {
+    const db = new Database(w.db.filename)
+    try {
+      const settings = readKehikkoSettings(db, w.project, w.key('Build'))
+      expect(settings.secondary).toBe(BETA)
+      expect(readKehikkoSettings(db, w.project, w.key('Review')).secondary).toBeFalsy()
+      expect(w.pressStart('Build')).toBe('Alpha')
+      const agents = [ALPHA, BETA].map((id) => ({ id, name: id, icon: null }))
+      const answer = kehikkoSettingsAnswerSchema.parse({ settings, agents, primary: ALPHA, due: false })
+      expect([ALPHA, BETA, 'notes'].map((id) => agentRoleFor(id, answer))).toEqual(['primary', 'secondary', null])
+      const context = toWireContext({ project: null, epic: null }, 'dark', { kehikko: { id: 1, name: 'Build' } })
+      const held = { ...context, agentRole: agentRoleFor(BETA, answer) }
+      const clear = { ...context, agentRole: null }
+      expect(whileFrozen(held, clear)?.agentRole).toBeNull()
+      expect(whileFrozen(clear, held)?.agentRole).toBe('secondary')
+      expect(whileAway(held, clear)).toBeNull()
+      expect(whileAway(held, { ...clear, theme: 'light' })).toMatchObject({ agentRole: 'secondary' })
+    } finally {
+      db.close()
+    }
+  })
+  define('older choices still work and the two roles always belong to different agents', () => {
+    const db = new Database(':memory:')
+    db.exec(`create table kehikko_settings(project integer, key text, primary_module text, later text, at integer, primary key(project,key));
+      insert into kehikko_settings values (1,'old','${ALPHA}','[]',1)`)
+    const agents = [ALPHA, BETA, 'third']
+    const read = () => readKehikkoSettings(db, 1, 'old')
+    const edit = (change: { primary: string | null } | { secondary: string | null }) => editKehikkoSettings(db, 1, 'old', change, agents).ok
+    expect(read()).toMatchObject({ primary: ALPHA, secondary: null })
+    expect(shownPrimary([BETA], read())).toBe(BETA)
+    expect(edit({ secondary: 'notes' })).toBe(false)
+    expect(edit({ secondary: ALPHA })).toBe(false)
+    expect(edit({ secondary: BETA })).toBe(true)
+    expect(shownSecondary([BETA], read())).toBeNull()
+    expect(shownSecondary([ALPHA, 'third'], read())).toBeNull()
+    expect(edit({ primary: 'third' })).toBe(true)
+    expect(read().secondary).toBe(BETA)
+    expect(edit({ secondary: null })).toBe(true)
+    expect(read()).toMatchObject({ primary: 'third', secondary: null })
+    expect(edit({ secondary: BETA })).toBe(true)
+    expect(edit({ primary: BETA })).toBe(true)
+    expect(read().secondary).toBeNull()
+    expect(edit({ secondary: ALPHA })).toBe(true)
+    expect(edit({ primary: null })).toBe(true)
+    expect(read().secondary).toBeNull()
+    expect(edit({ secondary: ALPHA })).toBe(false)
+    db.close()
+  })
+}

@@ -1,3 +1,4 @@
+import type { AgentRole } from './AgentBadge.tsx'
 import { veilOf } from '@/host/containerView.ts'
 import { standingOf, type Standing } from '@/host/coverFit.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
@@ -39,12 +40,12 @@ export type ContainerBodyProps = Pick<
     notice: ReturnType<typeof noticeOf> | null
     /** Whether "Restart module" may be pressed here, and why not. */
     can: { ok: true } | { ok: false; why: string }
-    /** This module is the kehikko's primary agent: its tile's icon wears the crown too (`PrimaryCrown.tsx`). */
-    crowned?: boolean
+    /** The host tile wears the assigned agent crown (`PrimaryCrown.tsx`). */
+    role?: AgentRole
   }
 
 export function ContainerBody({
-  crowned = false,
+  role,
   presence,
   showing,
   name,
@@ -131,7 +132,7 @@ export function ContainerBody({
                 name={name}
                 footer={source}
                 activity={activity}
-                crowned={crowned}
+                agentRole={role}
                 onExpand={expand && showing.kind === 'page' && !oneEpic ? () => expand.onChange(true) : undefined}
               />
             )}
