@@ -5,6 +5,7 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import type { Define } from './places.ts'
 import { contextSchema } from 'kehikot-module-protocol'
 import { Database } from 'bun:sqlite'
+import { open } from '../../server/projects/canvases.ts'
 import { editKehikkoSettings, readKehikkoSettings } from '../../server/projects/kehikkoSettings.ts'
 import { agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
 import { toWireContext, whileAway, whileFrozen } from '../../src/host/context.ts'
@@ -86,7 +87,7 @@ function secondarySteps(define: Define<TwoKehikot>) {
     expect(editKehikkoSettings(w.db, w.project, w.key('Build'), { secondary: BETA }, [ALPHA, BETA]).ok).toBe(true)
   })
   define('only Build remembers Beta as secondary when reopened, with Alpha still receiving starts and news', (w) => {
-    const db = new Database(w.db.filename)
+    const db = open(w.db.filename)
     try {
       const settings = readKehikkoSettings(db, w.project, w.key('Build'))
       expect(settings.secondary).toBe(BETA)
