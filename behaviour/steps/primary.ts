@@ -3,6 +3,7 @@ import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import type { Define } from './places.ts'
+import { contextSchema } from 'kehikot-module-protocol'
 import { Database } from 'bun:sqlite'
 import { editKehikkoSettings, readKehikkoSettings } from '../../server/projects/kehikkoSettings.ts'
 import { agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
@@ -95,8 +96,13 @@ function secondarySteps(define: Define<TwoKehikot>) {
       const answer = kehikkoSettingsAnswerSchema.parse({ settings, agents, primary: ALPHA, due: false })
       expect([ALPHA, BETA, 'notes'].map((id) => agentRoleFor(id, answer))).toEqual(['primary', 'secondary', null])
       const context = toWireContext({ project: null, epic: null }, 'dark', { kehikko: { id: 1, name: 'Build' } })
-      const held = { ...context, agentRole: agentRoleFor(BETA, answer) }
-      const clear = { ...context, agentRole: null }
+      const sent = (id: string) => contextSchema.parse({ ...context, agentRole: agentRoleFor(id, answer) })
+      const held = sent(BETA)
+      const clear = sent('notes')
+      expect(sent(ALPHA).agentRole).toBe('primary')
+      expect(held.agentRole).toBe('secondary')
+      expect(clear.agentRole).toBeNull()
+      expect(contextSchema.parse(context).agentRole).toBeUndefined()
       expect(whileFrozen(held, clear)?.agentRole).toBeNull()
       expect(whileFrozen(clear, held)?.agentRole).toBe('secondary')
       expect(whileAway(held, clear)).toBeNull()

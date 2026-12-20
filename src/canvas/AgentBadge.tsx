@@ -1,7 +1,8 @@
+import type { ModuleContext } from 'kehikot-module-protocol'
 import { Crown } from 'lucide-react'
 import { PRIMARY_CROWN, SECONDARY_CROWN } from '@/shared/kehikkoSettings.ts'
 
-export type AgentRole = 'primary' | 'secondary'
+export type AgentRole = NonNullable<ModuleContext['agentRole']>
 
 export function SilverCrown({ className }: { className: string }) {
   return (

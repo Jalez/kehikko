@@ -151,7 +151,7 @@ export interface Subject {
  * after the parse, and a module that parses the context with that schema does
  * not see it.
  */
-export type WireContext = ModuleContext & { baseBranch?: string; agentRole?: 'primary' | 'secondary' | null }
+export type WireContext = ModuleContext & { baseBranch?: string }
 
 function withBaseBranch(context: ModuleContext, project: Project | null): WireContext {
   const branch = project?.baseBranch
