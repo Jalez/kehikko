@@ -10,8 +10,8 @@ export async function fetchKehikkoSettings(kehikko: number, signal?: AbortSignal
   return kehikkoSettingsAnswerSchema.parse(await response.json())
 }
 
-/** Choose the primary (a module id), clear it (null), or put the choice off (`later`). */
-export async function postKehikkoSettings(kehikko: number, edit: { primary: string | null } | { later: true }): Promise<KehikkoSettingsAnswer> {
+/** Set or clear an agent role, or put the primary choice off (`later`). */
+export async function postKehikkoSettings(kehikko: number, edit: { primary: string | null } | { secondary: string | null } | { later: true }): Promise<KehikkoSettingsAnswer> {
   const response = await fetch('/host/kehikko-settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kehikko, ...edit }) })
   /* The primary agent is who an Inbox item's offer names. */
   forgetAdoptions()

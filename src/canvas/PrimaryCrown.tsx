@@ -12,7 +12,8 @@ import {
 import { focusIsInModule } from '@/host/headerFocus.ts'
 import type { FrameEntry, MenuMode } from '@/host/headerOffer.ts'
 import { focusAfter, type Closing } from '@/shared/header.ts'
-import { PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
+import { AgentBadge, SilverCrown } from './AgentBadge.tsx'
+import { SECONDARY_CROWN, PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
 import type { PrimaryParts } from './frameParts.ts'
 import { Hint } from './Hint.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -36,6 +37,17 @@ import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
 
 /** The crown button beside the name, with the menu that switches the primary. */
 export function PrimaryCrown({ name, primary }: { name: string; primary: PrimaryParts }) {
+  if (primary.secondary) {
+    return (
+      <Hint label={SECONDARY_CROWN} side="bottom">
+        <span className="inline-flex shrink-0"><AgentBadge role="secondary" /></span>
+      </Hint>
+    )
+  }
+  return <PrimaryMenu name={name} primary={primary} />
+}
+
+function PrimaryMenu({ name, primary }: { name: string; primary: PrimaryParts }) {
   const closing = useRef<Closing>('dismissed')
   const quiet = useRef(false)
   const [open, setOpen] = useOpen(() => {}, closing)
@@ -92,18 +104,20 @@ export function PrimaryCrown({ name, primary }: { name: string; primary: Primary
  * pushes anything on the right out of the row.
  */
 export function crownFor(primary: PrimaryParts | undefined, mode: MenuMode, collapsed: boolean): 'button' | 'badge' | null {
-  if (!primary?.crowned) return null
+  if (primary?.inTile || (!primary?.crowned && !primary?.secondary)) return null
   return mode === 'words' && !collapsed ? 'button' : 'badge'
 }
 
 /** The module's icon, with a small crown in its corner when `crowned` (the compact header). */
-export function CrownedIcon({ crowned = true, children }: { crowned?: boolean; children: ReactNode }) {
+export function CrownedIcon({ crowned = true, secondary, children }: { secondary?: boolean; crowned?: boolean; children: ReactNode }) {
   if (!crowned) return <>{children}</>
   return (
-    <Hint label={PRIMARY_CROWN} side="bottom" align="start">
-      <span role="img" aria-label={PRIMARY_CROWN} data-primary-badge="" className="relative inline-flex shrink-0 cursor-default">
+    <Hint label={secondary ? SECONDARY_CROWN : PRIMARY_CROWN} side="bottom" align="start">
+      <span className="relative inline-flex shrink-0 cursor-default">
         {children}
-        <Crown className="text-gold stroke-card absolute -top-1.5 -right-1.5 size-2.5" fill="currentColor" strokeWidth={1.5} aria-hidden />
+        <span className="absolute -top-2 -right-1 inline-flex">
+          <AgentBadge role={secondary ? 'secondary' : 'primary'} small />
+        </span>
       </span>
     </Hint>
   )
@@ -118,10 +132,19 @@ export function PrimaryRows({ name, primary, entries }: { name: string; primary:
   if (!primary || !entries.includes('primary')) return null
   if (!primary.crowned) {
     return (
-      <DropdownMenuItem className={ROW} data-frame="primary" data-primary="make" title={makePrimarySaid(name)} onSelect={() => primary.onMake()}>
-        <Crown className="text-muted-foreground size-3.5" aria-hidden />
-        <span className="flex-1">Make primary agent</span>
-      </DropdownMenuItem>
+      <>
+        <DropdownMenuItem className={ROW} data-frame="primary" data-primary="make" title={makePrimarySaid(name)} onSelect={() => primary.onMake()}>
+          <Crown className="text-muted-foreground size-3.5" aria-hidden />
+          <span className="flex-1">Make primary agent</span>
+        </DropdownMenuItem>
+        {primary.onSecondary ? (
+          <DropdownMenuItem className={ROW} data-frame="secondary" data-secondary={primary.secondary ? 'clear' : 'make'}
+            title="Marks this agent only. Starts and shared news still go to the primary agent." onSelect={primary.onSecondary}>
+            <SilverCrown className="size-3.5" />
+            <span className="flex-1">{primary.secondary ? 'Clear secondary agent' : 'Make secondary agent'}</span>
+          </DropdownMenuItem>
+        ) : null}
+      </>
     )
   }
   return (

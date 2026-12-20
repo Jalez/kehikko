@@ -3,7 +3,7 @@ import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import type { Screens } from '../harness/page.ts'
-import { atEach } from './places.ts'
+import { atEach, type Define } from './places.ts'
 
 const ALPHA = 'kehikot.alpha'
 const BETA = 'kehikot.beta'
@@ -123,6 +123,11 @@ export const crownSteps = defineSteps<Screens>((define) => {
   define('Alpha’s icon wears a small crown that says “Primary agent of this kehikko”', (w) => w.crowns.onIcon(ALPHA))
   define('Beta wears none', (w) => w.crowns.none(BETA))
 
+  secondarySteps(define)
+  visualSteps(define)
+})
+
+function visualSteps(define: Define<Screens>) {
   /* The visual record: Alpha in every form, light and dark, a picture each (`SHOTS`). */
   define('Alpha wears the crown at about 380, 280 and 170 pixels, folded and as a tile, in light and in dark', async (w) => {
     for (const scheme of ['light', 'dark'] as const) {
@@ -143,4 +148,27 @@ export const crownSteps = defineSteps<Screens>((define) => {
       }
     }
   })
-})
+}
+
+function secondarySteps(define: Define<Screens>) {
+  define('I make Beta secondary in its Container menu', async (w) => {
+    await w.crowns.onName(ALPHA)
+    await w.crowns.secondary(BETA, 'make')
+  })
+  define('Beta wears a silver crown and Alpha keeps its gold crown', async (w) => {
+    await w.crowns.silver(BETA, 'header')
+    await w.crowns.silver(NOTES, 'none')
+    await w.crowns.onName(ALPHA)
+    await w.crowns.none(BETA)
+  })
+  define('I reopen the page with Beta as a tile', async (w) => {
+    await arrange(w, { [ALPHA]: { w: WORDS }, [BETA]: { w: 1, tiled: true }, [NOTES]: { w: WORDS } })
+    await w.openPage()
+  })
+  define('Beta’s centered icon wears one silver crown', (w) => w.crowns.silver(BETA, 'tile'))
+  define('I clear the secondary agent from Beta’s Container menu', (w) => w.crowns.secondary(BETA, 'clear'))
+  define('Beta loses its silver crown and Alpha stays primary', async (w) => {
+    await w.crowns.silver(BETA, 'none')
+    await w.crowns.onName(ALPHA)
+  })
+}

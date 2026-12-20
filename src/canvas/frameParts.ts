@@ -8,6 +8,9 @@ import type { StandingRow } from './Standing.tsx'
 /** This kehikko's primary agent, as an agent module's container offers it (`FrameParts.primary`). */
 export interface PrimaryParts {
   crowned: boolean
+  inTile?: boolean
+  secondary?: boolean
+  onSecondary?(): void
   /** The other agent modules on this kehikko, by the names the person knows them by. */
   others: readonly { id: string; name: string }[]
   /** Make this module (no id) or another agent here (its id) the kehikko's primary. */
