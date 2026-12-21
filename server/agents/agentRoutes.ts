@@ -82,6 +82,23 @@ async function listTools(doorOf: AgentRouteDeps['doorOf'], url: URL) {
   })
 }
 
+function connectConflict(before: ReturnType<typeof awarenessAt>): Response | null {
+  /* Told, and keyed (`keyed`, launch secret): nothing to do. Told without the key: written again, below. */
+  if (before.kind === 'told' && keyed(agentKnows().get(before.as))) {
+    return json({ ok: false, why: `The agent has already been told about this door, as "${before.as}".` }, 409)
+  }
+  if (before.kind === 'elsewhere') {
+    return json(
+      {
+        ok: false,
+        why: `A server called "${before.as}" already exists and points at ${before.pointsAt}. Repointing it is a different press, because it rewrites an entry this host did not create.`,
+      },
+      409,
+    )
+  }
+  return null
+}
+
 /*
  * Tell the agent about a module's door, or stop telling it.
  *
@@ -95,89 +112,76 @@ async function listTools(doorOf: AgentRouteDeps['doorOf'], url: URL) {
  * owns that file's format, it knows what a scope is, and that file holds
  * far more of a person's state than MCP servers.
  */
-async function pressAgent({ db, doorOf, lastPresences }: AgentRouteDeps, request: Request) {
-  const body = (await request.json().catch(() => null)) as {
-    module?: unknown
-    press?: unknown
-  } | null
-
-  const id = moduleIn(body?.module)
-  const press = body?.press
-  if (!id || (press !== 'connect' && press !== 'disconnect' && press !== 'repoint')) {
-    return json({ ok: false, why: 'A press names one module and one of connect, disconnect or repoint.' }, 400)
-  }
-
-  const found = await doorOf(id)
-  if (!found.ok) {
-    /* The one press a door with a refused name still takes: removing the
-       entry that points at it. The name comes from the configuration as
-       read now, by the door's address — never from the request, and never
-       the name the module asks for, which is another door's. */
-    const stale = press === 'disconnect' ? staleAt(found, agentKnows()) : null
-    if (stale === null) return json({ ok: false, why: found.why }, found.status)
-    return json({ ...(await disconnect(stale)), stale: staleAt(found, agentKnows()) })
-  }
-  const door = found.door
-
-  /* Read the configuration again at the moment of the press rather than
-     trusting what the modal was shown. The window may have been open for a
-     while, and `claude mcp add` in another terminal is exactly the sort of
-     thing that happens in between. The NAME being removed comes from this
-     read — never from the request. */
-  const before = awarenessAt(door, agentKnows())
-
-  let ran
-  if (press === 'connect') {
-    /* Told, and keyed (`keyed`, launch secret): nothing to do. Told without the key: written again, below. */
-    if (before.kind === 'told' && keyed(agentKnows().get(before.as))) {
-      return json({ ok: false, why: `The agent has already been told about this door, as "${before.as}".` }, 409)
-    }
-    if (before.kind === 'elsewhere') {
-      return json(
-        {
-          ok: false,
-          why: `A server called "${before.as}" already exists and points at ${before.pointsAt}. Repointing it is a different press, because it rewrites an entry this host did not create.`,
-        },
-        409,
-      )
-    }
-    /* Connected under the name this host used to derive, and the module
-       now declares another: the old name is removed and the new one
-       written, in that order and only if the remove worked — `repoint`'s
-       two steps. `renamed` is only ever said of an entry whose url IS this
-       door, read a moment ago, so the name removed cannot be a server that
-       points anywhere else. */
-    ran = before.kind === 'renamed' || before.kind === 'told' ? await repoint(before.as, door) : await connect(door)
-  } else if (press === 'repoint') {
-    if (before.kind !== 'elsewhere') {
-      return json(
-        { ok: false, why: 'There is no entry of that name pointing somewhere else, so there is nothing to repoint.' },
-        409,
-      )
-    }
-    ran = await repoint(before.as, door)
-  } else {
-    if (before.kind !== 'told' && before.kind !== 'elsewhere' && before.kind !== 'renamed') {
-      return json({ ok: false, why: 'The agent has not been told about this door, so there is nothing to remove.' }, 409)
-    }
-    ran = await disconnect(before.as)
-  }
-
-  /* What Kehikot made is what the Settings sync may later re-point or
-     remove (`agent_made`, `agentSettings.ts`); what it removed is not its. */
-  if (ran.ok && press === 'disconnect') forgetMade(db, id)
-  else if (ran.ok) recordMade(db, { module: id, name: door.as, url: door.url, title: id === HOST_ID ? 'Kehikot' : (lastPresences.get(id)?.name ?? id) })
-
-  /* Read back rather than assume. The CLI is the thing that decides whether
-     it worked, and reporting the awareness this host can now READ is the
-     only claim it is in a position to make. */
-  return json({ ...ran, agent: awarenessAt(door, agentKnows()) })
-}
-
 export function agentDesk(deps: AgentRouteDeps): Desk {
   const { db, doorOf, lastPresences } = deps
   return routes(AGENT_ROUTES, {
     tools: (_request, url) => listTools(doorOf, url),
-    agent: (request) => pressAgent({ db, doorOf, lastPresences }, request),
+    agent: async (request) => {
+      const body = (await request.json().catch(() => null)) as {
+        module?: unknown
+        press?: unknown
+      } | null
+
+      const id = moduleIn(body?.module)
+      const press = body?.press
+      if (!id || (press !== 'connect' && press !== 'disconnect' && press !== 'repoint')) {
+        return json({ ok: false, why: 'A press names one module and one of connect, disconnect or repoint.' }, 400)
+      }
+
+      const found = await doorOf(id)
+      if (!found.ok) {
+        /* The one press a door with a refused name still takes: removing the
+           entry that points at it. The name comes from the configuration as
+           read now, by the door's address — never from the request, and never
+           the name the module asks for, which is another door's. */
+        const stale = press === 'disconnect' ? staleAt(found, agentKnows()) : null
+        if (stale === null) return json({ ok: false, why: found.why }, found.status)
+        return json({ ...(await disconnect(stale)), stale: staleAt(found, agentKnows()) })
+      }
+      const door = found.door
+
+      /* Read the configuration again at the moment of the press rather than
+         trusting what the modal was shown. The window may have been open for a
+         while, and `claude mcp add` in another terminal is exactly the sort of
+         thing that happens in between. The NAME being removed comes from this
+         read — never from the request. */
+      const before = awarenessAt(door, agentKnows())
+
+      let ran
+      if (press === 'connect') {
+        const conflict = connectConflict(before)
+        if (conflict) return conflict
+        /* Connected under the name this host used to derive, and the module
+           now declares another: the old name is removed and the new one
+           written, in that order and only if the remove worked — `repoint`'s
+           two steps. `renamed` is only ever said of an entry whose url IS this
+           door, read a moment ago, so the name removed cannot be a server that
+           points anywhere else. */
+        ran = before.kind === 'renamed' || before.kind === 'told' ? await repoint(before.as, door) : await connect(door)
+      } else if (press === 'repoint') {
+        if (before.kind !== 'elsewhere') {
+          return json(
+            { ok: false, why: 'There is no entry of that name pointing somewhere else, so there is nothing to repoint.' },
+            409,
+          )
+        }
+        ran = await repoint(before.as, door)
+      } else {
+        if (before.kind !== 'told' && before.kind !== 'elsewhere' && before.kind !== 'renamed') {
+          return json({ ok: false, why: 'The agent has not been told about this door, so there is nothing to remove.' }, 409)
+        }
+        ran = await disconnect(before.as)
+      }
+
+      /* What Kehikot made is what the Settings sync may later re-point or
+         remove (`agent_made`, `agentSettings.ts`); what it removed is not its. */
+      if (ran.ok && press === 'disconnect') forgetMade(db, id)
+      else if (ran.ok) recordMade(db, { module: id, name: door.as, url: door.url, title: id === HOST_ID ? 'Kehikot' : (lastPresences.get(id)?.name ?? id) })
+
+      /* Read back rather than assume. The CLI is the thing that decides whether
+         it worked, and reporting the awareness this host can now READ is the
+         only claim it is in a position to make. */
+      return json({ ...ran, agent: awarenessAt(door, agentKnows()) })
+    },
   })
 }
