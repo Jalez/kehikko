@@ -584,9 +584,7 @@ export function ContainerHeader({
          * canvas it could no longer follow.
          */}
 
-        {/* Under 220 px it is "Remove from this kehikko", the last Container row of the "⋯" (`layoutOf`).
-            Hide the old button during the resize, before ResizeObserver updates the menu (gh#1064).
-            The query matches offsetWidth rounding to less than 220. */}
+        {/* Hide Remove below 220 px before ResizeObserver updates the menu (gh#1064). */}
         {layout.remove ? (
         <IconButton
           label={`take ${name} off this kehikko`}
