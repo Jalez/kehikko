@@ -584,7 +584,9 @@ export function ContainerHeader({
          * canvas it could no longer follow.
          */}
 
-        {/* Under 220 px it is "Remove from this kehikko", the last Container row of the "⋯" (`layoutOf`). */}
+        {/* Under 220 px it is "Remove from this kehikko", the last Container row of the "⋯" (`layoutOf`).
+            Hide the old button during the resize, before ResizeObserver updates the menu (gh#1064).
+            The query matches offsetWidth rounding to less than 220. */}
         {layout.remove ? (
         <IconButton
           label={`take ${name} off this kehikko`}
@@ -597,7 +599,7 @@ export function ContainerHeader({
                button removes the container and a press in the corner beside it
                resizes. Folded, where the header is the whole container, the
                same lift is what keeps the lower half of the button pressable. */
-          className="text-muted-foreground hover:text-foreground relative z-10 -mr-1 size-6 cursor-default"
+          className="text-muted-foreground hover:text-foreground relative z-10 -mr-1 size-6 cursor-default @max-[219.5px]/container:hidden"
           /* Stops the grid reading the press as the start of a drag, which would
                make this button unpressable. */
           onMouseDown={(event) => event.stopPropagation()}
