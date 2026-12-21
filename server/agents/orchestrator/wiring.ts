@@ -206,9 +206,7 @@ async function looksOf(w: Pick<WatchWiring, 'status' | 'facts'>, project: Projec
   return out
 }
 
-export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWatcher; spaces: SpaceConcerns } {
-  /* Which modules run conversations, asked once per module per read, not once per message. */
-  const runsAgents = () => onceEach((module) => w.runsAgents?.(module) ?? true)
+function watchReaders(w: WatchWiring) {
   const links = (project: Project): WatchedLink[] => {
     const read = readSpaceLinks(project.path)
     if (!read.ok) return []
@@ -227,7 +225,13 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     for (const edge of read.edges) if (edge.kind === 'blocks') blockers.set(edge.to, [...(blockers.get(edge.to) ?? []), edge.from])
     return { state, blockers }
   }
+  return { links, spacesOf }
+}
 
+export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWatcher; spaces: SpaceConcerns } {
+  /* Which modules run conversations, asked once per module per read, not once per message. */
+  const runsAgents = () => onceEach((module) => w.runsAgents?.(module) ?? true)
+  const { links, spacesOf } = watchReaders(w)
   const spaces = new SpaceConcerns({
     store: w.store,
     starts: w.starts,

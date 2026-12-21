@@ -244,9 +244,7 @@ function settledRecord(db: Database, issued: { module: string; token: string; pr
   return started ? { projectUid: place.project.uid, ...started } : { projectUid: place.project.uid, epic: place.epic, parts: place.parts, kehikko: place.kehikko }
 }
 
-export function placeDesk(deps: PlaceDeps) {
-  const { db } = deps
-  ensureDoorPlaces(db)
+function moduleRecords(deps: PlaceDeps, db: Database) {
   const kept = new Map<string, { at: number; said: Omit<Recorded, 'projectUid'> | null }>()
   /*
    * The last place each module said for a token is kept with the token in `frame.sqlite` (`keepSaid`, #566). A
@@ -322,6 +320,63 @@ export function placeDesk(deps: PlaceDeps) {
     return atRoot(record) ? withRootSkill(written ?? []) : written
   }
 
+  return { ask, skillsHanded, invalidate: (token: string) => kept.delete(token) }
+}
+
+function placeRoute(deps: PlaceDeps, db: Database, records: ReturnType<typeof moduleRecords>, resolve: (token: unknown, session: unknown) => Promise<{ here: Here | null; unrecorded: Unrecorded | null }>) {
+  return async function route(request: Request, url: URL): Promise<Response | null> {
+    if (url.pathname === '/host/place' && request.method === 'GET') {
+      const { here, unrecorded } = await resolve(url.searchParams.get(PLACE_PARAM), null)
+      return reply({ ok: true, place: here ? placeWithStep(db, here, deps.open()) : null, ...(unrecorded ? { why: `No record: ${unrecorded.why}.` } : {}) })
+    }
+
+    if (url.pathname === '/host/place' && request.method === 'POST') {
+      const body = await bodyOf(request)
+      if (!body) return reply({ ok: false, error: 'A token is issued as a JSON object: module, token, project, kehikko.' }, 400)
+      const uid = typeof body.projectId === 'string' && PROJECT_ID.test(body.projectId) ? body.projectId : null
+      const byUid = uid ? projectByUid(db, uid) : null
+      const at = byUid ? null : projectAt(db, body.project)
+      const project = byUid ?? (at?.uid ? projectByUid(db, at.uid) : null)
+      if (!project || !project.uid) return reply({ ok: false, error: 'That is not a project this host holds, or it has no id yet.' }, 404)
+      const kehikko = body.kehikko === null || body.kehikko === undefined ? null : body.kehikko
+      if (kehikko !== null && (typeof kehikko !== 'string' || !KEY.test(kehikko))) return reply({ ok: false, error: 'kehikko is a kehikko’s key, or null.' }, 400)
+      const token = typeof body.token === 'string' ? body.token : ''
+      const module = typeof body.module === 'string' ? body.module : ''
+      if (!issue(db, token, module, project.uid)) return reply({ ok: false, error: 'token is 22 to 64 URL-safe characters and module a module id.' }, 400)
+      records.invalidate(token)
+      const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
+      /* The doors of modules whose tools the person switched off for this agent module here are
+         not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
+      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), await deps.known(), deps.doorHeaders?.()))
+      const about = (deps.modules ? await deps.modules() : null) ?? undefined
+      const asker = about?.find((one) => one.id === module)
+      const modules = about ? modulesOn(canvas, about, doors, loadsSkillsHere({ ...(asker?.manifest ?? {}), id: module })) : undefined
+      /* And the installed ones not on it that say something there (2.36.0): only with a kehikko. */
+      const absent = about && canvas ? absentFrom(canvas, about, module) : undefined
+      /* A module that installs skills for its own agent is told which ones the person keeps in every conversation (2.23.0). */
+      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? ((await deps.everywhere(module)) ?? undefined) : undefined
+      /* Its unread messages, for the notes (2.41.0): only to a module that says it says them, and only then counted delivered. */
+      const told = body.messages === true && deps.messagesFor ? deps.messagesFor((await resolve(token, null)).here, token) : undefined
+      /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
+      const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
+      /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
+      const kehikkoSkills = await records.skillsHanded(project, canvas?.key ?? null, module, token)
+      /* What an update changed for agents is not in this answer: the host says it once as its message (`agentNews.ts`, #578). */
+      /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
+      const guards = about ? guardsOn(canvas, about) : undefined
+      return reply({ ok: true, token, doors, ...(modules ? { modules } : {}), ...(absent ? { absent } : {}), ...(everywhere ? { everywhere } : {}), ...(kehikkoSkills ? { kehikkoSkills } : {}), ...(guards ? { guards } : {}), ...(told ?? {}), ...(notices ? { notices } : {}) })
+    }
+
+    return null
+  }
+}
+
+export function placeDesk(deps: PlaceDeps) {
+  const { db } = deps
+  ensureDoorPlaces(db)
+  const records = moduleRecords(deps, db)
+  const { ask } = records
+
   /* The asks an older host filed in the Inbox ("which epic is this conversation for?") go, once: nothing files them now. */
   if (deps.inbox) for (const gone of deps.inbox.forgetAll(HOST_ID, ASK_PREFIX)) deps.changed(gone.project, gone.rev)
 
@@ -362,51 +417,7 @@ export function placeDesk(deps: PlaceDeps) {
     bind: recordFor,
   }
 
-  async function route(request: Request, url: URL): Promise<Response | null> {
-    if (url.pathname === '/host/place' && request.method === 'GET') {
-      const { here, unrecorded } = await resolve(url.searchParams.get(PLACE_PARAM), null)
-      return reply({ ok: true, place: here ? placeWithStep(db, here, deps.open()) : null, ...(unrecorded ? { why: `No record: ${unrecorded.why}.` } : {}) })
-    }
-
-    if (url.pathname === '/host/place' && request.method === 'POST') {
-      const body = await bodyOf(request)
-      if (!body) return reply({ ok: false, error: 'A token is issued as a JSON object: module, token, project, kehikko.' }, 400)
-      const uid = typeof body.projectId === 'string' && PROJECT_ID.test(body.projectId) ? body.projectId : null
-      const byUid = uid ? projectByUid(db, uid) : null
-      const at = byUid ? null : projectAt(db, body.project)
-      const project = byUid ?? (at?.uid ? projectByUid(db, at.uid) : null)
-      if (!project || !project.uid) return reply({ ok: false, error: 'That is not a project this host holds, or it has no id yet.' }, 404)
-      const kehikko = body.kehikko === null || body.kehikko === undefined ? null : body.kehikko
-      if (kehikko !== null && (typeof kehikko !== 'string' || !KEY.test(kehikko))) return reply({ ok: false, error: 'kehikko is a kehikko’s key, or null.' }, 400)
-      const token = typeof body.token === 'string' ? body.token : ''
-      const module = typeof body.module === 'string' ? body.module : ''
-      if (!issue(db, token, module, project.uid)) return reply({ ok: false, error: 'token is 22 to 64 URL-safe characters and module a module id.' }, 400)
-      kept.delete(token)
-      const canvas = kehikko === null ? null : (listCanvases(db).find((one) => one.project === project.id && one.key === kehikko) ?? null)
-      /* The doors of modules whose tools the person switched off for this agent module here are
-         not handed to its session (`doorsHanded`, `src/shared/connections.ts`). */
-      const doors = doorsHanded(canvas?.connections, module, doorsFor({ token, canvas }, deps.hostUrl(), await deps.doors(), await deps.known(), deps.doorHeaders?.()))
-      const about = (deps.modules ? await deps.modules() : null) ?? undefined
-      const asker = about?.find((one) => one.id === module)
-      const modules = about ? modulesOn(canvas, about, doors, loadsSkillsHere({ ...(asker?.manifest ?? {}), id: module })) : undefined
-      /* And the installed ones not on it that say something there (2.36.0): only with a kehikko. */
-      const absent = about && canvas ? absentFrom(canvas, about, module) : undefined
-      /* A module that installs skills for its own agent is told which ones the person keeps in every conversation (2.23.0). */
-      const everywhere = deps.everywhere && asker?.manifest && installsSkills(asker.manifest) ? ((await deps.everywhere(module)) ?? undefined) : undefined
-      /* Its unread messages, for the notes (2.41.0): only to a module that says it says them, and only then counted delivered. */
-      const told = body.messages === true && deps.messagesFor ? deps.messagesFor((await resolve(token, null)).here, token) : undefined
-      /* The project's notice board for it (2.114.0): only to a module that says it, which keeps what was told. */
-      const notices = body.notices === true && deps.noticesFor ? deps.noticesFor((await resolve(token, null)).here, token, module) : undefined
-      /* The person's skills for that kehikko (2.53.0): to every module, whatever epic the session is on. Read on every ask, so an edit reaches the next one. */
-      const kehikkoSkills = await skillsHanded(project, canvas?.key ?? null, module, token)
-      /* What an update changed for agents is not in this answer: the host says it once as its message (`agentNews.ts`, #578). */
-      /* The guards of the modules placed there (2.61.0): only placed ones, none without a kehikko. */
-      const guards = about ? guardsOn(canvas, about) : undefined
-      return reply({ ok: true, token, doors, ...(modules ? { modules } : {}), ...(absent ? { absent } : {}), ...(everywhere ? { everywhere } : {}), ...(kehikkoSkills ? { kehikkoSkills } : {}), ...(guards ? { guards } : {}), ...(told ?? {}), ...(notices ? { notices } : {}) })
-    }
-
-    return null
-  }
+  const route = placeRoute(deps, db, records, resolve)
 
   /**
    * `sessions.placeOf` (protocol 2.85.0): the place the agent session with this id is filed under in
