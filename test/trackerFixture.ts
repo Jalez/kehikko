@@ -134,8 +134,8 @@ function ghPull(it: Item, repo: string) {
     assignees: { nodes: [] },
     closingIssuesReferences: { nodes: [{ number: it.number - 1 }] },
     commits: { nodes: [{ commit: { committedDate: it.updatedAt, statusCheckRollup: { state: it.checks, contexts: { nodes: [] } } } }] },
-    reviewRequests: { nodes: [{ requestedReviewer: { login: pick(it.number, 3), name: 'Reviewer', avatarUrl: avatar(pick(it.number, 3)) } }] },
-    latestReviews: { nodes: [{ state: 'COMMENTED', submittedAt: it.updatedAt, author: { login: pick(it.number, 4), avatarUrl: avatar(pick(it.number, 4)), name: 'R' } }] },
+    reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [{ requestedReviewer: { login: pick(it.number, 3), name: 'Reviewer', avatarUrl: avatar(pick(it.number, 3)) } }] },
+    latestReviews: { pageInfo: { hasNextPage: false }, nodes: [{ state: 'COMMENTED', submittedAt: it.updatedAt, author: { login: pick(it.number, 4), avatarUrl: avatar(pick(it.number, 4)), name: 'R' } }] },
     reviewThreads: { totalCount: 2, nodes: [{ isResolved: true, comments: { nodes: [{ author: { login: pick(it.number, 4), avatarUrl: avatar(pick(it.number, 4)) } }] } }, { isResolved: false, comments: { nodes: [{ author: { login: pick(it.number, 5), avatarUrl: avatar(pick(it.number, 5)) } }] } }] },
     timelineItems: {
       nodes: Array.from({ length: Math.min(10, 2 + it.comments) }, (_, i) =>
@@ -266,8 +266,8 @@ function glGraph(it: Item, host: string, repo: string) {
     sourceProjectId: 1,
     targetProjectId: 1,
     headPipeline: { status: it.checks === 'SUCCESS' ? 'SUCCESS' : it.checks === 'PENDING' ? 'RUNNING' : 'FAILED', finishedAt: it.updatedAt, createdAt: it.updatedAt },
-    reviewers: { nodes: [{ username: pick(it.number, 3), name: 'R', avatarUrl: avatar(pick(it.number, 3)), mergeRequestInteraction: { approved: false, reviewState: 'UNREVIEWED' } }] },
-    approvedBy: { nodes: [] },
+    reviewers: { pageInfo: { hasNextPage: false }, nodes: [{ username: pick(it.number, 3), name: 'R', avatarUrl: avatar(pick(it.number, 3)), mergeRequestInteraction: { approved: false, reviewState: 'UNREVIEWED' } }] },
+    approvedBy: { pageInfo: { hasNextPage: false }, nodes: [] },
     resolvableDiscussionsCount: 2,
     resolvedDiscussionsCount: 1,
     commits: { nodes: [{ committedDate: it.updatedAt }] },

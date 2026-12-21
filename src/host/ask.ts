@@ -1,3 +1,4 @@
+import { objectiveDoor } from './objectiveDoor.ts'
 import {
   LIMITS,
   callDeclined,
@@ -317,22 +318,7 @@ export interface CanvasControls {
   callService?(from: string, params: unknown, pressed: boolean, stands: FrameStands | null): Promise<ServicesCallResult>
   /** What the frame that asked was last told of where it stands; a pinned one is told its own place. */
   stands?(): FrameStands | null
-  /**
-   * Which project the canvas is standing in, as an id, read at call time.
-   *
-   * A function rather than a value because it is read when the call is MADE,
-   * not when the conversation was built. A module's page is loaded once and
-   * shown on whichever kehikko asks for it, and a person switches project under
-   * it without the frame being told anything — so a project captured at mount
-   * would send every epic question to the project that happened to be open the
-   * first time the module appeared, forever, and answer it correctly out of the
-   * wrong folder.
-   *
-   * An id and never a path. This value ends up in the body of `/host/call`,
-   * which is the one endpoint every framed module can reach; a path there would
-   * be a way to name any folder on the disk. The server turns the id into a
-   * folder out of its own table.
-   */
+  /** Read the current project id at call time. A frame survives a project switch and may never name a folder. */
   project(): number | null
   /**
    * What one module may be handed of an answer the server gave, on the open kehikko: the steps of a
@@ -446,6 +432,12 @@ export function keptAt(params: unknown, standing: number | null): { kehikko: num
   return { kehikko: typeof kehikko === 'number' ? kehikko : standing, state, instance: typeof instance === 'string' ? instance : null }
 }
 
+function relayInbox(moduleId: string, method: string, rawParams: unknown, canvas: CanvasControls, read: boolean, pressed: boolean) {
+  if (!read) return notAskedFor(method, SAY_SAYS.noManifest)
+  if (!canvas.inbox) return failed('This canvas holds no Inbox to show.')
+  return canvas.inbox(moduleId, method, rawParams, pressed)
+}
+
 /**
  * Build the `ask` for one module's conversation.
  *
@@ -472,12 +464,8 @@ export function makeAsk(
         if (held.held) return notAskedFor(method, held.why)
         if ('undeclared' in held) console.warn(`[host] ${undeclaredLine(moduleId, method, held.undeclared)}`)
       }
-      if (method.startsWith('inbox.')) {
-        /* Fails closed like `messages.say`: with no manifest read, the person's Inbox is not shown or acted on. */
-        if (!may) return notAskedFor(method, SAY_SAYS.noManifest)
-        if (!canvas.inbox) return failed('This canvas holds no Inbox to show.')
-        return canvas.inbox(moduleId, method, rawParams, how?.pressed === true)
-      }
+      if (method === 'objective.status' || method === 'objective.control') return objectiveDoor(moduleId,method,rawParams,canvas,!!may?.('objectives:person'),how?.pressed === true)
+      if (method.startsWith('inbox.')) return relayInbox(moduleId, method, rawParams, canvas, may !== null, how?.pressed === true)
       if (method === 'messages.say') {
         /* Fails closed: with no manifest read, nothing is sent as the person. */
         if (!may) return notAskedFor(method, SAY_SAYS.noManifest)

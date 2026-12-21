@@ -11,7 +11,8 @@ import { spaceTreeView } from '../projects/spaces.ts'
 import { DecisionAnswers, syncDecision, type Decision } from './decisionAnswersStore.ts'
 import { DECISIONS_MODULE, decisionItems, PlanDecisions, type DecisionSources } from './planDecisions.ts'
 
-interface Wiring {
+export interface Wiring {
+  objectives?: DecisionSources['objectives']
   db: Database
   inbox: Inbox
   trackers: { statesAmong: DecisionSources['refStates'] }
@@ -53,7 +54,7 @@ export function wireDecisions(deps: Wiring) {
     }
     queueMicrotask(attempt)
   }
-  const decisionSources: DecisionSources = { db, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) }
+  const decisionSources: DecisionSources = { db, objectives:deps.objectives, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) }
   const decisionAnswers = new DecisionAnswers(db, {
     inbox,
     current(project) {
@@ -86,6 +87,7 @@ export function wireDecisions(deps: Wiring) {
       deps.notify(project, to)
     },
     async sync(project, saved) {
+      if (saved.module === 'kehikko.objectives') return true
       const root = projectById(db, project)?.path
       const origin = deps.origin(saved.module)
       const descriptor = deps.descriptor(saved.module)

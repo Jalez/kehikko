@@ -271,6 +271,8 @@ export const ANSWERED_BY_THE_VIEW = [
      record this page holds and acted on through the page's own routes (`PAGE_ONLY`), only on the
      person's press in the frame, which only this page sees. Never a server method, and no MCP
      tool reaches any. See `host/inboxDoor.ts`. */
+  'objective.status',
+  'objective.control',
   'inbox.read',
   'inbox.log',
   'inbox.act',

@@ -1,7 +1,9 @@
+import { githubPipeline as pipelineOf, checksUrl, currentChecks } from './pipelines.ts'
+export { pipelineOf, checksUrl }
+import { githubEvidence, reviewRoster, reviewHistory } from './reviewEvidence.ts'
 import {
   LIMITS,
   type LastActivityKind,
-  type PipelineState,
   type ReviewState,
   type TrackerBoard,
   type TrackerActivity,
@@ -87,38 +89,6 @@ import type { Source } from './sources.ts'
 /** `--repo` for a source: `owner/repo`, or `host/owner/repo` off github.com. */
 const repoArg = (s: Source) => (s.host === 'github.com' ? s.repo : `${s.host}/${s.repo}`)
 
-/** GitHub's check rollup as one pipeline word, or nothing when no check ran. */
-export function pipelineOf(checks: unknown): PipelineState | undefined {
-  const all = nodes(checks).map(obj)
-  if (!all.length) {
-    /* GraphQL's rollup is one object with a `state`. */
-    const state = str(obj(checks).state).toUpperCase()
-    if (state === 'SUCCESS') return 'success'
-    if (state === 'FAILURE' || state === 'ERROR') return 'failed'
-    if (state === 'PENDING' || state === 'EXPECTED') return 'running'
-    return undefined
-  }
-  const words = all.map((c) => (str(c.conclusion) || str(c.state) || str(c.status)).toUpperCase())
-  if (words.some((w) => ['FAILURE', 'ERROR', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED'].includes(w))) return 'failed'
-  if (words.some((w) => ['CANCELLED'].includes(w))) return 'canceled'
-  if (words.some((w) => ['PENDING', 'QUEUED', 'IN_PROGRESS', 'EXPECTED', 'WAITING', 'REQUESTED', ''].includes(w))) {
-    return 'running'
-  }
-  return 'success'
-}
-
-/**
- * Where a person sees a pull request's checks (protocol 2.34.0 `pipelineUrl`): its own `/checks`
- * page, spelled from the pull request's URL, since GitHub has no one page for a rollup. Only an
- * `https:` URL, and only when there is a pipeline to see. No time: the rollup carries none, and
- * reading each check's for it would cost a connection per pull request in GitHub's points.
- */
-export function checksUrl(url: string, pipeline: PipelineState | undefined): string | undefined {
-  if (!pipeline || !/^https:\/\/[^/]+\/.+\/pull\/\d+$/.test(url)) return undefined
-  const checks = `${url}/checks`
-  return checks.length <= LIMITS.URL ? checks : undefined
-}
-
 export function reviewOf(decision: unknown): ReviewState | undefined {
   switch (str(decision).toUpperCase()) {
     case 'APPROVED':
@@ -174,6 +144,7 @@ export function reviewersOf(requests: unknown, reviews: unknown, timeline?: unkn
   }
   const reviewedAt = new Map<string, string>()
   for (const review of nodes(reviews).map(obj)) {
+    if (review.state === 'PENDING') continue
     const state = REVIEW_STATE[str(review.state).toUpperCase()]
     const at = instant(review.submittedAt) ?? undefined
     const key = login(obj(review.author)).toLowerCase()
@@ -191,7 +162,7 @@ export function reviewersOf(requests: unknown, reviews: unknown, timeline?: unkn
   for (const person of asked) put(person, 'requested', reviewedAt.get(login(person).toLowerCase()))
   const active = actedAt(timeline)
   const open = openThreadsOf(threads)
-  return [...out.values(), ...reviewed].slice(0, LIMITS.REVIEWERS).map((r) => {
+  return [...out.values(), ...reviewed].map((r) => {
     const key = r.login.toLowerCase()
     const times = [r.reviewedAt, active.get(key)].filter((t): t is string => Boolean(t)).sort()
     const activeAt = times.at(-1)
@@ -206,6 +177,7 @@ function actedAt(timeline: unknown): Map<string, string> {
   for (const item of nodes(timeline).map(obj)) {
     const type = str(item.__typename)
     if (type !== 'IssueComment' && type !== 'PullRequestReview') continue
+    if (item.state === 'PENDING') continue
     const key = login(item.author).toLowerCase()
     const at = instant(item.submittedAt ?? item.createdAt)
     if (key && at && (!out.has(key) || out.get(key)! < at)) out.set(key, at)
@@ -235,7 +207,8 @@ export function discussionsOf(threads: unknown): TrackerDiscussions | undefined 
   const t = obj(threads)
   if (!Array.isArray(t.nodes) && !Array.isArray(threads)) return undefined
   const all = nodes(threads).map(obj)
-  if (typeof t.totalCount === 'number' && t.totalCount !== all.length) return undefined
+  if (t.totalCount !== all.length) return undefined
+  if (all.some((one) => typeof one.isResolved !== 'boolean')) return undefined
   const resolved = all.filter((one) => one.isResolved === true).length
   return { resolved, unresolved: all.length - resolved }
 }
@@ -279,7 +252,7 @@ const VERDICT: Record<string, 'approved' | 'changes' | 'commented'> = { APPROVED
  * among the items read).
  */
 export function activityOf(timeline: unknown, author: unknown, createdAt: unknown): TrackerActivity | undefined {
-  const items = nodes(timeline).map(obj)
+  const items = nodes(timeline).map(obj).filter((item) => item.state !== 'PENDING')
   const last = items.at(-1)
   if (!last) {
     const by = login(author)
@@ -454,7 +427,8 @@ export function pullRow(source: Source, raw: unknown, now: string): TrackerRow |
   const rollup = r.statusCheckRollup ?? head.statusCheckRollup
   const read = (field: string) => has(r, field)
   const url = clip(str(r.url), LIMITS.URL)
-  const pipeline = rollup === undefined || rollup === null ? undefined : pipelineOf(rollup)
+  const evidence = githubEvidence(r, head)
+  const pipeline = currentChecks(rollup, evidence)
   return row(withPeople({
     ref,
     tracker: 'github',
@@ -477,11 +451,12 @@ export function pullRow(source: Source, raw: unknown, now: string): TrackerRow |
     mergedAt: state === 'merged' ? (instant(r.mergedAt) ?? undefined) : null,
     links,
     contributes,
+    ...evidence,
     pipeline,
     pipelineUrl: checksUrl(url, pipeline),
     review: reviewOf(r.reviewDecision),
     /* Absent when the answer did not carry them, which is not the same as nobody. */
-    reviewers: read('reviewRequests') || read('latestReviews') ? reviewersOf(r.reviewRequests, r.latestReviews, r.timelineItems, r.reviewThreads) : undefined,
+    ...reviewRoster(r, reviewHistory(reviewersOf(r.reviewRequests, r.latestReviews, r.timelineItems, r.reviewThreads), r.timelineItems, r.reviewThreads ?? null), 'github'),
     discussions: read('reviewThreads') ? discussionsOf(r.reviewThreads) : undefined,
     lastPushAt: instant(head.committedDate) ?? undefined,
     baseBranch: branchOf(r.baseRefName),
@@ -627,23 +602,25 @@ const PULL_ACTS = `${ISSUE_ACTS}
  */
 export const TIMELINE = 10
 const ISSUE_ACTIVITY = `timelineItems(last: 1, itemTypes: [ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT]) { nodes { ${ISSUE_ACTS} } }`
-const PULL_ACTIVITY = `timelineItems(last: ${TIMELINE}, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, CLOSED_EVENT, REOPENED_EVENT, MERGED_EVENT]) { nodes { ${PULL_ACTS} } }`
+const PULL_ACTIVITY = `timelineItems(last: ${TIMELINE}, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, CLOSED_EVENT, REOPENED_EVENT, MERGED_EVENT]) { totalCount nodes { ${PULL_ACTS} } }`
 
 const ISSUE_GRAPH = (boards: boolean, branches = true) => `number state stateReason title url createdAt updatedAt closedAt
     author ${AUTHOR} labels(first: 32) { nodes { name } } assignees(first: 16) { nodes { login name ${AVATAR} } }
     closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number merged state isDraft } }
     ${ISSUE_ACTIVITY}${branches ? `\n    ${LINKED_BRANCHES}` : ''}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 /** A pull request's people: see "People" above. Users, bots and mannequins; never a team (`read:org`). */
-const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
-    latestReviews(first: 32) { nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
-    reviewThreads(first: 100) { totalCount nodes { isResolved${openers ? ` comments(first: 1) { nodes { author ${ACTOR} } }` : ''} } }`
+const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
+    latestReviews(first: 32) { pageInfo { hasNextPage } nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
+    reviewThreads(first: 100) { totalCount nodes { isResolved${openers ? ` comments(first: 10) { totalCount nodes { createdAt author ${ACTOR} } }` : ''} } }`
 /* `body` for the issues a pull request says it is part of (protocol 2.26.0): a field of the node, at no cost in GitHub's points. */
 /* Who opened each thread is most of what GitHub charges for a page of changes (a point a change): asked of every change but a listing's closed ones. */
 const PULL_GRAPH = (boards: boolean, openers = true) => `number state title url body createdAt updatedAt closedAt mergedAt isDraft reviewDecision
-    baseRefName headRefName isCrossRepository ${PULL_ACTIVITY}
+    baseRefName headRefName baseRefOid headRefOid mergeable mergeStateStatus isCrossRepository ${PULL_ACTIVITY}
     author ${AUTHOR} labels(first: 32) { nodes { name } } assignees(first: 16) { nodes { login name ${AVATAR} } }
     closingIssuesReferences(first: 10) { nodes { number } }
-    commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
+    commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { totalCount nodes {
+      ... on CheckRun { id status conclusion } ... on StatusContext { id state }
+    } } } } } }
     ${peopleGraph(openers)}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 
 const repository = (source: Source) => {

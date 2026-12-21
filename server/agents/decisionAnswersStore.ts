@@ -83,9 +83,10 @@ export class DecisionAnswers {
       for (const row of rows) {
         const saved = JSON.parse(row.data) as Saved
         if (!row.delivered) {
-          const at = sessions.filter(one => JSON.stringify(one.space) === JSON.stringify(saved.space))
+          const current = saved.module === 'kehikko.objectives' ? this.delivery.current(project).get(row.id) : saved
+          const at = sessions.filter(one => current && JSON.stringify(one.space ?? []) === JSON.stringify(current.space))
           const recipient = at.find(one => one.primary) ?? at[0]
-          if (recipient) this.deliver(project, row, saved, { module: recipient.module, session: recipient.session })
+          if (recipient && current) this.deliver(project, row, {...saved,space:current.space}, { module: recipient.module, session: recipient.session })
         }
         if (!row.synced && await this.delivery.sync(project, saved)) {
           this.db.query('update decision_answers set synced=1 where project=? and id=? and data=?').run(project, row.id, row.data)
