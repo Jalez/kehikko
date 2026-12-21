@@ -75,7 +75,14 @@ export function mergeRows(
   for (const fromRead of fresh) {
     const was = byId.get(rowIdentity(fromRead))
     /* Read, but not everything of it (a deeper query timed out): what it says wins, what it did not say stays. */
-    const row = was && at.thin.has(rowIdentity(fromRead)) ? { ...was, ...fromRead } : fromRead
+    const row = was && at.thin.has(rowIdentity(fromRead)) ? {
+      ...was,
+      // Never carry a green verdict or reviewer history across an incomplete read.
+      headSha: undefined, baseSha: undefined, conflicts: undefined, needsRebase: undefined,
+      pipelineId: undefined, pipelineSha: undefined, pipeline: undefined, pipelineUrl: undefined, pipelineAt: undefined,
+      discussions: undefined, reviewers: undefined, lastPushAt: undefined,
+      ...fromRead,
+    } : fromRead
     /* A detail read earlier survives a summary read, unless the ref moved since (`detailCurrent`). */
     const detail = was?.detail && detailCurrent(row, was.detail) ? was.detail : undefined
     byId.set(rowIdentity(row), detail ? { ...row, detail } : row)

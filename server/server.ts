@@ -120,7 +120,7 @@ import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
-import { wireDecisions } from './agents/decisionWiring.ts'
+import { wireObjectives } from './agents/objectiveWiring.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
@@ -506,6 +506,7 @@ const trackers = new Trackers({
     const epics = epicsByRef(root)
     const places = epicPlacesByRef(root)
     for (const project of here) {
+      void objectives.look(project.id)
       const out = trackerNotices.landed(project.id, { rows, me, epics, places })
       wakes.inboxChanged(project.id, out.rev)
       /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
@@ -610,8 +611,8 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
-/* One Inbox list per project, refreshed on step news and at startup. */
-const { planDecisions, decisionAnswers, retry: retryDecisions } = wireDecisions({
+const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
+  refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),
   answering: module => answering(module),
@@ -1950,9 +1951,6 @@ wakes.listen((news) => {
   if (typeof project === 'number') watching?.watcher.soon(project, 'news')
 })
 watching.watcher.start()
-/* Each project's once, a moment apart, after the start's own reads. */
-listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => { planDecisions.look(one.path); retryDecisions(one.id) }), 5_000 + at * 500).unref?.())
-
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true
  * there now. See `noticeRoutes.ts`.
@@ -2172,6 +2170,7 @@ const serverAsk = serverAskDesk({
       spaces: spaceAnswers,
       /* Protocol 2.179.0: a module's server says what moved — its material, or a session's place and facts. */
       report: (from, at, epic, facts) => {
+        objectives.reported(at)
         if (facts !== undefined) return void (factsCache.told(from, facts), noticeRoutes.factsTold(from, facts))
         contentWatch.reported(at, from)
         contents.announce(at, from, epic)
@@ -2671,7 +2670,7 @@ const checkoutRoutes = checkoutDesk({
   sessions: async (project) => (await workingIn(project)).map((one) => ({ ...one, space: one.space && keyOf(one.space) })),
 })
 /* Asked as one, so the request's road gains no turn (`desks`). */
-const checkoutAndPressRoutes = desks(checkoutRoutes, pressPassRoutes)
+const checkoutAndPressRoutes = desks(checkoutRoutes, pressPassRoutes, objectiveRoutes)
 const moduleRoutes = moduleDesk({
   startup,
   sweep,

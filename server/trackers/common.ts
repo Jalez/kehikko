@@ -91,7 +91,7 @@ export type Read =
     }
   | { ok: false; why: string }
 
-export interface Wanted {
+export interface Wanted extends Pick<TrackerRow, 'baseBranch'> {
   number: number
   /** Known for GitLab (`#12` vs `!12`); null for GitHub, whose numbers are shared. */
   kind: 'issue' | 'change' | null

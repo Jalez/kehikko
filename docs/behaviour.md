@@ -30,6 +30,7 @@ date. Each feature has a page of its own:
 - [Following a module download](behaviour/module-progress.md) — on every pull request
 - [A page drawn by the desktop inside a module](behaviour/native.md) — on every pull request
 - [A conversation is not told again what it already read](behaviour/notices.md) — on every pull request
+- [Keep my open changes ready for review](behaviour/objectives.md) — on every pull request
 - [Installing a module from the official list, and proposing one for it](behaviour/official-modules.md) — on every pull request
 - [Updating a module I have on screen](behaviour/on-screen-updates.md) — on every pull request
 - [Recording performance](behaviour/performance.md) — on every pull request
