@@ -597,12 +597,7 @@ const stepRecords = new StepRecords({
     return space ? { space, session: here.conversation ?? null, project: here.project.id } : null
   },
 })
-/**
- * What the agent modules say of their conversations, asked through one cache that holds an answer until the module's
- * own Inbox report says that conversation moved (`factsCache.ts`): whose turn a step is and the parents' watcher both
- * read through it, so a reread on news that moved nothing asks no module.
- */
-/* Protocol 2.179.0: which modules push their conversations' moves, and which moved. Shared by every reader of facts. */
+/* Step status and parent watchers share the same cache and session change notifications. */
 const { pushes: factsPushes, cache: factsCache } = factsReaders(async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null)
 const stepStatus = new StepStatus({
   db,
@@ -615,7 +610,7 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
-/* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
+/* One Inbox list per project, refreshed on step news and at startup. */
 const { planDecisions, decisionAnswers, retry: retryDecisions } = wireDecisions({
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),

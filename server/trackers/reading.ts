@@ -18,6 +18,7 @@ import {
 } from 'kehikot-module-protocol'
 
 import type { Runner } from '../git/feedback.ts'
+import { noticeOwners } from './noticeOwners.ts'
 import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { epicOwnRefs, projectRefs, refsOf } from './spaceRefs.ts'
 import type { EpicPlace } from '../../src/shared/trackerNews.ts'
@@ -389,7 +390,14 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
   })
 }
 
-export { epicsByRef } from './noticeOwners.ts'
+const partsOf = (root: string, slug: string) => readParts(root, slug) ?? []
+
+export function epicsByRef(root: string) {
+  return new Map(spaceStore.derive(root, 'the owner of each tracker notice', () => {
+    const dir = epicsIn(root)
+    return noticeOwners(root, dir ? listEpics(dir).map(one => one.slug) : [], slug => partsOf(root, slug))
+  }))
+}
 
 /**
  * Every epic holding each ref spelling, and which of its parts: none when the
@@ -411,7 +419,7 @@ function placesByRef(root: string): Map<string, EpicPlace[]> {
     const own = new Set(epicOwnRefs(root, one.slug))
     for (const ref of own) add(ref, { epic: one.slug, parts: [] })
     const byRef = new Map<string, string[]>()
-    for (const part of readParts(root, one.slug) ?? []) {
+    for (const part of partsOf(root, one.slug)) {
       for (const ref of part.refs) if (!own.has(ref)) byRef.set(ref, [...(byRef.get(ref) ?? []), part.id])
     }
     for (const [ref, parts] of byRef) add(ref, { epic: one.slug, parts })
