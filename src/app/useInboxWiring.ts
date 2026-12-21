@@ -142,7 +142,14 @@ function goHere(project: number | null, about: InboxRecordInputs['about'], kehik
   }
 }
 
-/** The record, and going to an item of it. */
+/** Only a current review request may use the review action. */
+function directAction(entry: Entry, project: number, show: (link: NoticeLink) => void, trouble: (why: string) => void) {
+  void fetchLink(project, entry.module, entry.id).then((link) => {
+    if (link && (entry.action === 'external' || ('reviewRequested' in link && link.reviewRequested === true))) show(link)
+    else trouble('The requested page is no longer available.')
+  })
+}
+
 export function useInboxRecord({
   registry,
   here,
@@ -304,8 +311,9 @@ export function useInboxRecord({
   })
   sayRef.current = placeGo.say
   const goToEntry = useCallback(
-    (entry: Entry, project: number | null = projectId, _how: { place?: boolean } = {}) => {
+    (entry: Entry, project: number | null = projectId, how: { place?: boolean; action?: boolean } = {}) => {
       if (project === null) return
+      if (how.action) return directAction(entry, project, link => showLinkRef.current(link), setTrouble)
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */
       const from = goElsewhere.current && goFrom.current ? goFrom.current : origin()
@@ -381,7 +389,7 @@ export interface InboxWiringInputs {
   flashContainer: (module: string, later: boolean) => void
   inboxOpen: boolean
   setInboxOpen: Dispatch<SetStateAction<boolean>>
-  goToEntry: (entry: Entry, project?: number | null, how?: { place?: boolean }) => void
+  goToEntry: (entry: Entry, project?: number | null, how?: { place?: boolean; action?: boolean }) => void
   setTrouble: Dispatch<SetStateAction<string | null>>
   onPlaceRef: { readonly current: (id: string) => void }
   /* Assigned here: the Inbox answered to a module's page. */
@@ -658,7 +666,7 @@ export function useInboxWiring({
     act: (what, keys, scope, inProject) => inbox.act(what, keys, { scope, space: hereAt.space }, inProject),
     say: (to, body, inProject) => postSay(projectId, to, body, inProject),
     answer: (entry, said, inProject) => inbox.answer(entry, said, true, inProject),
-    open: (entry, inProject) => goToEntry(entry, inProject ?? projectId),
+    open: (entry, inProject, target) => goToEntry(entry, inProject ?? projectId, { action: target === 'action' }),
     use: (module, on) => inbox.use(module, on),
     hasProject: (id) => projects.some((one) => one.id === id),
     notices: {

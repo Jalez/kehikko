@@ -120,7 +120,7 @@ import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
-import { DECISIONS_MODULE, PlanDecisions } from './agents/planDecisions.ts'
+import { wireDecisions } from './decisionWiring.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
 import { StepRecords, placeStepOf, startOfToken, startedInOf, stepPageDesk } from './agents/stepRecord.ts'
@@ -616,11 +616,14 @@ const stepStatus = new StepStatus({
   moved: (root, epic) => stepNews.moved(root, epic),
 })
 /* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
-const planDecisions = new PlanDecisions(
-  { db, tree: spaceTreeView, stepsOf: spaceStepsOf, refStates: (root, refs) => trackers.statesAmong(root, refs) },
-  (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  (project, items) => wakes.inboxChanged(project, inbox.report(project, DECISIONS_MODULE, 'Kehikot', items, { origin: 'host' }).rev),
-)
+const { planDecisions, decisionAnswers, retry: retryDecisions } = wireDecisions({
+  db, inbox, trackers, agentMessages, wakes, agentModulesOn,
+  workingIn: project => workingIn(project),
+  answering: module => answering(module),
+  notify: (project, to) => knocker.knock(project, 'messages', [to]),
+  origin: module => registered.get(module)?.url,
+  descriptor: module => lastPresences.get(module)?.module?.services?.['steps.decision'],
+})
 
 /**
  * The `.kehikot/` of every project a screen is standing in, watched for the
@@ -1603,6 +1606,7 @@ const { moduleQuiet, inboxRoutes, clearing } = inboxWiring({
   reported: (module, items) => factsCache.reported(module, items as unknown as Record<string, unknown>[]),
   book,
   inbox, wakes, trackers, trackerNotices, agentMessages, versionRuns, treeOffer,
+  decisionAnswer: (project, entry, text) => decisionAnswers.answer(project, entry, text),
   notifyRecipient: (project, to) => knocker.knock(project, 'messages', [to]),
   moduleInFlight, sleeping, stoppedByPerson, failures,
   checkoutCare: () => checkoutCare,
@@ -1952,7 +1956,7 @@ wakes.listen((news) => {
 })
 watching.watcher.start()
 /* Each project's once, a moment apart, after the start's own reads. */
-listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => planDecisions.look(one.path)), 5_000 + at * 500).unref?.())
+listProjects(db).filter((one) => !one.missing).forEach((one, at) => setTimeout(() => because('inbox: the plans’ open decisions', () => { planDecisions.look(one.path); retryDecisions(one.id) }), 5_000 + at * 500).unref?.())
 
 /*
  * A project's notice board (protocol 2.114.0): what agent sessions, modules and the person say is true

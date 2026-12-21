@@ -25,6 +25,7 @@ const ASKED = 64
 
 export interface Working {
   key: string
+  kehikko?: string | null
   folders: string[]
   /** The space it is filed in, by its path of ids. */
   space: string[] | null
@@ -38,6 +39,7 @@ export function workOf({ db, projectOf, ...deps }: WorkDeps): (project: number) 
     await sessions.look({ id: project, path: at.path }, tokensOf(db, at.uid, ASKED), true, () => undefined)
     return sessions.running(project).map((one) => ({
       key: `${one.module}\n${one.session}`,
+      kehikko: one.place?.kehikko,
       folders: (one.facts?.work ?? []).map(({ folder }) => folder),
       space: one.place?.space ? [...one.place.space] : null,
     }))

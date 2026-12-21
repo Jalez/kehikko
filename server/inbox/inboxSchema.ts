@@ -58,6 +58,8 @@ export function ensureInbox(db: Database): void {
   `)
   /* The module's named event (protocol 2.31.0), as `{ id, says }` JSON: added to a store from before it. */
   const columns = db.query<{ name: string }, []>('pragma table_info(inbox_items)').all()
+  if (!columns.some((one) => one.name === 'action')) db.exec('alter table inbox_items add column action text')
+  if (!columns.some((one) => one.name === 'delivery')) db.exec('alter table inbox_items add column delivery text')
   if (!columns.some((one) => one.name === 'event')) db.exec('alter table inbox_items add column event text')
   /* An item's question (protocol 2.55.0) and the person's answer to it from the Inbox, as JSON. */
   if (!columns.some((one) => one.name === 'question')) db.exec('alter table inbox_items add column question text')

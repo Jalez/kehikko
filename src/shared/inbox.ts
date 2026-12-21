@@ -141,7 +141,12 @@ export interface EntryAnswer {
   space?: string
 }
 
-export interface Entry {
+export interface HostFields {
+  action?: 'review' | 'external'
+  delivery?: 'pending' | 'delivered'
+}
+
+export interface Entry extends HostFields {
   module: string
   /** What the host knew the module as when it last said anything: the by-line's word. */
   name: string
@@ -407,7 +412,8 @@ const withSession = (session: string | undefined): { session?: string } => (sess
 // A replacement question needs a fresh press even when its reporter reuses the timestamp.
 function questionState(was: Entry | undefined, item: ActivityItem, question: EntryQuestion | undefined, now: number, host = false) {
   const same = was && was.state === item.state
-  if (was && !host && question && !sameQuestion(was.question, question)) {
+  if (was && question && (!host || question.to?.module === 'kehikko.decisions') &&
+      (!sameQuestion(was.question, question) || (host && was.closed !== null))) {
     return { entered: Math.max(now, was.entered + 1), answered: undefined }
   }
   const entered = item.since ?? (same ? was.entered : now)
@@ -472,7 +478,10 @@ export function applyList(
     const session = ownSession(item, module, options.host ?? false)
     const origin = writtenBy(was, options.host)
     /* An answer stays with the question it answered: a new question is asked afresh. */
+    const hostItem: ActivityItem & HostFields = item
     const next: Entry = {
+      ...(options.host && hostItem.action ? { action: hostItem.action } : {}),
+      ...(options.host && hostItem.delivery ? { delivery: hostItem.delivery } : {}),
       module,
       name,
       id: item.id,
@@ -503,6 +512,7 @@ export function applyList(
       was.name !== next.name ||
       was.label !== next.label ||
       was.detail !== next.detail ||
+      was.action !== next.action || was.delivery !== next.delivery ||
       was.priority !== next.priority ||
       was.group !== next.group ||
       was.named?.id !== next.named?.id ||

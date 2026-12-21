@@ -112,6 +112,7 @@ function inboxSender(entry?: Entry) {
 function hostActs(deps: InboxDeps, project: number, entry: Entry, text: string, seen: unknown): Promise<{ ok: true; said: string } | { ok: false; why: string }> {
   /* Asked again since the person saw it (a proposal added to, #746): their press was on something else. */
   if (typeof seen === 'number' && seen !== entry.entered) return Promise.resolve({ ok: false as const, why: ANSWER_SAYS.askedAgain })
+  if (entry.module === 'kehikko.decisions' && seen !== entry.entered) return Promise.resolve({ ok: false as const, why: ANSWER_SAYS.askedAgain })
   const acted = isHostQuestion(entry, 'answer') ? deps.hostAnswer?.(project, entry, text) : null
   return acted ?? Promise.resolve({ ok: false as const, why: ANSWER_SAYS.noHost })
 }

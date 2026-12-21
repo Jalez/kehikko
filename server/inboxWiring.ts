@@ -8,7 +8,8 @@ import { recoveryInboxFor, type RecoveryWiring } from './modules/recoveryInbox.t
 import { CONNECT_INBOX_MODULE } from '../src/shared/connect.ts'
 import { isHostQuestion } from '../src/shared/hostIds.ts'
 import { SPACES_INBOX_MODULE } from '../src/shared/spaceLifecycle.ts'
-import { TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
+import { DECISIONS_MODULE } from './agents/planDecisions.ts'
+import { linkOf, TRACKER_NOTICES_MODULE } from '../src/shared/trackerNotices.ts'
 import { because } from './base/traffic.ts'
 import { clearingDesk } from './inbox/clearing.ts'
 import type { Inbox } from './inbox/inbox.ts'
@@ -41,6 +42,7 @@ export interface InboxWiringDeps extends Pick<Supervised, 'moduleInFlight' | 'sl
   wakes: Wakes
   trackers: Trackers
   trackerNotices: TrackerNotices
+  decisionAnswer: HostAnswer
   notifyRecipient(project: number, to: { module: string; session: string }): void
   agentMessages: AgentMessages
   versionRuns: Pick<ReturnType<typeof versionRunsFor>, 'all'>
@@ -63,6 +65,7 @@ type HostAnswer = NonNullable<Parameters<typeof inboxDesk>[0]['hostAnswer']>
 function hostAnswers(deps: InboxWiringDeps, clear: HostAnswer, recover: HostAnswer): Record<string, HostAnswer> {
   return {
     /* An agent's proposal to clear items: Clear them / Keep them. `clearing.ts`. */
+    [DECISIONS_MODULE]: deps.decisionAnswer,
     [CLEARING_MODULE]: clear,
     /* The retired modules' "Uninstall them?". `retired.ts`. */
     [RETIRED_INBOX_MODULE]: (_, entry, text) => (entry.id === RETIRED_ITEM ? deps.retiredOffers().answer(text) : null),
@@ -154,7 +157,16 @@ export function inboxWiring(deps: InboxWiringDeps) {
     changed: (project, rev) => wakes.inboxChanged(project, rev),
     reported: (module, items) => deps.reported?.(module, items),
     /* A tracker notice's ref and page: what pressing it picks on a kehikko, or opens. */
-    linkOf: (project, module, id) => (module === TRACKER_NOTICES_MODULE ? trackerNotices.link(project, id) : null),
+    linkOf: (project, module, id) => {
+      if (module === TRACKER_NOTICES_MODULE) return trackerNotices.link(project, id)
+      const entry = module === DECISIONS_MODULE ? inbox.entry(project, module, id) : null
+      const root = projectById(db, project)?.path
+      if (!root || !entry || entry.closed !== null || entry.origin !== 'host' || entry.action !== 'external') return null
+      if (!entry.refs[0]) return null
+      const ref = trackers.spelled(root, entry.refs[0])
+      const rows = trackers.rowsHeld(root).filter(row => trackers.spelled(root, row.ref) === ref)
+      return rows.length === 1 ? linkOf(rows[0]!) : null
+    },
     hostAnswer: (project, entry, text) => (isHostQuestion(entry, 'answer') ? (answers[entry.module]?.(project, entry, text) ?? null) : null),
   })
 

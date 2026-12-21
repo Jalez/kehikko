@@ -1,6 +1,9 @@
 import type { Database } from 'bun:sqlite'
-import { decisionAgent, gateOpen, LIMITS, stepIsDone, type ActivityItem, type SpaceNode, type StatusStep, type StepRefState } from 'kehikot-module-protocol'
+import { decisionAgent, gateOpen, refSettled, LIMITS, stepIsDone, type ActivityItem, type SpaceNode, type StatusStep, type StepRefState } from 'kehikot-module-protocol'
 
+import { promptWords } from '../../src/shared/conversationPrompt.ts'
+import type { HostFields } from '../../src/shared/inbox.ts'
+import type { DecisionAnswers, Decision } from './decisionAnswersStore.ts'
 import { stepStartsOf } from './stepStatus.ts'
 
 /** The host's own Inbox list of a project's open decisions (`HOST_LISTS`). */
@@ -22,6 +25,7 @@ export const DECISIONS_MODULE = 'kehikko.decisions'
 
 export interface DecisionSources {
   db: Database
+  answers?: DecisionAnswers
   tree(root: string): readonly SpaceNode[]
   stepsOf(root: string, space: readonly string[]): readonly StatusStep[] | null
   refStates(root: string, refs: readonly string[]): ReadonlyMap<string, 'open' | 'merged' | 'closed'>
@@ -46,16 +50,16 @@ function spacesOf(tree: readonly SpaceNode[]): { ids: string[]; names: string[] 
 /** One decision's id: its planner, its space and its gate, so one gate on many steps is one item. */
 function idOf(module: string, space: readonly string[], gate: string): string {
   const id = `decision:${module}:${space.join('/')}:${gate}`
-  return id.length <= LIMITS.ACTIVITY_ID ? id : `decision:${Bun.hash(id).toString(36)}:${gate}`.slice(0, LIMITS.ACTIVITY_ID)
+  return id.length <= LIMITS.ACTIVITY_ID ? id : `decision:${Bun.hash(id).toString(36)}::${gate}`.slice(0, LIMITS.ACTIVITY_ID)
 }
 
 /** The open decisions of a project's plans that are the person's, as the host's list says them. */
-export function decisionItems(sources: DecisionSources, project: number, root: string): ActivityItem[] {
-  const out = new Map<string, ActivityItem>()
+export function decisionItems(sources: DecisionSources, project: number, root: string, targets = new Map<string, Decision>()): ActivityItem[] {
+  const out = new Map<string, ActivityItem & HostFields>()
   for (const { ids, names } of spacesOf(sources.tree(root))) {
     const steps = (sources.stepsOf(root, ids) ?? []).filter((step) => step.gates.some((gate) => gate.kind === 'decision' && !gate.done))
     if (!steps.length) continue
-    const refs = [...new Set(steps.flatMap((step) => step.refs))]
+    const refs = [...new Set(steps.flatMap((step) => [...step.refs, ...step.gates.flatMap(g => g.ref ? [g.ref] : [])]))]
     const states = refs.length ? sources.refStates(root, refs) : new Map<string, StepRefState>()
     const refState = (ref: string): StepRefState => states.get(ref) ?? 'unknown'
     const starts = ids.length === 1 ? stepStartsOf(sources.db, project, ids[0]!) : []
@@ -65,17 +69,25 @@ export function decisionItems(sources: DecisionSources, project: number, root: s
       for (const gate of step.gates) {
         const id = idOf(step.module, ids, gate.id)
         if (gate.kind !== 'decision' || !gateOpen(gate, refState) || out.has(id) || decisionAgent(gate.owner, runs)) continue
-        out.set(id, {
+        if (gate.ref && refSettled(refState(gate.ref))) continue
+        const inline = !gate.ref && !promptWords(gate.title)
+        const context = [step.title, ...names].join(' · ')
+        const item: ActivityItem & HostFields = {
+          ...(gate.ref ? { action: 'external' as const, refs: [gate.ref] } :
+            inline ? { question: { text: gate.title, to: { module: DECISIONS_MODULE, session: step.id } } } : {}),
           id,
           state: 'attention',
           label: clip(gate.title, LIMITS.ACTIVITY_LABEL),
-          detail: clip(`A decision waits for you. It holds “${step.title}”${names.length ? ` in ${names.join(' › ')}` : ''}.`, LIMITS.ACTIVITY_DETAIL),
+          detail: clip([context, gate.note, gate.ref].filter(Boolean).join(' — '), LIMITS.ACTIVITY_DETAIL),
           priority: 'low',
           ...(ids.length ? { place: { epic: ids[0]!, ...(ids.length > 1 ? { parts: [ids[1]!] } : {}), space: [...ids] } } : {}),
-        } as ActivityItem)
+        }
+        out.set(id, item)
+        if (inline) targets.set(id, { item, module: step.module, space: ids, step: step.id, gate: gate.id, question: gate.title })
       }
     }
   }
+  sources.answers?.overlay(project, out)
   return [...out.values()].slice(0, LIMITS.ACTIVITY_ITEMS)
 }
 
@@ -95,7 +107,7 @@ export class PlanDecisions {
     const items = decisionItems(this.sources, project, root)
     const said = JSON.stringify(items)
     if (this.#said.get(project) === said) return
-    this.#said.set(project, said)
     this.report(project, items)
+    this.#said.set(project, said)
   }
 }
