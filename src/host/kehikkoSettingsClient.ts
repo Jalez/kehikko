@@ -1,3 +1,4 @@
+import { projectPrimarySchema, type ProjectPrimary } from '../shared/projectPrimary.ts'
 import { forgetAdoptions } from './adoptClient.ts'
 import { kehikkoLinkOf, kehikkoSettingsAnswerSchema, type KehikkoSection, type KehikkoSettingsAnswer, type KehikkoSettingsLink } from '../shared/kehikkoSettings.ts'
 
@@ -39,9 +40,9 @@ async function reason(response: Response): Promise<string> {
 const OPEN = 'kehikot:open-kehikko-settings'
 
 /** Open Kehikko settings: at one section, one control in it, for one kehikko (the open one when not named). */
-export function openKehikkoSettings(section?: KehikkoSection, target?: string, kehikko?: number): void {
+export function openKehikkoSettings(section?: KehikkoSection, target?: string, kehikko?: number, proposal?: string): void {
   if (typeof window === 'undefined') return
-  window.dispatchEvent(new CustomEvent(OPEN, { detail: { section: section ?? null, target: target ?? null, kehikko: kehikko ?? null } }))
+  window.dispatchEvent(new CustomEvent(OPEN, { detail: { proposal, section: section ?? null, target: target ?? null, kehikko: kehikko ?? null } }))
 }
 
 export function onOpenKehikkoSettings(then: (link: KehikkoSettingsLink) => void): () => void {
@@ -49,4 +50,17 @@ export function onOpenKehikkoSettings(then: (link: KehikkoSettingsLink) => void)
   const heard = (event: Event) => then(kehikkoLinkOf((event as CustomEvent<unknown>).detail))
   window.addEventListener(OPEN, heard)
   return () => window.removeEventListener(OPEN, heard)
+}
+
+export async function projectPrimaryRequest(kehikko: number, project: number, target: string | null, preview?: ProjectPrimary) {
+  const apply = preview && JSON.stringify([preview.project, preview.target, preview.rows])
+  const response = await fetch('/host/kehikko-settings', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kehikko, projectPrimary: { project, target, apply } }),
+  })
+  if (!response.ok) throw new Error(await reason(response))
+  const result = projectPrimarySchema.parse(await response.json())
+  if (result.applied.length) forgetAdoptions()
+  for (const { id, answer } of result.applied) for (const listener of changed) listener(id, answer)
+  return result
 }

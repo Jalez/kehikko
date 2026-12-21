@@ -1,6 +1,7 @@
+import { projectPrimary, type ProjectPrimaryDeps } from './projectPrimary.ts'
 import type { Database } from 'bun:sqlite'
 
-import { listCanvases, type Canvas } from './canvases.ts'
+import { listCanvases } from './canvases.ts'
 import { copiedSaid, copyKehikko, elsewhere as kehikotElsewhere } from './fromProject.ts'
 import { editKehikkoSettings, type KehikkoSettingsEdit } from './kehikkoSettings.ts'
 import { listKehikkoSkills, removeKehikkoSkill, saveKehikkoSkill, skillsRel } from './kehikkoSkills.ts'
@@ -33,13 +34,8 @@ export const KEHIKKO_ROUTES = {
   instanceView: { method: 'POST', path: '/host/instance-view', pageOnly: true },
 } as const satisfies RouteTable
 
-export interface KehikkoRouteDeps {
-  db: Database
+export interface KehikkoRouteDeps extends ProjectPrimaryDeps {
   wakes: { woke(canvas: number): void }
-  /** The agent modules placed on one kehikko, in the order they are placed. */
-  agentModulesOfCanvas(canvas: Canvas): string[]
-  /** What `GET /host/kehikko-settings` answers for one kehikko. */
-  kehikkoSettingsAnswer(canvas: Canvas, project: number): unknown
   /** The kehikko each space uses (`spaceKehikot.ts`). */
   spaceKehikot: SpaceKehikot
 }
@@ -116,6 +112,7 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       const canvas = listCanvases(db).find((one) => one.id === body?.kehikko)
       if (!body || !canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
       if (canvas.project === null) return json({ error: 'That kehikko stands in no project.' }, 409)
+      if ('projectPrimary' in body) return projectPrimary(deps, canvas.project, body.projectPrimary)
       const agents = agentModulesOfCanvas(canvas)
       const edit = settingsEdit(body, agents)
       if (!edit) return json({ error: 'Say primary or secondary (a module id or null) or later: true.' }, 400)

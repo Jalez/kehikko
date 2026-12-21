@@ -2482,7 +2482,7 @@ const updateRoutes = updateDesk({
   updateModule: moduleUpdate.updateModule,
 })
 const canvasRoutes = canvasDesk({ db, official })
-const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot })
+const kehikkoRoutes = kehikkoDesk({ db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot, taskAgents: root => [...servicesHere(AGENT_TASKS, root, null), ...restingAgents()] })
 const projectRoutes = projectDesk({
   db,
   wakes,

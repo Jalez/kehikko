@@ -18,6 +18,18 @@ import type { TrackersDoor } from './TrackerSettings.tsx'
  */
 const SettingsDialog = lazyWindow(() => import('./Windows.ts').then((module) => module.SettingsDialog), windowSaid('Settings'))
 
+/* ⌘, on a Mac, Ctrl+, elsewhere, including in text fields. */
+function onSettingsShortcut(open: () => void) {
+  const mac = onMac()
+  const onKey = (event: KeyboardEvent) => {
+    if (!isSettingsChord(event, mac)) return
+    event.preventDefault()
+    open()
+  }
+  window.addEventListener('keydown', onKey)
+  return () => window.removeEventListener('keydown', onKey)
+}
+
 /** Mounted once by the page: ⌘, and the window wherever one is asked for. */
 export function AgentSettingsHost({
   load = fetchSettings,
@@ -57,10 +69,12 @@ export function AgentSettingsHost({
   /* Which project a row's gear named; null is the open one. */
   const [namedProject, setNamedProject] = useState<number | null>(null)
   /* The control a link named, until it has been shown. */
+  const [proposal, setProposal] = useState<string>()
   const [target, setTarget] = useState<string | null>(null)
 
   useEffect(() => {
-    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null) => {
+    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null, agent?: string) => {
+      setProposal(agent)
       const into = at ? SECTION_SCOPE[at] : fallback
       setScope(into)
       if (at) setPages((was) => ({ ...was, [into]: at }))
@@ -70,9 +84,10 @@ export function AgentSettingsHost({
       setOpen(true)
     }
     const off = [
+      onSettingsShortcut(() => show(null, 'app', null, null)),
       onOpenSettings((at, to) => show(at, 'app', null, to)),
       onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
-      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
+      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target, null, link.proposal)),
       onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
       /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
       onOpenModuleSettings(() => {
@@ -81,20 +96,6 @@ export function AgentSettingsHost({
       }),
     ]
     return () => off.forEach((one) => one())
-  }, [])
-
-  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. The app's window. */
-  useEffect(() => {
-    const mac = onMac()
-    const onKey = (event: KeyboardEvent) => {
-      if (!isSettingsChord(event, mac)) return
-      event.preventDefault()
-      setScope('app')
-      setNamed(null)
-      setOpen(true)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
@@ -107,7 +108,7 @@ export function AgentSettingsHost({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setTarget(null)
+        if (!next) { setTarget(null); setProposal(undefined) }
       }}
       load={load}
       save={save}
@@ -119,7 +120,7 @@ export function AgentSettingsHost({
       trackers={shownTrackers}
       kehikko={shownKehikko}
       onRename={onRename}
-      kehikkoApi={kehikkoApi}
+      kehikkoApi={{ ...kehikkoApi, proposal: named === shownKehikko?.id ? proposal : undefined }}
       target={target}
       onTargetShown={() => setTarget(null)}
     />

@@ -1,4 +1,4 @@
-import { contextAgentSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
+import { MODULE_ID, contextAgentSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 
@@ -183,6 +183,7 @@ export function agentRoleFor(module: string, answer: KehikkoSettingsAnswer | nul
 /* ------------------------------------------------------------ opening it */
 
 export interface KehikkoSettingsLink {
+  proposal?: string
   section: KehikkoSection | null
   target: string | null
   /** Which kehikko, by id; absent is the open one. */
@@ -195,8 +196,9 @@ const TARGET = /^[a-z0-9][a-z0-9-]{0,63}$/
 /** Read an open event's detail, whatever was put in it. */
 export function kehikkoLinkOf(detail: unknown): KehikkoSettingsLink {
   if (!detail || typeof detail !== 'object') return { section: null, target: null, kehikko: null }
-  const { section, target, kehikko } = detail as { section?: unknown; target?: unknown; kehikko?: unknown }
+  const { section, target, kehikko, proposal } = detail as Record<string, unknown>
   return {
+    ...(section === 'agents' && target === 'project-primary' && typeof proposal === 'string' && MODULE_ID.test(proposal) ? { proposal } : {}),
     section: isSection(section) ? section : null,
     target: typeof target === 'string' && TARGET.test(target) ? target : null,
     kehikko: typeof kehikko === 'number' && Number.isInteger(kehikko) && kehikko > 0 ? kehikko : null,

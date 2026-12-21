@@ -1,0 +1,1 @@
+- Only when asked to show a project primary preview, call jump once with `{"settings":{"page":"project-primary","field":"<agent module id>"}}`. Only the person can press Apply because this redirects new work and news. Never use screen control, retry a held jump or start sessions.

@@ -3,7 +3,7 @@ import { nodeAt } from 'kehikot-module-protocol'
 import type { GotoAnswer, HereCall } from '@/host/ask.ts'
 import { inProject, type Canvas } from '@/shared/canvases.ts'
 import { answerPress, type JumpOrder } from '@/host/canvasesClient.ts'
-import { openSettings } from '@/host/openSettings.ts'
+import { showSettingsOrder } from '@/host/showSettingsOrder.ts'
 import { inboxGo } from './inboxGo.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
@@ -378,8 +378,7 @@ export function useProjectSwitch({
     jumpsMade.current = [...jumpsMade.current.slice(-31), order.id]
     /* The project's settings at one page, a field lit (#700): the view stays, and closing the window is going back. */
     if (order.settings) {
-      openSettings(order.settings.section, order.settings.target)
-      void answerPress(order.id, { ok: true, why: '' })
+      void answerPress(order.id, showSettingsOrder(order.settings, projectRef.current, openRef.current, canvasesRef.current))
       return
     }
     /* An Inbox line of Kehikot's own, its buttons lit (Jalez/kehikko#743): the view stays; `app/inboxGo.ts`. */

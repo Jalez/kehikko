@@ -54,4 +54,17 @@ Feature: Each kehikko has its own primary agent
     When a module tells every session in Auth some news
     Then on Build only Alpha’s session is handed it, and on Review only Beta’s
     And older choices still work and the two roles always belong to different agents
+
+  @UC-AGENT-5
+  Scenario: Only my approval changes future starts across the project
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Review has none
+    And the space Auth uses Review, and Billing uses Build
+    And Checkout shares Build and other kehikot already use Beta, lack it, are full or keep it secondary
+    When Root requests the Beta project preview twice at my direction
+    Then one preview reaches my page without changing settings
+    When I preview Beta across the project
+    Then each kehikko appears once with its exceptions and starts still use the old choices
+    When I apply the preview and repeat the operation
+    Then new work in Checkout, Billing and Auth routes to Beta with no repeat writes or layout changes
 ```

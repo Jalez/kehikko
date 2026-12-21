@@ -14,7 +14,8 @@ import type { TrackersDoor } from './TrackerSettings.tsx'
 import { revealTarget } from '@/host/settingsTarget.ts'
 import { SettingsPages, SettingsWindow, type IconLike, type WindowPage } from './SettingsWindow.tsx'
 import { Heading, Rows, SettingTrouble, SwitchRow } from './settingsKit.tsx'
-import { KEHIKKO_SECTION_SAID, KehikkoPage, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
+import { KehikkoPage } from './KehikkoPage.tsx'
+import { KEHIKKO_SECTION_SAID, kehikkoSectionsOf, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
 import type { KehikkoSection } from '@/shared/kehikkoSettings.ts'
 import { AppearanceSettings } from './AppearanceSettings.tsx'
 import { About, KehikotMark } from './SettingsAbout.tsx'
@@ -418,7 +419,7 @@ function ComputerPage() {
 }
 
 /** How the Kehikko pages read and write; for tests. */
-export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills'>
+export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills' | 'proposal'>
 
 /**
  * App › Modules: how modules are kept on this computer — updated by themselves — and where each
