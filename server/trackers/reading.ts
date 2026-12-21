@@ -1,8 +1,11 @@
+import { wholeProject, type Scope } from './scope.ts'
+export { wholeProject, scopeOfParams, type Scope } from './scope.ts'
+import { mergeHistory } from './mergeHistory.ts'
+import type { TrackerMergesParams } from 'kehikot-module-protocol'
 import { Pictures, type PicturesOptions } from './pictures.ts'
 import {
   LIMITS,
   readTrackerRef,
-  trackerScopeOf,
   spellTrackerRef,
   trackerSourceSchema,
   type TrackerColumns,
@@ -431,22 +434,6 @@ function placesByRef(root: string): Map<string, EpicPlace[]> {
 }
 
 /**
- * Which refs a call is about (protocol 2.137.0): these `refs`, or a `space` and every space under it, at any depth
- * (`refsOf`); `space: []` is Root, the whole project, including each listed source's recent items. `agent`: a
- * question held to `Asker` named the refs, so they are read only among the project's own sources and not kept as a
- * module's are.
- */
-export type Scope = { refs: string[]; agent?: true } | { space: readonly string[] }
-
-/** Whether a scope is Root's: the whole project. */
-export const wholeProject = (scope: Scope): boolean => 'space' in scope && scope.space.length === 0
-
-/** The one scope a tracker call's parameters name (`trackerScopeOf`: `epic` is a space, `project` is Root). */
-export function scopeOfParams(params: { refs?: readonly string[]; space?: readonly string[]; epic?: string; project?: true }): Scope {
-  return trackerScopeOf(params)
-}
-
-/**
  * Who a question is put for, when not for a module's page: an agent at the host's door, or a module's
  * server, which answers agents at its own door and cannot say whether an agent or the person named a
  * ref, so it is held to the agent's rule. `own`: the project's own sources (`Trackers.own`). A ref such
@@ -594,6 +581,10 @@ export class Trackers {
       log: this.#log,
       images: options.images,
     })
+  }
+
+  merges(root: string, window: TrackerMergesParams) {
+    return mergeHistory(root, window, this.#run, this.#now())
   }
 
   get shots() {

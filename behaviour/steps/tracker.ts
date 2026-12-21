@@ -1,3 +1,4 @@
+import * as history from './mergeHistory.ts'
 /** `features/tracker.feature`: my issues stay current without using up my GitHub limit. */
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
@@ -5,6 +6,15 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { ISSUE, MIN, START, type Tracked } from '../harness/tracked.ts'
 
 export const trackerSteps = defineSteps<Tracked>((define) => {
+  define('a merge report in a fresh clone reads its origin', history.origin)
+  define('a report with GitHub, GitLab and an owner pattern', history.configure)
+  define('neither read nor refresh permission alone can spend my limit', history.grants)
+  define('future and oversized intervals are refused before discovery', history.limits)
+  define('I ask for sixty days spanning the autumn clock change', history.pages)
+  define('both trackers return only changes merged inside the interval across pages', history.boundaries)
+  define('an owner pattern and every unverifiable page report incomplete history', history.incomplete)
+  define('broken source discovery cannot look like empty history', history.discovery)
+
   define('a project whose GitHub issues were read', async (w) => {
     await w.read()
     expect(w.stateOf(ISSUE)).toBe('open')

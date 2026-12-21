@@ -31,9 +31,13 @@ export class Tracked implements World {
     writeFileSync(join(this.#folder, '.git', 'config'), '[remote "origin"]\n')
   }
 
+  history?: import('../steps/mergeHistory.ts').HistoryFixture
+  get folder() { return this.#folder }
+  get reader() { return this.#reader }
+
   #start(): Trackers {
     return new Trackers({
-      run: (argv, options) => this.github.run(argv, options),
+      run: (argv, options) => this.history ? Promise.resolve(this.history.reply(argv)) : this.github.run(argv, options),
       now: () => new Date(this.clock),
       log: (line) => this.#log.push(line),
       room: () => this.room,

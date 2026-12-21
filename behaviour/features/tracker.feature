@@ -20,3 +20,17 @@ Feature: My issues stay current without using up my GitHub limit
     And the log says it once
     When the limit starts again
     Then the issue shows as closed, and the menu says nothing
+
+  @UC-TRACK-1
+  Scenario: I ask for changes merged during a local calendar window
+    Given a report with GitHub, GitLab and an owner pattern
+    Then neither read nor refresh permission alone can spend my limit
+    And future and oversized intervals are refused before discovery
+    When I ask for sixty days spanning the autumn clock change
+    Then both trackers return only changes merged inside the interval across pages
+    And an owner pattern and every unverifiable page report incomplete history
+    And broken source discovery cannot look like empty history
+
+  @UC-TRACK-1
+  Scenario: My git remote supplies merge history without a settings file
+    Then a merge report in a fresh clone reads its origin

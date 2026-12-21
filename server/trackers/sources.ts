@@ -315,12 +315,14 @@ export async function remotesNamed(projectPath: string, run: Runner): Promise<Ar
   return remotes
 }
 
-async function askRemotes(projectPath: string, run: Runner): Promise<Array<{ name: string; url: string }>> {
+async function askRemotes(projectPath: string, run: Runner, strict = false): Promise<Array<{ name: string; url: string }>> {
   const ran = await run(['git', '-C', projectPath, 'remote', '-v'], { timeout: 5_000 })
+  if (strict && ran.code !== 0) throw new Error('Could not discover tracker remotes.')
   if (ran.code !== 0) return []
   const seen = new Map<string, string>()
   for (const line of ran.out.split('\n')) {
     const [name, url, kind] = line.split(/\s+/)
+    if (strict && line.trim() && (!name || !url || !['(fetch)', '(push)'].includes(kind ?? ''))) throw new Error('Invalid git remote listing.')
     if (!name || !url || kind !== '(fetch)' || seen.has(name)) continue
     seen.set(name, url)
   }
@@ -340,6 +342,10 @@ const same = (a: Pick<Source, 'tracker' | 'host' | 'repo'>, b: Pick<Source, 'tra
  * rules are testable without a repository.
  */
 export function sourcesOf(config: TrackerConfig, remotes: readonly string[], namedRefs: readonly string[] = []): Source[] {
+  return allSources(config, remotes, namedRefs).slice(0, LIMITS.TRACKER_SOURCES)
+}
+
+function allSources(config: TrackerConfig, remotes: readonly string[], namedRefs: readonly string[]): Source[] {
   const out: Source[] = []
   /* An entry that says `off` wins over every other way a repository comes to
      be read: its remote, another entry, a ref that names it outright. */
@@ -403,7 +409,7 @@ export function sourcesOf(config: TrackerConfig, remotes: readonly string[], nam
     /* One an owner-wide source covers is read by that source, not as one more. */
     if (!isOff(one) && !out.some((s) => holds(s, one))) out.push({ ...one, default: false, listed: false })
   }
-  return out.slice(0, LIMITS.TRACKER_SOURCES)
+  return out
 }
 
 /** A repository on a tracker host. */
@@ -503,4 +509,25 @@ export function listSources(config: TrackerConfig, remotes: ReadonlyArray<{ name
      entry that also says off, is already added above. One without any entry
      cannot be off. */
   return out
+}
+
+/** A history report cannot quietly lose a source to defaults, a failed command or a limit. */
+export async function historySources(root: string, run: Runner): Promise<Source[]> {
+  const file = configFile(root)
+  if (!file) throw new Error('No tracker configuration path.')
+  let raw = '{"version":1}'
+  try {
+    raw = readFileSync(file, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  const config = fileSchema.extend({
+    owners: z.array(ownerSchema).max(LIMITS.TRACKER_SOURCES).optional(),
+    reading: z.enum(TRACKER_MODES).optional(),
+  }).parse(JSON.parse(raw))
+  if (config.reading === 'off') throw new Error('Tracker reading is off.')
+  const remotes = config.remotes ? await askRemotes(root, run, true) : []
+  const sources = allSources(config, remotes.map(remote => remote.url), [])
+  if (sources.length > LIMITS.TRACKER_SOURCES) throw new Error('Too many tracker sources for one report.')
+  return sources
 }
