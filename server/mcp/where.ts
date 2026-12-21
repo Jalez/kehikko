@@ -78,6 +78,40 @@ export function projectArg(door: Pick<Door, 'db'>, args: Record<string, unknown>
   return found
 }
 
+function inProject(door: Door, project: Project, added: string | null, id: number | null, here: Door['here'] | null): ReturnType<typeof decide> {
+  const addedSaid = added ? `${added} ` : ''
+  if (id !== null) {
+    const canvas = listCanvases(door.db).find((c) => c.id === id)
+    if (!canvas) return { ok: false, why: `there is no kehikko with id ${id}.\n\n${roster(door.db)}` }
+    if (canvas.project !== project.id) {
+      return { ok: false, why: `kehikko ${canvas.id} (${canvas.name}) is not in ${project.name}. Leave kehikko out to act on ${project.name}, or name one of its kehikot.\n\n${roster(door.db)}` }
+    }
+    return { ok: true, canvas, how: `${addedSaid}the kehikko you named, in ${project.name}` }
+  }
+  let theirs = listCanvases(door.db).filter((c) => c.project === project.id)
+  let made = false
+  if (!theirs.length) {
+    theirs = ensureCanvases(door.db, project.id).filter((c) => c.project === project.id)
+    made = true
+  }
+  const madeSaid = made ? ` (it had none, so one was made, as opening it in Kehikot would)` : ''
+  if (here?.canvas && here.project.id === project.id) {
+    const canvas = theirs.find((c) => c.id === here.canvas!.id)
+    if (canvas) return { ok: true, canvas, how: `${addedSaid}this conversation’s own kehikko in ${project.name}` }
+  }
+  const open = door.which()
+  const watched = door.watched?.() ?? (open.ok ? [open.id] : [])
+  const shown = theirs.find((c) => open.ok && c.id === open.id) ?? theirs.find((c) => watched.includes(c.id))
+  if (shown) return { ok: true, canvas: shown, how: `${addedSaid}the kehikko a page of this host shows in ${project.name}` }
+  /* One space has one kehikko: the root space's (the project's), else its first. */
+  const root = new SpaceKehikot(door.db).of(project.id, [])
+  const rooted = root ? theirs.find((c) => c.id === root.id) : undefined
+  if (rooted) return { ok: true, canvas: rooted, how: `${addedSaid}the kehikko of ${project.name}’s root space — no page has it open` }
+  const first = theirs[0]
+  if (!first) return { ok: false, why: `${project.name} has no kehikko and none could be made. Nothing was read or changed.` }
+  return { ok: true, canvas: first, how: `${addedSaid}${project.name}’s first kehikko${madeSaid} — no page has it open` }
+}
+
 /**
  * Which kehikko a call is about, decided once for every tool.
  *
@@ -107,40 +141,7 @@ export function decide(
   /* A project named: any project this host knows, whichever one is on screen. */
   const named = projectArg(door, args)
   if (!named.ok) return named
-  if (named.project) {
-    const { project, added } = named
-    const addedSaid = added ? `${added} ` : ''
-    if (id !== null) {
-      const canvas = listCanvases(door.db).find((c) => c.id === id)
-      if (!canvas) return { ok: false, why: `there is no kehikko with id ${id}.\n\n${roster(door.db)}` }
-      if (canvas.project !== project.id) {
-        return { ok: false, why: `kehikko ${canvas.id} (${canvas.name}) is not in ${project.name}. Leave kehikko out to act on ${project.name}, or name one of its kehikot.\n\n${roster(door.db)}` }
-      }
-      return { ok: true, canvas, how: `${addedSaid}the kehikko you named, in ${project.name}` }
-    }
-    let theirs = listCanvases(door.db).filter((c) => c.project === project.id)
-    let made = false
-    if (!theirs.length) {
-      theirs = ensureCanvases(door.db, project.id).filter((c) => c.project === project.id)
-      made = true
-    }
-    const madeSaid = made ? ` (it had none, so one was made, as opening it in Kehikot would)` : ''
-    if (here?.canvas && here.project.id === project.id) {
-      const canvas = theirs.find((c) => c.id === here.canvas!.id)
-      if (canvas) return { ok: true, canvas, how: `${addedSaid}this conversation’s own kehikko in ${project.name}` }
-    }
-    const open = door.which()
-    const watched = door.watched?.() ?? (open.ok ? [open.id] : [])
-    const shown = theirs.find((c) => open.ok && c.id === open.id) ?? theirs.find((c) => watched.includes(c.id))
-    if (shown) return { ok: true, canvas: shown, how: `${addedSaid}the kehikko a page of this host shows in ${project.name}` }
-    /* One space has one kehikko: the root space's (the project's), else its first. */
-    const root = new SpaceKehikot(door.db).of(project.id, [])
-    const rooted = root ? theirs.find((c) => c.id === root.id) : undefined
-    if (rooted) return { ok: true, canvas: rooted, how: `${addedSaid}the kehikko of ${project.name}’s root space — no page has it open` }
-    const first = theirs[0]
-    if (!first) return { ok: false, why: `${project.name} has no kehikko and none could be made. Nothing was read or changed.` }
-    return { ok: true, canvas: first, how: `${addedSaid}${project.name}’s first kehikko${madeSaid} — no page has it open` }
-  }
+  if (named.project) return inProject(door, named.project, named.added, id, here)
   if (id === null && here?.canvas) {
     /* The conversation's own kehikko, whatever the person has on screen. */
     const canvas = listCanvases(door.db).find((c) => c.id === here.canvas!.id) ?? here.canvas

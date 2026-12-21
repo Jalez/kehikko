@@ -415,23 +415,25 @@ export function noticeDesk(deps: NoticeDeps) {
 
   const projectOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 && deps.hasProject(value) ? value : null)
 
+  function boardAnswer(url: URL) {
+    const project = projectOf(Number(url.searchParams.get('project')))
+    if (project === null) return json({ ok: false, why: 'A board is read for a project: ?project=<id>.' }, 400)
+    settle(project)
+    return json({
+      ok: true,
+      rev: deps.rev(project),
+      notices: notices
+        .open(project)
+        .slice(0, INBOX_NOTICES_MAX)
+        .map((held) => ({ ...asIs(held), replies: held.notice.from.session !== null && deps.known(held.notice.from.module) && !sessions.closed(held.token) })),
+      overlaps: sessions.pairs(project).slice(0, INBOX_NOTICES_MAX),
+      off: [...notices.off().keys()],
+      ended: notices.ended(project).length,
+    })
+  }
+
   async function route(request: Request, url: URL): Promise<Response | null> {
-    if (at(NOTICE_ROUTES.board, request, url)) {
-      const project = projectOf(Number(url.searchParams.get('project')))
-      if (project === null) return json({ ok: false, why: 'A board is read for a project: ?project=<id>.' }, 400)
-      settle(project)
-      return json({
-        ok: true,
-        rev: deps.rev(project),
-        notices: notices
-          .open(project)
-          .slice(0, INBOX_NOTICES_MAX)
-          .map((held) => ({ ...asIs(held), replies: held.notice.from.session !== null && deps.known(held.notice.from.module) && !sessions.closed(held.token) })),
-        overlaps: sessions.pairs(project).slice(0, INBOX_NOTICES_MAX),
-        off: [...notices.off().keys()],
-        ended: notices.ended(project).length,
-      })
-    }
+    if (at(NOTICE_ROUTES.board, request, url)) return boardAnswer(url)
     const spec = [NOTICE_ROUTES.act, NOTICE_ROUTES.write, NOTICE_ROUTES.reply, NOTICE_ROUTES.use].find((one) => at(one, request, url))
     if (!spec) return null
     const text = await request.text().catch(() => '')

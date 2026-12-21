@@ -41,20 +41,18 @@ export interface SettingsRouteDeps {
   agentSync: { poke(): void }
 }
 
-export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
-  const { db, storage, settingsListed, moduleSettings, personGrants, setupDeps, agentSync } = deps
-
-  /*
-   * A module's settings (protocol 2.15.0). Every one of these is the page's alone (`PAGE_ONLY`):
-   * the list and the read so the page draws the form, the change because it is the one place a
-   * person's PASS is minted (`moduleSettings.ts`), and the file because it shows a project's file.
-   * An agent reads settings through the door's `module_settings`, and changes one only at the
-   * module's own door — never here. `project` is a project's id, resolved out of this host's table.
-   *
-   * Asked for every POST under `/host/module-settings`, as it always was: a path that names none of
-   * the four is still read for a module and a project, and is then left to the routes after it.
-   */
-  async function moduleSettingsAnswer(request: Request, url: URL): Promise<Response | null> {
+/*
+ * A module's settings (protocol 2.15.0). Every one of these is the page's alone (`PAGE_ONLY`):
+ * the list and the read so the page draws the form, the change because it is the one place a
+ * person's PASS is minted (`moduleSettings.ts`), and the file because it shows a project's file.
+ * An agent reads settings through the door's `module_settings`, and changes one only at the
+ * module's own door — never here. `project` is a project's id, resolved out of this host's table.
+ *
+ * Asked for every POST under `/host/module-settings`, as it always was: a path that names none of
+ * the four is still read for a module and a project, and is then left to the routes after it.
+ */
+function settingsHandler({ db, settingsListed, moduleSettings, personGrants, setupDeps, agentSync }: SettingsRouteDeps) {
+  return async function moduleSettingsAnswer(request: Request, url: URL): Promise<Response | null> {
     const body = ((await request.json().catch(() => null)) ?? {}) as { module?: unknown; project?: unknown; key?: unknown; value?: unknown }
     const project = typeof body.project === 'number' ? projectById(db, body.project) : null
     if (url.pathname === SETTINGS_ROUTES.settingsList.path) {
@@ -82,7 +80,11 @@ export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
     }
     return null
   }
+}
 
+export function settingsRouteDesk(deps: SettingsRouteDeps): Desk {
+  const { db, storage, moduleSettings } = deps
+  const moduleSettingsAnswer = settingsHandler(deps)
   const table = routes(SETTINGS_ROUTES, {
     /*
      * The storage overview, for the page's Storage view: every project's

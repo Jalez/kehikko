@@ -55,6 +55,22 @@ function settingsEdit(body: SettingsBody, agents: string[]): KehikkoSettingsEdit
   return body.primary === null || typeof body.primary === 'string' ? { primary: body.primary } : null
 }
 
+async function editSkills(db: Database, request: Request) {
+  const body = (await request.json().catch(() => null)) as
+    | { kehikko?: unknown; act?: unknown; name?: unknown; description?: unknown; body?: unknown; was?: unknown }
+    | null
+  const canvas = listCanvases(db).find((one) => one.id === body?.kehikko)
+  if (!body || !canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
+  const project = canvas.project === null ? null : projectById(db, canvas.project)
+  if (body.act === 'remove') {
+    const done = removeKehikkoSkill(project?.path ?? null, canvas.key, body.name)
+    return done.ok ? json({ said: done.said }) : json({ error: done.why }, done.status)
+  }
+  if (body.act !== 'save') return json({ error: 'act is save or remove.' }, 400)
+  const done = saveKehikkoSkill(project?.path ?? null, canvas.key, body)
+  return done.ok ? json({ skill: done.skill, said: done.said }) : json({ error: done.why }, done.status)
+}
+
 export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
   const { db, wakes, agentModulesOfCanvas, kehikkoSettingsAnswer, spaceKehikot } = deps
   return routes(KEHIKKO_ROUTES, {
@@ -85,21 +101,7 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       const project = canvas.project === null ? null : projectById(db, canvas.project)
       return json({ skills: listKehikkoSkills(project?.path ?? null, canvas.key), folder: project ? skillsRel(canvas.key) : null })
     },
-    editSkills: async (request) => {
-      const body = (await request.json().catch(() => null)) as
-        | { kehikko?: unknown; act?: unknown; name?: unknown; description?: unknown; body?: unknown; was?: unknown }
-        | null
-      const canvas = listCanvases(db).find((one) => one.id === body?.kehikko)
-      if (!body || !canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
-      const project = canvas.project === null ? null : projectById(db, canvas.project)
-      if (body.act === 'remove') {
-        const done = removeKehikkoSkill(project?.path ?? null, canvas.key, body.name)
-        return done.ok ? json({ said: done.said }) : json({ error: done.why }, done.status)
-      }
-      if (body.act !== 'save') return json({ error: 'act is save or remove.' }, 400)
-      const done = saveKehikkoSkill(project?.path ?? null, canvas.key, body)
-      return done.ok ? json({ skill: done.skill, said: done.said }) : json({ error: done.why }, done.status)
-    },
+    editSkills: (request) => editSkills(db, request),
 
     /* A kehikko's own settings (`server/projects/kehikkoSettings.ts`): which agent module is primary. The
        GET is the page's; the POST is in `PAGE_ONLY`, and no MCP tool reads or changes them. */

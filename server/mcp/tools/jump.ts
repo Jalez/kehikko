@@ -188,6 +188,22 @@ interface Target {
   space?: string[]
 }
 
+function targetProject(door: Door, base: (projects: Project[]) => Project | { why: string }, { askedProject, askedKehikko }: TargetArgs) {
+  const projects = listProjects(door.db)
+  const here = base(projects)
+  if ('why' in here) return here
+  const project = askedProject === undefined ? here : projectNamed(projects, askedProject)
+  if ('why' in project) return project
+  const away = project.id !== here.id
+  let kehikko: Canvas | undefined
+  if (askedKehikko !== undefined) {
+    const found = kehikkoNamed(listCanvases(door.db).filter((c) => c.project === project.id && c.key), project, askedKehikko)
+    if ('why' in found) return found
+    kehikko = found
+  }
+  return { project, away, kehikko }
+}
+
 /**
  * The target arguments `jump` and `offer_jump` share — project, kehikko, epic, parts, step — read and
  * resolved strictly: an id, the folder, or the exact name, never a prefix or a guess; an unknown one is
@@ -203,20 +219,11 @@ function resolveTarget(
 ): Target | { ok: false; text: string; failed: true } {
   const asked = targetArgsOf(args, verb)
   if ('why' in asked) return refuse(asked.why)
-  const { askedProject, askedKehikko, askedEpic, askedSpace, askedParts, step } = asked
+  const { askedProject, askedEpic, askedSpace, askedParts, step } = asked
 
-  const projects = listProjects(door.db)
-  const here = base(projects)
-  if ('why' in here) return refuse(here.why)
-  const project = askedProject === undefined ? here : projectNamed(projects, askedProject)
-  if ('why' in project) return refuse(project.why)
-  const away = project.id !== here.id
-  let kehikko: Canvas | undefined
-  if (askedKehikko !== undefined) {
-    const found = kehikkoNamed(listCanvases(door.db).filter((c) => c.project === project.id && c.key), project, askedKehikko)
-    if ('why' in found) return refuse(found.why)
-    kehikko = found
-  }
+  const destination = targetProject(door, base, asked)
+  if ('why' in destination) return refuse(destination.why)
+  const { project, away, kehikko } = destination
 
   const subject = readSubject(door.db, project.id)
   const dir = epicsIn(project.path)
