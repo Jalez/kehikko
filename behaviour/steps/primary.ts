@@ -1,3 +1,4 @@
+import { projectSteps } from './projectPrimary.ts'
 /** `features/primary.feature`: each kehikko has its own primary agent (the quick tier, wired as the host wires it). */
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
@@ -21,6 +22,7 @@ export const primarySteps = defineSteps<TwoKehikot>((define) => {
     w.choose('Review', BETA)
   })
   define('Alpha is Build’s primary agent, and Review has none', (w) => w.choose('Build', ALPHA))
+  projectSteps(define)
   secondarySteps(define)
   define('the space Auth uses Review, and Billing uses Build', (w) => {
     w.spaces.remember(w.project, 'auth', w.key('Review'))

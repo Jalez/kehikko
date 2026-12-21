@@ -1,3 +1,4 @@
+import { ProjectPrimaryPanel } from './ProjectPrimaryPanel.tsx'
 import { BookOpen, Bot, Check, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
 
@@ -326,17 +327,22 @@ export function KehikkoPage({
       </>
     )
   return (
-    <AgentsSection
-      answer={answer}
-      trouble={trouble}
-      onChoose={async (primary) => {
-        try {
-          setAnswer(await save(kehikko.id, { primary }))
-        } catch (error) {
-          setTrouble((error as Error).message)
-        }
-      }}
-    />
+    <>
+      <AgentsSection
+        answer={answer}
+        trouble={trouble}
+        onChoose={async (primary) => {
+          try {
+            setAnswer(await save(kehikko.id, { primary }))
+          } catch (error) {
+            setTrouble((error as Error).message)
+          }
+        }}
+      />
+      {agents && kehikko.project !== null ? (
+        <ProjectPrimaryPanel key={id} project={kehikko.project} kehikko={id} onChanged={setAnswer} />
+      ) : null}
+    </>
   )
 }
 

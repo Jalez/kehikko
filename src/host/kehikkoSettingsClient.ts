@@ -1,3 +1,4 @@
+import { projectPrimarySchema, type ProjectPrimary } from '../shared/projectPrimary.ts'
 import { forgetAdoptions } from './adoptClient.ts'
 import { kehikkoLinkOf, kehikkoSettingsAnswerSchema, type KehikkoSection, type KehikkoSettingsAnswer, type KehikkoSettingsLink } from '../shared/kehikkoSettings.ts'
 
@@ -49,4 +50,17 @@ export function onOpenKehikkoSettings(then: (link: KehikkoSettingsLink) => void)
   const heard = (event: Event) => then(kehikkoLinkOf((event as CustomEvent<unknown>).detail))
   window.addEventListener(OPEN, heard)
   return () => window.removeEventListener(OPEN, heard)
+}
+
+export async function projectPrimaryRequest(kehikko: number, project: number, target: string | null, preview?: ProjectPrimary) {
+  const apply = preview && JSON.stringify([preview.project, preview.target, preview.rows])
+  const response = await fetch('/host/kehikko-settings', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kehikko, projectPrimary: { project, target, apply } }),
+  })
+  if (!response.ok) throw new Error(await reason(response))
+  const result = projectPrimarySchema.parse(await response.json())
+  if (result.applied.length) forgetAdoptions()
+  for (const { id, answer } of result.applied) for (const listener of changed) listener(id, answer)
+  return result
 }

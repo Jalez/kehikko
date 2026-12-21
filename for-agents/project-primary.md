@@ -1,0 +1,1 @@
+- When asked to change the primary agent across a project, point the person to Kehikko settings → Agents → Choose for this project. Only they can preview and apply it there. Leave the screen alone. Changing the primary starts nothing and leaves running sessions alone.

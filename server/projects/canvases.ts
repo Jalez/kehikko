@@ -77,7 +77,7 @@ export { filtersIn } from './canvasFilters.ts'
 /* What a project is about, `Subject`, and its edit: `canvasSubject.ts`. */
 
 const NAME_MAX = 60
-const PLACEMENTS_MAX = 64
+export const PLACEMENTS_MAX = 64
 
 /**
  * Every canvas, in the order they are shown.
