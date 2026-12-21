@@ -1,13 +1,10 @@
+import type { NoticeOwner } from '../../src/shared/trackerNotices.ts'
 import { refsHeldAt, spaceOfNamed } from '../../src/shared/spaceAddress.ts'
 import { spacePathNow } from '../../src/shared/spaces.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 import { epicsIn, listEpics, readParts } from '../projects/holdings.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
 import { epicOwnRefs } from './spaceRefs.ts'
-
-/** A deep adoption shares a storage key with its enclosing part. Keep its exact path
- * as long as that space still holds this ref. Older records know only the key. */
-export type NoticeOwner = (previous?: string[]) => string[]
 
 export function epicsByRef(root: string): Map<string, NoticeOwner> {
   return new Map(spaceStore.derive(root, 'the owner of each tracker notice', () => {

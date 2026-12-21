@@ -196,6 +196,10 @@ export interface Happening {
   bot?: true
 }
 
+/** A deep adoption shares a storage key with its enclosing part. Keep its exact path
+ * as long as that space still holds this ref. Older records know only the key. */
+export type NoticeOwner = (previous?: string[]) => string[]
+
 /**
  * Where a tracker item is: its forge, project path, number and page. What pressing its Inbox item
  * picks (`ref`) or opens (`url`, through the host's own safe open). Read back by the page at

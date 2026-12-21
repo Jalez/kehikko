@@ -1,24 +1,25 @@
 import type { Database } from 'bun:sqlite'
 import { INBOX_VIA, type AgentSessionRef, type SessionAt } from 'kehikot-module-protocol'
-import { shownPrimary } from '../src/shared/kehikkoSettings.ts'
-import type { Inbox } from './inbox/inbox.ts'
-import type { AgentMessages } from './messages/agentMessages.ts'
-import type { Wakes } from './page/wake.ts'
-import { HOST_ID } from './projects/kehikot.ts'
-import { readKehikkoSettings } from './projects/kehikkoSettings.ts'
-import { listProjects, projectById } from './projects/projects.ts'
-import { spaceStepsOf } from './projects/spaceSteps.ts'
-import { spaceTreeView } from './projects/spaces.ts'
-import type { Trackers } from './trackers/reading.ts'
-import { DecisionAnswers, syncDecision, type Decision } from './agents/decisionAnswersStore.ts'
-import { DECISIONS_MODULE, decisionItems, PlanDecisions, type DecisionSources } from './agents/planDecisions.ts'
+import { shownPrimary } from '../../src/shared/kehikkoSettings.ts'
+import type { Inbox } from '../inbox/inbox.ts'
+import type { AgentMessages } from '../messages/agentMessages.ts'
+import { HOST_ID } from '../projects/kehikot.ts'
+import { readKehikkoSettings } from '../projects/kehikkoSettings.ts'
+import { listProjects, projectById } from '../projects/projects.ts'
+import { spaceStepsOf } from '../projects/spaceSteps.ts'
+import { spaceTreeView } from '../projects/spaces.ts'
+import { DecisionAnswers, syncDecision, type Decision } from './decisionAnswersStore.ts'
+import { DECISIONS_MODULE, decisionItems, PlanDecisions, type DecisionSources } from './planDecisions.ts'
 
 interface Wiring {
   db: Database
   inbox: Inbox
-  trackers: Trackers
+  trackers: { statesAmong: DecisionSources['refStates'] }
   agentMessages: AgentMessages
-  wakes: Wakes
+  wakes: {
+    messagesChanged(project: number): void
+    inboxChanged(project: number, rev: number): void
+  }
   recipients(project: number): Promise<SessionAt[]>
   agentModulesOn(project: number, key: string): string[]
   answering(module: string): boolean
@@ -45,6 +46,7 @@ export function wireDecisions(deps: Wiring) {
       } catch (error) {
         console.warn('Could not deliver a saved step answer', error)
       } finally {
+        // kehikot-polling: allow retrying an outstanding answer while the planner or an agent is offline
         if (decisionAnswers.pending(project)) setTimeout(attempt, 60_000).unref()
         else retrying.delete(project)
       }

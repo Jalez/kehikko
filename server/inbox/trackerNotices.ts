@@ -17,11 +17,11 @@ import {
   noticesStored,
   stillTrue,
   type NoticeLink,
+  type NoticeOwner,
   type NoticeSettings,
   type Seen,
 } from '../../src/shared/trackerNotices.ts'
 import { isBotComment, newsLine, newsOf, newsReport, quietAdded, quietLine, type EpicPlace, type NewsItem, type NewsTell } from '../../src/shared/trackerNews.ts'
-import type { NoticeOwner } from '../trackers/noticeOwners.ts'
 import type { Inbox } from './inbox.ts'
 
 /**
