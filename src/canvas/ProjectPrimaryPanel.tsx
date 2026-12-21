@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { projectPrimaryRequest } from '@/host/kehikkoSettingsClient.ts'
 import type { KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
@@ -12,7 +12,8 @@ const reasons = {
   unavailable: 'Placed but unavailable as an agent.',
 }
 
-export function ProjectPrimaryPanel({ project, kehikko, onChanged }: {
+export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
+  proposal?: string
   project: number
   kehikko: number
   onChanged(answer: KehikkoSettingsAnswer): void
@@ -35,10 +36,17 @@ export function ProjectPrimaryPanel({ project, kehikko, onChanged }: {
       setBusy(false)
     }
   }
+  // The panel is keyed by kehikko and proposal. A replay cannot enqueue another action.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!proposal || opened.current) return
+    opened.current = true
+    void request(proposal)
+  }, [proposal])
   const count = preview?.rows.filter(one => one.status === 'change').length
   const name = (id: string | null) => preview?.choices.find(one => one.module === id)?.name ?? id ?? 'No primary'
   return (
-    <section className="mt-4 flex flex-col gap-2 border-t pt-4 text-sm">
+    <section data-settings-target="project-primary" className="mt-4 flex flex-col gap-2 border-t pt-4 text-sm">
       <h3 className="font-medium">Project primary agent{preview && ' · ' + preview.name}</h3>
       <p>Only you can approve this change. New work and shared news in every space using a changed kehikko go to the selected agent. Running sessions, layouts and secondary agents stay as they are.</p>
       {!preview ? (

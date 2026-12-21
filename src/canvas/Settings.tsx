@@ -418,7 +418,7 @@ function ComputerPage() {
 }
 
 /** How the Kehikko pages read and write; for tests. */
-export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills'>
+export type KehikkoApi = Pick<ComponentProps<typeof KehikkoPage>, 'load' | 'save' | 'skills' | 'proposal'>
 
 /**
  * App › Modules: how modules are kept on this computer — updated by themselves — and where each

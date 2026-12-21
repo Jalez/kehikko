@@ -54,6 +54,8 @@ Feature: Each kehikko has its own primary agent
     And Alpha is Build’s primary agent, and Review has none
     And the space Auth uses Review, and Billing uses Build
     And Checkout shares Build and other kehikot already use Beta, lack it, are full or keep it secondary
+    When Root requests the Beta project preview twice at my direction
+    Then one preview reaches my page without changing settings
     When I preview Beta across the project
     Then each kehikko appears once with its exceptions and starts still use the old choices
     When I apply the preview and repeat the operation

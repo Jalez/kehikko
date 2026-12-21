@@ -1,3 +1,7 @@
+import { showSettingsOrder } from '../../src/host/showSettingsOrder.ts'
+import { jumpToSettings } from '../../server/mcp/tools/jumpSettings.ts'
+import type { Door } from '../../server/mcp/door.ts'
+import { jumpOrderIn } from '../../src/host/jumpOrder.ts'
 import { expect } from 'bun:test'
 import { own, refusal } from '../../server/guard.ts'
 import { createCanvas, editCanvas, listCanvases, type Canvas, type PlacementInput } from '../../server/projects/canvases.ts'
@@ -47,6 +51,36 @@ export function projectSteps(define: Define<TwoKehikot>) {
     }
     w.kept.set('layout', listCanvases(w.db))
     w.kept.set('before', settings(w))
+  })
+  define('Root requests the Beta project preview twice at my direction', async w => {
+    const orders: unknown[] = []
+    const door = {
+      db: w.db, jumps: new Map(), now: () => 100000, log: () => {},
+      which: () => ({ ok: true, id: w.kehikot.get('Build')!.id }),
+      here: { project: { id: w.project }, space: [] },
+      headers: { jump: async (_id: number, order: object) => {
+        orders.push(jumpOrderIn({ ...order, page: 'test', id: 'preview' }, 'test'))
+        return { ok: true }
+      } },
+    } as unknown as Door
+    const settings = { page: 'project-primary', field: BETA }
+    expect((await jumpToSettings({ settings: { ...settings, apply: true } }, door)).failed).toBe(true)
+    expect((await jumpToSettings({ settings, space: [] }, door)).failed).toBe(true)
+    expect((await jumpToSettings({ settings }, { ...door, here: null })).failed).toBe(true)
+    expect((await jumpToSettings({ settings }, door)).text).toContain('Only the person')
+    expect((await jumpToSettings({ settings }, door)).failed).toBe(true)
+    w.kept.set('orders', orders)
+  })
+  define('one preview reaches my page without changing settings', w => {
+    const order = { section: 'kehikko-agents' as const, target: BETA, project: w.project }
+    expect(w.kept.get('orders')).toEqual([{ id: 'preview', settings: order }])
+    const canvas = w.kehikot.get('Build')!
+    const links: unknown[] = []
+    const show = (...args: unknown[]) => { links.push(args) }
+    expect(showSettingsOrder(order, w.project + 1, canvas, [canvas], show).ok).toBe(false)
+    expect(showSettingsOrder(order, w.project, canvas, [canvas], show).ok).toBe(true)
+    expect(links).toEqual([['agents', 'project-primary', canvas.id, BETA]])
+    expect(w.kept.get('before')).toEqual(settings(w))
   })
   define('I preview Beta across the project', async w => {
     const headers = new Headers({ host: 'localhost:8100', 'content-type': 'application/json' })

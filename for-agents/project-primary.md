@@ -1,1 +1,1 @@
-- When asked to change the primary agent across a project, point the person to Kehikko settings → Agents → Choose for this project. Only they can preview and apply it there. Leave the screen alone. Changing the primary starts nothing and leaves running sessions alone.
+- Only when asked to show a project primary preview, call jump once with `{"settings":{"page":"project-primary","field":"<agent module id>"}}`. Only the person can press Apply because this redirects new work and news. Never use screen control, retry a held jump or start sessions.

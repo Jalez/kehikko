@@ -280,6 +280,7 @@ function GeneralSection({ kehikko, onRename }: { kehikko: KehikkoRef; onRename(i
  * what it needs itself, while it is shown.
  */
 export function KehikkoPage({
+  proposal,
   kehikko,
   section,
   active,
@@ -290,6 +291,7 @@ export function KehikkoPage({
 }: {
   kehikko: KehikkoRef
   section: KehikkoSection
+  proposal?: string
   /** Whether the page is the one shown: Skills reads only then. */
   active: boolean
   onRename(id: number, name: string): Promise<RenameResult>
@@ -340,7 +342,7 @@ export function KehikkoPage({
         }}
       />
       {agents && kehikko.project !== null ? (
-        <ProjectPrimaryPanel key={id} project={kehikko.project} kehikko={id} onChanged={setAnswer} />
+        <ProjectPrimaryPanel key={id + '/' + proposal} proposal={proposal} project={kehikko.project} kehikko={id} onChanged={setAnswer} />
       ) : null}
     </>
   )

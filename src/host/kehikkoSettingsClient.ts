@@ -40,9 +40,9 @@ async function reason(response: Response): Promise<string> {
 const OPEN = 'kehikot:open-kehikko-settings'
 
 /** Open Kehikko settings: at one section, one control in it, for one kehikko (the open one when not named). */
-export function openKehikkoSettings(section?: KehikkoSection, target?: string, kehikko?: number): void {
+export function openKehikkoSettings(section?: KehikkoSection, target?: string, kehikko?: number, proposal?: string): void {
   if (typeof window === 'undefined') return
-  window.dispatchEvent(new CustomEvent(OPEN, { detail: { section: section ?? null, target: target ?? null, kehikko: kehikko ?? null } }))
+  window.dispatchEvent(new CustomEvent(OPEN, { detail: { proposal, section: section ?? null, target: target ?? null, kehikko: kehikko ?? null } }))
 }
 
 export function onOpenKehikkoSettings(then: (link: KehikkoSettingsLink) => void): () => void {

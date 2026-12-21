@@ -57,10 +57,12 @@ export function AgentSettingsHost({
   /* Which project a row's gear named; null is the open one. */
   const [namedProject, setNamedProject] = useState<number | null>(null)
   /* The control a link named, until it has been shown. */
+  const [proposal, setProposal] = useState<string>()
   const [target, setTarget] = useState<string | null>(null)
 
   useEffect(() => {
-    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null) => {
+    const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null, agent?: string) => {
+      setProposal(agent)
       const into = at ? SECTION_SCOPE[at] : fallback
       setScope(into)
       if (at) setPages((was) => ({ ...was, [into]: at }))
@@ -72,7 +74,7 @@ export function AgentSettingsHost({
     const off = [
       onOpenSettings((at, to) => show(at, 'app', null, to)),
       onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
-      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target)),
+      onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target, null, link.proposal)),
       onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
       /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
       onOpenModuleSettings(() => {
@@ -107,7 +109,7 @@ export function AgentSettingsHost({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setTarget(null)
+        if (!next) { setTarget(null); setProposal(undefined) }
       }}
       load={load}
       save={save}
@@ -119,7 +121,7 @@ export function AgentSettingsHost({
       trackers={shownTrackers}
       kehikko={shownKehikko}
       onRename={onRename}
-      kehikkoApi={kehikkoApi}
+      kehikkoApi={{ ...kehikkoApi, proposal: named === shownKehikko?.id ? proposal : undefined }}
       target={target}
       onTargetShown={() => setTarget(null)}
     />

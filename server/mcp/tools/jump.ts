@@ -40,7 +40,7 @@ export const jump = doorTool({
       + 'tell them where you took them and that Go back undoes it. A jump to where the person already '
       + 'is is ignored, and jumps are at least a few seconds apart. This conversation’s place (my_place) does '
       + 'not follow; call set_my_place if it should. Changes no data and no arrangement. settings: { page, field? } '
-      + 'instead opens the person’s project settings at a page with a field lit (the limits on sub-space runs), when they ask where it is set. inbox: { module, id } instead '
+      + 'instead opens the person’s project settings for a primary agent preview or sub-space limits. inbox: { module, id } instead '
       + 'goes to the conversation that asks or is at a permission prompt (a space may open on another of its '
       + 'conversations), or opens their Inbox at a Kehikot line that waits for their press — when they asked; only they answer or press.',
     annotations: {
