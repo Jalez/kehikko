@@ -61,6 +61,7 @@ export const ANSWERED_BY_THE_SERVER = [
      process can do. See `server/trackers/reading.ts`. */
   'tracker.get',
   'tracker.refresh',
+  'tracker.merges',
   'tracker.columns',
   'tracker.image',
   /* The pictures a change's CI took (protocol 2.191.0): downloaded with the person's sign-in, on their press. See

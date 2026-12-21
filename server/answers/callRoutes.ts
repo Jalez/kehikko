@@ -137,8 +137,8 @@ export function callDesk(deps: CallRouteDeps): Desk {
       }
 
       const method = body.method
-      /* The download is ended by its own limit (`trackers/pictures.ts`), which is longer than the idle one. */
-      if (method === 'tracker.shotsOpen' && registered) deps.patient?.(request)
+      /* Downloads and paged merge history have their own limits and can outlast the idle timeout. */
+      if ((method === 'tracker.shotsOpen' || method === 'tracker.merges') && registered) deps.patient?.(request)
       const answering: AnswerDeps = {
         knownModule: (id) => (id === named ? registered : callers.has(id)),
         /* Protocol 2.51.0: for the container — the module on the kehikko the

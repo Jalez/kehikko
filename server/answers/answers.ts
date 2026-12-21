@@ -4,11 +4,12 @@ import {
   METHODS,
   methodParams,
   spaceOfAsk,
+  type TrackerMergesParams,
   type PartsSetResult,
   type SpacesCreateResult,
   type ResponseFailureReason,
 } from 'kehikot-module-protocol'
-import { isPictureMethod, pictureAnswer, type PictureDoor } from './pictureAnswers.ts'
+import { isPictureMethod, pictureAnswer } from './pictureAnswers.ts'
 import { NO_TREE_SAID, readRuns, type SpaceAnswers } from './spaceAnswers.ts'
 import {
   ANSWERED_BY_THE_SERVER,
@@ -22,45 +23,11 @@ import { readSpaceSteps } from '../projects/spaceSteps.ts'
 import { marksOf } from '../projects/dispositions.ts'
 import { editIn, type PartsEdit } from '../../src/shared/parts.ts'
 import { hold } from '../../src/shared/grants.ts'
-import { scopeOfParams, type Asker, type Scope, type ReadOne } from '../trackers/reading.ts'
-import type { ReadBy } from '../trackers/readPlan.ts'
-import type { Edit, Edited } from '../trackers/edit.ts'
-import type { Source } from '../trackers/sources.ts'
-import type { TrackerListing } from '../../src/shared/trackerSources.ts'
-import type { ReadSince } from '../../src/shared/trackerAge.ts'
-import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrackerColumns, TrackerReading, TrackerRefreshResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
+import { scopeOfParams, type Asker } from '../trackers/reading.ts'
+import type { TrackerDoor } from './trackerDoor.ts'
+export type { TrackerDoor, AgentTrackers } from './trackerDoor.ts'
+import type { MadeCheckout, PickedProject, RecordAddResult, RecordReadResult, ServiceProvider, StepsStatusResult, TrafficNote, TrafficVia } from 'kehikot-module-protocol'
 import type { TrafficDoor } from '../base/traffic.ts'
-
-/**
- * The shared tracker reading, as this file needs it. Injected for `keep`'s
- * reason — this file decides, `server/trackers/reading.ts` reads — and so a
- * test can answer with rows it wrote.
- */
-export interface TrackerDoor extends PictureDoor {
-  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker?: Asker): TrackerReading | { refused: string }
-  /** The project's own sources, which are all an agent's question may name; see `Trackers.own`. */
-  own(root: string): Promise<readonly Source[]>
-  /** The project's reading has been loaded from disk (`Trackers.ready`): an async question waits for it. Absent in a test's stand-in. */
-  ready?(root: string): Promise<void>
-  refresh(root: string, scope: Scope, by: ReadBy): Promise<TrackerRefreshResult>
-  /** The one item whose text an agent asked, read now if it is not held; see `Trackers.readOne`. Absent in a test's stand-in. */
-  readOne?(root: string, ref: string): Promise<ReadOne>
-  /** `live.get`'s four bags for one epic, from the reading, or null when it holds nothing for it. */
-  live(root: string, epic: string): Record<string, unknown> | null
-  /** `tracker.columns`: the boards of the project's sources and their columns. Absent in a test's stand-in. */
-  columns?(root: string): TrackerColumns
-  /** The project's sources as a person is told them. Absent in a test's stand-in. */
-  describe?(root: string): Promise<TrackerListing>
-  /** One edit of the project's tracker sources; see `Trackers.edit`. */
-  edit?(root: string, edit: Edit): Promise<Edited & { listing: TrackerListing }>
-  /** When the project was last read whole, and what was read since; see `Trackers.freshness`. Absent in a test's stand-in. */
-  freshness?(root: string): { fullAt: string | null; since: ReadSince[]; sinceCount: number }
-}
-
-/** The same for an agent's door, which cannot ask the reading without saying it is an agent (`Asker`). */
-export type AgentTrackers = Omit<TrackerDoor, 'get' | 'live'> & {
-  get(root: string, scope: Scope, detail: 'summary' | 'detail', asker: Asker & { by: 'agent' }): TrackerReading | { refused: string }
-}
 
 /**
  * What this host answers, and — much more of the file — what it does not.
@@ -567,6 +534,7 @@ const ANSWERS: { readonly [M in ServerMethod]: (asked: Asked) => Answer } = {
 
   /* Reachable only through `answer` called directly: the server sends this one
      through `answerCall`, because its answer waits on a tracker. */
+  'tracker.merges': () => notMineToSay(UNANSWERED),
   'tracker.refresh': () => notMineToSay('tracker.refresh is answered when the read lands; this host asked the wrong half of itself.'),
 
   /* Answered by `answerCall` (`pictureAnswers.ts`); reached here only through `answer` called directly. */
@@ -995,6 +963,7 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
   }
   if (method === 'checkouts.list' && knownModule(moduleId)) return answerCheckouts(moduleId, rawParams, deps)
   if ((method === 'spaces.tree' || method === 'spaces.links' || method === 'spaces.states') && knownModule(moduleId)) return answerSpaces(moduleId, method, rawParams, deps)
+  if (method === 'tracker.merges' && knownModule(moduleId)) return answerMerges(moduleId, rawParams, deps)
   if (method !== 'tracker.refresh' || !knownModule(moduleId)) {
     return answer(moduleId, method, rawParams, deps)
   }
@@ -1014,4 +983,22 @@ export async function answerCall(moduleId: string, method: string, rawParams: un
   }
   const result = await trackers.refresh(root, scopeOfParams(parsed.data as Parameters<typeof scopeOfParams>[0]), 'asked')
   return nothingToShow('tracker.refresh', result)
+}
+
+async function answerMerges(moduleId: string, rawParams: unknown, deps: AnswerDeps): Promise<Answer> {
+  const { root, trackers, grants } = deps
+  const method = 'tracker.merges'
+  if (!grants?.may(moduleId, 'trackers:read') || !grants.may(moduleId, 'trackers:refresh')) {
+    return notMineToSay('Merge history requires trackers:read and trackers:refresh.')
+  }
+  const asked = params.get(method)!.safeParse(rawParams)
+  if (!asked.success) return answer(moduleId, method, rawParams, deps)
+  const window = asked.data as TrackerMergesParams
+  if (Date.parse(window.until) > Date.now()) return notMineToSay('Merge history cannot end in the future.')
+  if (!root || !trackers?.merges) return notMineToSay('No project tracker history is available.')
+  try {
+    return nothingToShow(method, await trackers.merges(root, window))
+  } catch {
+    return notMineToSay('Could not read merge history. Check the project’s tracker settings and git remotes.')
+  }
 }
