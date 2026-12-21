@@ -8,6 +8,7 @@
  * in a container made 480, 440, 400, 380, 340, 300, 280, 220, 200 and 160 pixels wide, unfolded and
  * folded:
  *
+ *   - at 1400 × 900, Beta’s remove button stays inside as its header shrinks to 218px, then moves into More;
  *   - no two of the header's drawn children (name, version, branch mark, and the controls
  *     beside them) intersect;
  *   - nothing is cut off mid-glyph: a label wider than its box ends in an ellipsis
@@ -35,6 +36,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { driveBetaResize } from './header-fit-beta.mjs'
 import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -398,6 +400,7 @@ async function drive(kind, browserType) {
     await drawnIn(page, scheme)
     /* The module declares its footer once it has been greeted: measured after that, never before. */
     await page.waitForSelector(`[data-module="${MODULE}"] [role="toolbar"][data-footer-mode]`, { timeout: 30000 })
+    await driveBetaResize(page, kind, scheme, { measure: MEASURE, say, failures })
     await driveTooltips(page, kind, scheme)
     for (const folded of [false, true]) {
       const fold = page.locator(`[data-module="${MODULE}"] button[data-tour="fold"]`)
