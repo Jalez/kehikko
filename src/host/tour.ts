@@ -1,7 +1,7 @@
 import { nextChordSaid } from '../shared/agentSettings.ts'
 import { onMac } from './openSettings.ts'
 
-import { exampleHas, frameOf, isDone, type Facts, type TourFrame, type TourStep } from './tourSteps.ts'
+import { TOUR_ORDER, exampleHas, frameOf, isDone, type Facts, type TourFrame, type TourStep } from './tourSteps.ts'
 
 export {
   type Facts, projectPicked, NO_FACTS, type Side, type Align, type TourFrame, type StepKind, type TourStep,
@@ -52,9 +52,8 @@ export {
  * picks it up at the same step.
  */
 
-export const TOUR_STEPS: readonly TourStep[] = [
-  {
-    id: 'project',
+const steps: Record<(typeof TOUR_ORDER)[number], Omit<TourStep, 'id'>> = {
+  project: {
     kind: 'wait',
     done: (facts) => facts.project,
     frames: [
@@ -85,8 +84,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'space',
+  space: {
     kind: 'wait',
     done: (facts) => facts.epic,
     pass: 'Skip for now',
@@ -114,8 +112,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'sub-space',
+  'sub-space': {
     kind: 'wait',
     /* Optional: passed by Next. Counted done once there is a kehikko with
        something on it — a person past their first run is not walked here. */
@@ -145,8 +142,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'kehikko',
+  kehikko: {
     kind: 'wait',
     done: (facts) => facts.kehikko,
     frames: [
@@ -183,8 +179,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'project-bar',
+  'project-bar': {
     kind: 'show',
     frames: [
       {
@@ -197,8 +192,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'space-bar',
+  'space-bar': {
     kind: 'show',
     frames: [
       {
@@ -211,8 +205,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'sub-space-bar',
+  'sub-space-bar': {
     kind: 'show',
     frames: [
       {
@@ -225,8 +218,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'kehikko-bar',
+  'kehikko-bar': {
     kind: 'show',
     frames: [
       {
@@ -239,8 +231,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'kehikko-skills',
+  'kehikko-skills': {
     kind: 'show',
     frames: [
       {
@@ -252,8 +243,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'pinned',
+  pinned: {
     kind: 'show',
     frames: [
       {
@@ -266,8 +256,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'modules',
+  modules: {
     kind: 'show',
     frames: [
       {
@@ -280,8 +269,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'header',
+  header: {
     kind: 'show',
     example: 'header',
     frames: [
@@ -294,8 +282,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'fold',
+  fold: {
     kind: 'show',
     example: 'header',
     frames: [
@@ -308,8 +295,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'frame',
+  frame: {
     kind: 'show',
     example: 'header',
     frames: [
@@ -322,8 +308,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'menus',
+  menus: {
     kind: 'show',
     example: 'header',
     frames: [
@@ -336,8 +321,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'corners',
+  corners: {
     kind: 'show',
     example: 'corners',
     frames: [
@@ -352,8 +336,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'inbox',
+  inbox: {
     kind: 'show',
     frames: [
       {
@@ -365,8 +348,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'updates',
+  updates: {
     kind: 'show',
     frames: [
       {
@@ -378,8 +360,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'settings',
+  settings: {
     kind: 'show',
     frames: [
       {
@@ -391,8 +372,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-  {
-    id: 'help',
+  help: {
     kind: 'show',
     frames: [
       {
@@ -404,22 +384,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
       },
     ],
   },
-]
+}
+
+export const TOUR_STEPS: readonly TourStep[] = TOUR_ORDER.map((id) => ({ id, ...steps[id] }))
 
 /** Where the tour points once paused: Help, which is where it is picked up. */
 export const PAUSED: TourFrame = {
   selectors: ['[data-tour="help"]'],
   title: 'Tour paused!',
   body: 'If you’d like to continue where you left off, open the Help menu and click Continue tour.',
-  side: 'bottom',
-  align: 'end',
-}
-
-/** Where it points after "I'll explore myself": the same place, for the same reason. */
-export const EXPLORING: TourFrame = {
-  selectors: ['[data-tour="help"]'],
-  title: 'Explore away',
-  body: 'The tour is in the Help menu whenever you want it, and so is the introduction.',
   side: 'bottom',
   align: 'end',
 }

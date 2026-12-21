@@ -36,6 +36,23 @@ export interface TourFrame {
   align?: Align
 }
 
+/** Help shows progress before the tour is loaded. Keep its order here and the frames in the tour window. */
+export const TOUR_ORDER = [
+  'project', 'space', 'sub-space', 'kehikko', 'project-bar',
+  'space-bar', 'sub-space-bar', 'kehikko-bar', 'kehikko-skills', 'pinned',
+  'modules', 'header', 'fold', 'frame', 'menus',
+  'corners', 'inbox', 'updates', 'settings', 'help',
+] as const
+
+/** Where it points after "I'll explore myself": the same place, for the same reason. */
+export const EXPLORING: TourFrame = {
+  selectors: ['[data-tour="help"]'],
+  title: 'Explore away',
+  body: 'The tour is in the Help menu whenever you want it, and so is the introduction.',
+  side: 'bottom',
+  align: 'end',
+}
+
 export type StepKind = 'wait' | 'show'
 
 export interface TourStep {
