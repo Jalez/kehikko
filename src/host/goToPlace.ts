@@ -98,7 +98,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
  * own way of showing an address.
  */
 export function planGo(
-  item: { module: string; origin?: string; name?: string; place?: Place; refs?: readonly string[] },
+  item: { module: string; origin?: string; name?: string; action?: string; place?: Place; refs?: readonly string[] },
   here: Here,
   target: Target,
   reactsOf?: (module: string) => readonly string[] | undefined,
@@ -171,7 +171,7 @@ function placeInTree(place: Place & { epic: string }, said: readonly string[] | 
 
 /** A tracker notice: the kehikko that takes a picked ref, its epic when one names it, and the pick. */
 function planNotice(
-  item: { place?: Place; refs?: readonly string[] },
+  item: { action?: string; place?: Place; refs?: readonly string[] },
   at: Here,
   target: Target,
   steps: GoStep[],
@@ -188,12 +188,20 @@ function planNotice(
     steps.push({ kind: 'outside' })
     return { steps, note: null }
   }
+  // The secondary destination of a review is the space itself, even without a picker or conversation.
+  if (item.place?.space?.length) {
+    const space = spacePathNow(item.place.space, item.place, target.tree)
+    if (!space) return { steps: [], note: NO_EPIC }
+    const here = at.space ?? [at.epic, ...at.parts]
+    if (here.join('/') !== space.join('/')) steps.push({ kind: 'epic', epic: space[0]!, parts: space.slice(1, 2), space })
+    if (item.action === 'review') return { steps, note: null }
+  }
   const takes = (one: KehikkoAt) => one.modules.some((module) => reactsOf?.(module)?.includes(PICKS) === true)
   const pickers = ref !== undefined && reactsOf ? target.kehikot.filter(takes) : []
   const on = pickers.find((one) => one.key === at.kehikko) ?? pickers[0] ?? null
   if (on && on.key !== at.kehikko) steps.push({ kind: 'kehikko', key: on.key })
   const epic = item.place?.epic
-  if (epic !== undefined) {
+  if (epic !== undefined && !item.place?.space?.length) {
     if (target.epics !== null && !target.epics.includes(epic)) notes.push(`This project has no space ${epic} any more.`)
     else if (epic !== at.epic) steps.push({ kind: 'epic', epic, parts: [] })
   }

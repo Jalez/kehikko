@@ -389,21 +389,7 @@ function withBranches(rows: TrackerRow[], branches: readonly StoredBranches[]): 
   })
 }
 
-/** Which epic names each ref spelling, the first by slug: where a tracker notice belongs. */
-export function epicsByRef(root: string): Map<string, string> {
-  /* Once per version of the tree (`spaceStore.derive`, #611): every read that lands asks it. A copy: the kept one is shared. */
-  return new Map(
-    spaceStore.derive(root, 'the epic of each ref', () => {
-      const out = new Map<string, string>()
-      const dir = epicsIn(root)
-      if (!dir) return out
-      for (const one of listEpics(dir)) {
-        for (const ref of epicOwnRefs(root, one.slug)) if (!out.has(ref)) out.set(ref, one.slug)
-      }
-      return out
-    }),
-  )
-}
+export { epicsByRef } from './noticeOwners.ts'
 
 /**
  * Every epic holding each ref spelling, and which of its parts: none when the

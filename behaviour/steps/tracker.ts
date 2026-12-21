@@ -1,3 +1,4 @@
+import { Review } from './trackerReview.ts'
 import * as history from './mergeHistory.ts'
 /** `features/tracker.feature`: my issues stay current without using up my GitHub limit. */
 import { expect } from 'bun:test'
@@ -6,6 +7,11 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { ISSUE, MIN, START, type Tracked } from '../harness/tracked.ts'
 
 export const trackerSteps = defineSteps<Tracked>((define) => {
+  const reviews = new WeakMap<Tracked, Review>()
+  define('a review request on a change outside my spaces', (w) => { reviews.set(w, new Review(w)) })
+  define('I adopt it three levels deep without a conversation', (w) => reviews.get(w)!.adopt())
+  define('after a refresh I can open the review or go to that exact space', (w) => reviews.get(w)!.refresh())
+  define('after I review only ordinary activity remains', (w) => reviews.get(w)!.finish())
   define('a merge report in a fresh clone reads its origin', history.origin)
   define('a report with GitHub, GitLab and an owner pattern', history.configure)
   define('neither read nor refresh permission alone can spend my limit', history.grants)

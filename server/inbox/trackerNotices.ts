@@ -21,6 +21,7 @@ import {
   type Seen,
 } from '../../src/shared/trackerNotices.ts'
 import { isBotComment, newsLine, newsOf, newsReport, quietAdded, quietLine, type EpicPlace, type NewsItem, type NewsTell } from '../../src/shared/trackerNews.ts'
+import type { NoticeOwner } from '../trackers/noticeOwners.ts'
 import type { Inbox } from './inbox.ts'
 
 /**
@@ -98,12 +99,20 @@ export interface Landing {
   /** Who the person is per `tracker|host`, where known. */
   me: ReadonlyMap<string, string>
   /** The epic naming each ref spelling (`epicsByRef` in `trackers/reading.ts`). */
-  epics: ReadonlyMap<string, string>
+  epics: ReadonlyMap<string, NoticeOwner>
   /**
    * Every epic, and part of one, holding each ref spelling (`epicPlacesByRef`): where tracker news to
    * agents goes (`src/shared/trackerNews.ts`). Absent: no news is found.
    */
   places?: ReadonlyMap<string, readonly EpicPlace[]>
+}
+
+/** Ordinary activity can age out. A live review request must survive the history limit. */
+function recent(events: Seen['events']): Seen['events'] {
+  if (events.length <= EVENTS_MAX) return events
+  const review = events.find((one) => one.kind === 'review-requested')
+  const tail = events.slice(-EVENTS_MAX)
+  return review && !tail.includes(review) ? [review, ...tail.slice(1)] : tail
 }
 
 export class TrackerNotices {
@@ -182,7 +191,8 @@ export class TrackerNotices {
         const was = held.get(id)
         const me = landing.me.get(`${row.tracker}|${row.host}`) ?? null
         const facts = factsOf(row, was?.facts)
-        const epic = landing.epics.get(row.ref)
+        const space = landing.epics.get(row.ref)?.(was?.space)
+        const epic = space?.[0]
         const relevant = settings.on && (hasRole(was, row) || (settings.scope === 'epics' && epic !== undefined))
         const fresh = relevant ? happenings(was, row, me, now, lastAt).filter((one) => settings.events[one.kind]) : []
         /* Tracker news to agents: only an item an epic holds, whatever the Inbox's setting. */
@@ -202,10 +212,10 @@ export class TrackerNotices {
         let events = was && !away.has(id) ? was.events : []
         let since = was && !away.has(id) ? was.since : null
         if (fresh.length) {
-          events = [...events, ...fresh].slice(-EVENTS_MAX)
+          events = [...events, ...fresh]
           since = Math.max(now, (since ?? 0) + 1)
         }
-        events = stillTrue(events, facts)
+        events = recent(stillTrue(events, facts))
         const author = authorOf(row, me)
         const next: Seen = {
           id,
@@ -213,7 +223,7 @@ export class TrackerNotices {
           title: row.title,
           link: linkOf(row),
           ...(author ? { author } : {}),
-          ...(epic ? { epic } : {}),
+          ...(epic ? { epic, space } : {}),
           facts,
           events,
           since: events.length ? since : null,
@@ -325,17 +335,15 @@ export class TrackerNotices {
   }
 
   /** One project's list again, from what is held: after an epic named one of its refs, or stopped. */
-  restateOne(project: number, epics?: ReadonlyMap<string, string>): { rev: number } {
+  restateOne(project: number, epics?: Landing['epics'], adopted?: { id: string; space: string[] }): { rev: number } {
     const held = [...this.#seen(project).values()]
     if (epics) {
       for (const one of held) {
-        const epic = epics.get(one.ref)
-        if (epic === one.epic) continue
-        const next: Seen = { ...one, ...(epic ? { epic } : {}) }
-        if (!epic) delete next.epic
-        this.#put(project, next)
-        Object.assign(one, next)
-        if (!epic) delete one.epic
+        const space = epics.get(one.ref)?.(adopted?.id === one.id ? adopted.space : one.space)
+        if (space?.[0] === one.epic && space?.join('/') === one.space?.join('/')) continue
+        one.space = space
+        one.epic = space?.[0]
+        this.#put(project, one)
       }
     }
     return this.#report(project, held, this.settings())
@@ -346,7 +354,9 @@ export class TrackerNotices {
     const row = this.db.query<{ data: string }, [number, string]>('select data from tracker_seen where project = ? and id = ?').get(project, id)
     if (!row) return null
     try {
-      return (JSON.parse(row.data) as Seen).link ?? null
+      const seen = JSON.parse(row.data) as Seen
+      if (!seen.link) return null
+      return noticeItem(seen, this.settings())?.action === 'review' ? { ...seen.link, reviewRequested: true } : seen.link
     } catch {
       return null
     }

@@ -204,9 +204,9 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     providers: (service, root) => servicesHere(service, root, null),
     originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
     kehikkoAt,
-    changed: (project) => {
+    changed: (project, adopted) => {
       const root = projectById(db, project)?.path
-      const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined)
+      const out = trackerNotices.restateOne(project, root ? epicsByRef(root) : undefined, adopted)
       wakes.inboxChanged(project, out.rev)
       wakes.readsChanged(project, 'afters')
     },

@@ -356,7 +356,7 @@ export class Adoption {
     const partNames = names ? [] : parts.map((part) => target.parts.find((one) => one.id === part)?.name ?? part)
     const said = adoptedSaid(names ? names.join(' › ') : target.title, partNames, brought.filter((one) => one.title !== ''))
     this.#keep(project, id, { kind: 'adopt', ref: seen.ref, epic, parts: [...parts], brought, said, undone: false })
-    this.deps.changed(project)
+    this.deps.changed(project, into ? { id, space: into } : undefined)
     return {
       outcome: 'adopted',
       said,

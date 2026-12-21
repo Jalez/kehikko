@@ -41,4 +41,11 @@ Feature: My issues stay current without using up my GitHub limit
   @UC-TRACK-1
   Scenario: My git remote supplies merge history without a settings file
     Then a merge report in a fresh clone reads its origin
+
+  @UC-TRACK-1
+  Scenario: Adopting a review without a conversation leaves the review open
+    Given a review request on a change outside my spaces
+    When I adopt it three levels deep without a conversation
+    Then after a refresh I can open the review or go to that exact space
+    And after I review only ordinary activity remains
 ```
