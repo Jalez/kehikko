@@ -1,6 +1,6 @@
 import { githubPipeline as pipelineOf, checksUrl, currentChecks } from './pipelines.ts'
 export { pipelineOf, checksUrl }
-import { githubEvidence, reviewHistory } from './reviewEvidence.ts'
+import { githubEvidence, reviewRoster, reviewHistory } from './reviewEvidence.ts'
 import {
   LIMITS,
   type LastActivityKind,
@@ -162,7 +162,7 @@ export function reviewersOf(requests: unknown, reviews: unknown, timeline?: unkn
   for (const person of asked) put(person, 'requested', reviewedAt.get(login(person).toLowerCase()))
   const active = actedAt(timeline)
   const open = openThreadsOf(threads)
-  return [...out.values(), ...reviewed].slice(0, LIMITS.REVIEWERS).map((r) => {
+  return [...out.values(), ...reviewed].map((r) => {
     const key = r.login.toLowerCase()
     const times = [r.reviewedAt, active.get(key)].filter((t): t is string => Boolean(t)).sort()
     const activeAt = times.at(-1)
@@ -456,7 +456,7 @@ export function pullRow(source: Source, raw: unknown, now: string): TrackerRow |
     pipelineUrl: checksUrl(url, pipeline),
     review: reviewOf(r.reviewDecision),
     /* Absent when the answer did not carry them, which is not the same as nobody. */
-    reviewers: read('reviewRequests') || read('latestReviews') ? reviewHistory(reviewersOf(r.reviewRequests, r.latestReviews, r.timelineItems, r.reviewThreads), r.timelineItems, r.reviewThreads ?? null) : undefined,
+    ...reviewRoster(r, reviewHistory(reviewersOf(r.reviewRequests, r.latestReviews, r.timelineItems, r.reviewThreads), r.timelineItems, r.reviewThreads ?? null), 'github'),
     discussions: read('reviewThreads') ? discussionsOf(r.reviewThreads) : undefined,
     lastPushAt: instant(head.committedDate) ?? undefined,
     baseBranch: branchOf(r.baseRefName),
@@ -609,8 +609,8 @@ const ISSUE_GRAPH = (boards: boolean, branches = true) => `number state stateRea
     closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number merged state isDraft } }
     ${ISSUE_ACTIVITY}${branches ? `\n    ${LINKED_BRANCHES}` : ''}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 /** A pull request's people: see "People" above. Users, bots and mannequins; never a team (`read:org`). */
-const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
-    latestReviews(first: 32) { nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
+const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
+    latestReviews(first: 32) { pageInfo { hasNextPage } nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
     reviewThreads(first: 100) { totalCount nodes { isResolved${openers ? ` comments(first: 10) { totalCount nodes { createdAt author ${ACTOR} } }` : ''} } }`
 /* `body` for the issues a pull request says it is part of (protocol 2.26.0): a field of the node, at no cost in GitHub's points. */
 /* Who opened each thread is most of what GitHub charges for a page of changes (a point a change): asked of every change but a listing's closed ones. */

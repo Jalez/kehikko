@@ -24,6 +24,7 @@ export const trackerSteps = defineSteps<Tracked>((define) => {
   define('a reviewer and replies in both trackers', (w) => { rows.set(w, evidence.replies()) })
   define('the latest reply by another person and my own activity are separate', (w) => evidence.activity(rows.get(w)!))
   define('a short page cannot prove I never reviewed', evidence.incomplete)
+  define('only complete reviewer lists within the limit can establish who still needs to review', evidence.rosters)
   const reviews = new WeakMap<Tracked, Review>()
   define('a review request on a change outside my spaces', (w) => { reviews.set(w, new Review(w)) })
   define('I adopt it three levels deep without a conversation', (w) => reviews.get(w)!.adopt())

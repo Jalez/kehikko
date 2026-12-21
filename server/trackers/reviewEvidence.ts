@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { TrackerReviewer } from 'kehikot-module-protocol'
+import { LIMITS, type TrackerReviewer } from 'kehikot-module-protocol'
 import { instant, login, nodes, obj, str } from './common.ts'
 
 type Raw = Record<string, unknown>
@@ -84,4 +84,35 @@ export function targetQuery(merges: readonly number[], targets: Targets) {
     return name ? ['base' + n + ': commit(ref: ' + JSON.stringify('refs/heads/' + name) + ') { sha }'] : []
   })
   return fields.length ? 'repository { ' + fields.join(' ') + ' }' : ''
+}
+
+/** These are forward-only first pages. A short page alone does not prove it was the last. */
+function roster(value: unknown, valid: (node: Raw) => boolean) {
+  const { nodes, pageInfo, totalCount } = obj(value)
+  return Array.isArray(nodes) && obj(pageInfo).hasNextPage === false &&
+    (totalCount === undefined || totalCount === nodes.length) && nodes.every(one => valid(obj(one)))
+}
+
+function identified(person: unknown, field: 'login' | 'username') {
+  const name = str(obj(person)[field])
+  return !!name && !/\s/.test(name) && login(person) === name
+}
+
+/** Only a complete union can stand for everyone. Keep a known veto even without a usable list. */
+export function reviewRoster(r: Raw, people: TrackerReviewer[], provider: 'github' | 'gitlab') {
+  const github = provider === 'github'
+  const full = github
+    ? roster(r.reviewRequests, one => identified(one.requestedReviewer, 'login')) &&
+      roster(r.latestReviews, one => identified(one.author, 'login') && (one.state === 'PENDING' ||
+        (['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(str(one.state)) && !!instant(one.submittedAt))))
+    : roster(r.reviewers, one => {
+        const interaction = obj(one.mergeRequestInteraction)
+        return identified(one, 'username') && typeof interaction.approved === 'boolean' &&
+          ['UNREVIEWED', 'APPROVED', 'REQUESTED_CHANGES', 'REVIEWED'].includes(str(interaction.reviewState))
+      }) && roster(r.approvedBy, one => identified(one, 'username'))
+  if (full && people.length <= LIMITS.REVIEWERS) return { reviewers: people }
+  const changes = github
+    ? nodes(r.latestReviews).some(one => obj(one).state === 'CHANGES_REQUESTED')
+    : nodes(r.reviewers).some(one => obj(obj(one).mergeRequestInteraction).reviewState === 'REQUESTED_CHANGES')
+  return changes ? { review: 'changes-requested' as const } : {}
 }

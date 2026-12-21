@@ -64,4 +64,5 @@ Feature: My issues stay current without using up my GitHub limit
     Given a reviewer and replies in both trackers
     Then the latest reply by another person and my own activity are separate
     And a short page cannot prove I never reviewed
+    And only complete reviewer lists within the limit can establish who still needs to review
 ```

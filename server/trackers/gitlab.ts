@@ -1,6 +1,6 @@
 import { gitlabPipeline as pipelineOf, pipelineUrlOf, pipelineAtOf } from './pipelines.ts'
 export { pipelineOf, pipelineUrlOf, pipelineAtOf }
-import { gitlabEvidence, reviewHistory, targetQuery, type Targets } from './reviewEvidence.ts'
+import { gitlabEvidence, reviewRoster, reviewHistory, targetQuery, type Targets } from './reviewEvidence.ts'
 import {
   LIMITS,
   WORK_ITEM_TYPES,
@@ -154,7 +154,7 @@ export function reviewersOf(reviewers: unknown, approvedBy: unknown, notes?: unk
     if (!active.has(key) || active.get(key)! < at) active.set(key, at)
     if (kind === 'review' && (!reviewed.has(key) || reviewed.get(key)! < at)) reviewed.set(key, at)
   }
-  return [...out.values()].slice(0, LIMITS.REVIEWERS).map((r) => {
+  return [...out.values()].map((r) => {
     const key = r.login.toLowerCase()
     const reviewedAt = reviewed.get(key)
     const activeAt = active.get(key)
@@ -373,16 +373,14 @@ export function mergeRow(source: Source, raw: unknown, now: string, target?: unk
     pipeline,
     pipelineUrl: pipelineUrlOf(head, url, pipeline),
     pipelineAt: pipelineAtOf(head, pipeline),
+    review: state === 'open' && approved !== undefined ? (approved ? 'approved' : 'required') : undefined,
     /* GraphQL only (see "People" above): the REST list's `reviewers` say nobody's state. */
-    reviewers: connection(r.reviewers) || connection(r.approvedBy) ? answeredReviews(reviewHistory(reviewersOf(r.reviewers, r.approvedBy, r.notes), r.notes), r.notes, lastPushOf(r.commits, r.notes)) : undefined,
+    ...reviewRoster(r, answeredReviews(reviewHistory(reviewersOf(r.reviewers, r.approvedBy, r.notes), r.notes), r.notes, lastPushOf(r.commits, r.notes)), 'gitlab'),
     discussions: discussionsOf(r.resolvableDiscussionsCount, r.resolvedDiscussionsCount),
     lastPushAt: lastPushOf(r.commits, r.notes),
     baseBranch: branchOf(r.targetBranch ?? r.target_branch),
     headBranch: ownBranch ? branchOf(r.sourceBranch ?? r.source_branch) : undefined,
     lastActivity: activityOf(r.notes, r.author, r.created_at ?? r.createdAt),
-    /* Only while open, as prior art does: an approval on a merged request is
-       history, not a state of review. */
-    review: state === 'open' && approved !== undefined ? (approved ? 'approved' : 'required') : undefined,
     readAt: now,
   }, peopleRead(r), source.host))
 }
@@ -437,8 +435,8 @@ const GRAPH_PEOPLE = (people: boolean) => {
 const NOTES_GRAPH = `notes(last: ${NOTES}) { pageInfo { hasPreviousPage } nodes { system body createdAt author { username avatarUrl } position { filePath newLine oldLine } } }`
 
 /** A merge request's reviewers, approvers, discussions, newest commit and notes: see "People" above. */
-const MERGE_PEOPLE = `reviewers(first: 32) { nodes { username name avatarUrl mergeRequestInteraction { approved reviewState } } }
-      approvedBy(first: 32) { nodes { username name avatarUrl } }
+const MERGE_PEOPLE = `reviewers(first: 32) { pageInfo { hasNextPage } nodes { username name avatarUrl mergeRequestInteraction { approved reviewState } } }
+      approvedBy(first: 32) { pageInfo { hasNextPage } nodes { username name avatarUrl } }
       resolvableDiscussionsCount resolvedDiscussionsCount
       commits(first: 1) { nodes { committedDate } }
       ${NOTES_GRAPH}`

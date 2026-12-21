@@ -14,27 +14,30 @@ const base = 'b'.repeat(40)
 const moved = 'c'.repeat(40)
 const person = { login: 'sam', name: 'Sam Smith', username: 'sam' }
 const other = { login: 'other', username: 'other' }
+const page = (nodes: unknown[], hasNextPage = false) => ({ nodes, pageInfo: { hasNextPage } })
+const interaction = { approved: false, reviewState: 'UNREVIEWED' }
 const raw = {
   title: 'Review', state: 'opened', iid: '1', webUrl: 'https://gitlab.com/org/app/-/merge_requests/1',
   diffHeadSha: source, targetBranch: 'main', detailedMergeStatus: 'MERGEABLE',
   headPipeline: { sha: source, status: 'SUCCESS', id: 'run1' },
   resolvableDiscussionsCount: 3, resolvedDiscussionsCount: 2,
-  reviewers: { nodes: [person] },
+  reviewers: page([{ ...person, mergeRequestInteraction: interaction }]), approvedBy: page([]),
   notes: { pageInfo: { hasPreviousPage: false }, nodes: [
     { system: false, createdAt: earlier, author: person }, { system: false, createdAt: now, author: other },
   ] },
 }
 
 function pull(conclusion = 'SUCCESS', totalCount = 1, oid = source,
-  checks: unknown[] = [{ id: 'check1', status: 'COMPLETED', conclusion }], state: string | null = 'SUCCESS') {
+  checks: unknown[] = [{ id: 'check1', status: 'COMPLETED', conclusion }], state: string | null = 'SUCCESS', fields: object = {}) {
   const contexts = { totalCount, nodes: checks }
   return pullRow(gh, {
     title: 'Review', state: 'OPEN', number: 1, url: 'https://github.com/org/app/pull/1',
     headRefOid: source, baseRefOid: base, mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE',
-    commits: { nodes: [{ commit: { oid, statusCheckRollup: { state, contexts } } }] },
-    reviewRequests: { nodes: [{ requestedReviewer: person }] },
+    commits: { nodes: [{ commit: { oid, committedDate: now, statusCheckRollup: { state, contexts } } }] },
+    reviewRequests: page([{ requestedReviewer: person }]), latestReviews: page([]),
     timelineItems: { totalCount: 1, nodes: [{ __typename: 'IssueComment', createdAt: earlier, author: person }] },
     reviewThreads: { totalCount: 1, nodes: [{ isResolved: false, comments: { totalCount: 1, nodes: [{ createdAt: now, author: other }] } }] },
+    ...fields,
   }, now)!
 }
 
@@ -144,4 +147,45 @@ export function awaiting() {
   expect(read('UNCHECKED').conflicts).toBeUndefined()
   expect(read().conflicts).toBeUndefined()
   expect(mergeRow(gl, { ...waiting, mergeStatusEnum: 'CAN_BE_MERGED', shouldBeRebased: true }, now)?.needsRebase).toBe(true)
+}
+
+export function rosters() {
+  const lab = (fields: object) => mergeRow(gl, { ...raw, approved: false, draft: false,
+    commits: { nodes: [{ committedDate: now }] }, resolvedDiscussionsCount: 3, notes: { nodes: [], pageInfo: { hasPreviousPage: false } }, ...fields }, now, base)!
+  const hub = (fields: object) => pull('SUCCESS', 1, source, undefined, 'SUCCESS', {
+    isDraft: false, reviewThreads: { totalCount: 0, nodes: [] }, timelineItems: { totalCount: 0, nodes: [] }, ...fields,
+  })
+  for (const row of [lab({}), hub({})]) {
+    expect(row).toMatchObject({ pipeline: 'success', conflicts: false, needsRebase: false, discussions: { unresolved: 0 } })
+    expect(row.reviewers).toMatchObject([{ login: 'sam', state: 'requested', historyComplete: true }])
+  }
+  expect(lab({ reviewers: page([]) }).reviewers).toEqual([])
+  expect(hub({ reviewRequests: page([]) }).reviewers).toEqual([])
+  const users = Array.from({ length: 32 }, (_, i) => ({ username: 'user' + i, mergeRequestInteraction: interaction }))
+  const requests = users.map(user => ({ requestedReviewer: { login: user.username } }))
+  const veto = { state: 'CHANGES_REQUESTED', author: { login: 'last' }, submittedAt: earlier }
+  const last = { username: 'last', mergeRequestInteraction: { approved: false, reviewState: 'REQUESTED_CHANGES' } }
+  for (const bad of [null, { nodes: [] }, page([null]), page([], true)]) {
+    expect(lab({ reviewers: bad }).reviewers).toBeUndefined()
+    expect(lab({ approvedBy: bad }).reviewers).toBeUndefined()
+    expect(hub({ reviewRequests: bad }).reviewers).toBeUndefined()
+    expect(hub({ latestReviews: bad }).reviewers).toBeUndefined()
+  }
+  for (const row of [
+    lab({ reviewers: page(users, true) }), hub({ reviewRequests: page(requests, true) }),
+    lab({ reviewers: page(users), approvedBy: page([{ username: 'extra' }]) }),
+    lab({ reviewers: page([person]) }), lab({ reviewers: page([{ ...person, mergeRequestInteraction: { approved: false } }]) }),
+    hub({ latestReviews: page([{ ...veto, state: null }]) }), hub({ reviewRequests: page([{ requestedReviewer: {} }]) }),
+  ]) expect(row.reviewers).toBeUndefined()
+  for (const row of [
+    lab({ reviewers: page([...users, last]) }), lab({ reviewers: page([last]), approvedBy: null }),
+    hub({ reviewRequests: page(requests), latestReviews: page([veto]) }),
+  ]) {
+    expect(row.reviewers).toBeUndefined()
+    expect(row.review).toBe('changes-requested')
+  }
+  expect(lab({ reviewers: page(users), approvedBy: page([{ username: 'user0' }]) }).reviewers).toHaveLength(32)
+  for (const query of [refsQuery(gh, [1]), gitlabQuery(gl, [], [1])]) {
+    expect(query.match(/first: 32\) \{ pageInfo \{ hasNextPage \}/g)).toHaveLength(2)
+  }
 }
