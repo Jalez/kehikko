@@ -10,6 +10,10 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-PROJ-2** I switch project, and a project that is missing is said.
 - **UC-PROJ-3** I move or rename a project's folder, and a module that asks about the old folder is told where it went.
 
+## Checklist maintenance
+
+- **UC-OBJECTIVE-1** I keep my open changes in a space ready for review and decide what to do when repairs stall.
+
 ## Spaces
 
 - **UC-SPACE-1** I make, rename, move, delete and restore a space, at any depth.
@@ -48,7 +52,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 
 ## Work
 
-- **UC-TRACK-1** I choose tracker sources, read issues and pull requests, and adopt them.
+- **UC-TRACK-1** I choose tracker sources, read issues and pull requests, check revisions, CI including skipped jobs, conflicts while awaiting approval and reviewer replies, and adopt them.
 - **UC-WT-1** A space has a worktree of its own.
 - **UC-DEV-1** I run a module from my own folder.
 - **UC-WEB-1** An agent shows me a web page on the kehikko.

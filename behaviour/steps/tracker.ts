@@ -1,3 +1,4 @@
+import * as evidence from './trackerEvidence.ts'
 import { Review } from './trackerReview.ts'
 import * as history from './mergeHistory.ts'
 /** `features/tracker.feature`: my issues stay current without using up my GitHub limit. */
@@ -7,6 +8,22 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { ISSUE, MIN, START, type Tracked } from '../harness/tracked.ts'
 
 export const trackerSteps = defineSteps<Tracked>((define) => {
+  const changes = new WeakMap<Tracked, evidence.Evidence>()
+  const rows = new WeakMap<Tracked, ReturnType<typeof evidence.replies>>()
+  define('a reviewed change with passing checks', (w) => {
+    const change = new evidence.Evidence()
+    changes.set(w, change)
+    change.passing()
+  })
+  define('its target moves and the same source conflicts', (w) => changes.get(w)!.move())
+  define('the new target and conflict are visible alongside the run', (w) => changes.get(w)!.conflict())
+  define('while approval is pending the branch comparison can still rule out conflicts', evidence.awaiting)
+  define('canceled, incomplete and older runs cannot prove success', evidence.runs)
+  define('a complete green rollup can include skipped and neutral jobs alongside a pass', evidence.rollup)
+  define('a partial reading forgets the earlier verdict', (w) => changes.get(w)!.partial())
+  define('a reviewer and replies in both trackers', (w) => { rows.set(w, evidence.replies()) })
+  define('the latest reply by another person and my own activity are separate', (w) => evidence.activity(rows.get(w)!))
+  define('a short page cannot prove I never reviewed', evidence.incomplete)
   const reviews = new WeakMap<Tracked, Review>()
   define('a review request on a change outside my spaces', (w) => { reviews.set(w, new Review(w)) })
   define('I adopt it three levels deep without a conversation', (w) => reviews.get(w)!.adopt())

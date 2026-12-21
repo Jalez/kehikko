@@ -26,6 +26,7 @@ export const DECISIONS_MODULE = 'kehikko.decisions'
 export interface DecisionSources {
   db: Database
   answers?: DecisionAnswers
+  objectives?(project:number,targets:Map<string,Decision>):void
   tree(root: string): readonly SpaceNode[]
   stepsOf(root: string, space: readonly string[]): readonly StatusStep[] | null
   refStates(root: string, refs: readonly string[]): ReadonlyMap<string, 'open' | 'merged' | 'closed'>
@@ -87,6 +88,9 @@ export function decisionItems(sources: DecisionSources, project: number, root: s
       }
     }
   }
+  const extra = new Map<string,Decision>()
+  sources.objectives?.(project,extra)
+  for (const [id,d] of extra) { targets.set(id,d); out.set(id,d.item) }
   sources.answers?.overlay(project, out)
   return [...out.values()].slice(0, LIMITS.ACTIVITY_ITEMS)
 }

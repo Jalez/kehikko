@@ -48,4 +48,20 @@ Feature: My issues stay current without using up my GitHub limit
     When I adopt it three levels deep without a conversation
     Then after a refresh I can open the review or go to that exact space
     And after I review only ordinary activity remains
+
+  @UC-TRACK-1
+  Scenario: A green check cannot clear a conflict on a moving target
+    Given a reviewed change with passing checks
+    When its target moves and the same source conflicts
+    Then the new target and conflict are visible alongside the run
+    And while approval is pending the branch comparison can still rule out conflicts
+    And canceled, incomplete and older runs cannot prove success
+    And a complete green rollup can include skipped and neutral jobs alongside a pass
+    And a partial reading forgets the earlier verdict
+
+  @UC-TRACK-1
+  Scenario: The reading distinguishes a reply from my own review
+    Given a reviewer and replies in both trackers
+    Then the latest reply by another person and my own activity are separate
+    And a short page cannot prove I never reviewed
 ```

@@ -83,6 +83,7 @@ export const ROUTE_REASONS: Readonly<Record<string, string>> = {
   '/host/arranging': 'the page says the person is arranging a kehikko',
   '/host/pressed': 'the page reports a press',
   /* Minted on the page's own press, vouched for any program that asks (`page/pressPasses.ts`, protocol 2.170.0). */
+  '/host/objective': 'the person’s checklist maintenance in this space',
   '/host/press-pass': 'a pass for the person’s own press',
   '/host/open': 'the page says what it has open',
   '/host/start': 'start a module',

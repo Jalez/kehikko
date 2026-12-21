@@ -1,8 +1,10 @@
+import { gitlabPipeline as pipelineOf, pipelineUrlOf, pipelineAtOf } from './pipelines.ts'
+export { pipelineOf, pipelineUrlOf, pipelineAtOf }
+import { gitlabEvidence, reviewHistory, targetQuery, type Targets } from './reviewEvidence.ts'
 import {
   LIMITS,
   WORK_ITEM_TYPES,
   type LastActivityKind,
-  type PipelineState,
   type TrackerActivity,
   type TrackerColumn,
   type TrackerDetailFacts,
@@ -78,18 +80,6 @@ import type { Source } from './sources.ts'
  */
 export const declaredIssues = closingIssues
 export { contributedIssues }
-
-/** GitLab's pipeline status, in either case, as one of the protocol's words. */
-export function pipelineOf(status: unknown): PipelineState | undefined {
-  const word = str(status).toLowerCase()
-  if (!word) return undefined
-  if (word === 'success' || word === 'failed' || word === 'running' || word === 'canceled' || word === 'skipped' || word === 'manual') {
-    return word
-  }
-  if (word === 'cancelled') return 'canceled'
-  /* created, waiting_for_resource, preparing, pending, scheduled: not started. */
-  return 'pending'
-}
 
 const numberOf = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : Number(str(v))
@@ -177,32 +167,6 @@ export function discussionsOf(resolvable: unknown, resolved: unknown): TrackerDi
   if (typeof resolvable !== 'number' || typeof resolved !== 'number') return undefined
   if (!Number.isInteger(resolvable) || !Number.isInteger(resolved) || resolved < 0 || resolvable < resolved) return undefined
   return { resolved, unresolved: resolvable - resolved }
-}
-
-/**
- * Where a person sees a merge request's head pipeline (protocol 2.34.0 `pipelineUrl`): REST's own
- * `web_url` when the answer carried one, else the merge request's Pipelines tab, newest first —
- * spelled from its URL, so GraphQL is asked for no field more. Only `https:`.
- */
-export function pipelineUrlOf(head: unknown, mergeUrl: string, pipeline: PipelineState | undefined): string | undefined {
-  if (!pipeline) return undefined
-  const own = str(obj(head).web_url) || str(obj(head).webUrl)
-  if (/^https:\/\//.test(own) && own.length <= LIMITS.URL) return own
-  if (!/^https:\/\/[^/]+\/.+\/-\/merge_requests\/\d+$/.test(mergeUrl)) return undefined
-  const tab = `${mergeUrl}/pipelines`
-  return tab.length <= LIMITS.URL ? tab : undefined
-}
-
-/**
- * When the head pipeline's state last moved (protocol 2.34.0 `pipelineAt`): when it finished, else
- * when it started, else when it was made — whichever the answer carried. GraphQL is asked for
- * `finishedAt` (a scalar: GitLab costs it once per query, not per merge request) and, with the
- * people, `createdAt`; REST carries all three.
- */
-export function pipelineAtOf(head: unknown, pipeline: PipelineState | undefined): string | undefined {
-  if (!pipeline) return undefined
-  const h = obj(head)
-  return instant(h.finishedAt ?? h.finished_at) ?? instant(h.startedAt ?? h.started_at) ?? instant(h.createdAt ?? h.created_at) ?? undefined
 }
 
 /* The last push and a review answered by the reviewer's own note: `gitlabReview.ts` (#785; never a pipeline's time). */
@@ -353,7 +317,7 @@ export function issueRow(source: Source, raw: unknown, now: string): TrackerRow 
 const connection = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** One merge request, from REST or GraphQL. */
-export function mergeRow(source: Source, raw: unknown, now: string): TrackerRow | null {
+export function mergeRow(source: Source, raw: unknown, now: string, target?: unknown): TrackerRow | null {
   const r = obj(raw)
   const number = numberOf(r.iid)
   if (!number) return null
@@ -372,7 +336,11 @@ export function mergeRow(source: Source, raw: unknown, now: string): TrackerRow 
     .map((one) => ({ ref: one, relation: 'closes' as const }))
   const contributes = contributesOf(source, contributedIssues(description), links.map((l) => l.ref))
   const head = r.headPipeline ?? r.head_pipeline
-  const pipeline = pipelineOf(obj(head).status)
+  const evidence = gitlabEvidence(r, obj(head), target)
+  const status = pipelineOf(obj(head).status)
+  const current = evidence.headSha && evidence.pipelineSha === evidence.headSha
+  const stale = evidence.headSha && evidence.pipelineSha && !current
+  const pipeline = stale || (status === 'success' && !current) ? undefined : status
   const url = clip(str(r.web_url) || str(r.webUrl), LIMITS.URL)
   const approved = typeof r.approved === 'boolean' ? r.approved : undefined
   const draft = typeof r.draft === 'boolean' ? r.draft : typeof r.work_in_progress === 'boolean' ? r.work_in_progress : undefined
@@ -401,11 +369,12 @@ export function mergeRow(source: Source, raw: unknown, now: string): TrackerRow 
     mergedAt: state === 'merged' ? (instant(r.merged_at ?? r.mergedAt) ?? undefined) : null,
     links,
     contributes,
+    ...evidence,
     pipeline,
     pipelineUrl: pipelineUrlOf(head, url, pipeline),
     pipelineAt: pipelineAtOf(head, pipeline),
     /* GraphQL only (see "People" above): the REST list's `reviewers` say nobody's state. */
-    reviewers: connection(r.reviewers) || connection(r.approvedBy) ? answeredReviews(reviewersOf(r.reviewers, r.approvedBy, r.notes), r.notes, lastPushOf(r.commits, r.notes)) : undefined,
+    reviewers: connection(r.reviewers) || connection(r.approvedBy) ? answeredReviews(reviewHistory(reviewersOf(r.reviewers, r.approvedBy, r.notes), r.notes), r.notes, lastPushOf(r.commits, r.notes)) : undefined,
     discussions: discussionsOf(r.resolvableDiscussionsCount, r.resolvedDiscussionsCount),
     lastPushAt: lastPushOf(r.commits, r.notes),
     baseBranch: branchOf(r.targetBranch ?? r.target_branch),
@@ -465,7 +434,7 @@ const GRAPH_PEOPLE = (people: boolean) => {
 }
 
 /** The newest notes, for the last activity: see "Branches and last activity" above. */
-const NOTES_GRAPH = `notes(last: ${NOTES}) { nodes { system body createdAt author { username avatarUrl } position { filePath newLine oldLine } } }`
+const NOTES_GRAPH = `notes(last: ${NOTES}) { pageInfo { hasPreviousPage } nodes { system body createdAt author { username avatarUrl } position { filePath newLine oldLine } } }`
 
 /** A merge request's reviewers, approvers, discussions, newest commit and notes: see "People" above. */
 const MERGE_PEOPLE = `reviewers(first: 32) { nodes { username name avatarUrl mergeRequestInteraction { approved reviewState } } }
@@ -482,17 +451,19 @@ const MERGE_PEOPLE = `reviewers(first: 32) { nodes { username name avatarUrl mer
  * multiplies the nested fields by it — 397 for even one issue and one merge
  * request, against a limit of 250 (Jalez/kehikko#28).
  */
-export function refsQuery(source: Source, issues: readonly number[], merges: readonly number[], people = true): string {
+export function refsQuery(source: Source, issues: readonly number[], merges: readonly number[], people = true, targets: Targets = new Map(), evidence = true): string {
   const parts: string[] = []
   if (issues.length) {
     parts.push(`issues(iids: [${issues.map((n) => `"${n}"`).join(',')}], first: ${issues.length}) { nodes {
       iid state title webUrl${people ? ' type' : ''} createdAt updatedAt closedAt ${GRAPH_PEOPLE(people)}${people ? ` ${NOTES_GRAPH}` : ''} } }`)
   }
   if (merges.length) {
+    if (evidence) parts.push(targetQuery(merges, targets))
     parts.push(`mergeRequests(iids: [${merges.map((n) => `"${n}"`).join(',')}], first: ${merges.length}) { nodes {
       iid state title webUrl draft createdAt updatedAt closedAt mergedAt description approved
       sourceBranch targetBranch sourceProjectId targetProjectId
-      headPipeline { status finishedAt${people ? ' createdAt' : ''} } ${GRAPH_PEOPLE(people)}${people ? `\n      ${MERGE_PEOPLE}` : ''} } }`)
+      ${evidence ? 'diffHeadSha detailedMergeStatus mergeStatusEnum shouldBeRebased' : ''}
+      headPipeline { ${evidence ? 'id sha' : ''} status finishedAt${people ? ' createdAt' : ''} } ${GRAPH_PEOPLE(people)}${people ? `\n      ${MERGE_PEOPLE}` : ''} } }`)
   }
   return `query { project(fullPath: "${source.repo}") {\n${parts.join('\n')}\n} }`
 }
@@ -735,6 +706,8 @@ async function listing(
 
 /** What the batches of one `byIids` have gathered so far. */
 interface Gathered {
+  targets: Targets
+  legacy?: boolean
   rows: TrackerRow[]
   seenIssues: Set<number>
   seenMerges: Set<number>
@@ -752,7 +725,10 @@ function take(into: Gathered, source: Source, data: Record<string, unknown>, now
     }
   }
   for (const node of nodes(data.mergeRequests)) {
-    const made = mergeRow(source, node, now)
+    const iid = Number(obj(node).iid)
+    const target = into.targets.get(iid)
+    const tip = target && target === obj(node).targetBranch ? obj(obj(data.repository)['base' + iid]).sha : undefined
+    const made = mergeRow(source, node, now, tip)
     if (made) {
       into.rows.push(made)
       into.seenMerges.add(made.number)
@@ -768,11 +744,15 @@ function take(into: Gathered, source: Source, data: Record<string, unknown>, now
 async function batch(gl: GitlabClient, source: Source, now: string, into: Gathered, i: number[], m: number[]): Promise<void> {
   const people = peopleAsked(gl, source.host)
   if (!people) into.withoutPeople = true
-  const ran = await graph(gl, refsQuery(source, i, m, people), source)
+  const ran = await graph(gl, refsQuery(source, i, m, people, into.targets, !into.legacy), source)
   const answer = obj(parsed(ran))
   const data = obj(obj(answer.data).project)
   if (Object.keys(data).length) return take(into, source, data, now)
   const first = ran.timedOut ? '' : list(answer.errors).length ? clip(str(obj(list(answer.errors)[0]).message), LIMITS.REASON) : ''
+  if (!into.legacy && m.length && NO_FIELD.test(first) && /diffHeadSha|detailedMergeStatus|mergeStatusEnum|shouldBeRebased|commit|sha/i.test(first)) {
+    into.legacy = true
+    return batch(gl, source, now, into, i, m)
+  }
   if (people && NO_FIELD.test(`${first} ${ran.err} ${ran.out}`)) {
     /* An older GitLab: the same batch without the people fields. */
     gl.noPeople.set(source.host, gl.clock() + PEOPLE_RECHECK_MS)
@@ -808,8 +788,8 @@ async function batch(gl: GitlabClient, source: Source, now: string, into: Gather
  * complexity of M") is retried with the batch halved, down to one reference;
  * only then is that batch given up.
  */
-async function byIids(gl: GitlabClient, source: Source, issues: number[], merges: number[], now: string): Promise<Read> {
-  const into: Gathered = { rows: [], seenIssues: new Set(), seenMerges: new Set(), unread: [], why: '', withoutPeople: false }
+async function byIids(gl: GitlabClient, source: Source, issues: number[], merges: number[], now: string, targets: Targets): Promise<Read> {
+  const into: Gathered = { targets, rows: [], seenIssues: new Set(), seenMerges: new Set(), unread: [], why: '', withoutPeople: false }
   /* As many at a time as the host answers comfortably: `BATCH` until it is slow. */
   const per = gl.pace.size(source.host, BATCH)
   const groups = Math.max(Math.ceil(issues.length / per), Math.ceil(merges.length / per))
@@ -869,7 +849,7 @@ async function readOpenAgain(
   const open = rows.filter((one) => one.kind === 'change' && one.state === 'open').map((one) => one.number)
   const openIssues = rows.filter((one) => one.kind === 'issue' && one.state === 'open').map((one) => one.number)
   if (!open.length && !openIssues.length) return {}
-  const again = await byIids(gl, source, openIssues, open, now)
+  const again = await byIids(gl, source, openIssues, open, now, new Map(rows.filter((r) => r.kind === 'change').map((r) => [r.number, r.baseBranch])))
   if (!again.ok) {
     return {
       unread: {
@@ -960,7 +940,7 @@ async function branches(gl: GitlabClient, source: Source, reader?: string): Prom
 async function refs(gl: GitlabClient, source: Source, wanted: readonly Wanted[], now: string): Promise<Read> {
   const issues = [...new Set(wanted.filter((w) => w.kind !== 'change').map((w) => w.number))]
   const merges = [...new Set(wanted.filter((w) => w.kind === 'change').map((w) => w.number))]
-  return byIids(gl, source, issues, merges, now)
+  return byIids(gl, source, issues, merges, now, new Map(wanted.filter((w) => w.kind === 'change').map((w) => [w.number, w.baseBranch])))
 }
 
 /** The detail facts of one item from what the detail query answered for it (`r`). */

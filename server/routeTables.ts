@@ -1,3 +1,4 @@
+import { OBJECTIVE_ROUTES } from './agents/objectiveWiring.ts'
 import { AGENT_RELOAD_ROUTES, AGENT_RESTART_ROUTES } from './modules/agentReloads.ts'
 import { AGENT_ROUTES } from './agents/agentRoutes.ts'
 import { AGENT_SETTINGS_ROUTES } from './settings/agentSettings.ts'
@@ -53,6 +54,7 @@ import { UPDATE_ROUTES } from './modules/updateRoutes.ts'
  * whether only this host's page may write to it.
  */
 export const ROUTE_TABLES: Readonly<Record<string, RouteTable>> = {
+  OBJECTIVE_ROUTES,
   AGENT_VIEW_ROUTES,
   CONNECT_ROUTES,
   AGENT_RELOAD_ROUTES,

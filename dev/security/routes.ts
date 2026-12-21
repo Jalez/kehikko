@@ -26,7 +26,7 @@ const PAGE_ONLY_PATHS = [
   '/host/instance-view', '/host/kehikko-settings', '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open',
   '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt', '/host/mine/check', '/host/mine/install',
   '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings', '/host/module-settings/file', '/host/module-settings/list',
-  '/host/module-settings/set', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/onboarding',
+  '/host/module-settings/set', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/objective', '/host/onboarding',
   '/host/orchestrator/ask', '/host/orchestrator/cancel', '/host/orchestrator/settings', '/host/orchestrator/start', '/host/orchestrator/stop',
   '/host/orchestrator/switch', '/host/orchestrator/take-back', '/host/perf/record', '/host/perf/reveal', '/host/perf/stop', '/host/pinned-places',
   '/host/press-pass', '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',

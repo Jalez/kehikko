@@ -84,7 +84,7 @@ export async function readSource(adapter: Adapter, { source, list, wanted }: Sou
      their checks finishing is news no listing of what changed carries. Batched with the rest. */
   if (at.whole) rest.push(...stillChecking(at.held, source, have, wanted))
   if (rest.length) {
-    const read: Read = await adapter.refs(source, rest, at.now)
+    const read: Read = await adapter.refs(source, rest.map((w) => ({ ...w, baseBranch: at.held.get(w.id)?.baseBranch })), at.now)
     if (!read.ok) return failed(read.why)
     got = [...got, ...read.rows]
     unread = withUnread(unread, read.unread)
