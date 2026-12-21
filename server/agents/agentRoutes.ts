@@ -28,76 +28,94 @@ export interface AgentRouteDeps {
   lastPresences: ReadonlyMap<string, Presence>
 }
 
+/*
+ * What one module's door offers, and what the agent has been told about it.
+ *
+ * Asked when a modal opens and at no other time. See the essay in
+ * `tools.ts`: a sweep that handshakes with eleven MCP servers is a host that
+ * hangs whenever somebody asks it to look again, and the person pressing
+ * "look again" would have no way to know that is what they were waiting for.
+ *
+ * Everything acted on here is derived from the id — see `doorFor`.
+ */
+async function listTools(doorOf: AgentRouteDeps['doorOf'], url: URL) {
+  const id = moduleIn(url.searchParams.get('module'))
+  if (!id) return json({ ok: false, why: 'A request for tools names one module.' }, 400)
+
+  const found = await doorOf(id)
+  if (!found.ok) {
+    /* A door whose name is refused is not connected, and an entry made
+       before the refusal may still point at it. Said, with where it is,
+       so the window can offer to remove it. See `staleAt`. */
+    const stale = staleAt(found, agentKnows())
+    return json(
+      { ok: false, why: found.why, ...(stale ? { stale: { as: stale, configuredIn: scopeOf(stale) } } : {}) },
+      found.status,
+    )
+  }
+  const door = found.door
+
+  const agent = awarenessAt(door, agentKnows())
+  /* Which scope the EXISTING entry is in, when there is one. The name to ask
+     about is the one that was found, not the one this host would write —
+     a server pointing here may be called anything at all. */
+  const existing =
+    agent.kind === 'told' || agent.kind === 'elsewhere' || agent.kind === 'renamed' ? agent.as : null
+
+  return json({
+    ok: true,
+    module: id,
+    /* Which kind of thing the window is describing. The server says it,
+       rather than the page guessing from the id, because the server is the
+       one that decided — see `doorOf`. */
+    about: id === HOST_ID ? 'host' : 'module',
+    as: door.as,
+    url: door.url,
+    transport: door.transport,
+    agent,
+    /* Named before anything is written, which is the whole reason it is in
+       the answer rather than only in the code. */
+    writesTo: SCOPE,
+    configuredIn: existing ? scopeOf(existing) : null,
+    command: line(addArgs(door)),
+    tools: await toolsAt(door.url),
+  })
+}
+
+function connectConflict(before: ReturnType<typeof awarenessAt>): Response | null {
+  /* Told, and keyed (`keyed`, launch secret): nothing to do. Told without the key: written again, below. */
+  if (before.kind === 'told' && keyed(agentKnows().get(before.as))) {
+    return json({ ok: false, why: `The agent has already been told about this door, as "${before.as}".` }, 409)
+  }
+  if (before.kind === 'elsewhere') {
+    return json(
+      {
+        ok: false,
+        why: `A server called "${before.as}" already exists and points at ${before.pointsAt}. Repointing it is a different press, because it rewrites an entry this host did not create.`,
+      },
+      409,
+    )
+  }
+  return null
+}
+
+/*
+ * Tell the agent about a module's door, or stop telling it.
+ *
+ * The press `agents.ts` said would be a separate decision. It is a POST
+ * because it changes something, and it changes something on the person's
+ * own machine outside this host — so it happens on an explicit press, and
+ * the answer says exactly what was run.
+ *
+ * The host does not edit `~/.claude.json`. It runs `claude mcp add` and
+ * `claude mcp remove`, for the reasons set out in `register.ts`: the CLI
+ * owns that file's format, it knows what a scope is, and that file holds
+ * far more of a person's state than MCP servers.
+ */
 export function agentDesk(deps: AgentRouteDeps): Desk {
   const { db, doorOf, lastPresences } = deps
   return routes(AGENT_ROUTES, {
-    /*
-     * What one module's door offers, and what the agent has been told about it.
-     *
-     * Asked when a modal opens and at no other time. See the essay in
-     * `tools.ts`: a sweep that handshakes with eleven MCP servers is a host that
-     * hangs whenever somebody asks it to look again, and the person pressing
-     * "look again" would have no way to know that is what they were waiting for.
-     *
-     * Everything acted on here is derived from the id — see `doorFor`.
-     */
-    tools: async (_request, url) => {
-      const id = moduleIn(url.searchParams.get('module'))
-      if (!id) return json({ ok: false, why: 'A request for tools names one module.' }, 400)
-
-      const found = await doorOf(id)
-      if (!found.ok) {
-        /* A door whose name is refused is not connected, and an entry made
-           before the refusal may still point at it. Said, with where it is,
-           so the window can offer to remove it. See `staleAt`. */
-        const stale = staleAt(found, agentKnows())
-        return json(
-          { ok: false, why: found.why, ...(stale ? { stale: { as: stale, configuredIn: scopeOf(stale) } } : {}) },
-          found.status,
-        )
-      }
-      const door = found.door
-
-      const agent = awarenessAt(door, agentKnows())
-      /* Which scope the EXISTING entry is in, when there is one. The name to ask
-         about is the one that was found, not the one this host would write —
-         a server pointing here may be called anything at all. */
-      const existing =
-        agent.kind === 'told' || agent.kind === 'elsewhere' || agent.kind === 'renamed' ? agent.as : null
-
-      return json({
-        ok: true,
-        module: id,
-        /* Which kind of thing the window is describing. The server says it,
-           rather than the page guessing from the id, because the server is the
-           one that decided — see `doorOf`. */
-        about: id === HOST_ID ? 'host' : 'module',
-        as: door.as,
-        url: door.url,
-        transport: door.transport,
-        agent,
-        /* Named before anything is written, which is the whole reason it is in
-           the answer rather than only in the code. */
-        writesTo: SCOPE,
-        configuredIn: existing ? scopeOf(existing) : null,
-        command: line(addArgs(door)),
-        tools: await toolsAt(door.url),
-      })
-    },
-
-    /*
-     * Tell the agent about a module's door, or stop telling it.
-     *
-     * The press `agents.ts` said would be a separate decision. It is a POST
-     * because it changes something, and it changes something on the person's
-     * own machine outside this host — so it happens on an explicit press, and
-     * the answer says exactly what was run.
-     *
-     * The host does not edit `~/.claude.json`. It runs `claude mcp add` and
-     * `claude mcp remove`, for the reasons set out in `register.ts`: the CLI
-     * owns that file's format, it knows what a scope is, and that file holds
-     * far more of a person's state than MCP servers.
-     */
+    tools: (_request, url) => listTools(doorOf, url),
     agent: async (request) => {
       const body = (await request.json().catch(() => null)) as {
         module?: unknown
@@ -131,19 +149,8 @@ export function agentDesk(deps: AgentRouteDeps): Desk {
 
       let ran
       if (press === 'connect') {
-        /* Told, and keyed (`keyed`, launch secret): nothing to do. Told without the key: written again, below. */
-        if (before.kind === 'told' && keyed(agentKnows().get(before.as))) {
-          return json({ ok: false, why: `The agent has already been told about this door, as "${before.as}".` }, 409)
-        }
-        if (before.kind === 'elsewhere') {
-          return json(
-            {
-              ok: false,
-              why: `A server called "${before.as}" already exists and points at ${before.pointsAt}. Repointing it is a different press, because it rewrites an entry this host did not create.`,
-            },
-            409,
-          )
-        }
+        const conflict = connectConflict(before)
+        if (conflict) return conflict
         /* Connected under the name this host used to derive, and the module
            now declares another: the old name is removed and the new one
            written, in that order and only if the remove worked — `repoint`'s

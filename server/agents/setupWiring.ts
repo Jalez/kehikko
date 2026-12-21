@@ -51,31 +51,15 @@ export interface SetupWiringDeps {
   doorUrl: (id: string, url: string) => string
 }
 
-/**
- * The person's agent, kept set up: the skills a module offers and the presses on them, what the agent
- * sync reads of every module, where its Inbox lines go, whose choice it acts on, and the app-wide
- * agent Settings. Made at the point of the host's start where it always was.
+/*
+ * The Claude Code skills a module offers, and the person's presses on them. See
+ * `skills.ts`. The module's origin is its registration's and its skills are
+ * what its manifest says now; nothing about either comes from the request.
  */
-export function setupWiring(deps: SetupWiringDeps) {
-  const { db, inbox, trackerNotices, own, ownOrigin, openness, wakes, moduleSettings, knownName } = deps
-  const { registered } = deps.book
-  const HOST_VERSION = deps.hostVersion
-  const skillLoaderNames = deps.loaders
-  const agentDoorUrl = deps.doorUrl
-
-  /*
-   * What the modules on an open kehikko declared for their headers, as the
-   * pages say it, and the road an agent's `press_item` takes to a frame. See
-   * `headers.ts`.
-   */
-  /*
-   * The Claude Code skills a module offers, and the person's presses on them. See
-   * `skills.ts`. The module's origin is its registration's and its skills are
-   * what its manifest says now; nothing about either comes from the request.
-   */
-  const skillDesk = skillsRoute({
+function moduleSkills({ knownName, ownOrigin, loaders }: SetupWiringDeps) {
+  return skillsRoute({
     nameOf: (id) => knownName(id) ?? nameFromId(id),
-    loaders: skillLoaderNames,
+    loaders,
     lookup: async (id) => {
       /* Kehikot's own skills: the host's, read from this host's own origin, never from the registry. */
       if (id === HOST_ID) return { ok: true, module: HOST_ID, name: 'Kehikot', origin: ownOrigin, skills: ownSkillDeclarations() }
@@ -99,15 +83,15 @@ export function setupWiring(deps: SetupWiringDeps) {
       }
     },
   })
+}
 
-  /*
-   * Keeping every module's tools and skills set up in the person's agent, as the
-   * app-wide Settings say. See `agentSync.ts` for when it runs and what it never
-   * touches, and `agentSettings.ts` for where the settings are kept.
-   */
-
-  /** Every registered module as the sync reads it, and the host's own door first. */
-  function seenOf(presences: readonly Presence[]): ModuleSeen[] {
+/** Every registered module as the sync reads it, and the host's own door first. */
+function moduleReader(deps: SetupWiringDeps) {
+  const { db, own, ownOrigin } = deps
+  const { registered } = deps.book
+  const HOST_VERSION = deps.hostVersion
+  const agentDoorUrl = deps.doorUrl
+  return function seenOf(presences: readonly Presence[]): ModuleSeen[] {
     const doors = knownDoors(db)
     /* The door a module that is not running had when it last was, at the address
        its registration gives now. See `knownDoors`. */
@@ -139,14 +123,16 @@ export function setupWiring(deps: SetupWiringDeps) {
       }),
     ]
   }
+}
 
-  /**
-   * Where the sync's Inbox lines go: the projects a page has open, else the
-   * first project whose folder is there. The record is per project; these are
-   * about the machine, so each caller says them in ONE of these
-   * (`machineHome`), never in each: the panel shows every project's items.
-   */
-  function settingsProjects(): number[] {
+/**
+ * Where the sync's Inbox lines go: the projects a page has open, else the
+ * first project whose folder is there. The record is per project; these are
+ * about the machine, so each caller says them in ONE of these
+ * (`machineHome`), never in each: the panel shows every project's items.
+ */
+function projectReader({ db, openness }: SetupWiringDeps) {
+  return function settingsProjects(): number[] {
     const open = new Set(openness.every())
     const canvases = listCanvases(db)
     const looking = [...new Set(canvases.filter((one) => open.has(one.id)).flatMap((one) => (one.project === null ? [] : [one.project])))]
@@ -154,6 +140,19 @@ export function setupWiring(deps: SetupWiringDeps) {
     const first = listProjects(db).find((one) => !one.missing)
     return first ? [first.id] : []
   }
+}
+
+/**
+ * The person's agent, kept set up: the skills a module offers and the presses on them, what the agent
+ * sync reads of every module, where its Inbox lines go, whose choice it acts on, and the app-wide
+ * agent Settings. Made at the point of the host's start where it always was.
+ */
+export function setupWiring(deps: SetupWiringDeps) {
+  const { db, inbox, trackerNotices, wakes, moduleSettings, knownName } = deps
+  const skillLoaderNames = deps.loaders
+  const skillDesk = moduleSkills(deps)
+  const seenOf = moduleReader(deps)
+  const settingsProjects = projectReader(deps)
 
   /*
    * Whose choice the sync acts on: the agent module that provides `agent.setup` (protocol 2.91.0) and

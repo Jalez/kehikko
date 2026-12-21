@@ -1,7 +1,4 @@
 import type { Database } from 'bun:sqlite'
-import { readdirSync } from 'node:fs'
-
-import { isKehikkoBound, type ModuleSkill } from 'kehikot-module-protocol'
 
 import {
   active,
@@ -12,23 +9,14 @@ import {
   type SyncStatus,
   type ToolState,
 } from '../../src/shared/agentSettings.ts'
-import {
-  boundLeft,
-  forgetBoundLeft,
-  forgetLeft,
-  forgetMade,
-  leftSkills,
-  madeEntries,
-  readSettings,
-  recordBoundLeft,
-  recordLeft,
-  recordMade,
-  type Made,
-} from '../settings/agentSettings.ts'
-import { agentSays, boundSays, nameFromId } from '../../src/shared/skills.ts'
-import { LOADED_SOMEWHERE, loadedWhere } from '../../src/shared/providers.ts'
-import { awarenessAt, connect, disconnect, keyed, repoint, runClaude, type Door, type Ran, type Runner } from './register.ts'
-import { fetchSkillText, isMachineRegistry, readLocal, sha256, statusOf, syncSkill, thisRegistry } from './skills.ts'
+import { boundLeft, forgetMade, madeEntries, readSettings, recordMade, type Made } from '../settings/agentSettings.ts'
+import { nameFromId } from '../../src/shared/skills.ts'
+import { awarenessAt, connect, disconnect, keyed, repoint, runClaude, type Ran, type Runner } from './register.ts'
+import type { ModuleSeen, SyncDeps, SyncRun } from './syncInputs.ts'
+import { skillsFor, tidySkills } from './skillSync.ts'
+
+export type { ModuleSeen, SyncDeps } from './syncInputs.ts'
+export { tidySkills } from './skillSync.ts'
 
 /**
  * Keeping every module's tools and skills set up in the person's agent, as the
@@ -85,64 +73,6 @@ import { fetchSkillText, isMachineRegistry, readLocal, sha256, statusOf, syncSki
  * Every change is one line in the Inbox (`tell`). What could not be done is the
  * one quiet item (`trouble`), cleared when nothing is wrong.
  */
-
-/** One registered module (or the host itself) as the last sweep saw it. */
-export interface ModuleSeen {
-  id: string
-  name: string
-  answering: boolean
-  /** Its manifest's version, for noticing a change. */
-  version: string | null
-  /** The door to connect, or null: no door, not answering, or its name refused. */
-  door: Door | null
-  /** Why its declared door name cannot be used (`nameRefusal`), or null. */
-  refusal: string | null
-  /** The registration's origin, where its skills are fetched. */
-  origin: string
-  skills: readonly ModuleSkill[]
-  /**
-   * It installs skills itself, for its own agent (protocol 2.23.0, `installsSkills`): its skills are
-   * never installed in the personal skills folder, and are told to it as `everywhere` instead.
-   */
-  installs?: boolean
-}
-
-export interface SyncDeps {
-  db: Database
-  /** Every registered module now, and the host's own door. */
-  modules(): Promise<ModuleSeen[]>
-  /** The agent's MCP servers as read now (`agentKnows`). */
-  known(): Map<string, unknown>
-  /** How `claude` is run. Tests pass their own. */
-  run?: Runner
-  /** Where skills are installed (`claudeSkillsDir`). */
-  skillsRoot(): string
-  fetcher?: typeof fetch
-  /**
-   * A module's name for the words about a kehikko-bound skill, for one that is
-   * not registered here. Registered modules are named as the sweep saw them;
-   * otherwise `nameFromId`.
-   */
-  nameOf?(id: string): string | null
-  /** The names of the modules that load kehikko-bound skills into their agent sessions (`skillLoaders`). Absent: said generally. */
-  loaders?(): string[]
-  /** One change made: one line in the Inbox. */
-  tell(line: string): void
-  /** What could not be done, as the one quiet item; empty clears it. */
-  trouble(problems: string[]): void
-  /**
-   * Before each run of the loop (`AgentSync`): read the agent module's choice into the stored copy
-   * (`refreshChoice` in `agentSetup.ts`). Absent: the stored copy as it is.
-   */
-  refresh?(): Promise<unknown>
-  /**
-   * Every module id the registry holds now, a file it would not read included,
-   * or null when the registry could not be read. Asked after `modules`. Absent:
-   * no skill is ever tidied away.
-   */
-  registry?(): ReadonlySet<string> | null
-}
-
 /** What one run found and did. `transient`: something is worth trying again. */
 export interface Ran1 {
   status: SyncStatus
@@ -176,12 +106,74 @@ const remember = (db: Database, mine: Made | undefined, next: Made) => (!mine ||
 const settled = (aw: ReturnType<typeof awarenessAt>, auto: boolean, known: Map<string, unknown>): string | null =>
   aw.kind === 'told' && (!auto || keyed(known.get(aw.as))) ? aw.as : null
 
+interface ToolRun extends SyncRun {
+  run: Runner
+  known: Map<string, unknown>
+  made: Map<string, Made>
+}
+
+async function toolsFor(sync: ToolRun, one: ModuleSeen): Promise<ToolState | null> {
+  const { settings, problems, deps, known, made, run, tell } = sync
+  const auto = automatic(settings, 'tools', one.id)
+  const excepted = active(settings, 'tools') && !auto
+  if (one.refusal) {
+    if (auto) problems.push(one.refusal)
+    return excepted ? 'excepted' : 'refused'
+  }
+  /* Not running and no door remembered: nothing to connect yet. One that is not running WITH a door is connected from it, as if it were. */
+  if (!one.answering && !one.door) return excepted ? 'excepted' : 'asleep'
+  const door = one.door
+  if (!door) return null
+  const aw = awarenessAt(door, known)
+  const mine = made.get(one.id)
+  const record = (name: string) => remember(deps.db, mine, { module: one.id, name, url: door.url, title: one.name })
+  const told = settled(aw, auto, known)
+  if (told !== null) {
+    if (auto) record(told)
+    return 'connected'
+  }
+  if (!auto) return excepted ? 'excepted' : aw.kind === 'renamed' ? 'connected' : 'missing'
+  const did = async (ran: Ran, line: string, name: string): Promise<ToolState> => {
+    if (ran.ok) {
+      record(name)
+      tell(line)
+      return 'connected'
+    }
+    sync.transient = true
+    problems.push(`Could not connect ${one.name}’s tools for your agent: ${failed(ran)}`)
+    return 'failed'
+  }
+  if (aw.kind === 'told') return did(await repoint(aw.as, door, run), `Gave ${one.name}’s tools for your agent Kehikot’s key`, door.as)
+  if (aw.kind === 'renamed') {
+    /* Points at this door under the name it had; renamed only when Kehikot made it. */
+    if (mine?.name !== aw.as) return 'connected'
+    return did(await repoint(aw.as, door, run), `Renamed ${one.name}’s tools for your agent to “${door.as}”`, door.as)
+  }
+  if (aw.kind === 'elsewhere') {
+    if (mine && mine.name === aw.as && normal(mine.url) === normal(aw.pointsAt)) {
+      return did(await repoint(aw.as, door, run), `Re-pointed ${one.name}’s tools for your agent to its new address`, door.as)
+    }
+    problems.push(
+      `Your agent already has a server called “${aw.as}” pointing at ${aw.pointsAt}, and Kehikot did not add it, so ${one.name}’s tools were not connected. Re-point it from ${one.name}’s Tools window if it is meant to be this one.`,
+    )
+    return 'conflict'
+  }
+  if (aw.kind === 'untold') {
+    /* Kehikot's entry under an older name and address, both since changed: moved, not doubled. */
+    const old = mine ? urlOf(known.get(mine.name)) : null
+    if (mine && old && normal(old) === normal(mine.url)) {
+      return did(await repoint(mine.name, door, run), `Re-pointed ${one.name}’s tools for your agent to its new address`, door.as)
+    }
+    return did(await connect(door, run), `Connected ${one.name}’s tools for your agent`, door.as)
+  }
+  return null
+}
+
 /** One run: read, compare, act where the settings say so. */
 export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSettings(deps.db)): Promise<Ran1> {
   const run = deps.run ?? runClaude
   const told: string[] = []
   const problems: string[] = []
-  let transient = false
   const tell = (line: string) => {
     told.push(line)
     deps.tell(line)
@@ -194,12 +186,13 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
   const names = new Map(seen.map((one) => [one.id, one.name]))
   const nameOf = (id: string) => names.get(id) ?? deps.nameOf?.(id) ?? nameFromId(id)
   const leftBound = boundLeft(deps.db)
+  const sync = { deps, settings, problems, transient: false, tell, nameOf, leftBound, known, made, run }
 
   for (const one of seen) {
     const row: ModuleSync = { id: one.id, name: one.name, tools: null, skills: [], answering: one.answering }
     rows.push(row)
-    row.tools = await toolsFor(one)
-    if (one.answering) row.skills = await skillsFor(one)
+    row.tools = await toolsFor(sync, one)
+    if (one.answering) row.skills = await skillsFor(sync, one)
   }
 
   /* Entries made for modules no longer registered: removed when they still point where they were made to.
@@ -219,243 +212,21 @@ export async function syncOnce(deps: SyncDeps, settings: AgentSettings = readSet
         forgetMade(deps.db, mine.module)
         tell(`Removed ${mine.title || mine.module}’s tools from your agent: the module is no longer installed`)
       } else {
-        transient = true
+        sync.transient = true
         problems.push(`Could not remove ${mine.title || mine.module}’s tools (“${mine.name}”) from your agent: ${failed(ran)}`)
       }
     }
-  }
-
-  async function toolsFor(one: ModuleSeen): Promise<ToolState | null> {
-    const auto = automatic(settings, 'tools', one.id)
-    const excepted = active(settings, 'tools') && !auto
-    if (one.refusal) {
-      if (auto) problems.push(one.refusal)
-      return excepted ? 'excepted' : 'refused'
-    }
-    /* Not running and no door remembered: nothing to connect yet. One that is not running WITH a door is connected from it, as if it were. */
-    if (!one.answering && !one.door) return excepted ? 'excepted' : 'asleep'
-    const door = one.door
-    if (!door) return null
-    const aw = awarenessAt(door, known)
-    const mine = made.get(one.id)
-    const record = (name: string) => remember(deps.db, mine, { module: one.id, name, url: door.url, title: one.name })
-    const told = settled(aw, auto, known)
-    if (told !== null) {
-      if (auto) record(told)
-      return 'connected'
-    }
-    if (!auto) return excepted ? 'excepted' : aw.kind === 'renamed' ? 'connected' : 'missing'
-    const did = async (ran: Ran, line: string, name: string): Promise<ToolState> => {
-      if (ran.ok) {
-        record(name)
-        tell(line)
-        return 'connected'
-      }
-      transient = true
-      problems.push(`Could not connect ${one.name}’s tools for your agent: ${failed(ran)}`)
-      return 'failed'
-    }
-    if (aw.kind === 'told') return did(await repoint(aw.as, door, run), `Gave ${one.name}’s tools for your agent Kehikot’s key`, door.as)
-    if (aw.kind === 'renamed') {
-      /* Points at this door under the name it had; renamed only when Kehikot made it. */
-      if (mine?.name !== aw.as) return 'connected'
-      return did(await repoint(aw.as, door, run), `Renamed ${one.name}’s tools for your agent to “${door.as}”`, door.as)
-    }
-    if (aw.kind === 'elsewhere') {
-      if (mine && mine.name === aw.as && normal(mine.url) === normal(aw.pointsAt)) {
-        return did(await repoint(aw.as, door, run), `Re-pointed ${one.name}’s tools for your agent to its new address`, door.as)
-      }
-      problems.push(
-        `Your agent already has a server called “${aw.as}” pointing at ${aw.pointsAt}, and Kehikot did not add it, so ${one.name}’s tools were not connected. Re-point it from ${one.name}’s Tools window if it is meant to be this one.`,
-      )
-      return 'conflict'
-    }
-    if (aw.kind === 'untold') {
-      /* Kehikot's entry under an older name and address, both since changed: moved, not doubled. */
-      const old = mine ? urlOf(known.get(mine.name)) : null
-      if (mine && old && normal(old) === normal(mine.url)) {
-        return did(await repoint(mine.name, door, run), `Re-pointed ${one.name}’s tools for your agent to its new address`, door.as)
-      }
-      return did(await connect(door, run), `Connected ${one.name}’s tools for your agent`, door.as)
-    }
-    return null
-  }
-
-  async function skillsFor(one: ModuleSeen): Promise<ModuleSync['skills']> {
-    const root = deps.skillsRoot()
-    const auto = automatic(settings, 'skills', one.id)
-    const excepted = active(settings, 'skills') && !auto
-    const out: ModuleSync['skills'] = []
-    for (const skill of one.skills) {
-      const local = readLocal(root, skill.name, one.id)
-      const where = `${root}/${skill.name}`
-      /* Written for the agent its module runs, and installed there by that module: never here. One
-         an older host put here is taken away when untouched, like a kehikko-bound one; one the
-         person changed is theirs. */
-      if (one.installs) {
-        const agent = agentSays(one.name)
-        if (local.kind === 'edited') {
-          out.push({ name: skill.name, state: 'edited', agent })
-          continue
-        }
-        if (local.kind === 'ours') {
-          const done = syncSkill(root, one.id, skill, 'remove')
-          if (!done.ok) {
-            transient = true
-            problems.push(`The /${skill.name} skill from ${one.name} is in your agent’s skills folder and could not be removed: ${done.why}`)
-            out.push({ name: skill.name, state: 'failed', agent })
-            continue
-          }
-          tell(`Removed the /${skill.name} skill from your agent’s skills folder. ${agent}`)
-        }
-        out.push({ name: skill.name, state: 'agent', agent })
-        continue
-      }
-      if (isKehikkoBound(skill)) {
-        out.push(boundFor(one, skill, local, where))
-        continue
-      }
-      if (excepted) {
-        out.push({ name: skill.name, state: 'excepted' })
-        continue
-      }
-      if (local.kind === 'taken') {
-        if (auto) problems.push(`The /${skill.name} skill from ${one.name} was not installed: ${where} is ${local.who}. Kehikot left it alone.`)
-        out.push({ name: skill.name, state: 'taken' })
-        continue
-      }
-      if (local.kind === 'edited') {
-        if (auto) problems.push(`The /${skill.name} skill from ${one.name} was changed by you, so Kehikot does not update it (${where}).`)
-        out.push({ name: skill.name, state: 'edited' })
-        continue
-      }
-      if (!auto) {
-        out.push({ name: skill.name, state: statusOf(local, null) })
-        continue
-      }
-      const fetched = await fetchSkillText(one.origin, skill.name, deps.fetcher)
-      if (!fetched.ok) {
-        transient = true
-        problems.push(`The /${skill.name} skill from ${one.name} could not be read: ${fetched.why}`)
-        out.push({ name: skill.name, state: 'failed' })
-        continue
-      }
-      if (local.kind === 'ours' && local.marker!.sha256 === sha256(fetched.text)) {
-        out.push({ name: skill.name, state: 'installed' })
-        continue
-      }
-      const mode = local.kind === 'absent' ? 'install' : 'update'
-      const done = syncSkill(root, one.id, skill, mode, fetched.text)
-      if (done.ok) {
-        tell(`${mode === 'install' ? 'Installed' : 'Updated'} the /${skill.name} skill for your agent`)
-        out.push({ name: skill.name, state: 'installed' })
-      } else {
-        transient = true
-        problems.push(`The /${skill.name} skill from ${one.name} could not be ${mode === 'install' ? 'installed' : 'updated'}: ${done.why}`)
-        out.push({ name: skill.name, state: 'failed' })
-      }
-    }
-    return out
-  }
-
-  /**
-   * A kehikko-bound skill: never installed for every conversation. An untouched
-   * install of this module's is removed through `syncSkill`; an edited one is
-   * left and said once; anything else under that name is not Kehikot's.
-   */
-  function boundFor(one: ModuleSeen, skill: ModuleSkill, local: ReturnType<typeof readLocal>, where: string): ModuleSync['skills'][number] {
-    const bound = boundSays(one.id, skill.needs ?? [], nameOf)
-    if (local.kind === 'edited') {
-      if (leftBound.get(skill.name) !== one.id) {
-        recordBoundLeft(deps.db, skill.name, one.id)
-        tell(`Left the /${skill.name} skill (${where}) in every conversation because you changed it. ${bound}; delete that folder to have it only there`)
-      }
-      return { name: skill.name, state: 'edited', bound }
-    }
-    if (leftBound.has(skill.name)) forgetBoundLeft(deps.db, skill.name)
-    if (local.kind === 'ours') {
-      const done = syncSkill(deps.skillsRoot(), one.id, skill, 'remove')
-      if (!done.ok) {
-        transient = true
-        problems.push(`The /${skill.name} skill from ${one.name} is in every conversation and could not be removed: ${done.why}`)
-        return { name: skill.name, state: 'failed', bound }
-      }
-      tell(`Removed the /${skill.name} skill from every conversation. ${bound}, ${deps.loaders ? loadedWhere(deps.loaders()) : LOADED_SOMEWHERE}`)
-    }
-    return { name: skill.name, state: 'bound', bound }
   }
 
   const registry = deps.registry?.() ?? null
   if (registry) {
     const tidied = tidySkills(deps.db, deps.skillsRoot(), registry, tell)
     problems.push(...tidied.problems)
-    if (tidied.problems.length) transient = true
+    if (tidied.problems.length) sync.transient = true
   }
 
   deps.trouble(problems)
-  return { status: { at: Date.now(), running: false, modules: rows, problems }, told, transient }
-}
-
-/**
- * The skills of modules no longer registered: each untouched install whose
- * marker names such a module is removed through `syncSkill`, which refuses
- * anything else; one the person changed is left and said once (`skill_left`).
- *
- * Not held to the settings: Kehikot installed these — from the sync or from a
- * press in a module's Skills window — so it takes them away with the module.
- * A folder with no marker, or one naming a module still registered, is never
- * looked at twice.
- *
- * Only this host's own installs: a marker names the registry of the host that
- * wrote it, and a host with another registry (a scratch or dev one, sharing the
- * person's agent config) has not seen that module uninstalled — its registry
- * simply never held it. A marker from before the registry was recorded is
- * tidied only by a host on the machine's own registry, which is where every
- * such marker was written in practice.
- */
-export function tidySkills(
-  db: Database,
-  root: string,
-  registry: ReadonlySet<string>,
-  tell: (line: string) => void,
-  here: { registry: string; machine: boolean } = { registry: thisRegistry(), machine: isMachineRegistry() },
-): { removed: string[]; left: string[]; problems: string[] } {
-  const removed: string[] = []
-  const left: string[] = []
-  const problems: string[] = []
-  const said = leftSkills(db)
-  let names: string[]
-  try {
-    names = readdirSync(root, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [entry.name] : []))
-  } catch {
-    names = []
-  }
-  const still = new Set<string>()
-  for (const name of names.sort()) {
-    const marker = readLocal(root, name, '').marker
-    if (!marker || registry.has(marker.module)) continue
-    if (marker.registry ? marker.registry !== here.registry : !here.machine) continue
-    const local = readLocal(root, name, marker.module)
-    if (local.kind === 'edited') {
-      still.add(name)
-      left.push(name)
-      if (said.get(name) !== marker.module) {
-        recordLeft(db, name, marker.module)
-        tell(`Left the /${name} skill (${root}/${name}): ${marker.module}, which installed it, is no longer installed, and you changed it`)
-      }
-      continue
-    }
-    if (local.kind !== 'ours') continue
-    const done = syncSkill(root, marker.module, { name, summary: '', version: marker.version }, 'remove')
-    if (done.ok) {
-      removed.push(name)
-      tell(`Removed the /${name} skill: ${marker.module}, which installed it, is no longer installed`)
-    } else {
-      problems.push(`The /${name} skill of ${marker.module}, which is no longer installed, could not be removed: ${done.why}`)
-    }
-  }
-  for (const name of said.keys()) if (!still.has(name)) forgetLeft(db, name)
-  return { removed, left, problems }
+  return { status: { at: Date.now(), running: false, modules: rows, problems }, told, transient: sync.transient }
 }
 
 export interface SyncTiming {

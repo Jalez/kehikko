@@ -224,6 +224,24 @@ async function vouchedBy(deps: ServerAskDeps, module: string, pass: string): Pro
   }
 }
 
+function parseQuestion(text: string) {
+  if (!text || text.length > BODY_MAX) return reply({ ok: false, error: 'A question is a JSON object: module, pass, project, method, params.' }, 400)
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return reply({ ok: false, error: 'A question is a JSON object: module, pass, project, method, params.' }, 400)
+  }
+  const before = beforeThePass(typeof raw === 'object' && raw !== null ? (raw as { method?: unknown }).method : undefined)
+  if (before) return before
+  const asked = serverAskSchema.safeParse(raw)
+  if (!asked.success) {
+    const issue = asked.error.issues[0]
+    return reply({ ok: false, error: `Not a question this host takes: ${issue?.path.join('.') || 'body'} — ${issue?.message ?? 'malformed'}.` }, 400)
+  }
+  return asked.data
+}
+
 export function serverAskDesk(deps: ServerAskDeps) {
   const vouched = (module: string, pass: string) => vouchedBy(deps, module, pass)
 
@@ -231,21 +249,9 @@ export function serverAskDesk(deps: ServerAskDeps) {
     if (url.pathname !== SERVER_ASK_ROUTES.ask.path) return null
     if (request.method !== 'POST') return reply({ ok: false, error: `${SERVER_ASK_PATH} takes POST.` }, 405)
     const text = await request.text().catch(() => '')
-    if (!text || text.length > BODY_MAX) return reply({ ok: false, error: 'A question is a JSON object: module, pass, project, method, params.' }, 400)
-    let raw: unknown
-    try {
-      raw = JSON.parse(text)
-    } catch {
-      return reply({ ok: false, error: 'A question is a JSON object: module, pass, project, method, params.' }, 400)
-    }
-    const before = beforeThePass(typeof raw === 'object' && raw !== null ? (raw as { method?: unknown }).method : undefined)
-    if (before) return before
-    const asked = serverAskSchema.safeParse(raw)
-    if (!asked.success) {
-      const issue = asked.error.issues[0]
-      return reply({ ok: false, error: `Not a question this host takes: ${issue?.path.join('.') || 'body'} — ${issue?.message ?? 'malformed'}.` }, 400)
-    }
-    const { module, pass, project, method, params } = asked.data
+    const asked = parseQuestion(text)
+    if (asked instanceof Response) return asked
+    const { module, pass, project, method, params } = asked
     /* Who asked, for the record of traffic; reading and noting traffic is not itself recorded (a loop). */
     const plumbing = method.startsWith('traffic.')
     tag(request, { by: module, via: 'server', reason: method, ...(plumbing ? { skip: true } : {}) })
