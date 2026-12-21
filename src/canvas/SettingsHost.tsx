@@ -18,6 +18,18 @@ import type { TrackersDoor } from './TrackerSettings.tsx'
  */
 const SettingsDialog = lazyWindow(() => import('./Windows.ts').then((module) => module.SettingsDialog), windowSaid('Settings'))
 
+/* ⌘, on a Mac, Ctrl+, elsewhere, including in text fields. */
+function onSettingsShortcut(open: () => void) {
+  const mac = onMac()
+  const onKey = (event: KeyboardEvent) => {
+    if (!isSettingsChord(event, mac)) return
+    event.preventDefault()
+    open()
+  }
+  window.addEventListener('keydown', onKey)
+  return () => window.removeEventListener('keydown', onKey)
+}
+
 /** Mounted once by the page: ⌘, and the window wherever one is asked for. */
 export function AgentSettingsHost({
   load = fetchSettings,
@@ -72,6 +84,7 @@ export function AgentSettingsHost({
       setOpen(true)
     }
     const off = [
+      onSettingsShortcut(() => show(null, 'app', null, null)),
       onOpenSettings((at, to) => show(at, 'app', null, to)),
       onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
       onOpenKehikkoSettings((link) => show(`kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target, null, link.proposal)),
@@ -83,20 +96,6 @@ export function AgentSettingsHost({
       }),
     ]
     return () => off.forEach((one) => one())
-  }, [])
-
-  /* ⌘, on a Mac, Ctrl+, elsewhere — in a text field too, where it types nothing. The app's window. */
-  useEffect(() => {
-    const mac = onMac()
-    const onKey = (event: KeyboardEvent) => {
-      if (!isSettingsChord(event, mac)) return
-      event.preventDefault()
-      setScope('app')
-      setNamed(null)
-      setOpen(true)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko

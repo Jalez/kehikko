@@ -78,10 +78,16 @@ export function projectSteps(define: Define<TwoKehikot>) {
     const links: unknown[] = []
     const show = (...args: unknown[]) => { links.push(args) }
     expect(showSettingsOrder(order, w.project + 1, canvas, [canvas], show).ok).toBe(false)
+    expect(showSettingsOrder(order, w.project, canvas, [], show).ok).toBe(false)
+    expect(showSettingsOrder(order, w.project, canvas, [{ ...canvas, project: w.project + 1 }], show).ok).toBe(false)
     expect(showSettingsOrder(order, w.project, canvas, [canvas], show).ok).toBe(true)
     expect(links).toEqual([['agents', 'project-primary', canvas.id, BETA]])
     expect(w.kept.get('before')).toEqual(settings(w))
   })
+  applySteps(define)
+}
+
+function applySteps(define: Define<TwoKehikot>) {
   define('I preview Beta across the project', async w => {
     const headers = new Headers({ host: 'localhost:8100', 'content-type': 'application/json' })
     const self = own({}, 8100, ['http://localhost:8100'])

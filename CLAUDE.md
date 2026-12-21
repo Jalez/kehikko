@@ -2331,7 +2331,7 @@
 ## Kehikko settings and the primary agent
 
 - One kehikko's own settings are the Kehikko "<name>" pages of Settings (`KehikkoPage` in
-  `src/canvas/KehikkoSettings.tsx`: General: name; Skills; Agents), opened by the gear on each row
+  `src/canvas/KehikkoPage.tsx`: General: name; Skills; Agents), opened by the gear on each row
   of the kehikko menu or `openKehikkoSettings(section, target, kehikko)`, heard by `AgentSettingsHost`.
   There is no rename form or skills item in the menu any more; both live in those pages.
 - Agent modules are the ones whose manifest declares `declares.agentSessions` (`runsAgents`); never by id.
