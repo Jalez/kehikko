@@ -1,14 +1,16 @@
-import { footerItemsSchema, headerItemsSchema, sharedAddressSchema, sharedLocationSchema, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
+import {
+  footerItemsSchema, headerItemsSchema, sharedAddressSchema, sharedLocationSchema, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation,
+} from 'kehikot-module-protocol'
 
-import type { Pressed, Pressing } from '../../src/shared/header.ts'
-import { frameFactsIn, type FrameFacts } from '../../src/shared/frameReload.ts'
-import { toldIn, type Told } from '../../src/shared/jump.ts'
-import { PAGE_SAYS, type PageSays } from '../../src/shared/pageSpare.ts'
+import type { Pressing } from '../../src/shared/header.ts'
+import { toldIn } from '../../src/shared/jump.ts'
 import { ARRIVAL_WAIT_MS } from '../../src/shared/navigate.ts'
 import type { AddressOrder, FrameOrder, JumpOrder, PressOrder } from './wake.ts'
 import { at, type RouteTable } from '../base/routes.ts'
 import { HELD_WHY } from './heldOrders.ts'
 import { pageSaysOf } from './pageSpare.ts'
+import { type Came, aboutFrame } from './headerAnswers.ts'
+export { type Came } from './headerAnswers.ts'
 
 /**
  * How long a `jump` waits for the page: a switch of project may take
@@ -24,14 +26,6 @@ export const FRAME_ANSWER_MS = 14_000
 
 /** What a frame order nobody answered comes to: whether it was carried out is not known. */
 export const FRAME_LATE = 'The window showing this kehikko did not answer in time.'
-
-/**
- * A page's answer to an order: a press's; for a jump, who was told of a step (`jump`); and about a
- * frame, what the page knows of it and, for a reload, how long its new document took to answer
- * (null: it has not).
- */
-/** `held`: the page rests while hidden, and gets the order when it is back (`heldOrders.ts`); `why` says so. */
-export type Came = Pressed & { told?: Told[]; ignored?: boolean; frame?: FrameFacts; reloaded?: { ms: number | null }; says?: PageSays; held?: boolean }
 
 /**
  * What the modules on an open kehikko have declared for their headers, as
@@ -367,22 +361,6 @@ export interface HeadersDeps {
   /** Override `PRESS_ANSWER_MS`, for a test. */
   waitMs?: number
 }
-
-/**
- * The two routes the page reaches, and the two things the MCP door is given.
- *
- * `POST /host/headers` `{ page, kehikko, at?, headers, location?, address? }` and
- * `POST /host/pressed` `{ page, id, ok, why }`. Anything that is not this
- * host's own page was refused before it got here (`guard.ts`).
- */
-/** An answer about a frame (`Came`). What does not parse is none. */
-function aboutFrame(body: Record<string, unknown>): Pick<Came, 'frame' | 'reloaded' | 'says'> {
-  const frame = frameFactsIn(body.frame)
-  const ms = typeof body.reloaded === 'object' && body.reloaded !== null ? (body.reloaded as { ms?: unknown }).ms : undefined
-  const reloaded = ms === null || (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) ? { ms } : null
-  const says = PAGE_SAYS.find((one) => one === body.says)
-  return { ...(frame && { frame }), ...(reloaded && { reloaded }), ...(says && { says }) }
-}
 /** What this desk answers (`routes.ts`): what the page says, both the page's alone. */
 export const HEADER_ROUTES = {
   headers: { method: 'POST', path: '/host/headers', pageOnly: true },
@@ -390,49 +368,7 @@ export const HEADER_ROUTES = {
 } as const satisfies RouteTable
 
 export function headersDesk(deps: HeadersDeps, held = new Headers()) {
-  const short = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64
-
-  async function route(request: Request, url: URL): Promise<Response | null> {
-    const which = at(HEADER_ROUTES.headers, request, url) ? 'headers' : at(HEADER_ROUTES.pressed, request, url) ? 'pressed' : null
-    if (which === null) return null
-    const text = await request.text().catch(() => '')
-    if (text.length > BODY_MAX) return reply({ ok: false, why: 'That is more than any kehikko’s headers come to.' }, 413)
-    let body: Record<string, unknown> | null = null
-    try {
-      const parsed: unknown = JSON.parse(text)
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
-    } catch {
-      /* Not JSON: refused below. */
-    }
-    if (!body || !short(body.page)) return reply({ ok: false, why: 'A posting names the page making it.' }, 400)
-
-    if (which === 'headers') {
-      const kehikko = body.kehikko
-      if (typeof kehikko !== 'number' || !Number.isInteger(kehikko) || kehikko <= 0) {
-        return reply({ ok: false, why: 'A posting of headers names the kehikko the page has open.' }, 400)
-      }
-      const at = typeof body.at === 'number' && Number.isFinite(body.at) ? body.at : Date.now()
-      const wrong = held.posted(body.page, kehikko, at, body.headers, body.location, body.address, body.footers)
-      return wrong ? reply({ ok: false, why: wrong }, 400) : reply({ ok: true })
-    }
-
-    if (!short(body.id) || typeof body.ok !== 'boolean') {
-      return reply({ ok: false, why: 'An answer to a press names the press, and says whether it was taken.' }, 400)
-    }
-    const why = typeof body.why === 'string' ? body.why.slice(0, 600) : ''
-    /* Who a turn to a step told, when the answer is to one; anything that does not parse is none. */
-    const told = body.told === undefined ? null : toldIn(body.told)
-    return reply({
-      ok: held.answered(body.page, body.id, {
-        ok: body.ok,
-        why,
-        ...(told ? { told } : {}),
-        ...(body.ignored === true ? { ignored: true } : {}),
-        ...aboutFrame(body),
-      }),
-    })
-  }
-
+  const { route } = headerRoute(held)
   return {
     route,
     held,
@@ -496,4 +432,50 @@ function reply(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
+}
+
+function headerRoute(held: Headers) {
+  const short = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 64
+
+  async function route(request: Request, url: URL): Promise<Response | null> {
+    const which = at(HEADER_ROUTES.headers, request, url) ? 'headers' : at(HEADER_ROUTES.pressed, request, url) ? 'pressed' : null
+    if (which === null) return null
+    const text = await request.text().catch(() => '')
+    if (text.length > BODY_MAX) return reply({ ok: false, why: 'That is more than any kehikko’s headers come to.' }, 413)
+    let body: Record<string, unknown> | null = null
+    try {
+      const parsed: unknown = JSON.parse(text)
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
+    } catch {
+      /* Not JSON: refused below. */
+    }
+    if (!body || !short(body.page)) return reply({ ok: false, why: 'A posting names the page making it.' }, 400)
+
+    if (which === 'headers') {
+      const kehikko = body.kehikko
+      if (typeof kehikko !== 'number' || !Number.isInteger(kehikko) || kehikko <= 0) {
+        return reply({ ok: false, why: 'A posting of headers names the kehikko the page has open.' }, 400)
+      }
+      const at = typeof body.at === 'number' && Number.isFinite(body.at) ? body.at : Date.now()
+      const wrong = held.posted(body.page, kehikko, at, body.headers, body.location, body.address, body.footers)
+      return wrong ? reply({ ok: false, why: wrong }, 400) : reply({ ok: true })
+    }
+
+    if (!short(body.id) || typeof body.ok !== 'boolean') {
+      return reply({ ok: false, why: 'An answer to a press names the press, and says whether it was taken.' }, 400)
+    }
+    const why = typeof body.why === 'string' ? body.why.slice(0, 600) : ''
+    /* Who a turn to a step told, when the answer is to one; anything that does not parse is none. */
+    const told = body.told === undefined ? null : toldIn(body.told)
+    return reply({
+      ok: held.answered(body.page, body.id, {
+        ok: body.ok,
+        why,
+        ...(told ? { told } : {}),
+        ...(body.ignored === true ? { ignored: true } : {}),
+        ...aboutFrame(body),
+      }),
+    })
+  }
+  return { route }
 }

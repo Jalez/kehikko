@@ -168,30 +168,7 @@ export function browse(asked: string | null, roots: readonly string[]): Browsed 
     return { ok: false, why: 'That folder could not be read.', status: 403 }
   }
 
-  const folders: Entry[] = []
-  let skipped = 0
-  for (const name of names.sort((a, b) => a.localeCompare(b))) {
-    /* Hidden folders are not listed. `.git`, `.cache`, `.Trash` and nine
-       hundred others are not projects, and the one thing in a dotfile anybody
-       would want to open they can reach by typing the path. */
-    if (name.startsWith('.')) continue
-    const path = join(real, name)
-    let kind
-    try {
-      /* `lstat`, not `stat`. A symlink to a directory is a symlink, and
-         reporting it as a folder is how a walk leaves the roots by a step the
-         person had no way to see. */
-      kind = lstatSync(path)
-    } catch {
-      continue
-    }
-    if (!kind.isDirectory()) continue
-    if (folders.length >= MOST) {
-      skipped += 1
-      continue
-    }
-    folders.push({ name, path, ...marksOf(path) })
-  }
+  const { folders, skipped } = folderEntries(names, real, roots)
 
   const up = dirname(real)
   return {
@@ -234,4 +211,32 @@ function marksOf(path: string): { git: boolean; worktree: boolean; epics: boolea
     /* No epics here. Not an error — see `addProject`. */
   }
   return { git, worktree, epics }
+}
+
+function folderEntries(names: string[], real: string, roots: readonly string[]) {
+  const folders: Entry[] = []
+  let skipped = 0
+  for (const name of names.sort((a, b) => a.localeCompare(b))) {
+    /* Hidden folders are not listed. `.git`, `.cache`, `.Trash` and nine
+       hundred others are not projects, and the one thing in a dotfile anybody
+       would want to open they can reach by typing the path. */
+    if (name.startsWith('.')) continue
+    const path = join(real, name)
+    let kind
+    try {
+      /* `lstat`, not `stat`. A symlink to a directory is a symlink, and
+         reporting it as a folder is how a walk leaves the roots by a step the
+         person had no way to see. */
+      kind = lstatSync(path)
+    } catch {
+      continue
+    }
+    if (!kind.isDirectory()) continue
+    if (folders.length >= MOST) {
+      skipped += 1
+      continue
+    }
+    folders.push({ name, path, ...marksOf(path) })
+  }
+  return { folders, skipped }
 }

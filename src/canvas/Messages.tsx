@@ -35,7 +35,9 @@ const time = (iso: string): string => {
   return Number.isNaN(at.getTime()) ? iso : at.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export function MessagesSection({ view }: { view: MessagesView }) {
+type MessagesSectionProps = { view: MessagesView }
+
+function useMessages({ view }: MessagesSectionProps) {
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState<number | null>(null)
   const [rows, setRows] = useState<AgentMessage[] | null>(null)
@@ -56,6 +58,13 @@ export function MessagesSection({ view }: { view: MessagesView }) {
       cancelled = true
     }
   }, [view.project, open, rev])
+
+  return { open, setOpen, count, rows, armed, setArmed, setRev }
+}
+
+export function MessagesSection(props: MessagesSectionProps) {
+  const { view } = props
+  const { open, setOpen, count, rows, armed, setArmed, setRev } = useMessages(props)
 
   if (!count && !rows?.length) return null
 

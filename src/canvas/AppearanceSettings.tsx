@@ -82,55 +82,7 @@ export function AppearanceSettings({
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <Group title="Header and footer">
-            <div {...{ [TARGET_ATTR]: APPEARANCE_TARGET }} className="rounded-md transition-colors data-[lit=true]:bg-amber-500/10 data-[lit=true]:ring-2 data-[lit=true]:ring-amber-500/50">
-              <Choices<ShowRows>
-                name="rows"
-                question={ASKED.rows}
-                value={now.rows}
-                options={SHOW_ROWS.map((mode) => ({ value: mode, label: ROWS_SAID[mode].label, line: ROWS_SAID[mode].line }))}
-                onChange={(rows) => set({ rows })}
-              />
-            </div>
-            <Choices<FoldRows>
-              name="foldRows"
-              question={ASKED.foldRows}
-              about={ASKED.foldAbout}
-              value={now.foldRows}
-              options={FOLD_ROWS.map((rows) => ({ value: rows, label: FOLD_SAID[rows].label, line: FOLD_SAID[rows].line }))}
-              onPoint={(rows) => point(rows === null ? null : { shape: 'fold', foldRows: rows })}
-              onChange={(foldRows) => {
-                set({ foldRows })
-                flash({ shape: 'fold', foldRows })
-              }}
-            />
-            <Choices<CollapseChoice>
-              name="collapse"
-              question={ASKED.collapse}
-              value={now.collapse}
-              options={COLLAPSE_CHOICES.map((collapse) =>
-                collapse === 'each'
-                  ? { value: collapse, label: EACH_SAID.label, line: EACH_SAID.line }
-                  : { value: collapse, label: COLLAPSE_SAID[collapse].label, line: COLLAPSE_SAID[collapse].line },
-              )}
-              onPoint={(collapse) => point(collapse === null ? null : { shape: collapse === 'each' ? collapseFor(now, EXAMPLE_ID) : collapse })}
-              onChange={(collapse) => {
-                /* Whichever of fold and tile was picked last is what a module with no answer of its own does. */
-                set(collapse === 'each' ? { collapse } : { collapse, collapseBase: collapse })
-                flash({ shape: collapse === 'each' ? collapseFor({ ...now, collapse }, EXAMPLE_ID) : collapse })
-              }}
-            />
-            {now.collapse === 'each' ? (
-              <EachList
-                now={now}
-                modules={modules}
-                onPick={(id, collapse) => {
-                  set({ collapseEach: { ...now.collapseEach, [id]: collapse } })
-                  if (id === EXAMPLE_ID) flash({ shape: collapse })
-                }}
-              />
-            ) : null}
-          </Group>
+          <HeaderSettings now={now} set={set} point={point} flash={flash} modules={modules} />
 
           <Separator />
 
@@ -325,4 +277,62 @@ function BorderSwatch({ border }: { border: Border }) {
             ? 'border-foreground/60 rounded-[4px] border-dotted'
             : 'border-foreground/60 rounded-[4px] border-dashed'
   return <span aria-hidden className={`inline-block size-3.5 border ${style}`} />
+}
+
+function HeaderSettings({ now, set, point, flash, modules }: {
+  now: Appearance
+  set(patch: AppearancePatch): void
+  modules: readonly { id: string; name: string }[]
+} & Pick<ReturnType<typeof usePeek>, 'point' | 'flash'>) {
+  return (
+    <Group title="Header and footer">
+      <div {...{ [TARGET_ATTR]: APPEARANCE_TARGET }} className="rounded-md transition-colors data-[lit=true]:bg-amber-500/10 data-[lit=true]:ring-2 data-[lit=true]:ring-amber-500/50">
+        <Choices<ShowRows>
+          name="rows"
+          question={ASKED.rows}
+          value={now.rows}
+          options={SHOW_ROWS.map((mode) => ({ value: mode, label: ROWS_SAID[mode].label, line: ROWS_SAID[mode].line }))}
+          onChange={(rows) => set({ rows })}
+        />
+      </div>
+      <Choices<FoldRows>
+        name="foldRows"
+        question={ASKED.foldRows}
+        about={ASKED.foldAbout}
+        value={now.foldRows}
+        options={FOLD_ROWS.map((rows) => ({ value: rows, label: FOLD_SAID[rows].label, line: FOLD_SAID[rows].line }))}
+        onPoint={(rows) => point(rows === null ? null : { shape: 'fold', foldRows: rows })}
+        onChange={(foldRows) => {
+          set({ foldRows })
+          flash({ shape: 'fold', foldRows })
+        }}
+      />
+      <Choices<CollapseChoice>
+        name="collapse"
+        question={ASKED.collapse}
+        value={now.collapse}
+        options={COLLAPSE_CHOICES.map((collapse) =>
+          collapse === 'each'
+            ? { value: collapse, label: EACH_SAID.label, line: EACH_SAID.line }
+            : { value: collapse, label: COLLAPSE_SAID[collapse].label, line: COLLAPSE_SAID[collapse].line },
+        )}
+        onPoint={(collapse) => point(collapse === null ? null : { shape: collapse === 'each' ? collapseFor(now, EXAMPLE_ID) : collapse })}
+        onChange={(collapse) => {
+          /* Whichever of fold and tile was picked last is what a module with no answer of its own does. */
+          set(collapse === 'each' ? { collapse } : { collapse, collapseBase: collapse })
+          flash({ shape: collapse === 'each' ? collapseFor({ ...now, collapse }, EXAMPLE_ID) : collapse })
+        }}
+      />
+      {now.collapse === 'each' ? (
+        <EachList
+          now={now}
+          modules={modules}
+          onPick={(id, collapse) => {
+            set({ collapseEach: { ...now.collapseEach, [id]: collapse } })
+            if (id === EXAMPLE_ID) flash({ shape: collapse })
+          }}
+        />
+      ) : null}
+    </Group>
+  )
 }

@@ -1,3 +1,4 @@
+import type { RouteHandlers } from '../base/routes.ts'
 import { PACKAGE_VERSION } from 'kehikot-module-protocol'
 
 import type { JobSteps } from '../base/jobSteps.ts'
@@ -91,77 +92,21 @@ function tookIt(id: string, came: unknown): boolean {
 }
 
 export function updateDesk(deps: UpdateDeps): Desk {
-  const { updatePlaces, official, feed, appProtocols, auto, judgeStaleness, progress, staleness, updatePreviews, keptAndRunning, builds, registrationOf, buildOf, placeOf, jobSteps, updateCancels, patient, updateHost, updateModule } = deps
 
-  /*
-   * `/host/updates/step-back` is the person's press of "Step back to …?" on an installed copy
-   * whose release needs a newer Kehikot, where moving it back on its own was not safe enough
-   * (`back.ask`, `moduleReleases.ts`). It allows that one move and then runs the same update.
-   * The page's alone (`PAGE_ONLY`): no program decides to risk a person's data.
-   */
-  async function update(request: Request, url: URL): Promise<Response> {
-    const stepping = url.pathname === UPDATE_ROUTES.stepBack.path
-    const body = (await request.json().catch(() => null)) as { id?: unknown; to?: unknown } | null
-    if (!body || typeof body.id !== 'string') return json({ error: 'An update names one checkout.' }, 400)
-    const { places } = await topLevels(updatePlaces())
-    const place = places.find((one) => one.id === body.id)
-    if (!place) return json({ error: `There is no checkout called ${body.id} to update.` }, 404)
-    if (progress.has(place.id)) return json({ error: `${place.name} is already being updated.` }, 409)
-    if (stepping) {
-      if (typeof body.to !== 'string' || !place.releases?.allow) return json({ error: 'A step back names an installed module and the release it moves to.' }, 400)
-      const before = await readCheckout(place, false, request.signal)
-      if ('error' in before) return json({ error: before.error }, 409)
-      if (before.release?.back?.to !== body.to) return json({ error: `${place.name} has no step back to ${body.to} waiting.` }, 409)
-      place.releases.allow(place.id, body.to)
-    }
-    /* An install and a restart outlast the idle timeout, and a line is only
-       written when something changes. */
-    patient(request)
-    /* The update is the server's, not the request's: it runs to its end when
-       the page closes the panel, reloads, or drops the connection. */
-    const own = new AbortController()
-    updateCancels.set(place.id, own)
-    /* One JSON object per line: `{phase}` as the update moves, then `{done}`
-       or `{error}`. It is finished whether or not anybody is still reading —
-       see "Cancelling" in `updates.ts`. */
-    const encoder = new TextEncoder()
-    return new Response(
-      new ReadableStream({
-        async start(controller) {
-          const say = (line: unknown) => {
-            try {
-              controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
-            } catch {
-              /* Nobody is reading any more. */
-            }
-          }
-          const phase: Phase = (now) => {
-            progress.set(place.id, now)
-            say({ phase: now })
-          }
-          try {
-            phase('updating')
-            const came = place.id === 'host' ? await updateHost(place, own.signal, phase) : await updateModule(place, own.signal, phase)
-            say(came)
-            if (tookIt(place.id, came)) auto.settled(place.id)
-          } catch (error) {
-            say({ error: (error as Error).message })
-          } finally {
-            progress.delete(place.id)
-            updateCancels.delete(place.id)
-            try {
-              controller.close()
-            } catch {
-              /* Already closed by the reader going away. */
-            }
-          }
-        },
-      }),
-      { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } },
-    )
-  }
-
+  const { update } = updateAction(deps)
   return routes(UPDATE_ROUTES, {
+    ...updateOverview(deps),
+
+    ...updateControls(deps),
+
+    update,
+    stepBack: update,
+  })
+}
+
+function updateOverview(deps: UpdateDeps): Pick<RouteHandlers<typeof UPDATE_ROUTES>, 'updates'> {
+  const { updatePlaces, official, feed, appProtocols, auto, judgeStaleness, progress, staleness, updatePreviews, keptAndRunning, builds } = deps
+  return {
     /*
      * Whether the host and the modules are behind GitHub, and catching them up.
      *
@@ -234,7 +179,12 @@ export function updateDesk(deps: UpdateDeps): Desk {
         auto: auto.said(),
       })
     },
+  }
+}
 
+function updateControls(deps: UpdateDeps): Pick<RouteHandlers<typeof UPDATE_ROUTES>, 'moduleRelease' | 'steps' | 'stepsCancel' | 'updatesCancel'> {
+  const { appProtocols, registrationOf, buildOf, placeOf, jobSteps, updateCancels } = deps
+  return {
     /*
      * One installed module's releases, for its details in the modules list:
      * the one it runs, the newest, and which Kehikot each works with. Read
@@ -276,8 +226,77 @@ export function updateDesk(deps: UpdateDeps): Desk {
       running?.abort()
       return json({ cancelled: running !== undefined })
     },
+  }
+}
 
-    update,
-    stepBack: update,
-  })
+function updateAction(deps: UpdateDeps) {
+  const { updatePlaces, auto, progress, updateCancels, patient, updateHost, updateModule } = deps
+  /*
+   * `/host/updates/step-back` is the person's press of "Step back to …?" on an installed copy
+   * whose release needs a newer Kehikot, where moving it back on its own was not safe enough
+   * (`back.ask`, `moduleReleases.ts`). It allows that one move and then runs the same update.
+   * The page's alone (`PAGE_ONLY`): no program decides to risk a person's data.
+   */
+  async function update(request: Request, url: URL): Promise<Response> {
+    const stepping = url.pathname === UPDATE_ROUTES.stepBack.path
+    const body = (await request.json().catch(() => null)) as { id?: unknown; to?: unknown } | null
+    if (!body || typeof body.id !== 'string') return json({ error: 'An update names one checkout.' }, 400)
+    const { places } = await topLevels(updatePlaces())
+    const place = places.find((one) => one.id === body.id)
+    if (!place) return json({ error: `There is no checkout called ${body.id} to update.` }, 404)
+    if (progress.has(place.id)) return json({ error: `${place.name} is already being updated.` }, 409)
+    if (stepping) {
+      if (typeof body.to !== 'string' || !place.releases?.allow) return json({ error: 'A step back names an installed module and the release it moves to.' }, 400)
+      const before = await readCheckout(place, false, request.signal)
+      if ('error' in before) return json({ error: before.error }, 409)
+      if (before.release?.back?.to !== body.to) return json({ error: `${place.name} has no step back to ${body.to} waiting.` }, 409)
+      place.releases.allow(place.id, body.to)
+    }
+    /* An install and a restart outlast the idle timeout, and a line is only
+       written when something changes. */
+    patient(request)
+    /* The update is the server's, not the request's: it runs to its end when
+       the page closes the panel, reloads, or drops the connection. */
+    const own = new AbortController()
+    updateCancels.set(place.id, own)
+    /* One JSON object per line: `{phase}` as the update moves, then `{done}`
+       or `{error}`. It is finished whether or not anybody is still reading —
+       see "Cancelling" in `updates.ts`. */
+    const encoder = new TextEncoder()
+    return new Response(
+      new ReadableStream({
+        async start(controller) {
+          const say = (line: unknown) => {
+            try {
+              controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
+            } catch {
+              /* Nobody is reading any more. */
+            }
+          }
+          const phase: Phase = (now) => {
+            progress.set(place.id, now)
+            say({ phase: now })
+          }
+          try {
+            phase('updating')
+            const came = place.id === 'host' ? await updateHost(place, own.signal, phase) : await updateModule(place, own.signal, phase)
+            say(came)
+            if (tookIt(place.id, came)) auto.settled(place.id)
+          } catch (error) {
+            say({ error: (error as Error).message })
+          } finally {
+            progress.delete(place.id)
+            updateCancels.delete(place.id)
+            try {
+              controller.close()
+            } catch {
+              /* Already closed by the reader going away. */
+            }
+          }
+        },
+      }),
+      { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } },
+    )
+  }
+  return { update }
 }

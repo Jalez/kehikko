@@ -6,12 +6,12 @@ import type { Database } from 'bun:sqlite'
 
 import { LIMITS, UNINSTALL_SCRIPT, readUninstallReport, type UninstallReport } from 'kehikot-module-protocol'
 import { moduleFolders } from '../base/hostTree.ts'
-
-import { readDevelopment, writeDevelopment } from './development.ts'
-import { INCOMING, PREVIOUS, sizeSaid } from './moduleBundles.ts'
+import { INCOMING, PREVIOUS } from './moduleBundles.ts'
 import { logFile } from '../base/moduleLog.ts'
 import { idOfFile } from './registrations.ts'
 import type { Answerer } from './whoAnswers.ts'
+import { type UninstallItem, type UninstallLeftItem, list, forgetModule, recordUninstalled, uninstallSaid } from './uninstallHistory.ts'
+export { type UninstallItem, type UninstallLeftItem, forgetModule, ensureUninstalled, uninstalledModules, uninstallSaid } from './uninstallHistory.ts'
 
 /**
  * Uninstall: everything Kehikot put on this computer for a module, gone on one press.
@@ -102,17 +102,6 @@ export interface UninstallDeps {
   log(line: string): void
 }
 
-export interface UninstallItem {
-  what: string
-  path?: string
-  bytes?: number
-}
-export interface UninstallLeftItem {
-  what: string
-  path?: string
-  why: string
-}
-
 export interface Uninstalled {
   ok: true
   id: string
@@ -200,92 +189,6 @@ export function placesOf(id: string, at: Pick<UninstallDeps, 'installed' | 'vers
   return out
 }
 
-function list(dir: string): string[] {
-  try {
-    return readdirSync(dir).sort()
-  } catch {
-    return []
-  }
-}
-
-/** Delete from a table that may not exist in this database. The count deleted. */
-function drop(db: Database, sql: string, ...values: (string | number)[]): number {
-  try {
-    return db.query(sql).run(...values).changes
-  } catch {
-    return 0
-  }
-}
-
-/**
- * A module's machine-level records in `frame.sqlite`, removed: the count. Containers, the messages its
- * sessions sent and the notes about skills left in place are kept (see the file's comment for why).
- */
-export function forgetModule(db: Database, id: string): number {
-  let count = 0
-  for (const table of ['module_state', 'container_state', 'instance_state', 'inbox_muted', 'person_message_grants', 'agent_restart_rules', 'messages_muted', 'door_tokens', 'agent_message_cursors', 'agent_message_once', 'agent_message_tells', 'notice_posts', 'notices_off', 'notice_modules', 'notice_met']) {
-    count += drop(db, `delete from ${table} where module = ?`, id)
-  }
-  count += drop(db, 'delete from known_modules where id = ?', id)
-  count += drop(db, 'delete from known_doors where id = ?', id)
-  const dev = readDevelopment(db)
-  if (dev && (dev.folders[id] || dev.seen?.[id] !== undefined)) {
-    const { [id]: _folder, ...folders } = dev.folders
-    const { [id]: _seen, ...seen } = dev.seen ?? {}
-    writeDevelopment(db, { ...dev, folders, seen })
-    count += 1
-  }
-  return count
-}
-
-/* ---- the modules that were uninstalled, for their containers ---- */
-
-export function ensureUninstalled(db: Database): void {
-  db.exec(`
-    -- A module uninstalled on this computer, by name, so its containers say "Module removed" with Reinstall,
-    -- and a start does not register it again from before the rename (formerName.ts).
-    create table if not exists uninstalled_modules (
-      id   text primary key,
-      name text not null,
-      at   integer not null
-    )
-  `)
-}
-
-/**
- * The modules uninstalled here and not registered again, newest first. `registered` was read at `readAt`:
- * a module uninstalled after that reading is still uninstalled, whatever the (older) reading says — a sweep
- * reads the registrations, then asks every manifest, and an Uninstall can land in between.
- */
-export function uninstalledModules(db: Database, registered: ReadonlySet<string>, readAt = Infinity): { id: string; name: string; at: number }[] {
-  ensureUninstalled(db)
-  const rows = db.query<{ id: string; name: string; at: number }, []>('select id, name, at from uninstalled_modules order by at desc').all()
-  const again = (row: { id: string; at: number }) => registered.has(row.id) && row.at < readAt
-  for (const row of rows) if (again(row)) db.query('delete from uninstalled_modules where id = ?').run(row.id)
-  return rows.filter((row) => !again(row))
-}
-
-function recordUninstalled(db: Database, id: string, name: string, at: number): void {
-  ensureUninstalled(db)
-  db.query('insert into uninstalled_modules (id, name, at) values (?, ?, ?) on conflict (id) do update set name = excluded.name, at = excluded.at').run(id, name, at)
-}
-
-/* ---- the words ---- */
-
-/** The summary a person reads after Uninstall. Pure. */
-export function uninstallSaid(name: string, removed: readonly UninstallItem[], left: readonly UninstallLeftItem[], freed: number, own?: string): string {
-  const parts: string[] = []
-  const things = removed.map((one) => one.what.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()))
-  parts.push(
-    things.length
-      ? `${name} is uninstalled. Removed: ${[...new Set(things)].join('; ')}.${freed > 0 ? ` ${sizeSaid(freed)} freed.` : ''}`
-      : `${name} is uninstalled.`,
-  )
-  if (own) parts.push(`Kehikot no longer uses ${own}; it's yours to keep or remove.`)
-  for (const one of left) parts.push(`Left: ${one.what.replace(/\.$/, '')}${one.path ? ` (${one.path})` : ''}, because ${one.why.replace(/\.$/, '')}.`)
-  return parts.join(' ')
-}
-
 /* ---- running a module's own clean-up ---- */
 
 const secondsSaid = (ms: number): string => {
@@ -351,8 +254,23 @@ const registeredAt = (registration: UninstallRegistration | null): { url?: strin
 /* ---- the desk ---- */
 
 export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now) {
-  const claimed = new Set<string>()
+  const files = uninstallPreview(deps)
+  const { preview } = files
+  const { attempt } = removal(deps, now, files)
+  /**
+   * Take a module off this computer, on the person's press — or on their word, through an agent (`by`
+   * names it: `agentUninstalls.ts`). Every outcome is logged, a refusal as well as a success.
+   */
+  async function uninstall(id: string, options: { projects?: boolean; by?: string } = {}): Promise<UninstallOutcome> {
+    const done = await attempt(id, options)
+    deps.log(outcomeSaid(id, options.by, done))
+    return done
+  }
 
+  return { uninstall, preview }
+}
+
+function uninstallPreview(deps: UninstallDeps) {
   function registrationFiles(id: string): string[] {
     return list(deps.registry)
       .filter((file) => /\.(json|ya?ml)$/i.test(file) && idOfFile(file) === id)
@@ -416,17 +334,12 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       cleanUp: dir !== null && existsSync(join(dir, UNINSTALL_SCRIPT)),
     }
   }
+  return { find, projectData, removeFolders, preview }
+}
 
-  /**
-   * Take a module off this computer, on the person's press — or on their word, through an agent (`by`
-   * names it: `agentUninstalls.ts`). Every outcome is logged, a refusal as well as a success.
-   */
-  async function uninstall(id: string, options: { projects?: boolean; by?: string } = {}): Promise<UninstallOutcome> {
-    const done = await attempt(id, options)
-    deps.log(outcomeSaid(id, options.by, done))
-    return done
-  }
-
+function removal(deps: UninstallDeps, now: () => number, files: ReturnType<typeof uninstallPreview>) {
+  const { find, projectData, removeFolders } = files
+  const claimed = new Set<string>()
   async function attempt(id: string, options: { projects?: boolean }): Promise<UninstallOutcome> {
     if (!ID.test(id)) return { ok: false, why: 'An uninstall names one module.', status: 400 }
     if (claimed.has(id)) return { ok: false, why: `${id} is already being uninstalled.`, status: 409 }
@@ -464,14 +377,7 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       }
 
       /* 3. Its registration. */
-      for (const file of found.files) {
-        try {
-          rmSync(file, { force: true })
-          removed.push({ what: 'Its registration', path: file })
-        } catch (error) {
-          left.push({ what: 'Its registration', path: file, why: (error as Error).message })
-        }
-      }
+      removeRegistrations(found.files, removed, left)
 
       /* 4. What Kehikot keeps for it on this machine. */
       for (const one of found.places) {
@@ -506,6 +412,16 @@ export function uninstallDesk(deps: UninstallDeps, now: () => number = Date.now)
       claimed.delete(id)
     }
   }
+  return { attempt }
+}
 
-  return { uninstall, preview }
+function removeRegistrations(files: string[], removed: UninstallItem[], left: UninstallLeftItem[]) {
+  for (const file of files) {
+    try {
+      rmSync(file, { force: true })
+      removed.push({ what: 'Its registration', path: file })
+    } catch (error) {
+      left.push({ what: 'Its registration', path: file, why: (error as Error).message })
+    }
+  }
 }

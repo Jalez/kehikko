@@ -89,7 +89,7 @@ const projectFloor = (width: number) => (width < 220 ? FLOOR.projectNarrowest : 
 const floorOf = (before: number, folds: boolean, width: number) =>
   projectFloor(width) + before * (FLOOR.ancestor + FLOOR.separator) + (folds ? FLOOR.fold + FLOOR.separator : 0) + lastFloor(width)
 
-export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
+function useCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
   const crumbs = crumbsOf(spaces.here, spaces.all)
   const mode: CrumbMode = crumbModeFor(width, crumbs.path.length)
@@ -126,6 +126,13 @@ export function PlaceCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrum
       {project ? <ChevronDown className="text-muted-foreground size-3 shrink-0 max-[220px]:hidden" /> : null}
     </CrumbButton>
   )
+
+  return { project, mode, before, folded, picking, setPicking, ret, go, lastTrigger }
+}
+
+export function PlaceCrumbs(props: PlaceCrumbsProps) {
+  const { projects: projectsMenu, spaces, width } = props
+  const { project, mode, before, folded, picking, setPicking, ret, go, lastTrigger } = useCrumbs(props)
 
   return (
     <Breadcrumb data-place-crumbs={mode} data-project={project?.name ?? ''} className="flex min-w-0 shrink items-center"

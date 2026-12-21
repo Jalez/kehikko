@@ -1,3 +1,4 @@
+import type { RouteHandlers } from '../base/routes.ts'
 import type { Database } from 'bun:sqlite'
 
 import { askOriginDefaults, baseBranchOf, setBaseBranch } from '../git/baseBranch.ts'
@@ -6,7 +7,10 @@ import { askGit } from '../base/projectIdentity.ts'
 import { setSubject } from './canvases.ts'
 import { browse, rootsFor } from './folders.ts'
 import { keep, syncProject } from './kehikot.ts'
-import { addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, projectNamedAnswer, locateProject, projectAt, projectById, shareKehikot } from './projects.ts'
+import {
+  addProject, followedSaid, forgetProject, isProjectAnswer, listProjects, projectNamedAnswer,
+  locateProject, projectAt, projectById, shareKehikot,
+} from './projects.ts'
 import { nearbyProjects } from './nearbyProjects.ts'
 import { publicTextDesk } from './publicTextRoutes.ts'
 import { inTurn, json, routes, type Desk, type RouteTable } from '../base/routes.ts'
@@ -50,9 +54,23 @@ export interface ProjectRouteDeps {
 }
 
 export function projectDesk(deps: ProjectRouteDeps): Desk {
-  const { db, wakes, trackers, followMoved, watchOpenProjects } = deps
+  const { db } = deps
   const publicText = publicTextDesk({ projects: () => nearbyProjects(listProjects(db)), run })
   const desk = routes(PROJECT_ROUTES, {
+    ...projectLookup(deps),
+
+    ...projectSharing(deps),
+
+    ...projectSelection(deps),
+
+    ...projectFolders(deps),
+  })
+  return inTurn(desk, publicText)
+}
+
+function projectLookup(deps: ProjectRouteDeps): Pick<RouteHandlers<typeof PROJECT_ROUTES>, 'projects' | 'followed' | 'isProject' | 'projectNamed'> {
+  const { db, wakes, followMoved } = deps
+  return {
     /* The projects: what is open, and one more.
      *
      * A project is a name and a folder. Adding one is the only write on this
@@ -97,7 +115,12 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
      * (`projectNamedAnswer`). Answered like `/host/is-project`: to this host's page and programs on this machine.
      */
     projectNamed: (_request, url) => json(projectNamedAnswer(db, url.searchParams.get('named'))),
+  }
+}
 
+function projectSharing(deps: ProjectRouteDeps): Pick<RouteHandlers<typeof PROJECT_ROUTES>, 'baseBranch' | 'setBaseBranch' | 'share'> {
+  const { db, wakes } = deps
+  return {
     /*
      * One project's base branch (`baseBranch.ts`): what its settings name,
      * origin's default, and the one in force. Asked by the page with
@@ -150,7 +173,12 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       if (!said.ok) return json({ error: said.why }, said.status)
       return json({ project: said.project })
     },
+  }
+}
 
+function projectSelection(deps: ProjectRouteDeps): Pick<RouteHandlers<typeof PROJECT_ROUTES>, 'forget' | 'subject'> {
+  const { db, trackers, watchOpenProjects } = deps
+  return {
     /*
      * Stop holding a folder as a project.
      *
@@ -207,7 +235,12 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       keep(db, body.project)
       return json({ subject: { project: body.project, ...said } })
     },
+  }
+}
 
+function projectFolders(deps: ProjectRouteDeps): Pick<RouteHandlers<typeof PROJECT_ROUTES>, 'add' | 'locate' | 'folders'> {
+  const { db, wakes } = deps
+  return {
     add: async (request) => {
       const body = (await request.json().catch(() => null)) as { path?: unknown; name?: unknown } | null
       if (!body || typeof body.path !== 'string') {
@@ -269,6 +302,5 @@ export function projectDesk(deps: ProjectRouteDeps): Desk {
       if (!browsed.ok) return json({ error: browsed.why }, browsed.status)
       return json({ listing: browsed.listing, roots })
     },
-  })
-  return inTurn(desk, publicText)
+  }
 }

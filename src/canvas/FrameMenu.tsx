@@ -116,69 +116,11 @@ export function frameEntriesOf(parts: FrameParts): FrameEntry[] {
  * last section of the merged "⋯" under 220 px — the same rows, words and order in both.
  */
 export function FrameRows({ parts, entries }: { parts: FrameParts; entries: readonly FrameEntry[] }) {
-  const { name, scope, onSettings, onTools, onSkills, prompted, onPrompts } = parts
-  const tools = toolsSaying(parts.agent, name)
-  const offered = onSkills ? skillsSaying(parts.skills, name) : null
+  const { name, prompted, onPrompts } = parts
   const has = (entry: FrameEntry) => entries.includes(entry)
   return (
     <>
-      {has('standing') && parts.standing?.length ? (
-        <DropdownMenuGroup data-frame="standing">
-          {parts.standing.map((row) => (
-            <DropdownMenuItem key={row.key} className={ROW} title={row.title} data-standing={row.key} disabled={row.disabled} onSelect={row.onSelect}>
-              <row.icon className="text-muted-foreground size-3.5" aria-hidden />
-              <span className="flex-1">{row.label}</span>
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-        </DropdownMenuGroup>
-      ) : null}
-      {has('expand') && parts.expand ? (
-        <DropdownMenuItem
-          className={ROW}
-          title={parts.expand.on ? `put ${name} back in its place on the kehikko (Esc)` : `show ${name} large over the canvas for a while; nothing in the arrangement changes`}
-          data-frame="expand"
-          data-on={parts.expand.on ? 'true' : 'false'}
-          onSelect={() => parts.expand?.onChange(!parts.expand.on)}
-        >
-          {parts.expand.on ? <Minimize2 className="text-muted-foreground size-3.5" /> : <Maximize2 className="text-muted-foreground size-3.5" />}
-          <span className="flex-1">{parts.expand.on ? SHRINK_WORD : EXPAND_WORD}</span>
-        </DropdownMenuItem>
-      ) : null}
-      {has('fold') && parts.fold ? (
-        <DropdownMenuItem className={ROW} title={parts.fold.label} data-frame="fold" onSelect={parts.fold.press}>
-          {parts.fold.shut ? <ChevronDown className="text-muted-foreground size-3.5" /> : <ChevronUp className="text-muted-foreground size-3.5" />}
-          <span className="flex-1 first-letter:uppercase">{parts.fold.label}</span>
-        </DropdownMenuItem>
-      ) : null}
-      <PrimaryRows name={name} primary={parts.primary} entries={entries} />
-      {has('scope') && scope ? (
-        <DropdownMenuItem className={ROW} title={scopeTooltip(scope)} data-frame="scope" data-scope={scope.active} disabled={!onSettings} onSelect={onSettings}>
-          <ScopeIcon scope={scope.active} className="text-muted-foreground size-3.5" />
-          <span className="flex-1">Scope: {scope.name}</span>
-          <span className="text-muted-foreground text-[10px]">{scope.isDefault ? 'default' : 'changed'}</span>
-        </DropdownMenuItem>
-      ) : null}
-      {has('settings') && onSettings ? (
-        <DropdownMenuItem className={ROW} title={`${name} settings`} data-frame="settings" onSelect={onSettings}>
-          <Settings className="text-muted-foreground size-3.5" />
-          <span className="flex-1">Settings…</span>
-        </DropdownMenuItem>
-      ) : null}
-      {has('tools') && tools ? (
-        <DropdownMenuItem className={ROW} title={tools.hint} data-frame="tools" onSelect={onTools}>
-          {tools.loud ? <Unplug className="size-3.5" /> : <Plug className="text-muted-foreground size-3.5" />}
-          <span className="flex-1">Tools…</span>
-          <span className={tools.loud ? 'text-[10px] font-medium' : 'text-muted-foreground text-[10px]'}>{tools.state}</span>
-        </DropdownMenuItem>
-      ) : null}
-      {has('skills') && offered && onSkills ? (
-        <DropdownMenuItem className={ROW} title={offered.hint} data-frame="skills" onSelect={onSkills}>
-          <ScrollText className="text-muted-foreground size-3.5" />
-          <span className="flex-1">Skills…</span>
-          <span className="text-muted-foreground text-[10px]">{offered.state}</span>
-        </DropdownMenuItem>
-      ) : null}
+      {containerControls(parts, entries)}
       {has('inbox') && parts.inbox ? (
         <DropdownMenuCheckboxItem
           className={ROW}
@@ -383,4 +325,72 @@ export function toolsSaying(
     loud: false,
     hint: `${name}'s tools are connected, as "${agent.as}". Open this to see what it offers, or to disconnect it.`,
   }
+}
+
+function containerControls(parts: FrameParts, entries: readonly FrameEntry[]) {
+  const { name, scope, onSettings, onTools, onSkills } = parts
+  const tools = toolsSaying(parts.agent, name)
+  const offered = onSkills ? skillsSaying(parts.skills, name) : null
+  const has = (entry: FrameEntry) => entries.includes(entry)
+  return (
+    <>
+      {has('standing') && parts.standing?.length ? (
+        <DropdownMenuGroup data-frame="standing">
+          {parts.standing.map((row) => (
+            <DropdownMenuItem key={row.key} className={ROW} title={row.title} data-standing={row.key} disabled={row.disabled} onSelect={row.onSelect}>
+              <row.icon className="text-muted-foreground size-3.5" aria-hidden />
+              <span className="flex-1">{row.label}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+        </DropdownMenuGroup>
+      ) : null}
+      {has('expand') && parts.expand ? (
+        <DropdownMenuItem
+          className={ROW}
+          title={parts.expand.on ? `put ${name} back in its place on the kehikko (Esc)` : `show ${name} large over the canvas for a while; nothing in the arrangement changes`}
+          data-frame="expand"
+          data-on={parts.expand.on ? 'true' : 'false'}
+          onSelect={() => parts.expand?.onChange(!parts.expand.on)}
+        >
+          {parts.expand.on ? <Minimize2 className="text-muted-foreground size-3.5" /> : <Maximize2 className="text-muted-foreground size-3.5" />}
+          <span className="flex-1">{parts.expand.on ? SHRINK_WORD : EXPAND_WORD}</span>
+        </DropdownMenuItem>
+      ) : null}
+      {has('fold') && parts.fold ? (
+        <DropdownMenuItem className={ROW} title={parts.fold.label} data-frame="fold" onSelect={parts.fold.press}>
+          {parts.fold.shut ? <ChevronDown className="text-muted-foreground size-3.5" /> : <ChevronUp className="text-muted-foreground size-3.5" />}
+          <span className="flex-1 first-letter:uppercase">{parts.fold.label}</span>
+        </DropdownMenuItem>
+      ) : null}
+      <PrimaryRows name={name} primary={parts.primary} entries={entries} />
+      {has('scope') && scope ? (
+        <DropdownMenuItem className={ROW} title={scopeTooltip(scope)} data-frame="scope" data-scope={scope.active} disabled={!onSettings} onSelect={onSettings}>
+          <ScopeIcon scope={scope.active} className="text-muted-foreground size-3.5" />
+          <span className="flex-1">Scope: {scope.name}</span>
+          <span className="text-muted-foreground text-[10px]">{scope.isDefault ? 'default' : 'changed'}</span>
+        </DropdownMenuItem>
+      ) : null}
+      {has('settings') && onSettings ? (
+        <DropdownMenuItem className={ROW} title={`${name} settings`} data-frame="settings" onSelect={onSettings}>
+          <Settings className="text-muted-foreground size-3.5" />
+          <span className="flex-1">Settings…</span>
+        </DropdownMenuItem>
+      ) : null}
+      {has('tools') && tools ? (
+        <DropdownMenuItem className={ROW} title={tools.hint} data-frame="tools" onSelect={onTools}>
+          {tools.loud ? <Unplug className="size-3.5" /> : <Plug className="text-muted-foreground size-3.5" />}
+          <span className="flex-1">Tools…</span>
+          <span className={tools.loud ? 'text-[10px] font-medium' : 'text-muted-foreground text-[10px]'}>{tools.state}</span>
+        </DropdownMenuItem>
+      ) : null}
+      {has('skills') && offered && onSkills ? (
+        <DropdownMenuItem className={ROW} title={offered.hint} data-frame="skills" onSelect={onSkills}>
+          <ScrollText className="text-muted-foreground size-3.5" />
+          <span className="flex-1">Skills…</span>
+          <span className="text-muted-foreground text-[10px]">{offered.state}</span>
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  )
 }

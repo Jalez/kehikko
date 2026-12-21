@@ -36,17 +36,14 @@ interface Answer {
   skills: SkillRow[]
 }
 
-export function SkillsDialog({
-  open,
-  onOpenChange,
-  module,
-  name,
-}: {
+type SkillsDialogProps = {
   open: boolean
   onOpenChange(open: boolean): void
   module: string
   name: string
-}) {
+}
+
+function useSkills({ open, module, name }: Pick<SkillsDialogProps, 'open' | 'module' | 'name'>) {
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [asking, setAsking] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
@@ -104,6 +101,13 @@ export function SkillsDialog({
       setPressing(null)
     }
   }
+
+  return { answer, asking, refused, reading, setReading, pressing, said, kept, press }
+}
+
+export function SkillsDialog(props: SkillsDialogProps) {
+  const { open, onOpenChange, module, name } = props
+  const { answer, asking, refused, reading, setReading, pressing, said, kept, press } = useSkills(props)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

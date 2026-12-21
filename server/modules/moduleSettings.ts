@@ -136,37 +136,7 @@ async function asking<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T | 
 }
 
 export function moduleSettingsDesk(deps: ModuleSettingsDeps) {
-  const fetching = deps.fetch ?? fetch
-
-  async function found(id: string): Promise<SettingsModule | Refused> {
-    const module = await deps.moduleOf(id)
-    if (!module) return { ok: false, why: NOT_RUNNING(id) }
-    if (!module.fields.length) return { ok: false, why: NO_SETTINGS(module.name) }
-    return module
-  }
-
-  /** `settings.get` at the module's door, for this project. */
-  async function read(id: string, project: string | null): Promise<SettingsRead | Refused> {
-    const module = await found(id)
-    if ('ok' in module) return module
-    const query = project ? `?project=${encodeURIComponent(project)}` : ''
-    const said = await asking(async (signal) => {
-      const response = await fetching(`${module.origin}${SETTINGS_PATH}${query}`, { signal, headers: { accept: 'application/json' } })
-      if (!response.ok) return null
-      return settingsGetResult.safeParse(await response.json())
-    })
-    if (!said?.success) return { ok: false, why: `${module.name} did not answer with its settings.` }
-    return {
-      ok: true,
-      module: module.id,
-      name: module.name,
-      fields: module.fields,
-      /* Only what it declared, each of its type: a module's answer is a stranger's. */
-      values: settingsValues(module.fields, said.data.values),
-      file: relativeFile(said.data.file),
-      problem: said.data.problem ?? null,
-    }
-  }
+  const { found, fetching, read } = settingsReader(deps)
 
   /**
    * A person's change, made in this host's page, sent to the module with a pass. Checked here
@@ -271,3 +241,38 @@ export function inside(project: string, module: string, file: string): string | 
 }
 
 export type { SettingsPassAbout }
+
+function settingsReader(deps: ModuleSettingsDeps) {
+  const fetching = deps.fetch ?? fetch
+
+  async function found(id: string): Promise<SettingsModule | Refused> {
+    const module = await deps.moduleOf(id)
+    if (!module) return { ok: false, why: NOT_RUNNING(id) }
+    if (!module.fields.length) return { ok: false, why: NO_SETTINGS(module.name) }
+    return module
+  }
+
+  /** `settings.get` at the module's door, for this project. */
+  async function read(id: string, project: string | null): Promise<SettingsRead | Refused> {
+    const module = await found(id)
+    if ('ok' in module) return module
+    const query = project ? `?project=${encodeURIComponent(project)}` : ''
+    const said = await asking(async (signal) => {
+      const response = await fetching(`${module.origin}${SETTINGS_PATH}${query}`, { signal, headers: { accept: 'application/json' } })
+      if (!response.ok) return null
+      return settingsGetResult.safeParse(await response.json())
+    })
+    if (!said?.success) return { ok: false, why: `${module.name} did not answer with its settings.` }
+    return {
+      ok: true,
+      module: module.id,
+      name: module.name,
+      fields: module.fields,
+      /* Only what it declared, each of its type: a module's answer is a stranger's. */
+      values: settingsValues(module.fields, said.data.values),
+      file: relativeFile(said.data.file),
+      problem: said.data.problem ?? null,
+    }
+  }
+  return { found, fetching, read }
+}

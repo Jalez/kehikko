@@ -206,36 +206,11 @@ export interface FeedDeps {
 }
 
 export function updateFeed(deps: FeedDeps) {
-  const now = deps.now ?? Date.now
-  const timeoutMs = deps.timeoutMs ?? FETCH_TIMEOUT_MS
-  const ask: NonNullable<FeedDeps['fetch']> = (url, init) => because('the update feed', () => (deps.fetch ?? fetch)(url, init))
-  const baked = trustedKey(deps.publicKey ?? UPDATE_FEED_PUBLIC_KEY)
-  const key: PublicKey | null = 'key' in baked ? baked.key : null
-  /* Asked for nowhere, said once: a feed somebody points this host at is refused before it is fetched. */
-  if (deps.url && 'why' in baked) deps.log?.(`the update feed is off: ${baked.why}`)
-  const url = key ? deps.url : null
-  let feed: Feed | null = null
-  let etag: string | null = null
-  /** The file as last kept: the same one answered again is not written again. */
-  let keptBody: string | null = null
+  const source = feedSource(deps)
+  const { now, timeoutMs, ask, key, url } = source
+  let { feed, etag, keptBody } = source
   let notBefore = 0
   let inFlight: Promise<void> | null = null
-
-  /* The last good feed, read again as if it had just been fetched: signature and all. */
-  if (url && key) {
-    try {
-      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; etag?: unknown; body?: unknown }
-      const opened = kept.from === url && typeof kept.body === 'string' ? openFeed(kept.body, key) : null
-      if (opened) {
-        feed = opened
-        etag = typeof kept.etag === 'string' ? kept.etag : null
-        keptBody = kept.body as string
-      }
-    } catch {
-      /* No cache, or not one this host can use. */
-    }
-  }
-
   function keep(from: string, body: string, tag: string | null): void {
     if (body === keptBody) return
     try {
@@ -302,3 +277,33 @@ export function updateFeed(deps: FeedDeps) {
 }
 
 export type UpdateFeed = ReturnType<typeof updateFeed>
+
+function feedSource(deps: FeedDeps) {
+  const now = deps.now ?? Date.now
+  const timeoutMs = deps.timeoutMs ?? FETCH_TIMEOUT_MS
+  const ask: NonNullable<FeedDeps['fetch']> = (url, init) => because('the update feed', () => (deps.fetch ?? fetch)(url, init))
+  const baked = trustedKey(deps.publicKey ?? UPDATE_FEED_PUBLIC_KEY)
+  const key: PublicKey | null = 'key' in baked ? baked.key : null
+  /* Asked for nowhere, said once: a feed somebody points this host at is refused before it is fetched. */
+  if (deps.url && 'why' in baked) deps.log?.(`the update feed is off: ${baked.why}`)
+  const url = key ? deps.url : null
+  let feed: Feed | null = null
+  let etag: string | null = null
+  /** The file as last kept: the same one answered again is not written again. */
+  let keptBody: string | null = null
+  /* The last good feed, read again as if it had just been fetched: signature and all. */
+  if (url && key) {
+    try {
+      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; etag?: unknown; body?: unknown }
+      const opened = kept.from === url && typeof kept.body === 'string' ? openFeed(kept.body, key) : null
+      if (opened) {
+        feed = opened
+        etag = typeof kept.etag === 'string' ? kept.etag : null
+        keptBody = kept.body as string
+      }
+    } catch {
+      /* No cache, or not one this host can use. */
+    }
+  }
+  return { now, timeoutMs, ask, key, url, feed, etag, keptBody }
+}

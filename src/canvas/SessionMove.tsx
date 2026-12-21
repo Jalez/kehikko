@@ -20,7 +20,9 @@ export const SESSION_MOVE_SAYS = {
   to: 'Move it to:',
 } as const
 
-export function SessionMove({ project, module, name, open, onClose }: { project: number | null; module: string; name: string; open: boolean; onClose(): void }) {
+type SessionMoveProps = { project: number | null; module: string; name: string; open: boolean; onClose(): void }
+
+function useSessionMove({ project, module, open }: Pick<SessionMoveProps, 'project' | 'module' | 'open'>) {
   const [targets, setTargets] = useState<MoveTargets | null | 'unread'>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -51,6 +53,13 @@ export function SessionMove({ project, module, name, open, onClose }: { project:
     setSaid(done.ok ? done.said : done.why)
     if (done.ok) setTargets(await fetchMovable(project, module).then((got) => got ?? 'unread'))
   }
+
+  return { targets, picked, setPicked, said, busy, listed, session, move }
+}
+
+export function SessionMove(props: SessionMoveProps) {
+  const { name, open, onClose } = props
+  const { targets, picked, setPicked, said, busy, listed, session, move } = useSessionMove(props)
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>

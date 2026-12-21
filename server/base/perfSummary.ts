@@ -242,33 +242,7 @@ export function summaryText(summary: PerfSummary): string {
     lines.push(`| ${one.under ? '↳ ' : ''}${cell(one.name)} | ${one.pid} | ${one.cpuS === null ? '?' : one.cpuS.toFixed(1)} | ${one.treeCpuS === null ? '?' : one.treeCpuS.toFixed(1)} | ${one.profile ?? cell(one.why ?? 'none')} |`)
   }
   lines.push('')
-  const profile = summary.host.profile
-  if (profile) {
-    lines.push(`## Host: top ${TOP_FUNCTIONS} functions by self time`)
-    lines.push('')
-    lines.push(`${(profile.busyMs / 1000).toFixed(1)} s of the ${s} s the host's thread was sampled busy (${profile.samples} samples, every ~${(profile.intervalUs / 1000).toFixed(1)} ms).`)
-    lines.push('')
-    lines.push(...fnTable(profile.bySelf, 'self', summary.windowMs))
-    lines.push('')
-    lines.push(`## Host: top ${TOP_FUNCTIONS} functions by total time (with what they called)`)
-    lines.push('')
-    lines.push(...fnTable(profile.byTotal, 'total', summary.windowMs))
-    lines.push('')
-    lines.push('## Host: synchronous disk and process calls, by the code that made them')
-    lines.push('')
-    if (!profile.syncFs.length) lines.push('None sampled.')
-    else {
-      lines.push('| call | made by | ms |')
-      lines.push('|---|---|---:|')
-      for (const one of profile.syncFs.slice(0, 25)) lines.push(`| ${cell(one.op)} | ${cell(one.caller)} | ${one.ms.toFixed(0)} |`)
-    }
-    lines.push('')
-  } else {
-    lines.push('## Host profile')
-    lines.push('')
-    lines.push(`No CPU profile: ${summary.host.profileWhy ?? 'unknown'}.`)
-    lines.push('')
-  }
+  appendProfile(summary, lines, s)
   lines.push(`## Stalls over 100 ms (${summary.stalls.length})`)
   lines.push('')
   if (!summary.stalls.length) lines.push('None.')
@@ -318,4 +292,34 @@ export function summaryText(summary: PerfSummary): string {
   if (!summary.projects.length) lines.push('No project was open.')
   lines.push('')
   return lines.join('\n')
+}
+
+function appendProfile(summary: PerfSummary, lines: string[], s: string) {
+  const profile = summary.host.profile
+  if (profile) {
+    lines.push(`## Host: top ${TOP_FUNCTIONS} functions by self time`)
+    lines.push('')
+    lines.push(`${(profile.busyMs / 1000).toFixed(1)} s of the ${s} s the host's thread was sampled busy (${profile.samples} samples, every ~${(profile.intervalUs / 1000).toFixed(1)} ms).`)
+    lines.push('')
+    lines.push(...fnTable(profile.bySelf, 'self', summary.windowMs))
+    lines.push('')
+    lines.push(`## Host: top ${TOP_FUNCTIONS} functions by total time (with what they called)`)
+    lines.push('')
+    lines.push(...fnTable(profile.byTotal, 'total', summary.windowMs))
+    lines.push('')
+    lines.push('## Host: synchronous disk and process calls, by the code that made them')
+    lines.push('')
+    if (!profile.syncFs.length) lines.push('None sampled.')
+    else {
+      lines.push('| call | made by | ms |')
+      lines.push('|---|---|---:|')
+      for (const one of profile.syncFs.slice(0, 25)) lines.push(`| ${cell(one.op)} | ${cell(one.caller)} | ${one.ms.toFixed(0)} |`)
+    }
+    lines.push('')
+  } else {
+    lines.push('## Host profile')
+    lines.push('')
+    lines.push(`No CPU profile: ${summary.host.profileWhy ?? 'unknown'}.`)
+    lines.push('')
+  }
 }

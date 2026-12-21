@@ -60,13 +60,7 @@ export function SourcedFooterBar({ source, ...rest }: { source: FooterSource } &
   return <FooterBar items={items} {...rest} />
 }
 
-export function FooterBar({
-  items,
-  name,
-  onPress,
-  onKeyboard,
-  dense = false,
-}: {
+type FooterBarProps = {
   /** What the module last declared. Never empty here: `drawsFooter` decides whether this is drawn at all. */
   items: readonly FooterItem[]
   name: string
@@ -75,7 +69,9 @@ export function FooterBar({
   /** Send one press on a footer item (`footerPressing`). */
   onPress(press: Pressing): Promise<Pressed>
   onKeyboard?(): void
-}) {
+}
+
+function useFooterLayout({ items, onPress, onKeyboard, dense = false }: Pick<FooterBarProps, 'items' | 'onPress' | 'onKeyboard' | 'dense'>) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -140,6 +136,13 @@ export function FooterBar({
       said={said?.item === item.id ? said.text : null}
     />
   )
+
+  return { box, row, said, draw, dense }
+}
+
+export function FooterBar(props: FooterBarProps) {
+  const { name, onPress, onKeyboard } = props
+  const { box, row, said, draw, dense } = useFooterLayout(props)
 
   return (
     <div
@@ -208,49 +211,9 @@ function FooterCell({
   submit(item: InputFooterItem, text: string): Promise<boolean>
   said: string | null
 }) {
-  if (item.kind === 'text') {
-    return (
-      <span
-        data-footer-item={item.id}
-        data-footer-kind="text"
-        title={item.tooltip ? `${item.text} — ${item.tooltip}` : item.text}
-        aria-label={`${item.text}${LEVEL_WORD[item.level]}`}
-        className={`flex min-w-0 items-center gap-1 ${tight ? 'shrink-[1000]' : ''} ${item.level === 'critical' ? 'text-destructive' : item.level === 'warn' ? 'text-foreground' : 'text-muted-foreground'}`}
-      >
-        <LevelMark level={item.level} />
-        <span className="min-w-0 truncate">{item.text}</span>
-      </span>
-    )
-  }
+  if (item.kind === 'text') return textCell(item, tight)
 
-  if (item.kind === 'meter') {
-    const value = meterSaid(item)
-    const tone = item.level === 'critical' ? 'bg-destructive' : item.level === 'warn' ? 'bg-amber-500' : 'bg-primary/70'
-    return (
-      <span
-        data-footer-item={item.id}
-        data-footer-kind="meter"
-        role="meter"
-        aria-valuemin={0}
-        aria-valuemax={1}
-        aria-valuenow={item.value}
-        aria-valuetext={`${value}${LEVEL_WORD[item.level]}`}
-        aria-label={item.label}
-        title={`${item.label}: ${value}${item.tooltip ? ` — ${item.tooltip}` : ''}`}
-        /* Not shrunk while the row can step down: its parts are fixed, so a meter given less room spills over its
-           neighbours, and the text gives way instead. In the narrowest row the text is gone first, and then its bar
-           gives way, so the value is not cut. */
-        className={`text-muted-foreground flex items-center gap-1 ${tight ? 'min-w-0 shrink overflow-hidden' : 'shrink-0'}`}
-      >
-        {meterLabels ? <span className="shrink-0">{item.label}</span> : null}
-        <span data-meter-bar className={`bg-muted relative h-1.5 w-12 overflow-hidden rounded-full @max-[300px]/container:w-8 ${tight ? 'min-w-0 shrink' : 'shrink-0'}`} aria-hidden>
-          <span className={`absolute inset-y-0 left-0 rounded-full ${tone}`} style={{ width: `${Math.round(item.value * 100)}%` }} />
-        </span>
-        <LevelMark level={item.level} />
-        <span className="shrink-0 tabular-nums">{value}</span>
-      </span>
-    )
-  }
+  if (item.kind === 'meter') return meterCell(item, tight, meterLabels)
 
   if (item.kind === 'run') return <FooterRun item={item} iconOnly={iconsOnly} press={press} said={said} />
 
@@ -443,4 +406,48 @@ function iconOf(name: string | undefined) {
 function Icon({ name }: { name: string | undefined }) {
   const Drawn = iconOf(name)
   return Drawn ? <Drawn className="size-3 shrink-0" aria-hidden data-icon={name} /> : null
+}
+
+function meterCell(item: Extract<FooterItem, { kind: 'meter' }>, tight: boolean, meterLabels: boolean) {
+  const value = meterSaid(item)
+  const tone = item.level === 'critical' ? 'bg-destructive' : item.level === 'warn' ? 'bg-amber-500' : 'bg-primary/70'
+  return (
+    <span
+      data-footer-item={item.id}
+      data-footer-kind="meter"
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={1}
+      aria-valuenow={item.value}
+      aria-valuetext={`${value}${LEVEL_WORD[item.level]}`}
+      aria-label={item.label}
+      title={`${item.label}: ${value}${item.tooltip ? ` — ${item.tooltip}` : ''}`}
+      /* Not shrunk while the row can step down: its parts are fixed, so a meter given less room spills over its
+         neighbours, and the text gives way instead. In the narrowest row the text is gone first, and then its bar
+         gives way, so the value is not cut. */
+      className={`text-muted-foreground flex items-center gap-1 ${tight ? 'min-w-0 shrink overflow-hidden' : 'shrink-0'}`}
+    >
+      {meterLabels ? <span className="shrink-0">{item.label}</span> : null}
+      <span data-meter-bar className={`bg-muted relative h-1.5 w-12 overflow-hidden rounded-full @max-[300px]/container:w-8 ${tight ? 'min-w-0 shrink' : 'shrink-0'}`} aria-hidden>
+        <span className={`absolute inset-y-0 left-0 rounded-full ${tone}`} style={{ width: `${Math.round(item.value * 100)}%` }} />
+      </span>
+      <LevelMark level={item.level} />
+      <span className="shrink-0 tabular-nums">{value}</span>
+    </span>
+  )
+}
+
+function textCell(item: Extract<FooterItem, { kind: 'text' }>, tight: boolean) {
+  return (
+    <span
+      data-footer-item={item.id}
+      data-footer-kind="text"
+      title={item.tooltip ? `${item.text} — ${item.tooltip}` : item.text}
+      aria-label={`${item.text}${LEVEL_WORD[item.level]}`}
+      className={`flex min-w-0 items-center gap-1 ${tight ? 'shrink-[1000]' : ''} ${item.level === 'critical' ? 'text-destructive' : item.level === 'warn' ? 'text-foreground' : 'text-muted-foreground'}`}
+    >
+      <LevelMark level={item.level} />
+      <span className="min-w-0 truncate">{item.text}</span>
+    </span>
+  )
 }

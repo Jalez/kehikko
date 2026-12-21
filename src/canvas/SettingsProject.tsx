@@ -283,12 +283,9 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
   )
 }
 
-/**
- * Project: the open project's own settings, kept in its `.kehikot/host/settings.json`
- * so everyone working on it shares them. Its base branch is a field and a
- * Save, since the host checks the branch on origin before it takes it.
- */
-export function ProjectSettings({ project, door }: { project: SettingsProject; door: BaseBranchDoor }) {
+type ProjectSettingsProps = { project: SettingsProject; door: BaseBranchDoor }
+
+function useBaseBranch({ project, door }: ProjectSettingsProps) {
   const field = useId()
   const [base, setBase] = useState<BaseBranch | null>(null)
   const [typed, setTyped] = useState('')
@@ -351,6 +348,18 @@ export function ProjectSettings({ project, door }: { project: SettingsProject; d
       : base.origin
         ? `Nothing is set, so origin’s default is used: ${base.origin}.`
         : 'Nothing is set, and origin does not say its default branch. Name one.'
+
+  return { field, base, typed, setTyped, busy, asked, trouble, said, unavailable, submit, wanted, unchanged, inForce }
+}
+
+/**
+ * Project: the open project's own settings, kept in its `.kehikot/host/settings.json`
+ * so everyone working on it shares them. Its base branch is a field and a
+ * Save, since the host checks the branch on origin before it takes it.
+ */
+export function ProjectSettings(props: ProjectSettingsProps) {
+  const { project } = props
+  const { field, base, typed, setTyped, busy, asked, trouble, said, unavailable, submit, wanted, unchanged, inForce } = useBaseBranch(props)
 
   return (
     <>

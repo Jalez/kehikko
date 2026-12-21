@@ -1,3 +1,4 @@
+import type { RouteHandlers } from '../base/routes.ts'
 import type { Presence } from './discover.ts'
 import type { Runnable, Startable } from './launch.ts'
 import type { Pins } from './pins.ts'
@@ -49,9 +50,17 @@ export interface ModuleRouteDeps<View extends { presences: readonly Presence[] }
 }
 
 export function moduleDesk<View extends { presences: readonly Presence[] }>(deps: ModuleRouteDeps<View>): Desk {
-  const { startup, sweep, govern, pageView, pins, startable, stoppedByPerson, startOnce } = deps
-  const ANSWERS_WITHIN_PRESS_MS = deps.answersWithinPressMs
+
   return routes(MODULE_ROUTES, {
+    ...moduleQueries(deps),
+
+    ...startHandlers(deps),
+  })
+}
+
+function moduleQueries<View extends { presences: readonly Presence[] }>(deps: ModuleRouteDeps<View>): Pick<RouteHandlers<typeof MODULE_ROUTES>, 'frameCode' | 'modules' | 'versions' | 'pin'> {
+  const { startup, sweep, govern, pageView, pins } = deps
+  return {
     /* A frame code for the frame the page is opening or reloading now: single-use, at most a minute,
        never kept or logged. Asked per frame, so a frame mounted long after the modules were read, or
        reloaded after its module restarted, still opens with a live code. */
@@ -110,19 +119,26 @@ export function moduleDesk<View extends { presences: readonly Presence[] }>(deps
       if (!pinned.ok) return json({ error: pinned.why }, pinned.status)
       return json({ ok: true, text: pinned.text })
     },
+  }
+}
 
-    /*
-     * Start a module that is not running.
-     *
-     * A press, never anything else. There is no autostart and no retry: see the
-     * essay in `launch.ts` for why a host that ran programs when a canvas
-     * loaded would be a host that runs programs.
-     *
-     * The module is looked up in the registry — a directory can only come from
-     * a registration file somebody wrote, never from the request. What arrives
-     * over the wire is one module id, and if it names nothing registered the
-     * answer is a refusal.
-     */
+/*
+ * Start a module that is not running.
+ *
+ * A press, never anything else. There is no autostart and no retry: see the
+ * essay in `launch.ts` for why a host that ran programs when a canvas
+ * loaded would be a host that runs programs.
+ *
+ * The module is looked up in the registry — a directory can only come from
+ * a registration file somebody wrote, never from the request. What arrives
+ * over the wire is one module id, and if it names nothing registered the
+ * answer is a refusal.
+ */
+function startHandlers<View extends { presences: readonly Presence[] }>(deps: ModuleRouteDeps<View>): Pick<RouteHandlers<typeof MODULE_ROUTES>, 'start'> {
+  const { startable, stoppedByPerson, startOnce } = deps
+  const ANSWERS_WITHIN_PRESS_MS = deps.answersWithinPressMs
+  return {
+
     start: async (request) => {
       const body = (await request.json().catch(() => null)) as { module?: unknown } | null
       if (!body || typeof body.module !== 'string' || body.module.length > 64) {
@@ -190,5 +206,5 @@ export function moduleDesk<View extends { presences: readonly Presence[] }>(deps
         presence: done.presence,
       })
     },
-  })
+  }
 }

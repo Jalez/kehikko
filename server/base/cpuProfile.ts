@@ -136,40 +136,12 @@ function median(values: readonly number[]): number {
 
 /** Read a profile: see the file's comment for how time is counted. */
 export function readProfile(profile: CpuProfile, appRoot: string | null = null): ProfileReading {
-  const byId = new Map<number, ProfileNode>()
-  const parent = new Map<number, number>()
-  for (const node of profile.nodes) byId.set(node.id, node)
-  for (const node of profile.nodes) for (const child of node.children ?? []) parent.set(child, node.id)
-
+  const { sayNode, stackOf } = profileStacks(profile, appRoot)
   const deltas = profile.timeDeltas ?? []
   const samples = profile.samples ?? []
   /* The typical gap while busy: the median of the gaps, which idle gaps (few and long) do not move. */
   const intervalUs = median(deltas.filter((one) => one > 0))
   const cap = Math.max(CAP_FLOOR_US, intervalUs * CAP_FACTOR)
-
-  const said = new Map<number, { key: string; fn: string; where: string; hidden: boolean; native: boolean }>()
-  const sayNode = (id: number) => {
-    let one = said.get(id)
-    if (!one) {
-      const frame = byId.get(id)?.callFrame ?? { functionName: '(unknown)', url: '', lineNumber: -1, columnNumber: -1 }
-      const { fn, where } = frameSaid(frame, appRoot)
-      one = { key: `${fn}\u0000${where}`, fn, where, hidden: HIDDEN.has(frame.functionName), native: !frame.url }
-      said.set(id, one)
-    }
-    return one
-  }
-  /* A node's stack, outermost first, without the profiler's own frames; kept per node, as many samples share one. */
-  const stacks = new Map<number, number[]>()
-  const stackOf = (id: number): number[] => {
-    let stack = stacks.get(id)
-    if (!stack) {
-      const up: number[] = []
-      for (let at: number | undefined = id; at !== undefined; at = parent.get(at)) if (!sayNode(at).hidden) up.push(at)
-      stack = up.reverse()
-      stacks.set(id, stack)
-    }
-    return stack
-  }
 
   const self = new Map<string, number>()
   const total = new Map<string, number>()
@@ -277,4 +249,37 @@ function fnRows(
 function round(value: number, places = 1): number {
   const scale = 10 ** places
   return Math.round(value * scale) / scale
+}
+
+function profileStacks(profile: CpuProfile, appRoot: string | null) {
+  const byId = new Map<number, ProfileNode>()
+  const parent = new Map<number, number>()
+  for (const node of profile.nodes) byId.set(node.id, node)
+  for (const node of profile.nodes) for (const child of node.children ?? []) parent.set(child, node.id)
+
+  const said = new Map<number, { key: string; fn: string; where: string; hidden: boolean; native: boolean }>()
+  const sayNode = (id: number) => {
+    let one = said.get(id)
+    if (!one) {
+      const frame = byId.get(id)?.callFrame ?? { functionName: '(unknown)', url: '', lineNumber: -1, columnNumber: -1 }
+      const { fn, where } = frameSaid(frame, appRoot)
+      one = { key: `${fn}\u0000${where}`, fn, where, hidden: HIDDEN.has(frame.functionName), native: !frame.url }
+      said.set(id, one)
+    }
+    return one
+  }
+  /* A node's stack, outermost first, without the profiler's own frames; kept per node, as many samples share one. */
+  const stacks = new Map<number, number[]>()
+  const stackOf = (id: number): number[] => {
+    let stack = stacks.get(id)
+    if (!stack) {
+      const up: number[] = []
+      for (let at: number | undefined = id; at !== undefined; at = parent.get(at)) if (!sayNode(at).hidden) up.push(at)
+      stack = up.reverse()
+      stacks.set(id, stack)
+    }
+    return stack
+  }
+
+  return { sayNode, stackOf }
 }

@@ -53,41 +53,7 @@ export function versionRunsFor(deps: VersionHostingDeps): VersionRuns {
       if (!remote) return { why: `${registration.dir} has no remote to fetch versions from` }
       return { id, name: known(db).get(id)?.name ?? id, dir: registration.dir, remote }
     },
-    /* A version's process outlives a host restart, as a module's does. It is
-       taken back only when the process on its remembered port is proven, by its
-       working directory, to be running from THIS version's tree — a tree this
-       host made, under its own directory, which nothing else runs from. */
-    async adoptable(id, tag, tree: Tree) {
-      let port: number
-      try {
-        port = Number(readFileSync(portFile(id, tag), 'utf8').trim())
-      } catch {
-        return null
-      }
-      if (!Number.isInteger(port) || port <= 0) return null
-      try {
-        const pid = await systemProcesses.listenerOf(port)
-        if (pid === null) return null
-        const cwd = await systemProcesses.cwdOf(pid)
-        return cwd && within(cwd, tree.dir) ? port : null
-      } catch {
-        return null
-      }
-    },
-    /* Beside the module's own port: modules on this machine sit ten apart, so
-       the five above a module's port are its own to use. Then any free port of the band. */
-    async port(id, taken) {
-      const registration = await book.registrationOf(id)
-      const base = registration ? portOfUrl(registration.url) : null
-      const candidates = base === null ? [] : [5, 6, 7, 8, 9].map((n) => base + n)
-      /* `free` asks every address a port can be held on, not `127.0.0.1` alone; and the fallback is
-         the protocol's band, never port 0 (`modulePorts.ts` says why). */
-      for (const port of candidates) {
-        if (!taken.has(port) && (await free(port))) return port
-      }
-      const named = book.namedPorts()
-      return modulePort({ taken: (port) => taken.has(port) || named.has(port) })
-    },
+    ...versionPorts(deps, portFile),
     spawn(key, tree, port, log) {
       const at = key.lastIndexOf('@')
       const id = key.slice(0, at)
@@ -134,4 +100,45 @@ export function versionRunsFor(deps: VersionHostingDeps): VersionRuns {
     changed: deps.changed,
     log: deps.log,
   })
+}
+
+function versionPorts(deps: VersionHostingDeps, portFile: (id: string, tag: string) => string): Pick<ConstructorParameters<typeof VersionRuns>[0], 'adoptable' | 'port'> {
+  const { book } = deps
+  return {
+    /* A version's process outlives a host restart, as a module's does. It is
+       taken back only when the process on its remembered port is proven, by its
+       working directory, to be running from THIS version's tree — a tree this
+       host made, under its own directory, which nothing else runs from. */
+    async adoptable(id, tag, tree: Tree) {
+      let port: number
+      try {
+        port = Number(readFileSync(portFile(id, tag), 'utf8').trim())
+      } catch {
+        return null
+      }
+      if (!Number.isInteger(port) || port <= 0) return null
+      try {
+        const pid = await systemProcesses.listenerOf(port)
+        if (pid === null) return null
+        const cwd = await systemProcesses.cwdOf(pid)
+        return cwd && within(cwd, tree.dir) ? port : null
+      } catch {
+        return null
+      }
+    },
+    /* Beside the module's own port: modules on this machine sit ten apart, so
+       the five above a module's port are its own to use. Then any free port of the band. */
+    async port(id, taken) {
+      const registration = await book.registrationOf(id)
+      const base = registration ? portOfUrl(registration.url) : null
+      const candidates = base === null ? [] : [5, 6, 7, 8, 9].map((n) => base + n)
+      /* `free` asks every address a port can be held on, not `127.0.0.1` alone; and the fallback is
+         the protocol's band, never port 0 (`modulePorts.ts` says why). */
+      for (const port of candidates) {
+        if (!taken.has(port) && (await free(port))) return port
+      }
+      const named = book.namedPorts()
+      return modulePort({ taken: (port) => taken.has(port) || named.has(port) })
+    },
+  }
 }

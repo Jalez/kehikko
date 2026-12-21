@@ -1,28 +1,23 @@
-import { ExternalLink, ScrollText } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ScrollText } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button.tsx'
-import { quietFocus } from '@/host/focusKeep.ts'
-import { Separator } from '@/components/ui/separator.tsx'
-import { Dialog } from '@/components/ui/dialog.tsx'
-import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
-import { isBuiltFrom, isWorksWithSentence, parseMarkdown, plainText, whatsNew, type Block, type Inline } from '@/shared/markdown.ts'
+import { whatsNew } from '@/shared/markdown.ts'
 import { releaseNotesTitle, releaseVersion, releasesMoved } from '@/shared/moduleReleases.ts'
-import { markedPieces } from '@/shared/whatsNewMentions.ts'
 import {
   fetchNotes,
   fetchReleases,
   notesLabel,
   notesTitle,
-  NotesTrouble,
-  openExternal,
-  releaseDate,
+  NotesTrouble, releaseDate,
   releasePage,
-  type Release,
+  type Release
 } from '@/host/releaseNotes.ts'
 import { IconButton } from './IconButton.tsx'
-import { NoteItem } from './NoteItem.tsx'
 import { SkeletonList } from '@/components/ui/skeleton.tsx'
+import { Markdown } from './Markdown.tsx'
+import { NotesFrame } from './NotesFrame.tsx'
+
+export { Markdown } from './Markdown.tsx'
 
 /**
  * Release notes: a small icon beside a version, and the dialog it opens.
@@ -270,24 +265,7 @@ export function ModuleNotesDialog({
   )
 }
 
-/**
- * Several releases' notes, one section each, newest first — read when `open`.
- * What a module's "What's new" and the combined "What's new" after an update
- * both show. With `oneTrouble`, a failure that befell every release (offline,
- * GitHub's limit) is said once instead of under each heading.
- */
-export function ReleaseSections({
-  repo,
-  name,
-  tags,
-  works = {},
-  open = true,
-  load = fetchNotes,
-  oneTrouble = false,
-  headings = tags.length > 1,
-  onDate,
-  focus,
-}: {
+type ReleaseSectionsProps = {
   repo: string
   name: string
   /** Newest first. */
@@ -303,7 +281,9 @@ export function ReleaseSections({
   onDate?(tag: string, date: string | null): void
   /** A release to scroll to once its notes are read, with a handle marked in them (an Inbox mention). */
   focus?: { tag: string; login: string } | null
-}) {
+}
+
+function useReleaseReadings({ repo, tags, open = true, load = fetchNotes, oneTrouble = false, onDate, focus }: ReleaseSectionsProps) {
   const [readings, setReadings] = useState<Record<string, Reading>>({})
   const sections = useRef(new Map<string, HTMLElement>())
   const focusRead = focus ? readings[focus.tag]?.kind ?? 'reading' : null
@@ -337,6 +317,19 @@ export function ReleaseSections({
 
   const failures = tags.map((tag) => readings[tag]).filter((one): one is Extract<Reading, { kind: 'failed' }> => one?.kind === 'failed' && !one.missing)
   const allFailed = oneTrouble && tags.length > 0 && failures.length === tags.length
+
+  return { readings, sections, failures, allFailed }
+}
+
+/**
+ * Several releases' notes, one section each, newest first — read when `open`.
+ * What a module's "What's new" and the combined "What's new" after an update
+ * both show. With `oneTrouble`, a failure that befell every release (offline,
+ * GitHub's limit) is said once instead of under each heading.
+ */
+export function ReleaseSections(props: ReleaseSectionsProps) {
+  const { name, tags, focus, works = {}, headings = tags.length > 1 } = props
+  const { readings, sections, failures, allFailed } = useReleaseReadings(props)
   return (
     <>
       {allFailed ? (
@@ -389,113 +382,6 @@ export function ReleaseSections({
       })}
     </>
   )
-}
-
-/** Release notes drawn from the safe subset. Every leaf is a string child; nothing is set as HTML. */
-export function Markdown({
-  source,
-  withoutWorksWith = false,
-  mark = null,
-}: {
-  source: string
-  withoutWorksWith?: boolean
-  /** A handle whose mentions (`@login`) are marked: the words as they are, in a `<mark>`, never markup. */
-  mark?: string | null
-}) {
-  const blocks = parseMarkdown(source).filter(
-    (block) =>
-      !(withoutWorksWith && ((block.kind === 'paragraph' && isWorksWithSentence(plainText(block.children))) || (block.kind === 'small' && isBuiltFrom(plainText(block.children))))),
-  )
-  return <div data-reading="" className="release-notes space-y-2 pb-3 leading-relaxed">{blocks.map((block, i) => drawBlock(block, i, mark))}</div>
-}
-
-function drawBlock(block: Block, key: number, mark: string | null = null): ReactNode {
-  const drawInline = (nodes: readonly Inline[]) => drawInlineMarked(nodes, mark)
-  switch (block.kind) {
-    case 'heading': {
-      const size = block.level <= 2 ? 'text-sm font-semibold' : 'text-[13px] font-semibold'
-      const Tag = (`h${Math.min(6, block.level + 2)}` as 'h3' | 'h4' | 'h5' | 'h6')
-      return (
-        <Tag key={key} className={`${size} pt-1`}>
-          {drawInline(block.children)}
-        </Tag>
-      )
-    }
-    case 'paragraph':
-      return <p key={key}>{drawInline(block.children)}</p>
-    case 'list': {
-      const List = block.ordered ? 'ol' : 'ul'
-      return (
-        <List key={key} className={`${block.ordered ? 'list-decimal' : 'list-disc'} space-y-1 pl-5`}>
-          {block.items.map((item, i) => (block.ordered ? <li key={i}>{drawInline(item)}</li> : <NoteItem key={i} item={item} mark={mark} draw={drawInline} />))}
-        </List>
-      )
-    }
-    case 'code':
-      return (
-        <pre key={key} className="bg-muted overflow-auto rounded-md p-2 font-mono text-xs">
-          {block.text}
-        </pre>
-      )
-    case 'small':
-      return (
-        <p key={key} className="text-muted-foreground pt-1 text-[11px]">
-          {drawInline(block.children)}
-        </p>
-      )
-    case 'rule':
-      return <Separator key={key} />
-  }
-}
-
-function drawInlineMarked(nodes: readonly Inline[], mark: string | null): ReactNode {
-  const drawInline = (children: readonly Inline[]) => drawInlineMarked(children, mark)
-  return nodes.map((node, i) => {
-    switch (node.kind) {
-      case 'text':
-        return mark ? (
-          <Fragment key={i}>
-            {markedPieces(node.text, mark).map((piece, j) =>
-              piece.mark ? (
-                <mark key={j} data-mention className="bg-primary/15 text-foreground rounded px-0.5 font-medium">
-                  {piece.text}
-                </mark>
-              ) : (
-                <Fragment key={j}>{piece.text}</Fragment>
-              ),
-            )}
-          </Fragment>
-        ) : (
-          <Fragment key={i}>{node.text}</Fragment>
-        )
-      case 'strong':
-        return <strong key={i}>{drawInline(node.children)}</strong>
-      case 'em':
-        return <em key={i}>{drawInline(node.children)}</em>
-      case 'code':
-        return (
-          <code key={i} className="bg-muted rounded px-1 py-0.5 font-mono text-[12px]">
-            {node.text}
-          </code>
-        )
-      case 'link':
-        return (
-          <a
-            key={i}
-            href={node.href}
-            rel="noreferrer noopener"
-            target="_blank"
-            className="text-foreground underline underline-offset-2"
-            onClick={(event) => {
-              event.preventDefault()
-              openExternal(node.href)
-            }}
-          >
-            {drawInline(node.children)}
-          </a>
-        )
-    }
-  })
 }
 
 /**
@@ -559,61 +445,5 @@ export function MovedNotesDialog({
         <ReleaseSections repo={repo} name={name} tags={tags} oneTrouble headings={tags.length > 1} />
       )}
     </NotesFrame>
-  )
-}
-
-/** The frame of every notes dialog: its title and context, the notes, and "Open on GitHub" when there is a page. */
-function NotesFrame({
-  open,
-  onOpenChange,
-  opener,
-  title,
-  context,
-  page,
-  children,
-}: {
-  open: boolean
-  onOpenChange(open: boolean): void
-  opener: HTMLElement | null
-  title: string
-  context: string
-  page: string | null
-  children: ReactNode
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent
-        className="max-h-[min(40rem,calc(100dvh-2rem))] sm:max-w-xl"
-        data-testid="release-notes"
-        onCloseAutoFocus={(event) => {
-          /* Radix returns focus to a DialogTrigger, and these dialogs have none: it goes back to the button that
-             opened it, quietly. */
-          event.preventDefault()
-          quietFocus(opener)
-        }}
-      >
-        <ModalHeader title={title} titleClassName="text-base" context={context} />
-        {/* It scrolls, and holds nothing to focus while the notes are read, when they cannot be, and when no change has a
-            detail: it takes the keyboard itself, as WebKit gives a scrolling box none (axe's
-            `scrollable-region-focusable`). */}
-        <ModalBody
-          tabIndex={0}
-          role="region"
-          aria-label="Release notes"
-          className="focus-visible:ring-ring gap-0 py-2 text-sm focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset sm:px-5"
-          data-testid="release-notes-body"
-        >
-          {children}
-        </ModalBody>
-        {page ? (
-          <ModalFooter>
-            <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" data-testid="release-notes-github" data-href={page} onClick={() => openExternal(page)}>
-              <ExternalLink className="size-3" />
-              Open on GitHub
-            </Button>
-          </ModalFooter>
-        ) : null}
-      </ModalContent>
-    </Dialog>
   )
 }

@@ -52,282 +52,11 @@ export function open(file = databaseFile()): Database {
  * first (`busy_timeout`) and then reads the table as it left it.
  */
 function shape(db: Database): void {
-  db.exec(`
-    /*
-     * The projects, which are the containers everything else sits in.
-     *
-     * A project is a NAME and a FOLDER, and that is the whole of it. The user's
-     * own framing: "a project can have one or many kehikkos — one kehikko can
-     * focus on writing documentation, another on design, another on coding."
-     * So the folder is the identity and the name is what goes on screen.
-     *
-     * The path is unique, because two rows pointing at the same folder are two
-     * names for one project and every list that showed both would be lying
-     * about how many there are. The name is NOT unique: two folders may
-     * reasonably be called "notes", and refusing the second would be this
-     * host having an opinion about somebody's disk.
-     *
-     * A git worktree is a folder; opening one is opening a folder; the browser
-     * in folders.ts says which folders are worktrees so a person can tell them
-     * apart. Opening one must not write what git tracks in it: its id is in
-     * uid when the file that would say it is committed (carries, below).
-     */
-    create table if not exists projects (
-      id   integer primary key autoincrement,
-      name text    not null,
-      path text    not null unique,
-      rank integer not null
-    );
-    create table if not exists canvases (
-      id      integer primary key autoincrement,
-      name    text    not null,
-      rank    integer not null,
-      epic    text,
-      project text
-    );
-    create table if not exists placements (
-      canvas integer not null references canvases(id) on delete cascade,
-      module text    not null,
-      x      integer not null,
-      y      integer not null,
-      w      integer not null,
-      h      integer not null,
-      primary key (canvas, module)
-    );
-    create index if not exists placements_by_module on placements (module);
-
-    /*
-     * What a module asked the host to keep for it, before protocol 2.51.0.
-     *
-     * Keyed by module and by nothing else — one string for every container of
-     * the module on every kehikko. Still read, as what a container that has
-     * kept nothing of its own starts from, and still written for a write that
-     * names no container; see container_state below.
-     *
-     * The host never reads the value. It is a string in, the same string out,
-     * and keeping it that way is what stops this table becoming a settings
-     * store whose schema the host would then have to know.
-     */
-    create table if not exists module_state (
-      module text primary key,
-      state  text not null
-    );
-
-    /*
-     * What a module asked the host to keep for ONE container: the module on
-     * one kehikko (protocol 2.51.0, state.set with kehikko).
-     *
-     * The same module on two kehikot is two ways of looking, and keyed by
-     * module they fought over one view — the last kehikko written won on both.
-     * Every context names its kehikko, so the page can be told this
-     * container's string when the person moves (context.kept), exactly as
-     * it is told this container's filters.
-     *
-     * Not on the placements row, because the page writes those whole and a
-     * module writes this; one table each, so neither overwrites the other. Not
-     * cascaded from placements either, which a save deletes and re-inserts:
-     * only from the kehikko. A container taken off and put back finds its view.
-     * LOCAL, like module_state: it is never written into the project.
-     */
-    create table if not exists container_state (
-      canvas integer not null references canvases(id) on delete cascade,
-      module text    not null,
-      state  text    not null,
-      primary key (canvas, module)
-    );
-  `)
-  add(db, 'placements', 'grow', 'integer not null default 0')
-  add(db, 'placements', 'pinned', 'integer not null default 0')
-  add(db, 'placements', 'prompt', "text not null default ''")
-  add(db, 'placements', 'prompt_for', 'text')
-  add(db, 'placements', 'collapsed', 'integer not null default 0')
-  add(db, 'placements', 'open_h', 'integer')
-  /* The height a container's owner asked for, which `open_h` used to be a
-     folded-only shadow of — see `Placement.wish`. Every row written before
-     this column existed is given its wish once: what it had remembered while
-     folded, or else the height it was drawing. `open_h` stays in the table and
-     is not read again; a version of this host from before `wish` still finds
-     what it wrote there. */
-  add(db, 'placements', 'wish', 'integer')
-  db.run('update placements set wish = coalesce(open_h, h) where wish is null')
-  /* Whether a container is picked out as a target. Added to every database
-     written before there was such a thing, where nothing is selected — which is
-     what every container in them has been all along. */
-  add(db, 'placements', 'selected', 'integer not null default 0')
-  /* How far a container folds (1: its header, 2: its header and footer) and
-     when its rows show (NULL: as the bar says). Every row written before these
-     existed folds to its header and follows the bar, which is what all of them
-     did. See `src/shared/rows.ts`. */
-  add(db, 'placements', 'fold_rows', 'integer not null default 1')
-  add(db, 'placements', 'show_rows', 'text')
-  /* Whether a container is drawn as a tile (`Placement.tiled`). Every row written before tiles
-     existed is not one. */
-  add(db, 'placements', 'tiled', 'integer not null default 0')
-  /* Which filter values a container is on, as JSON. Text rather than a table of
-     its own for the reason a project's `selection` is text: it is read whole,
-     written whole, and never queried by its contents — the host has no query it
-     could write, since it does not know what any of the words mean. Empty
-     object for every container written before this existed, which is what all
-     of them were doing. */
-  add(db, 'placements', 'filters', "text not null default '{}'")
-  /* How often a container refreshes itself, in minutes. Nullable, because
-     `null` is the ordinary state and means "only when somebody presses it" —
-     which is what every container written before this existed was doing, and
-     what a column defaulting to 0 could not have said without inventing an
-     interval of no length. */
-  add(db, 'placements', 'refresh_every', 'integer')
-  /* Which version a container runs, as a tag; NULL is latest, which is what
-     every container written before versions existed has been running. */
-  add(db, 'placements', 'version', 'text')
-  /* The scope the person picked for a container (protocol 2.29.0); NULL is the
-     module's default, which every container before scopes has been at. */
-  add(db, 'placements', 'scope', 'text')
-  finerRows(db)
-  finerColumns(db)
-  add(db, 'canvases', 'selection', 'text')
-  /* The connections switched off on a kehikko (`src/shared/connections.ts`), as JSON; empty is automatic. */
-  add(db, 'canvases', 'connections', "text not null default ''")
-  /*
-   * Which project a kehikko is in, added to databases written before projects
-   * existed. Every canvas in one of those has NULL here until `adopt()` files
-   * it — see `projects.ts`, and the essay on `Canvas.project` in `canvases.ts`
-   * for why the text column it replaces was the wrong shape rather than an
-   * unfilled one.
-   *
-   * `on delete cascade`, which SQLite honours because `foreign_keys` is on
-   * above: removing a project removes its kehikot, because a kehikko in a
-   * project that is gone is a layout of containers over a folder that is not there.
-   */
-  add(db, 'canvases', 'project_id', 'integer references projects(id) on delete cascade')
-  /*
-   * And the text column it replaces, taken out.
-   *
-   * Dropping is not this file's habit — every other schema change here is an
-   * `add`, because a database on somebody's machine must open — and this one
-   * earns the exception. Leaving `project text` in place would leave two
-   * columns called nearly the same thing, one of which is a name and one of
-   * which is an id, in a table two programs both write to. The next person to
-   * type `project` in a query would get the dead one, which still contains
-   * NULL on every row, and nothing would fail.
-   *
-   * Nothing is lost by dropping it: it is NULL on every canvas that has ever
-   * been written, which is the whole reason this change is happening.
-   */
-  drop(db, 'canvases', 'project')
-  /*
-   * The portable identity — see the essay on `Canvas.key` in `canvases.ts`, and
-   * after `project_id` because a fresh key is unique within a project. Every canvas written
-   * before it existed gets one here, once, so that the first time its project's
-   * file is written every kehikko in it can be recognised on the next machine.
-   * Generated rather than derived from the name, because the name is neither
-   * unique nor stable, and a key that changed with a rename would make one
-   * kehikko into two.
-   */
-  add(db, 'canvases', 'key', 'text')
-  for (const row of db.query<{ id: number; project: number | null }, []>('select id, project_id as project from canvases where key is null').all()) {
-    db.query('update canvases set key = ? where id = ?').run(freshKey(db, row.project), row.id)
-  }
-  /*
-   * What a project is about — see `Subject` — moved off the kehikot and onto
-   * the project.
-   *
-   * Detected by the column being absent, so it runs exactly once per database.
-   * Each project is given the epic, and the selection that came with it, of its
-   * first kehikko in the dropdown's order that had an epic at all; a project
-   * none of whose kehikot had one starts with none. Every project is then
-   * marked, so that the page's first load may correct "first" to "the one you
-   * were last on" — see `hintSubject`, and why only the page can know that.
-   *
-   * `canvases.epic` and `canvases.selection` are left in the table, unread and
-   * never written again. Dropping them would need the same care `drop` above
-   * describes, for no gain, and they are what `hintSubject` reads its one
-   * answer from; a version of this host from before the move still finds what
-   * it wrote there.
-   */
-  const moving = !db
-    .query<{ name: string }, []>('pragma table_info(projects)')
-    .all()
-    .some((c) => c.name === 'epic')
-  add(db, 'projects', 'epic', 'text')
-  add(db, 'projects', 'selection', "text not null default '[]'")
-  add(db, 'projects', 'subject_pending', 'integer not null default 0')
-  /* The parts of the epic a project is focused on — see `Subject`. A JSON list
-     of part ids for the reason `selection` is one, and `'[]'` by default,
-     which is "the whole epic": a database from before parts existed reads as
-     every project on all of its epic, which is what it was. */
-  add(db, 'projects', 'parts', "text not null default '[]'")
-  /* "All epics" — see `Subject.scope`. `'epic'` by default, which is what every
-     project was before the column: one epic, or none. */
-  add(db, 'projects', 'scope', "text not null default 'epic'")
-  /* The space a project is on when epic and parts cannot say it (`Subject.space`), as JSON; NULL for
-     every project before spaces, and whenever epic and parts say it all. An older host never reads it,
-     and a space that no longer agrees with the columns it wrote is dropped on read. */
-  add(db, 'projects', 'space', 'text')
-  /*
-   * A project's permanent id (protocol 2.1.0), the one in its own
-   * `.kehikot/project.json` — see `projectIdentity.ts`. The path is where the
-   * project is NOW; this is what it is, and a folder found elsewhere carrying
-   * it is the same project, its kehikot and Inbox history kept by `update
-   * projects set path`. Nullable: a database from before it, and a project
-   * whose folder was already gone when this host first looked, have none until
-   * the folder is met. Unique by an index, because `alter table add column`
-   * cannot add a unique column — and a unique index lets any number of NULLs in.
-   */
-  add(db, 'projects', 'uid', 'text')
-  db.exec('create unique index if not exists projects_by_uid on projects (uid)')
-  /*
-   * Where a project used to be: one row per path it was relinked away from,
-   * with when. Nothing in this host reads a project by these; they are kept
-   * because a module may need them — an agent's transcripts, for one, may be
-   * filed under the path the project had then.
-   */
-  /*
-   * Where a project's folder is, as macOS can find it again after a rename or
-   * a move: bookmark data (`bookmarks.ts`), minted when a project is added or
-   * relinked and whenever it resolves stale. A machine-level cache, never
-   * project data: what it resolves to is checked against the project's id
-   * before anything is done with it (`followProjects`). Null off macOS.
-   */
-  add(db, 'projects', 'bookmark', 'blob')
-  /*
-   * The path a project was followed away from by its bookmark, until a page has
-   * said so to the person once ("<name> was moved to …"). Cleared by
-   * `POST /host/projects/followed`.
-   */
-  add(db, 'projects', 'followed_from', 'text')
-  /*
-   * 1 when a person picked this folder (the picker, an agent's add, the seed
-   * they named), null when the host opened it by itself: the home folder a
-   * fresh host falls back to. A folder nobody picked is read and never
-   * written (`isReadOnlyRoot`, `projectRoot.ts`). Rows from before the column
-   * are null, so an old home fallback becomes read-only until it is picked.
-   */
-  add(db, 'projects', 'picked', 'integer')
-  /*
-   * The folder's identity on its disk (device and inode, `folderIdentity` in
-   * `projectRoot.ts`), recorded whenever this host knows the folder at `path`
-   * is the project. A folder at the path with another identity and nothing in
-   * it but `.kehikot/` is a ghost an older host made, not the project. Null
-   * for a row from before, and off a disk that keeps no inodes.
-   */
-  add(db, 'projects', 'folder', 'text')
-  /*
-   * Set when this project's id is kept here and not in its folder: what the
-   * folder's `.kehikot/project.json` says instead ('' for no id), null when the
-   * file says the id. The file was left alone because git tracks it — a worktree, a
-   * clone or a copy of a project whose `.kehikot/` is committed — or could not be
-   * written (`identify`). With it and `folder` the project is still found after a
-   * move, though the file does not name it. An older host ignores the column.
-   */
-  add(db, 'projects', 'carries', 'text')
-  db.exec(`
-    create table if not exists project_paths (
-      project_id integer not null references projects(id) on delete cascade,
-      path       text    not null,
-      until      text    not null
-    );
-    create index if not exists project_paths_by_project on project_paths (project_id);
-  `)
+  db.exec(INITIAL_SCHEMA)
+  placementColumns(db)
+  canvasColumns(db)
+  const moving = subjectColumns(db)
+  projectColumns(db)
   if (moving) {
     for (const { id } of db.query<{ id: number }, []>('select id from projects').all()) epicFromKehikot(db, id)
   }
@@ -454,4 +183,294 @@ export function freshKey(db: Database, project: number | null): string {
       .get(key, project, project)
     if (!taken?.n) return key
   }
+}
+
+const INITIAL_SCHEMA = `
+    /*
+     * The projects, which are the containers everything else sits in.
+     *
+     * A project is a NAME and a FOLDER, and that is the whole of it. The user's
+     * own framing: "a project can have one or many kehikkos — one kehikko can
+     * focus on writing documentation, another on design, another on coding."
+     * So the folder is the identity and the name is what goes on screen.
+     *
+     * The path is unique, because two rows pointing at the same folder are two
+     * names for one project and every list that showed both would be lying
+     * about how many there are. The name is NOT unique: two folders may
+     * reasonably be called "notes", and refusing the second would be this
+     * host having an opinion about somebody's disk.
+     *
+     * A git worktree is a folder; opening one is opening a folder; the browser
+     * in folders.ts says which folders are worktrees so a person can tell them
+     * apart. Opening one must not write what git tracks in it: its id is in
+     * uid when the file that would say it is committed (carries, below).
+     */
+    create table if not exists projects (
+      id   integer primary key autoincrement,
+      name text    not null,
+      path text    not null unique,
+      rank integer not null
+    );
+    create table if not exists canvases (
+      id      integer primary key autoincrement,
+      name    text    not null,
+      rank    integer not null,
+      epic    text,
+      project text
+    );
+    create table if not exists placements (
+      canvas integer not null references canvases(id) on delete cascade,
+      module text    not null,
+      x      integer not null,
+      y      integer not null,
+      w      integer not null,
+      h      integer not null,
+      primary key (canvas, module)
+    );
+    create index if not exists placements_by_module on placements (module);
+
+    /*
+     * What a module asked the host to keep for it, before protocol 2.51.0.
+     *
+     * Keyed by module and by nothing else — one string for every container of
+     * the module on every kehikko. Still read, as what a container that has
+     * kept nothing of its own starts from, and still written for a write that
+     * names no container; see container_state below.
+     *
+     * The host never reads the value. It is a string in, the same string out,
+     * and keeping it that way is what stops this table becoming a settings
+     * store whose schema the host would then have to know.
+     */
+    create table if not exists module_state (
+      module text primary key,
+      state  text not null
+    );
+
+    /*
+     * What a module asked the host to keep for ONE container: the module on
+     * one kehikko (protocol 2.51.0, state.set with kehikko).
+     *
+     * The same module on two kehikot is two ways of looking, and keyed by
+     * module they fought over one view — the last kehikko written won on both.
+     * Every context names its kehikko, so the page can be told this
+     * container's string when the person moves (context.kept), exactly as
+     * it is told this container's filters.
+     *
+     * Not on the placements row, because the page writes those whole and a
+     * module writes this; one table each, so neither overwrites the other. Not
+     * cascaded from placements either, which a save deletes and re-inserts:
+     * only from the kehikko. A container taken off and put back finds its view.
+     * LOCAL, like module_state: it is never written into the project.
+     */
+    create table if not exists container_state (
+      canvas integer not null references canvases(id) on delete cascade,
+      module text    not null,
+      state  text    not null,
+      primary key (canvas, module)
+    );
+  `
+
+function placementColumns(db: Database) {
+  add(db, 'placements', 'grow', 'integer not null default 0')
+  add(db, 'placements', 'pinned', 'integer not null default 0')
+  add(db, 'placements', 'prompt', "text not null default ''")
+  add(db, 'placements', 'prompt_for', 'text')
+  add(db, 'placements', 'collapsed', 'integer not null default 0')
+  add(db, 'placements', 'open_h', 'integer')
+  /* The height a container's owner asked for, which `open_h` used to be a
+     folded-only shadow of — see `Placement.wish`. Every row written before
+     this column existed is given its wish once: what it had remembered while
+     folded, or else the height it was drawing. `open_h` stays in the table and
+     is not read again; a version of this host from before `wish` still finds
+     what it wrote there. */
+  add(db, 'placements', 'wish', 'integer')
+  db.run('update placements set wish = coalesce(open_h, h) where wish is null')
+  /* Whether a container is picked out as a target. Added to every database
+     written before there was such a thing, where nothing is selected — which is
+     what every container in them has been all along. */
+  add(db, 'placements', 'selected', 'integer not null default 0')
+  /* How far a container folds (1: its header, 2: its header and footer) and
+     when its rows show (NULL: as the bar says). Every row written before these
+     existed folds to its header and follows the bar, which is what all of them
+     did. See `src/shared/rows.ts`. */
+  add(db, 'placements', 'fold_rows', 'integer not null default 1')
+  add(db, 'placements', 'show_rows', 'text')
+  /* Whether a container is drawn as a tile (`Placement.tiled`). Every row written before tiles
+     existed is not one. */
+  add(db, 'placements', 'tiled', 'integer not null default 0')
+  /* Which filter values a container is on, as JSON. Text rather than a table of
+     its own for the reason a project's `selection` is text: it is read whole,
+     written whole, and never queried by its contents — the host has no query it
+     could write, since it does not know what any of the words mean. Empty
+     object for every container written before this existed, which is what all
+     of them were doing. */
+  add(db, 'placements', 'filters', "text not null default '{}'")
+  /* How often a container refreshes itself, in minutes. Nullable, because
+     `null` is the ordinary state and means "only when somebody presses it" —
+     which is what every container written before this existed was doing, and
+     what a column defaulting to 0 could not have said without inventing an
+     interval of no length. */
+  add(db, 'placements', 'refresh_every', 'integer')
+  /* Which version a container runs, as a tag; NULL is latest, which is what
+     every container written before versions existed has been running. */
+  add(db, 'placements', 'version', 'text')
+  /* The scope the person picked for a container (protocol 2.29.0); NULL is the
+     module's default, which every container before scopes has been at. */
+  add(db, 'placements', 'scope', 'text')
+  finerRows(db)
+  finerColumns(db)
+  add(db, 'canvases', 'selection', 'text')
+}
+
+function canvasColumns(db: Database) {
+  /* The connections switched off on a kehikko (`src/shared/connections.ts`), as JSON; empty is automatic. */
+  add(db, 'canvases', 'connections', "text not null default ''")
+  /*
+   * Which project a kehikko is in, added to databases written before projects
+   * existed. Every canvas in one of those has NULL here until `adopt()` files
+   * it — see `projects.ts`, and the essay on `Canvas.project` in `canvases.ts`
+   * for why the text column it replaces was the wrong shape rather than an
+   * unfilled one.
+   *
+   * `on delete cascade`, which SQLite honours because `foreign_keys` is on
+   * above: removing a project removes its kehikot, because a kehikko in a
+   * project that is gone is a layout of containers over a folder that is not there.
+   */
+  add(db, 'canvases', 'project_id', 'integer references projects(id) on delete cascade')
+  /*
+   * And the text column it replaces, taken out.
+   *
+   * Dropping is not this file's habit — every other schema change here is an
+   * `add`, because a database on somebody's machine must open — and this one
+   * earns the exception. Leaving `project text` in place would leave two
+   * columns called nearly the same thing, one of which is a name and one of
+   * which is an id, in a table two programs both write to. The next person to
+   * type `project` in a query would get the dead one, which still contains
+   * NULL on every row, and nothing would fail.
+   *
+   * Nothing is lost by dropping it: it is NULL on every canvas that has ever
+   * been written, which is the whole reason this change is happening.
+   */
+  drop(db, 'canvases', 'project')
+  /*
+   * The portable identity — see the essay on `Canvas.key` in `canvases.ts`, and
+   * after `project_id` because a fresh key is unique within a project. Every canvas written
+   * before it existed gets one here, once, so that the first time its project's
+   * file is written every kehikko in it can be recognised on the next machine.
+   * Generated rather than derived from the name, because the name is neither
+   * unique nor stable, and a key that changed with a rename would make one
+   * kehikko into two.
+   */
+  add(db, 'canvases', 'key', 'text')
+  for (const row of db.query<{ id: number; project: number | null }, []>('select id, project_id as project from canvases where key is null').all()) {
+    db.query('update canvases set key = ? where id = ?').run(freshKey(db, row.project), row.id)
+  }
+}
+
+function subjectColumns(db: Database) {
+  /*
+   * What a project is about — see `Subject` — moved off the kehikot and onto
+   * the project.
+   *
+   * Detected by the column being absent, so it runs exactly once per database.
+   * Each project is given the epic, and the selection that came with it, of its
+   * first kehikko in the dropdown's order that had an epic at all; a project
+   * none of whose kehikot had one starts with none. Every project is then
+   * marked, so that the page's first load may correct "first" to "the one you
+   * were last on" — see `hintSubject`, and why only the page can know that.
+   *
+   * `canvases.epic` and `canvases.selection` are left in the table, unread and
+   * never written again. Dropping them would need the same care `drop` above
+   * describes, for no gain, and they are what `hintSubject` reads its one
+   * answer from; a version of this host from before the move still finds what
+   * it wrote there.
+   */
+  const moving = !db
+    .query<{ name: string }, []>('pragma table_info(projects)')
+    .all()
+    .some((c) => c.name === 'epic')
+  add(db, 'projects', 'epic', 'text')
+  add(db, 'projects', 'selection', "text not null default '[]'")
+  add(db, 'projects', 'subject_pending', 'integer not null default 0')
+  /* The parts of the epic a project is focused on — see `Subject`. A JSON list
+     of part ids for the reason `selection` is one, and `'[]'` by default,
+     which is "the whole epic": a database from before parts existed reads as
+     every project on all of its epic, which is what it was. */
+  add(db, 'projects', 'parts', "text not null default '[]'")
+  /* "All epics" — see `Subject.scope`. `'epic'` by default, which is what every
+     project was before the column: one epic, or none. */
+  add(db, 'projects', 'scope', "text not null default 'epic'")
+  /* The space a project is on when epic and parts cannot say it (`Subject.space`), as JSON; NULL for
+     every project before spaces, and whenever epic and parts say it all. An older host never reads it,
+     and a space that no longer agrees with the columns it wrote is dropped on read. */
+  add(db, 'projects', 'space', 'text')
+  return moving
+}
+
+function projectColumns(db: Database) {
+  /*
+   * A project's permanent id (protocol 2.1.0), the one in its own
+   * `.kehikot/project.json` — see `projectIdentity.ts`. The path is where the
+   * project is NOW; this is what it is, and a folder found elsewhere carrying
+   * it is the same project, its kehikot and Inbox history kept by `update
+   * projects set path`. Nullable: a database from before it, and a project
+   * whose folder was already gone when this host first looked, have none until
+   * the folder is met. Unique by an index, because `alter table add column`
+   * cannot add a unique column — and a unique index lets any number of NULLs in.
+   */
+  add(db, 'projects', 'uid', 'text')
+  db.exec('create unique index if not exists projects_by_uid on projects (uid)')
+  /*
+   * Where a project used to be: one row per path it was relinked away from,
+   * with when. Nothing in this host reads a project by these; they are kept
+   * because a module may need them — an agent's transcripts, for one, may be
+   * filed under the path the project had then.
+   */
+  /*
+   * Where a project's folder is, as macOS can find it again after a rename or
+   * a move: bookmark data (`bookmarks.ts`), minted when a project is added or
+   * relinked and whenever it resolves stale. A machine-level cache, never
+   * project data: what it resolves to is checked against the project's id
+   * before anything is done with it (`followProjects`). Null off macOS.
+   */
+  add(db, 'projects', 'bookmark', 'blob')
+  /*
+   * The path a project was followed away from by its bookmark, until a page has
+   * said so to the person once ("<name> was moved to …"). Cleared by
+   * `POST /host/projects/followed`.
+   */
+  add(db, 'projects', 'followed_from', 'text')
+  /*
+   * 1 when a person picked this folder (the picker, an agent's add, the seed
+   * they named), null when the host opened it by itself: the home folder a
+   * fresh host falls back to. A folder nobody picked is read and never
+   * written (`isReadOnlyRoot`, `projectRoot.ts`). Rows from before the column
+   * are null, so an old home fallback becomes read-only until it is picked.
+   */
+  add(db, 'projects', 'picked', 'integer')
+  /*
+   * The folder's identity on its disk (device and inode, `folderIdentity` in
+   * `projectRoot.ts`), recorded whenever this host knows the folder at `path`
+   * is the project. A folder at the path with another identity and nothing in
+   * it but `.kehikot/` is a ghost an older host made, not the project. Null
+   * for a row from before, and off a disk that keeps no inodes.
+   */
+  add(db, 'projects', 'folder', 'text')
+  /*
+   * Set when this project's id is kept here and not in its folder: what the
+   * folder's `.kehikot/project.json` says instead ('' for no id), null when the
+   * file says the id. The file was left alone because git tracks it — a worktree, a
+   * clone or a copy of a project whose `.kehikot/` is committed — or could not be
+   * written (`identify`). With it and `folder` the project is still found after a
+   * move, though the file does not name it. An older host ignores the column.
+   */
+  add(db, 'projects', 'carries', 'text')
+  db.exec(`
+    create table if not exists project_paths (
+      project_id integer not null references projects(id) on delete cascade,
+      path       text    not null,
+      until      text    not null
+    );
+    create index if not exists project_paths_by_project on project_paths (project_id);
+  `)
 }

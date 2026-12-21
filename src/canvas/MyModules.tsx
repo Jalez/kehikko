@@ -77,7 +77,9 @@ function Adopt({ one, onAdopt, refused }: { one: Adoptable; onAdopt(): void; ref
   )
 }
 
-function InstallFromRepository({ onAdded }: { onAdded(): void }) {
+type InstallFromRepositoryProps = { onAdded(): void }
+
+function useRepositoryCheck({ onAdded }: InstallFromRepositoryProps) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState<'idle' | 'checking' | 'adding'>('idle')
@@ -90,14 +92,6 @@ function InstallFromRepository({ onAdded }: { onAdded(): void }) {
     setChecked(null)
     setRefused(null)
     setAt('idle')
-  }
-
-  if (!open) {
-    return (
-      <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setOpen(true)}>
-        Install from repository…
-      </Button>
-    )
   }
 
   function check() {
@@ -122,6 +116,20 @@ function InstallFromRepository({ onAdded }: { onAdded(): void }) {
         setRefused((error as Error).message)
         setAt('idle')
       })
+  }
+
+  return { open, setOpen, typed, setTyped, at, checked, setChecked, refused, reset, check, add }
+}
+
+function InstallFromRepository(props: InstallFromRepositoryProps) {
+  const { open, setOpen, typed, setTyped, at, checked, setChecked, refused, reset, check, add } = useRepositoryCheck(props)
+
+  if (!open) {
+    return (
+      <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setOpen(true)}>
+        Install from repository…
+      </Button>
+    )
   }
 
   return (

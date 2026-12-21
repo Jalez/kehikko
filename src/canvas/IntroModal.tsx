@@ -37,17 +37,7 @@ export function prefersStill(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export function IntroModal({
-  open,
-  onOpenChange,
-  slides,
-  icon,
-  name,
-  closeLabel,
-  last,
-  action,
-  label,
-}: {
+type IntroProps = {
   open: boolean
   /** Closing in any way — Skip, ✕, Escape, or a last-slide button — is `false`. */
   onOpenChange(open: boolean): void
@@ -62,7 +52,10 @@ export function IntroModal({
   action?(lastSlide: boolean): ReactNode
   /** A name for the dialog itself, beside the slide's title. */
   label?: string
-}) {
+}
+
+export function IntroModal(props: IntroProps) {
+  const { open, onOpenChange, slides, last, action, label } = props
   const [at, setAt] = useState(0)
   const [still, setStill] = useState(false)
   useEffect(() => {
@@ -101,65 +94,12 @@ export function IntroModal({
         {/* The close has this row to itself: the picture starts below it. The shared
             header (`ModalHeader`) is not used because the title here is each slide's
             own, drawn under the picture; this row is the header all the same. */}
-        <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4" data-intro-top="" data-modal-header="">
-          {icon}
-          <span className="text-muted-foreground min-w-0 truncate text-xs font-medium" data-intro-name="">
-            {name}
-          </span>
-          <span className="flex-1" />
-          <span className="text-muted-foreground text-[11px] tabular-nums" aria-hidden>
-            {now + 1} / {count}
-          </span>
-          <DialogClose asChild>
-            <IconButton
-              label={closeLabel}
-              className="text-muted-foreground hover:text-foreground size-7"
-              data-intro-close=""
-              data-modal-close=""
-            >
-              <XIcon className="size-4" />
-            </IconButton>
-          </DialogClose>
-        </div>
+        <SlideHeader {...props} now={now} count={count} />
 
-        <ModalBody className="gap-0 px-0 py-0 sm:px-0">
-        {slide.art ? (
-          <div className="px-4" data-intro-art="">
-            {/* Keyed, so each slide's picture plays from its start. */}
-            <div key={slide.id}>{slide.art()}</div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-col gap-1.5 px-5 pt-4">
-          <DialogTitle className={now === 0 ? 'text-lg [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{slide.title}</DialogTitle>
-          {slide.body ? <DialogDescription className="[overflow-wrap:anywhere]">{slide.body}</DialogDescription> : null}
-          {slide.points?.length ? (
-            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm leading-relaxed" data-intro-points="">
-              {slide.points.map((point, i) => (
-                <li key={i} className="[overflow-wrap:anywhere]">
-                  {point}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {slide.below ? <div className="pt-2" data-intro-below="">{slide.below(() => onOpenChange(false))}</div> : null}
-        </div>
-        </ModalBody>
+        <SlideBody slide={slide} now={now} onOpenChange={onOpenChange} />
 
         <ModalFooter className="border-t-0 px-5 pt-4 pb-4 sm:px-5">
-          <div className="flex min-w-24 flex-1 items-center gap-1.5" role="group" aria-label={`slide ${now + 1} of ${count}`}>
-            {slides.map((one, i) => (
-              <button
-                key={one.id}
-                type="button"
-                aria-label={one.title}
-                aria-current={i === now ? 'step' : undefined}
-                onClick={() => setAt(i)}
-                data-intro-dot=""
-                className={`h-1.5 rounded-full transition-all ${i === now ? 'bg-primary w-4' : 'bg-muted-foreground/30 hover:bg-muted-foreground/60 w-1.5'}`}
-              />
-            ))}
-          </div>
+          <SlideDots slides={slides} now={now} setAt={setAt} />
           {action?.(isLast)}
           {isLast ? (
             last(() => onOpenChange(false))
@@ -184,5 +124,77 @@ export function IntroModal({
         </ModalFooter>
       </ModalContent>
     </Dialog>
+  )
+}
+
+function SlideHeader({ icon, name, closeLabel, now, count }: IntroProps & { now: number; count: number }) {
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4" data-intro-top="" data-modal-header="">
+      {icon}
+      <span className="text-muted-foreground min-w-0 truncate text-xs font-medium" data-intro-name="">
+        {name}
+      </span>
+      <span className="flex-1" />
+      <span className="text-muted-foreground text-[11px] tabular-nums" aria-hidden>
+        {now + 1} / {count}
+      </span>
+      <DialogClose asChild>
+        <IconButton
+          label={closeLabel}
+          className="text-muted-foreground hover:text-foreground size-7"
+          data-intro-close=""
+          data-modal-close=""
+        >
+          <XIcon className="size-4" />
+        </IconButton>
+      </DialogClose>
+    </div>
+  )
+}
+
+function SlideBody({ slide, now, onOpenChange }: { slide: ModalSlide; now: number; onOpenChange(open: boolean): void }) {
+  return (
+    <ModalBody className="gap-0 px-0 py-0 sm:px-0">
+    {slide.art ? (
+      <div className="px-4" data-intro-art="">
+        {/* Keyed, so each slide's picture plays from its start. */}
+        <div key={slide.id}>{slide.art()}</div>
+      </div>
+    ) : null}
+
+    <div className="flex flex-col gap-1.5 px-5 pt-4">
+      <DialogTitle className={now === 0 ? 'text-lg [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{slide.title}</DialogTitle>
+      {slide.body ? <DialogDescription className="[overflow-wrap:anywhere]">{slide.body}</DialogDescription> : null}
+      {slide.points?.length ? (
+        <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm leading-relaxed" data-intro-points="">
+          {slide.points.map((point, i) => (
+            <li key={i} className="[overflow-wrap:anywhere]">
+              {point}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {slide.below ? <div className="pt-2" data-intro-below="">{slide.below(() => onOpenChange(false))}</div> : null}
+    </div>
+    </ModalBody>
+  )
+}
+
+function SlideDots({ slides, now, setAt }: { slides: readonly ModalSlide[]; now: number; setAt(at: number): void }) {
+  const count = slides.length
+  return (
+    <div className="flex min-w-24 flex-1 items-center gap-1.5" role="group" aria-label={`slide ${now + 1} of ${count}`}>
+      {slides.map((one, i) => (
+        <button
+          key={one.id}
+          type="button"
+          aria-label={one.title}
+          aria-current={i === now ? 'step' : undefined}
+          onClick={() => setAt(i)}
+          data-intro-dot=""
+          className={`h-1.5 rounded-full transition-all ${i === now ? 'bg-primary w-4' : 'bg-muted-foreground/30 hover:bg-muted-foreground/60 w-1.5'}`}
+        />
+      ))}
+    </div>
   )
 }

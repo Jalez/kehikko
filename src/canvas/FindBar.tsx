@@ -8,24 +8,7 @@ import { CANNOT_SEARCH, findBarMode, findCount, findCountShort, inputKeyOf, type
 import { Hint } from './Hint.tsx'
 import { IconButton } from './IconButton.tsx'
 
-/**
- * The find bar over the top of a container's page (protocol 2.69.0): the same for every module.
- * An input, `3 of 17`, previous and next, case, close; at a narrow width the count is short and
- * under 220 pixels the case button goes (`findBarMode`). Every rule is in `host/find.ts`.
- *
- * Drawn over the page rather than above it: a row that pushed the page down would resize it, and a
- * terminal refits and redraws on every resize. It takes the pointer; the page beneath keeps its size.
- */
-export function FindBar({
-  bar,
-  name,
-  width,
-  mac,
-  onQuery,
-  onCase,
-  onStep,
-  onClose,
-}: {
+type FindBarProps = {
   bar: Bar
   /** The module's name, for the input's label. */
   name: string
@@ -36,7 +19,9 @@ export function FindBar({
   onCase(caseSensitive: boolean): void
   onStep(direction: 'next' | 'prev'): void
   onClose(): void
-}) {
+}
+
+function useFindFocus({ bar }: Pick<FindBarProps, 'bar'>) {
   const input = useRef<HTMLInputElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   /* Focus to the input, its text selected, on opening and on every ⌘F while open. */
@@ -47,6 +32,21 @@ export function FindBar({
       input.current.select()
     } else close.current?.focus()
   }, [bar.open, bar.focus, bar.result === 'unsupported'])
+
+  return { input, close }
+}
+
+/**
+ * The find bar over the top of a container's page (protocol 2.69.0): the same for every module.
+ * An input, `3 of 17`, previous and next, case, close; at a narrow width the count is short and
+ * under 220 pixels the case button goes (`findBarMode`). Every rule is in `host/find.ts`.
+ *
+ * Drawn over the page rather than above it: a row that pushed the page down would resize it, and a
+ * terminal refits and redraws on every resize. It takes the pointer; the page beneath keeps its size.
+ */
+export function FindBar(props: FindBarProps) {
+  const { bar, name, width, mac, onQuery, onCase, onStep, onClose } = props
+  const { input, close } = useFindFocus(props)
 
   if (!bar.open) return null
   const mode = findBarMode(width)

@@ -14,7 +14,7 @@ import {
 import { APP_HELP_HINT, HELP_SAID, HELP_TITLE, TOUR_SAID } from '@/host/helpMenu.ts'
 import { continuable, type Onboarding } from '@/shared/onboarding.ts'
 import { fetchOnboarding, openIntro, openTour } from '@/host/onboardingClient.ts'
-import { TOUR_STEPS } from '@/host/tour.ts'
+import { TOUR_ORDER } from '@/host/tourSteps.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { FeedbackDialog, FeedbackRows, useFeedback, type FeedbackState } from './Feedback.tsx'
 import { KehikkoMark } from './Mark.tsx'
@@ -81,7 +81,7 @@ export function useHelpState(read: (signal?: AbortSignal, fresh?: boolean) => Pr
  */
 export function HelpItems({ state, feedback }: { state: Onboarding | null; feedback: FeedbackState }) {
   const paused = continuable(state)
-  const at = TOUR_STEPS.findIndex((step) => step.id === state?.tour.step)
+  const at = TOUR_ORDER.findIndex((id) => id === state?.tour.step)
   const started = state !== null && (state.tour.step !== null || state.tour.finished || state.tour.paused)
   return (
     <>
@@ -95,7 +95,7 @@ export function HelpItems({ state, feedback }: { state: Onboarding | null; feedb
           {TOUR_SAID.resume}
           {at >= 0 ? (
             <span className="text-muted-foreground ml-auto text-[11px] tabular-nums">
-              {at + 1}/{TOUR_STEPS.length}
+              {at + 1}/{TOUR_ORDER.length}
             </span>
           ) : null}
         </DropdownMenuItem>

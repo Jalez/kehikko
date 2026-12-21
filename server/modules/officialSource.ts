@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-
 import { BUILT_IN_LAYOUTS, LAYOUT_VERSION, readBuiltInLayouts, type Layout } from '../../src/shared/layouts.ts'
 import { HOST_REPO, readOfficial, readRetired, type Official, type Retired } from './official.ts'
 import { because } from '../base/traffic.ts'
@@ -198,29 +197,10 @@ export function officialSource(deps: SourceDeps) {
     merged = mergeLists(deps.builtIn, list, retiredNow)
   }
 
-  /* The last good list, when it was read from the same place this host reads.
-     Validated again: it is a file on a disk, and what it says decides what
-     Install clones. Anything wrong with it and it is as if it were not there. */
-  if (deps.url) {
-    try {
-      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; fetched?: unknown; modules?: unknown; layouts?: unknown; retired?: unknown }
-      if (kept.from === deps.url && typeof kept.fetched === 'string' && !Number.isNaN(Date.parse(kept.fetched))) {
-        take(readFetched({ modules: kept.modules }), kept.fetched, readBuiltInLayouts({ layouts: kept.layouts }), readRetired(kept))
-      }
-    } catch {
-      /* No cache, or not one this host can use. */
-    }
-  }
+  readOfficialCache(deps, take)
 
   async function once(url: string): Promise<void> {
-    const abort = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<never>((_, refuse) => {
-      timer = setTimeout(() => {
-        abort.abort()
-        refuse(new Error(`no answer within ${timeoutMs} ms`))
-      }, timeoutMs)
-    })
+    const { abort, timer, late } = listDeadline(timeoutMs)
     try {
       const list = await Promise.race([
         (async () => {
@@ -235,14 +215,7 @@ export function officialSource(deps: SourceDeps) {
       take(list.modules, when, list.layouts, list.retired)
       stale = false
       notBefore = now() + REFRESH_EVERY_MS
-      try {
-        mkdirSync(dirname(deps.cache), { recursive: true })
-        const tmp = `${deps.cache}.writing-${process.pid}`
-        writeFileSync(tmp, `${JSON.stringify({ from: url, fetched: when, modules: list.modules, ...(list.retired.length ? { retired: list.retired } : {}), ...(list.layouts ? { layouts: layoutsAsKept(list.layouts) } : {}) }, null, 2)}\n`)
-        renameSync(tmp, deps.cache)
-      } catch (error) {
-        deps.log?.(`the official module list could not be kept at ${deps.cache}: ${(error as Error).message}`)
-      }
+      writeOfficialCache(deps, url, when, list)
     } catch (error) {
       stale = true
       notBefore = now() + RETRY_AFTER_MS
@@ -289,4 +262,43 @@ export function officialSource(deps: SourceDeps) {
  */
 function layoutsAsKept(layouts: readonly Layout[]) {
   return layouts.map((one) => ({ id: one.id, version: LAYOUT_VERSION, name: one.name, summary: one.summary, containers: one.containers }))
+}
+
+function readOfficialCache(deps: SourceDeps, take: (list: Official[], when: string, layouts: Layout[] | null, retired: Retired[]) => void) {
+  /* The last good list, when it was read from the same place this host reads.
+     Validated again: it is a file on a disk, and what it says decides what
+     Install clones. Anything wrong with it and it is as if it were not there. */
+  if (deps.url) {
+    try {
+      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; fetched?: unknown; modules?: unknown; layouts?: unknown; retired?: unknown }
+      if (kept.from === deps.url && typeof kept.fetched === 'string' && !Number.isNaN(Date.parse(kept.fetched))) {
+        take(readFetched({ modules: kept.modules }), kept.fetched, readBuiltInLayouts({ layouts: kept.layouts }), readRetired(kept))
+      }
+    } catch {
+      /* No cache, or not one this host can use. */
+    }
+  }
+}
+
+function writeOfficialCache(deps: SourceDeps, url: string, when: string, list: { modules: Official[]; layouts: Layout[] | null; retired: Retired[] }) {
+  try {
+    mkdirSync(dirname(deps.cache), { recursive: true })
+    const tmp = `${deps.cache}.writing-${process.pid}`
+    writeFileSync(tmp, `${JSON.stringify({ from: url, fetched: when, modules: list.modules, ...(list.retired.length ? { retired: list.retired } : {}), ...(list.layouts ? { layouts: layoutsAsKept(list.layouts) } : {}) }, null, 2)}\n`)
+    renameSync(tmp, deps.cache)
+  } catch (error) {
+    deps.log?.(`the official module list could not be kept at ${deps.cache}: ${(error as Error).message}`)
+  }
+}
+
+function listDeadline(timeoutMs: number) {
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, refuse) => {
+    timer = setTimeout(() => {
+      abort.abort()
+      refuse(new Error(`no answer within ${timeoutMs} ms`))
+    }, timeoutMs)
+  })
+  return { abort, timer, late }
 }

@@ -244,96 +244,7 @@ export class PerfRecorder {
     const windowMs = Math.max(1, endPerf - window.startPerf)
     const cpu = process.cpuUsage(window.startCpu)
     this.#state = { state: 'saving', startedAt: window.startedAt.toISOString() }
-    const saving = (async (): Promise<PerfState> => {
-      try {
-        let profile: CpuProfile | null = null
-        let profileWhy = window.profileWhy
-        if (window.profiler) {
-          try {
-            profile = await window.profiler.stop()
-          } catch (error) {
-            profileWhy = `the profile could not be read (${(error as Error).message})`
-          }
-        }
-        const endPs = await psTable()
-        const endWorkers = (await deps.workers?.()) ?? []
-        const dir = join(deps.dir(), `performance-${stamp(window.startedAt)}`)
-        await mkdir(dir, { recursive: true })
-        let reading: ReturnType<typeof readProfile> | null = null
-        if (profile) {
-          const tidy = tidyProfile(profile, deps.appRoot)
-          await writeFile(join(dir, 'host.cpuprofile'), JSON.stringify(tidy))
-          reading = readProfile(tidy, deps.appRoot)
-        }
-        /* The profiler's clock against `performance.now()`: its start fell in the middle of the call that started it. */
-        const offsetUs = profile ? profile.startTime - window.profileMid * 1000 : 0
-        const stalls: StallSeen[] = window.stalls.map((one) => {
-          const at = one.at
-          const seen = reading ? reading.stackBetween((at - one.ms) * 1000 + offsetUs, at * 1000 + offsetUs) : null
-          return {
-            atMs: Math.round(at - window.startPerf),
-            ms: one.ms,
-            doing: one.doing,
-            stack: seen?.stack ?? null,
-            ...(seen ? { samples: seen.samples, share: seen.share } : {}),
-            ...(one.heapMb ? { heapMb: one.heapMb } : {}),
-            ...(one.ranMs !== undefined ? { ranMs: one.ranMs } : {}),
-            ...(one.objects !== undefined ? { objects: one.objects } : {}),
-          }
-        })
-        const tables = trafficTables(window.rows, deps.hostBy, deps.moduleOf)
-        const storeNow: Record<string, number> = {}
-        for (const [key, value] of Object.entries(storeReads)) storeNow[key] = value - (window.startStore[key] ?? 0)
-        const processes: ProcessCpu[] = [
-          { name: 'host', pid: process.pid, cpuS: round((cpu.user + cpu.system) / 1e6), treeCpuS: null, profile: profile ? 'host.cpuprofile' : null, ...(profile ? {} : { why: profileWhy ?? 'none' }) },
-          ...deps.modules().map(({ id, pid }) => ({
-            name: id,
-            pid,
-            cpuS: cpuOver(window.startPs, endPs, pid, false),
-            treeCpuS: cpuOver(window.startPs, endPs, pid, true),
-            profile: null,
-            why: 'not profiled: this version profiles the host only',
-          })),
-        ]
-        underModuleHost(processes, workerRows(window.startWorkers, endWorkers, windowMs, deps.workersUnder ?? 'the module host'))
-        const projects: PerfSummary['projects'] = []
-        for (const [n, root] of deps.roots().entries()) {
-          const size = await projectSize(root)
-          if (size) projects.push({ name: `project ${n + 1}`, ...size })
-        }
-        const summary: PerfSummary = {
-          version: 1,
-          startedAt: window.startedAt.toISOString(),
-          windowMs: Math.round(windowMs),
-          stoppedEarly: window.early,
-          facts: { ...deps.facts(), 'started by': window.by },
-          host: {
-            cpuMs: Math.round((cpu.user + cpu.system) / 1000),
-            core: round((cpu.user + cpu.system) / 1000 / windowMs, 3),
-            profile: reading ? { busyMs: reading.busyMs, samples: reading.samples, intervalUs: reading.intervalUs, bySelf: reading.bySelf.slice(0, 100), byTotal: reading.byTotal.slice(0, 100), syncFs: reading.syncFs.slice(0, 100) } : null,
-            ...(reading ? {} : { profileWhy: profileWhy ?? 'none' }),
-          },
-          processes,
-          routes: tables.routes,
-          stalls,
-          watcher: { events: window.events, byFolder: Object.fromEntries(window.byFolder), storeReads: storeNow },
-          calls: { hostToModule: tables.hostToModule, moduleToHost: tables.moduleToHost, outside: tables.outside },
-          memory: { rssMb: span(window.rss), heapUsedMb: span(window.heap), heapTypes: await heapTypes() },
-          allocation: Object.fromEntries(
-            [...window.alloc].sort((a, b) => b[1].bytes - a[1].bytes).map(([key, one]) => [key, { mb: round(one.bytes / 1024 / 1024), count: one.count }] as const),
-          ),
-          projects,
-        }
-        const text = summaryText(summary)
-        await writeFile(join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
-        await writeFile(join(dir, 'summary.md'), text)
-        deps.log?.(`kehikko: performance recording saved in ${dir}`)
-        return { state: 'saved', dir, at: new Date().toISOString(), stoppedEarly: window.early, summary: text }
-      } catch (error) {
-        deps.log?.(`kehikko: the performance recording could not be saved: ${(error as Error).message}`)
-        return { state: 'failed', why: `The recording could not be saved (${(error as Error).message}).` }
-      }
-    })()
+    const saving = saveRecording(window, deps, windowMs, cpu)
     this.#saving = saving
     const state = await saving
     this.#saving = null
@@ -491,3 +402,98 @@ export function stamp(at: Date): string {
 
 /** This host's recorder: the page's routes and the door's tool both use it. */
 export const perfRecorder = new PerfRecorder()
+
+async function saveRecording(window: Window, deps: PerfDeps, windowMs: number, cpu: NodeJS.CpuUsage): Promise<PerfState> {
+  try {
+    let profile: CpuProfile | null = null
+    let profileWhy = window.profileWhy
+    if (window.profiler) {
+      try {
+        profile = await window.profiler.stop()
+      } catch (error) {
+        profileWhy = `the profile could not be read (${(error as Error).message})`
+      }
+    }
+    const endPs = await psTable()
+    const endWorkers = (await deps.workers?.()) ?? []
+    const dir = join(deps.dir(), `performance-${stamp(window.startedAt)}`)
+    await mkdir(dir, { recursive: true })
+    let reading: ReturnType<typeof readProfile> | null = null
+    if (profile) {
+      const tidy = tidyProfile(profile, deps.appRoot)
+      await writeFile(join(dir, 'host.cpuprofile'), JSON.stringify(tidy))
+      reading = readProfile(tidy, deps.appRoot)
+    }
+    const stalls = stallSamples(window, profile, reading)
+    const tables = trafficTables(window.rows, deps.hostBy, deps.moduleOf)
+    const storeNow: Record<string, number> = {}
+    for (const [key, value] of Object.entries(storeReads)) storeNow[key] = value - (window.startStore[key] ?? 0)
+    const processes: ProcessCpu[] = [
+      { name: 'host', pid: process.pid, cpuS: round((cpu.user + cpu.system) / 1e6), treeCpuS: null, profile: profile ? 'host.cpuprofile' : null, ...(profile ? {} : { why: profileWhy ?? 'none' }) },
+      ...deps.modules().map(({ id, pid }) => ({
+        name: id,
+        pid,
+        cpuS: cpuOver(window.startPs, endPs, pid, false),
+        treeCpuS: cpuOver(window.startPs, endPs, pid, true),
+        profile: null,
+        why: 'not profiled: this version profiles the host only',
+      })),
+    ]
+    underModuleHost(processes, workerRows(window.startWorkers, endWorkers, windowMs, deps.workersUnder ?? 'the module host'))
+    const projects: PerfSummary['projects'] = []
+    for (const [n, root] of deps.roots().entries()) {
+      const size = await projectSize(root)
+      if (size) projects.push({ name: `project ${n + 1}`, ...size })
+    }
+    const summary: PerfSummary = {
+      version: 1,
+      startedAt: window.startedAt.toISOString(),
+      windowMs: Math.round(windowMs),
+      stoppedEarly: window.early,
+      facts: { ...deps.facts(), 'started by': window.by },
+      host: {
+        cpuMs: Math.round((cpu.user + cpu.system) / 1000),
+        core: round((cpu.user + cpu.system) / 1000 / windowMs, 3),
+        profile: reading ? { busyMs: reading.busyMs, samples: reading.samples, intervalUs: reading.intervalUs, bySelf: reading.bySelf.slice(0, 100), byTotal: reading.byTotal.slice(0, 100), syncFs: reading.syncFs.slice(0, 100) } : null,
+        ...(reading ? {} : { profileWhy: profileWhy ?? 'none' }),
+      },
+      processes,
+      routes: tables.routes,
+      stalls,
+      watcher: { events: window.events, byFolder: Object.fromEntries(window.byFolder), storeReads: storeNow },
+      calls: { hostToModule: tables.hostToModule, moduleToHost: tables.moduleToHost, outside: tables.outside },
+      memory: { rssMb: span(window.rss), heapUsedMb: span(window.heap), heapTypes: await heapTypes() },
+      allocation: Object.fromEntries(
+        [...window.alloc].sort((a, b) => b[1].bytes - a[1].bytes).map(([key, one]) => [key, { mb: round(one.bytes / 1024 / 1024), count: one.count }] as const),
+      ),
+      projects,
+    }
+    const text = summaryText(summary)
+    await writeFile(join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)
+    await writeFile(join(dir, 'summary.md'), text)
+    deps.log?.(`kehikko: performance recording saved in ${dir}`)
+    return { state: 'saved', dir, at: new Date().toISOString(), stoppedEarly: window.early, summary: text }
+  } catch (error) {
+    deps.log?.(`kehikko: the performance recording could not be saved: ${(error as Error).message}`)
+    return { state: 'failed', why: `The recording could not be saved (${(error as Error).message}).` }
+  }
+}
+
+function stallSamples(window: Window, profile: CpuProfile | null, reading: ReturnType<typeof readProfile> | null): StallSeen[] {
+  /* The profiler's clock against `performance.now()`: its start fell in the middle of the call that started it. */
+  const offsetUs = profile ? profile.startTime - window.profileMid * 1000 : 0
+  return window.stalls.map((one) => {
+    const at = one.at
+    const seen = reading ? reading.stackBetween((at - one.ms) * 1000 + offsetUs, at * 1000 + offsetUs) : null
+    return {
+      atMs: Math.round(at - window.startPerf),
+      ms: one.ms,
+      doing: one.doing,
+      stack: seen?.stack ?? null,
+      ...(seen ? { samples: seen.samples, share: seen.share } : {}),
+      ...(one.heapMb ? { heapMb: one.heapMb } : {}),
+      ...(one.ranMs !== undefined ? { ranMs: one.ranMs } : {}),
+      ...(one.objects !== undefined ? { objects: one.objects } : {}),
+    }
+  })
+}

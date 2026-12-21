@@ -5,7 +5,10 @@ import { join, relative } from 'node:path'
 import { HOST_FOLDER, KEHIKOT_DIR, TREE_MODULES, TREE_SPACES } from 'kehikot-module-protocol'
 
 import { epicFileSlugs, epicsDir, hostPath, hostRoot, migrateHostData, stateDir } from '../base/hostData.ts'
-import { EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn, treeHostDir, treeSwitched, writeAtomic, writeTreeAt } from '../base/hostTree.ts'
+import {
+  EPIC_FILE, SPACE_FILE, STATE_FILE, epicOwnerPath, hostIn, makeDir, readTreeFolders, spaceFolderIn,
+  treeHostDir, treeSwitched, writeAtomic, writeTreeAt,
+} from '../base/hostTree.ts'
 import { spaceStore } from '../base/spaceStore.ts'
 import { kehikotInGit } from '../base/projectIdentity.ts'
 import { isReadOnlyRoot, projectRootExists } from '../base/projectRoot.ts'
@@ -207,29 +210,9 @@ export function migrateTree(
 
 function moveTree(root: string, log: (line: string) => void, today: string, stamp: string, how: 'auto' | 'asked'): TreeMigrated {
   try {
-    if (!projectRootExists(root) || isReadOnlyRoot(root)) return { outcome: 'skipped' }
-    const base = join(root, KEHIKOT_DIR)
-    if (treeSwitched(root)) {
-      const olderChanged = olderHostChanges(root)
-      tellOlderChanges(root, olderChanged)
-      return { outcome: 'already', olderChanged }
-    }
-    /* A folder with no `.kehikot` is not given one here. One with no host data yet is born on the tree. */
-    if (!existsSync(base)) return { outcome: 'skipped' }
-    const old = hostRoot(root)
-    /* A committed `.kehikot` is not moved: that would change what git tracks in every worktree and clone at once, and
-       opening a project never changes what git tracks. It keeps the flat layout until the person moves it in git. */
-    if (how === 'auto' && kehikotInGit(root)) {
-      if (!committedSaid.has(root)) {
-        committedSaid.add(root)
-        log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
-      }
-      sayWait(root)
-      return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
-    }
-    if (old !== join(base, HOST_FOLDER) && existsSync(old)) {
-      return { outcome: 'skipped', why: `its host data is still in ${relative(root, old)}, the folder from before protocol 2.2.0, which could not be renamed to ${KEHIKOT_DIR}/${HOST_FOLDER}; rename it, then ask again` }
-    }
+    const source = migrationSource(root, log, how)
+    if ('outcome' in source) return source
+    const { base, old } = source
     /* A spaces.json that will not read is no tree to move: said as that, not as an epic no space holds (#612). */
     const spaces = readSpaces(root)
     if (spaces.state === 'unreadable') {
@@ -301,4 +284,31 @@ function moveTree(root: string, log: (line: string) => void, today: string, stam
     log(`kehikko: could not move the data of ${root} to the tree: ${(error as Error).message}`)
     return { outcome: 'refused', why: (error as Error).message }
   }
+}
+
+function migrationSource(root: string, log: (line: string) => void, how: 'auto' | 'asked'): TreeMigrated | { base: string; old: string } {
+  if (!projectRootExists(root) || isReadOnlyRoot(root)) return { outcome: 'skipped' }
+  const base = join(root, KEHIKOT_DIR)
+  if (treeSwitched(root)) {
+    const olderChanged = olderHostChanges(root)
+    tellOlderChanges(root, olderChanged)
+    return { outcome: 'already', olderChanged }
+  }
+  /* A folder with no `.kehikot` is not given one here. One with no host data yet is born on the tree. */
+  if (!existsSync(base)) return { outcome: 'skipped' }
+  const old = hostRoot(root)
+  /* A committed `.kehikot` is not moved: that would change what git tracks in every worktree and clone at once, and
+     opening a project never changes what git tracks. It keeps the flat layout until the person moves it in git. */
+  if (how === 'auto' && kehikotInGit(root)) {
+    if (!committedSaid.has(root)) {
+      committedSaid.add(root)
+      log(`kehikko: the data of ${root} stays in the layout from before the tree of spaces, because git tracks its ${KEHIKOT_DIR}`)
+    }
+    sayWait(root)
+    return { outcome: 'skipped', why: `git tracks its ${KEHIKOT_DIR}`, tracked: true }
+  }
+  if (old !== join(base, HOST_FOLDER) && existsSync(old)) {
+    return { outcome: 'skipped', why: `its host data is still in ${relative(root, old)}, the folder from before protocol 2.2.0, which could not be renamed to ${KEHIKOT_DIR}/${HOST_FOLDER}; rename it, then ask again` }
+  }
+  return { base, old }
 }

@@ -50,31 +50,7 @@ export function trafficWiring(deps: TrafficWiringDeps) {
   const { traffic, nursery, versionNursery, account, github } = deps
   const { callers, registered } = deps.book
 
-  /** Which process listens on which port, read once for a while and shared by the sampler and the caller lookup. */
-  const portListeners = new ListenerTable()
-
-  /*
-   * Connections nobody reported, on this host's processes and each module's
-   * process group, looked at only while a reader asks (`trafficProcesses.ts`).
-   */
-  const sampler = new ProcessSampler({
-    record: traffic,
-    roots: async () => {
-      const roots: Root[] = startedRoots()
-      /* A module somebody started by hand: the process listening on its registered port, and what is under it. */
-      const held = new Set(roots.map((root) => root.module))
-      const unheld = [...registered.values()].filter((one) => !held.has(one.id) && one.url)
-      if (unheld.length) {
-        const listening = await portListeners.read()
-        for (const one of unheld) {
-          const port = portOfUrl(one.url!)
-          const pid = port === null ? undefined : listening.get(port)
-          if (pid && pid !== process.pid) roots.push({ module: one.id, pid, group: false })
-        }
-      }
-      return roots
-    },
-  })
+  const { portListeners, sampler } = samplePorts(deps, startedRoots)
 
   /** Each module this host started, by the pid it started it as: the leader of the module's own process group. */
   function startedRoots(): Root[] {
@@ -148,4 +124,34 @@ export function trafficWiring(deps: TrafficWiringDeps) {
   })
 
   return { portListeners, sampler, startedRoots, peers, receivedFrom, trafficReading }
+}
+
+function samplePorts(deps: TrafficWiringDeps, startedRoots: () => Root[]) {
+  const { traffic, book: { registered } } = deps
+  /** Which process listens on which port, read once for a while and shared by the sampler and the caller lookup. */
+  const portListeners = new ListenerTable()
+
+  /*
+   * Connections nobody reported, on this host's processes and each module's
+   * process group, looked at only while a reader asks (`trafficProcesses.ts`).
+   */
+  const sampler = new ProcessSampler({
+    record: traffic,
+    roots: async () => {
+      const roots: Root[] = startedRoots()
+      /* A module somebody started by hand: the process listening on its registered port, and what is under it. */
+      const held = new Set(roots.map((root) => root.module))
+      const unheld = [...registered.values()].filter((one) => !held.has(one.id) && one.url)
+      if (unheld.length) {
+        const listening = await portListeners.read()
+        for (const one of unheld) {
+          const port = portOfUrl(one.url!)
+          const pid = port === null ? undefined : listening.get(port)
+          if (pid && pid !== process.pid) roots.push({ module: one.id, pid, group: false })
+        }
+      }
+      return roots
+    },
+  })
+  return { portListeners, sampler }
 }

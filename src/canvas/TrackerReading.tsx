@@ -85,7 +85,8 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   const [open, setOpen] = useState(false)
   const { listing } = tracker
 
-  const { failed, wholeAt, said, empty, broken, label, short, room, since, tooltip } = stripWords(tracker, now)
+  const words = stripWords(tracker, now)
+  const { wholeAt, said, empty, broken } = words
   const kind = trackerKind((listing ?? tracker).sources)
   const settings = empty ? SETTINGS_TARGETS.trackerAdd : SETTINGS_TARGETS.trackerSources
   const lines = (listing ?? tracker).sources.map((s): Line => {
@@ -97,38 +98,7 @@ export function TrackerReading({ tracker, onRefresh }: { tracker: TrackerState; 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {/* The whole sentence first ("trackers read 5 min ago"), then what the reading is. */}
-      <Hint label={`${since ? `${label} · ${since}` : label} — ${tooltip}`}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={since ? `${label} · ${since}` : label}
-            data-tracker-kind={kind}
-            /* Under 420 pixels the bar has no room for it: it goes, unless a source failed or the file will not read —
-               that is said on the strip at every width. The reading is in Project settings › Trackers too. */
-            className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
-          >
-            {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={tracker.refreshing} />}
-            {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. Room is kept for the
-                other of its words and "reading…" (`shortRoom`), so a read starting or ending moves nothing on the bar.
-                The other word is drawn by CSS (`data-tracker-room`, unseen): no text of the control, nothing read out. */}
-            <span
-              className="inline-grid after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-tracker-room)] max-[420px]:after:hidden"
-              data-tracker-room={room.find((words) => words !== short) ?? ''}
-            >
-              <span className="col-start-1 row-start-1 max-[420px]:sr-only" data-tracker-short>
-                {short}
-              </span>
-            </span>
-            {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
-            {since ? (
-              <span className="max-[900px]:hidden" data-tracker-since>
-                · {since}
-              </span>
-            ) : null}
-          </Button>
-        </PopoverTrigger>
-      </Hint>
+      <ReadingTrigger words={words} kind={kind} reading={tracker.refreshing} />
       <PopoverContent align="end" aria-label="Trackers" className="max-h-[80vh] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs" data-tracker-menu>
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium" data-tracker-read>
@@ -261,4 +231,46 @@ export function useNow(every: number): number {
     return () => clearInterval(timer)
   }, [every])
   return now
+}
+
+function ReadingTrigger({ words, kind, reading }: {
+  words: ReturnType<typeof stripWords>
+  kind: ReturnType<typeof trackerKind>
+  reading: boolean
+}) {
+  const { failed, broken, empty, label, short, room, since, tooltip } = words
+  return (
+    <Hint label={`${since ? `${label} · ${since}` : label} — ${tooltip}`}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={since ? `${label} · ${since}` : label}
+          data-tracker-kind={kind}
+          /* Under 420 pixels the bar has no room for it: it goes, unless a source failed or the file will not read —
+             that is said on the strip at every width. The reading is in Project settings › Trackers too. */
+          className={`h-6 gap-1 px-1.5 text-[11px] font-normal has-[>svg]:px-1.5 ${failed.length || broken ? 'text-destructive' : 'text-muted-foreground hover:text-foreground max-[420px]:hidden'}`}
+        >
+          {empty ? <Plus className="size-3" /> : <KindMark kind={kind} reading={reading} />}
+          {/* Few words ("5 m ago"); they go from sight, not from the control, under 420px. Room is kept for the
+              other of its words and "reading…" (`shortRoom`), so a read starting or ending moves nothing on the bar.
+              The other word is drawn by CSS (`data-tracker-room`, unseen): no text of the control, nothing read out. */}
+          <span
+            className="inline-grid after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-tracker-room)] max-[420px]:after:hidden"
+            data-tracker-room={room.find((words) => words !== short) ?? ''}
+          >
+            <span className="col-start-1 row-start-1 max-[420px]:sr-only" data-tracker-short>
+              {short}
+            </span>
+          </span>
+          {/* "· 1 item since" is the first to go: under 900px only the age stays, under 640px nothing. */}
+          {since ? (
+            <span className="max-[900px]:hidden" data-tracker-since>
+              · {since}
+            </span>
+          ) : null}
+        </Button>
+      </PopoverTrigger>
+    </Hint>
+  )
 }

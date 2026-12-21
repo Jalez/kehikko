@@ -1,7 +1,10 @@
+import type { RouteHandlers } from '../base/routes.ts'
 import type { Database } from 'bun:sqlite'
 
 import { connectionsSettingSchema } from '../../src/shared/connections.ts'
-import { createCanvas, deleteCanvas, editCanvas, ensureCanvases, hintSubject, listCanvases, listSubjects, type CanvasEdit, type PlacementInput } from './canvases.ts'
+import {
+  createCanvas, deleteCanvas, editCanvas, ensureCanvases, hintSubject, listCanvases, listSubjects, type CanvasEdit, type PlacementInput,
+} from './canvases.ts'
 import { keep, syncEvery } from './kehikot.ts'
 import { readShelves, saveLayout } from './layouts.ts'
 import { listProjects, projectById } from './projects.ts'
@@ -43,9 +46,74 @@ export function canvasId(pathname: string): number | null {
 }
 
 export function canvasDesk(deps: CanvasRouteDeps): Desk {
-  const { db, official } = deps
+  const { db } = deps
 
   const table = routes(CANVAS_ROUTES, {
+    ...canvasHandlers(deps),
+
+    ...layoutHandlers(deps),
+  })
+
+  /** One kehikko by the id in its path: a PATCH changes it, a DELETE removes it; any other method is not answered here. */
+  async function byId(request: Request, url: URL): Promise<Response | null> {
+    const canvas = canvasId(url.pathname)
+    if (canvas !== null) {
+      if (request.method === 'PATCH') {
+        const body = (await request.json().catch(() => null)) as CanvasEdit | null
+        if (!body || typeof body !== 'object') {
+          return json({ error: 'A change to a canvas is an object.' }, 400)
+        }
+        /* Only the fields named here, picked out one at a time. Handing the
+           parsed body straight to the store would make every future column
+           writable by anything that can POST — which is how an id becomes
+           editable. */
+        const edited = editCanvas(db, canvas, {
+          ...(body.name !== undefined ? { name: String(body.name) } : {}),
+          /* A project id, or nothing. It used to be `String(body.project)` —
+             a name typed onto a canvas — and that is the field this whole
+             change replaces; see the essay on `project` in `canvases.ts`. */
+          ...(body.project !== undefined
+            ? { project: typeof body.project === 'number' ? body.project : null }
+            : {}),
+          ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
+        })
+        if (!edited) return json({ error: 'There is no canvas with that id.' }, 404)
+        keep(db, edited.project)
+        return json({ canvas: edited })
+      }
+
+      if (request.method === 'DELETE') {
+        /* Read before the delete, because afterwards there is no row to say
+           which project's file has to lose a kehikko. */
+        const project = listCanvases(db).find((one) => one.id === canvas)?.project ?? null
+        const outcome = deleteCanvas(db, canvas)
+        if (outcome === 'no-such-canvas') return json({ error: 'There is no canvas with that id.' }, 404)
+        /* Refused, and said as a sentence rather than a status code, because
+           the page shows this to a person who just pressed delete and is owed
+           the reason. */
+        if (outcome === 'the-last-one') {
+          return json(
+            { error: 'This is the only canvas. Make another one before removing this one.' },
+            409,
+          )
+        }
+        keep(db, project)
+        return json({ deleted: canvas })
+      }
+    }
+    return null
+  }
+
+  return {
+    async route(request, url) {
+      return (await table.route(request, url)) ?? byId(request, url)
+    },
+  }
+}
+
+function canvasHandlers(deps: CanvasRouteDeps): Pick<RouteHandlers<typeof CANVAS_ROUTES>, 'canvases' | 'newCanvas'> {
+  const { db } = deps
+  return {
     /* The canvases.
      *
      * Read on load and written on every rearrangement, which is a lot of small
@@ -104,7 +172,12 @@ export function canvasDesk(deps: CanvasRouteDeps): Desk {
       keep(db, project)
       return json({ canvas }, 201)
     },
+  }
+}
 
+function layoutHandlers(deps: CanvasRouteDeps): Pick<RouteHandlers<typeof CANVAS_ROUTES>, 'layouts' | 'saveLayout' | 'connections'> {
+  const { db, official } = deps
+  return {
     /* Suggested layouts: ours, the open project's and the person's own — see
        `src/shared/layouts.ts`. Read on every ask, so a layout a teammate
        committed is there after a pull. */
@@ -146,62 +219,6 @@ export function canvasDesk(deps: CanvasRouteDeps): Desk {
       if (!edited) return json({ error: 'There is no canvas with that id.' }, 404)
       keep(db, edited.project)
       return json({ canvas: edited })
-    },
-  })
-
-  /** One kehikko by the id in its path: a PATCH changes it, a DELETE removes it; any other method is not answered here. */
-  async function byId(request: Request, url: URL): Promise<Response | null> {
-    const canvas = canvasId(url.pathname)
-    if (canvas !== null) {
-      if (request.method === 'PATCH') {
-        const body = (await request.json().catch(() => null)) as CanvasEdit | null
-        if (!body || typeof body !== 'object') {
-          return json({ error: 'A change to a canvas is an object.' }, 400)
-        }
-        /* Only the fields named here, picked out one at a time. Handing the
-           parsed body straight to the store would make every future column
-           writable by anything that can POST — which is how an id becomes
-           editable. */
-        const edited = editCanvas(db, canvas, {
-          ...(body.name !== undefined ? { name: String(body.name) } : {}),
-          /* A project id, or nothing. It used to be `String(body.project)` —
-             a name typed onto a canvas — and that is the field this whole
-             change replaces; see the essay on `project` in `canvases.ts`. */
-          ...(body.project !== undefined
-            ? { project: typeof body.project === 'number' ? body.project : null }
-            : {}),
-          ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
-        })
-        if (!edited) return json({ error: 'There is no canvas with that id.' }, 404)
-        keep(db, edited.project)
-        return json({ canvas: edited })
-      }
-
-      if (request.method === 'DELETE') {
-        /* Read before the delete, because afterwards there is no row to say
-           which project's file has to lose a kehikko. */
-        const project = listCanvases(db).find((one) => one.id === canvas)?.project ?? null
-        const outcome = deleteCanvas(db, canvas)
-        if (outcome === 'no-such-canvas') return json({ error: 'There is no canvas with that id.' }, 404)
-        /* Refused, and said as a sentence rather than a status code, because
-           the page shows this to a person who just pressed delete and is owed
-           the reason. */
-        if (outcome === 'the-last-one') {
-          return json(
-            { error: 'This is the only canvas. Make another one before removing this one.' },
-            409,
-          )
-        }
-        keep(db, project)
-        return json({ deleted: canvas })
-      }
-    }
-    return null
-  }
-
-  return {
-    async route(request, url) {
-      return (await table.route(request, url)) ?? byId(request, url)
     },
   }
 }

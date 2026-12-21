@@ -7,40 +7,7 @@ import { Hint } from './Hint.tsx'
 import { NotesButton, useReleaseNotes } from './ReleaseNotes.tsx'
 import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
-/**
- * The version in a container's header, as a control.
- *
- * ## What it shows, closed
- *
- * Latest looks as the version always looked: the module's own version string,
- * small and grey, the first thing to go in a narrow container. A PINNED
- * container is drawn differently on purpose — a tag icon and the tag, tinted,
- * and kept even when the container is narrow — because the failure this
- * guards against is a canvas quietly running an old version that nobody
- * remembers choosing.
- *
- * ## What it shows, open
- *
- * "Latest (what the checkout calls itself · its commit)", then the tags newest
- * first. A tag this host cannot speak to is marked `incompatible`; one the
- * data guard refuses for this project is marked `blocked`; both are disabled
- * with the reason written under them, not hidden, so a person can see the
- * version exists and why it is not offered. Choosing a tag pins the container;
- * choosing Latest unpins it. The list is read when it opens — the tags come
- * from the repository, see `server/git/versions.ts` — so it costs nothing while
- * nobody looks.
- */
-export function VersionPicker({
-  module,
-  name,
-  kehikko,
-  pinned,
-  current,
-  protocol = null,
-  onPicked,
-  text = true,
-  tight = false,
-}: {
+type VersionPickerProps = {
   module: string
   name: string
   /** The open kehikko, which is what a pin is stored on. Null draws the plain version. */
@@ -61,7 +28,9 @@ export function VersionPicker({
   text?: boolean
   /** No room even for the amber border of a pinned version's icon: the bare icon. */
   tight?: boolean
-}) {
+}
+
+function useVersions({ module, kehikko, onPicked }: Pick<VersionPickerProps, 'module' | 'kehikko' | 'onPicked'>) {
   const [open, setOpen] = useState(false)
   const [listing, setListing] = useState<VersionListing | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
@@ -96,8 +65,37 @@ export function VersionPicker({
     }
   }
 
+  return { open, setOpen, listing, trouble, busy, notes, load, choose }
+}
+
+/**
+ * The version in a container's header, as a control.
+ *
+ * ## What it shows, closed
+ *
+ * Latest looks as the version always looked: the module's own version string,
+ * small and grey, the first thing to go in a narrow container. A PINNED
+ * container is drawn differently on purpose — a tag icon and the tag, tinted,
+ * and kept even when the container is narrow — because the failure this
+ * guards against is a canvas quietly running an old version that nobody
+ * remembers choosing.
+ *
+ * ## What it shows, open
+ *
+ * "Latest (what the checkout calls itself · its commit)", then the tags newest
+ * first. A tag this host cannot speak to is marked `incompatible`; one the
+ * data guard refuses for this project is marked `blocked`; both are disabled
+ * with the reason written under them, not hidden, so a person can see the
+ * version exists and why it is not offered. Choosing a tag pins the container;
+ * choosing Latest unpins it. The list is read when it opens — the tags come
+ * from the repository, see `server/git/versions.ts` — so it costs nothing while
+ * nobody looks.
+ */
+export function VersionPicker(props: VersionPickerProps) {
+  const { name, kehikko, pinned, current } = props
+  const { open, setOpen, listing, trouble, busy, notes, load, choose } = useVersions(props)
+
   if (kehikko === null && !pinned && !current) return null
-  const label = versionLabel(pinned, current)
 
   return (
     <Popover
@@ -107,31 +105,7 @@ export function VersionPicker({
         if (next) void load(false)
       }}
     >
-      <Hint
-        label={versionHint(name, pinned, protocol)}
-        side="bottom"
-      >
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="version-control"
-            data-chip=""
-            data-pinned={pinned ? 'true' : 'false'}
-            aria-label={pinned ? `${name}: pinned to ${pinned}` : `${name}: latest${current ? ` (${current})` : ''}`}
-            onMouseDown={(event) => event.stopPropagation()}
-            className={`pointer-events-auto cursor-default items-center gap-0.5 overflow-hidden font-mono text-[10px] ${
-              text || pinned ? 'inline-flex' : 'hidden'
-            } ${text ? (pinned ? 'max-w-[16ch] min-w-[7ch] shrink-[400]' : 'max-w-[12ch] min-w-[7ch] shrink-[400]') : 'shrink-0'} ${
-              pinned
-                ? `text-amber-800 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {pinned ? <Tag className="size-2.5 shrink-0" aria-hidden /> : null}
-            {text ? <span data-testid="version-label" className="min-w-0 truncate">{label}</span> : null}
-          </button>
-        </PopoverTrigger>
-      </Hint>
+      <VersionTrigger {...props} />
       <PopoverContent
         align="start"
         aria-label={`versions of ${name}`}
@@ -246,5 +220,36 @@ export function VersionList({
         </p>
       ) : null}
     </div>
+  )
+}
+
+function VersionTrigger({ name, pinned, current, protocol = null, text = true, tight = false }: VersionPickerProps) {
+  const label = versionLabel(pinned, current)
+  return (
+    <Hint
+      label={versionHint(name, pinned, protocol)}
+      side="bottom"
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="version-control"
+          data-chip=""
+          data-pinned={pinned ? 'true' : 'false'}
+          aria-label={pinned ? `${name}: pinned to ${pinned}` : `${name}: latest${current ? ` (${current})` : ''}`}
+          onMouseDown={(event) => event.stopPropagation()}
+          className={`pointer-events-auto cursor-default items-center gap-0.5 overflow-hidden font-mono text-[10px] ${
+            text || pinned ? 'inline-flex' : 'hidden'
+          } ${text ? (pinned ? 'max-w-[16ch] min-w-[7ch] shrink-[400]' : 'max-w-[12ch] min-w-[7ch] shrink-[400]') : 'shrink-0'} ${
+            pinned
+              ? `text-amber-800 dark:text-amber-300${tight && !text ? '' : ' rounded border border-amber-500/50 bg-amber-500/10 px-1'}`
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {pinned ? <Tag className="size-2.5 shrink-0" aria-hidden /> : null}
+          {text ? <span data-testid="version-label" className="min-w-0 truncate">{label}</span> : null}
+        </button>
+      </PopoverTrigger>
+    </Hint>
   )
 }

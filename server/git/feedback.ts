@@ -1,10 +1,10 @@
 import { readBundleInfo } from 'kehikot-module-protocol/bundle'
 import { idsOfKey, keyOf } from '../../src/shared/spaces.ts'
-
-import { QUIET_ENV } from '../base/quietEnv.ts'
 import { idOf } from '../../src/shared/whatsNew.ts'
 import type { ScrubContext } from '../../src/shared/feedbackScrub.ts'
 import { checkDiagnostics, diagnosticLines, withDiagnostics, type DiagnosticFacts } from './feedbackDiagnostics.ts'
+import { type Ran, type Runner, TIMEOUT_MS, TITLE_MAX, BODY_MAX, LIST_LIMIT, CACHE_MS } from './feedbackRunner.ts'
+export { type Ran, type Runner, TIMEOUT_MS, TITLE_MAX, BODY_MAX, spawnRunner, type RanBytes, spawnBytes } from './feedbackRunner.ts'
 
 /**
  * Feedback on a module, as GitHub issues in that module's own repository.
@@ -57,115 +57,6 @@ export interface Item {
 export interface Listing {
   repo: string
   items: Item[]
-}
-
-export interface Ran {
-  code: number | null
-  out: string
-  err: string
-  /** The program is not installed (spawn failed). */
-  missing?: boolean
-  timedOut?: boolean
-  /** With `timedOut`: how long it was given, when the caller chose that (`server/trackers/pace.ts`). */
-  waitedMs?: number
-  /** Not run: held back by Kehikot's budget for the person's GitHub account (`githubAccount.ts`); `err` says why. */
-  held?: boolean
-}
-
-/** Runs one program by argv. Injectable so tests never reach the real `gh`. */
-export type Runner = (argv: string[], options?: { stdin?: string; timeout?: number; cwd?: string }) => Promise<Ran>
-
-export const TIMEOUT_MS = 15_000
-export const TITLE_MAX = 200
-export const BODY_MAX = 20_000
-const LIST_LIMIT = 50
-const CACHE_MS = 60_000
-
-/** gh must not ask anything either: a server has no terminal to answer from. */
-const GH_ENV = { ...QUIET_ENV, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' }
-
-export const spawnRunner: Runner = async (argv, { stdin, timeout = TIMEOUT_MS, cwd } = {}) => {
-  let child
-  try {
-    child = Bun.spawn(argv, {
-      ...(cwd ? { cwd } : {}),
-      env: GH_ENV,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin),
-    })
-  } catch {
-    return { code: null, out: '', err: '', missing: true }
-  }
-  let timedOut = false
-  const timer = setTimeout(() => {
-    timedOut = true
-    child.kill()
-  }, timeout)
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ])
-  clearTimeout(timer)
-  return { code, out: out.trim(), err: err.trim(), timedOut }
-}
-
-/** What `spawnBytes` read: stdout as bytes, or that there was more than it would take. */
-export interface RanBytes {
-  code: number | null
-  bytes: Uint8Array
-  err: string
-  missing?: boolean
-  timedOut?: boolean
-  /** stdout went past the limit; the program was stopped and `bytes` is empty. */
-  tooBig?: boolean
-}
-
-/**
- * Runs one program by argv and keeps its stdout as BYTES, at most `limit` of them: for a CLI that
- * answers a file (`glab api` on an upload). Same environment and no-shell rule as `spawnRunner`.
- */
-export async function spawnBytes(argv: string[], limit: number, timeout = TIMEOUT_MS): Promise<RanBytes> {
-  let child
-  try {
-    child = Bun.spawn(argv, { env: GH_ENV, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
-  } catch {
-    return { code: null, bytes: new Uint8Array(), err: '', missing: true }
-  }
-  let timedOut = false
-  let tooBig = false
-  const timer = setTimeout(() => {
-    timedOut = true
-    child.kill()
-  }, timeout)
-  const read = async (): Promise<Uint8Array> => {
-    const chunks: Uint8Array[] = []
-    let total = 0
-    const reader = (child.stdout as ReadableStream<Uint8Array>).getReader()
-    for (;;) {
-      const { done, value: chunk } = await reader.read()
-      if (done) break
-      total += chunk.byteLength
-      if (total > limit) {
-        tooBig = true
-        child.kill()
-        await reader.cancel().catch(() => {})
-        return new Uint8Array()
-      }
-      chunks.push(chunk)
-    }
-    const out = new Uint8Array(total)
-    let at = 0
-    for (const c of chunks) {
-      out.set(c, at)
-      at += c.byteLength
-    }
-    return out
-  }
-  const [bytes, err, code] = await Promise.all([read(), new Response(child.stderr).text(), child.exited])
-  clearTimeout(timer)
-  return { code, bytes, err: err.trim(), timedOut, tooBig }
 }
 
 /** `owner/repo` from a GitHub remote URL, or null for anything else. */
@@ -337,44 +228,7 @@ async function commitOf(run: Runner, dir: string | null): Promise<string | null>
 
 /** One host's feedback desk: the repo lookup, the list cache, and the create. */
 export function feedbackDesk(deps: Deps) {
-  const now = deps.now ?? Date.now
-  const cache = new Map<string, { at: number; items: Item[] }>()
-  /* How many issues this desk has filed per repo. A list is read from GitHub
-     over a wait, and one read before an issue was filed does not have it: kept
-     after the create threw the cache away, it would be the stale list put back
-     for a minute. So a list is kept only if nothing was filed while it was out. */
-  const filed = new Map<string, number>()
-  const repoOf = (id: string) => repositoryOf(deps, id)
-  const scrubbing = (): ScrubContext => deps.scrubbing?.() ?? { home: null, projects: [] }
-
-  /** `GET /host/feedback/diagnostics`: the lines a person may add, scrubbed, for them to look at first. */
-  async function diagnosticsOf(asked: string): Promise<Outcome<{ lines: string[] }>> {
-    const facts = deps.diagnose ? await deps.diagnose(idOf(asked)) : null
-    if (!facts) return { ok: false, why: 'No module is registered under that id.', status: 404 }
-    return { ok: true, value: { lines: diagnosticLines(facts, scrubbing()) } }
-  }
-
-  async function list(id: string): Promise<Outcome<Listing>> {
-    const found = await repoOf(id)
-    if (!found.ok) return found
-    const kept = cache.get(found.repo)
-    if (kept && now() - kept.at < CACHE_MS) return { ok: true, value: { repo: found.repo, items: kept.items } }
-
-    const filedBefore = filed.get(found.repo) ?? 0
-    const ran = await deps.run([
-      'gh', 'issue', 'list',
-      '--repo', found.repo,
-      '--author', '@me',
-      '--state', 'all',
-      '--limit', String(LIST_LIMIT),
-      '--json', 'number,title,state,stateReason,url,createdAt,updatedAt',
-    ])
-    if (ran.code !== 0) return { ok: false, why: ghTrouble(ran), status: 502 }
-    const items = itemsOf(ran.out)
-    if (!items) return { ok: false, why: 'gh answered with something that is not a list of issues.', status: 502 }
-    if ((filed.get(found.repo) ?? 0) === filedBefore) cache.set(found.repo, { at: now(), items })
-    return { ok: true, value: { repo: found.repo, items } }
-  }
+  const { repoOf, list, diagnosticsOf, scrubbing, cache, filed, now } = feedbackListing(deps)
 
   async function create(sent: Sent): Promise<Outcome<{ repo: string; item: Item }>> {
     const module = idOf(sent.module)
@@ -492,4 +346,46 @@ function reply(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
+}
+
+function feedbackListing(deps: Deps) {
+  const now = deps.now ?? Date.now
+  const cache = new Map<string, { at: number; items: Item[] }>()
+  /* How many issues this desk has filed per repo. A list is read from GitHub
+     over a wait, and one read before an issue was filed does not have it: kept
+     after the create threw the cache away, it would be the stale list put back
+     for a minute. So a list is kept only if nothing was filed while it was out. */
+  const filed = new Map<string, number>()
+  const repoOf = (id: string) => repositoryOf(deps, id)
+  const scrubbing = (): ScrubContext => deps.scrubbing?.() ?? { home: null, projects: [] }
+
+  /** `GET /host/feedback/diagnostics`: the lines a person may add, scrubbed, for them to look at first. */
+  async function diagnosticsOf(asked: string): Promise<Outcome<{ lines: string[] }>> {
+    const facts = deps.diagnose ? await deps.diagnose(idOf(asked)) : null
+    if (!facts) return { ok: false, why: 'No module is registered under that id.', status: 404 }
+    return { ok: true, value: { lines: diagnosticLines(facts, scrubbing()) } }
+  }
+
+  async function list(id: string): Promise<Outcome<Listing>> {
+    const found = await repoOf(id)
+    if (!found.ok) return found
+    const kept = cache.get(found.repo)
+    if (kept && now() - kept.at < CACHE_MS) return { ok: true, value: { repo: found.repo, items: kept.items } }
+
+    const filedBefore = filed.get(found.repo) ?? 0
+    const ran = await deps.run([
+      'gh', 'issue', 'list',
+      '--repo', found.repo,
+      '--author', '@me',
+      '--state', 'all',
+      '--limit', String(LIST_LIMIT),
+      '--json', 'number,title,state,stateReason,url,createdAt,updatedAt',
+    ])
+    if (ran.code !== 0) return { ok: false, why: ghTrouble(ran), status: 502 }
+    const items = itemsOf(ran.out)
+    if (!items) return { ok: false, why: 'gh answered with something that is not a list of issues.', status: 502 }
+    if ((filed.get(found.repo) ?? 0) === filedBefore) cache.set(found.repo, { at: now(), items })
+    return { ok: true, value: { repo: found.repo, items } }
+  }
+  return { repoOf, list, diagnosticsOf, scrubbing, cache, filed, now }
 }
