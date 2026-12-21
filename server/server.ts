@@ -54,7 +54,7 @@ import { spaceDesk } from './projects/spaceRoutes.ts'
 import { branchesOfChanges, checkoutDesk } from './trackers/checkouts.ts'
 import { PressPasses, pressPassDesk } from './page/pressPasses.ts'
 import { Worktrees } from './git/worktrees.ts'
-import { workOf } from './notices/workFacts.ts'
+import { workOf, runningSessions } from './notices/workFacts.ts'
 import { ANSWERS_WITHIN_UPDATE_MS } from './supervisor/restarts.ts'
 import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
@@ -618,7 +618,7 @@ const stepStatus = new StepStatus({
 /* The open decisions of a project's plans that are the person's, said to the one record of the Inbox (`planDecisions.ts`): when `stepNews` says a plan may have moved, and once on start. */
 const { planDecisions, decisionAnswers, retry: retryDecisions } = wireDecisions({
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
-  workingIn: project => workingIn(project),
+  recipients: project => decisionSessions(project),
   answering: module => answering(module),
   notify: (project, to) => knocker.knock(project, 'messages', [to]),
   origin: module => registered.get(module)?.url,
@@ -2649,16 +2649,21 @@ setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
 /* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
 setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
-const workingIn = workOf({
+const sessionSources = {
   db,
   pushes: factsPushes,
-  projectOf: (project) => {
+  projectOf: (project: number) => {
     const at = projectById(db, project)
     return at?.uid && !at.missing ? { uid: at.uid, path: at.path } : null
   },
-  asksOf: (module) => callers.has(module) && noticeBoard.saysBoard(module),
-  originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
+  originOf: async (module: string) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   now: Date.now,
+}
+const workingIn = workOf({ ...sessionSources, asksOf: module => callers.has(module) && noticeBoard.saysBoard(module) })
+/* A decision may go only to a running agent. Membership of the notice board is independent. */
+const decisionSessions = runningSessions({
+  ...sessionSources,
+  asksOf: module => callers.has(module) && answering(module) && runsAgents(lastPresences.get(module)?.module ?? null),
 })
 /* Passes for the person's own presses of a module's run (`page/pressPasses.ts`). */
 const pressPassRoutes = pressPassDesk(new PressPasses())

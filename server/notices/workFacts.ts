@@ -25,21 +25,26 @@ const ASKED = 64
 
 export interface Working {
   key: string
-  kehikko?: string | null
   folders: string[]
   /** The space it is filed in, by its path of ids. */
   space: string[] | null
 }
 
-export function workOf({ db, projectOf, ...deps }: WorkDeps): (project: number) => Promise<Working[]> {
+export function runningSessions({ db, projectOf, ...deps }: WorkDeps) {
   const sessions = new Sessions({ ...deps, nameOf: () => null, baseBranch: () => null, spelled: (_project, ref) => ref })
-  return async (project) => {
+  return async (project: number) => {
     const at = projectOf(project)
     if (!at) return []
     await sessions.look({ id: project, path: at.path }, tokensOf(db, at.uid, ASKED), true, () => undefined)
-    return sessions.running(project).map((one) => ({
+    return sessions.running(project)
+  }
+}
+
+export function workOf(deps: WorkDeps): (project: number) => Promise<Working[]> {
+  const running = runningSessions(deps)
+  return async (project) => {
+    return (await running(project)).map((one) => ({
       key: `${one.module}\n${one.session}`,
-      kehikko: one.place?.kehikko,
       folders: (one.facts?.work ?? []).map(({ folder }) => folder),
       space: one.place?.space ? [...one.place.space] : null,
     }))

@@ -1,9 +1,8 @@
 import type { Database } from 'bun:sqlite'
-import { INBOX_VIA, type AgentSessionRef } from 'kehikot-module-protocol'
+import { INBOX_VIA, type AgentSessionRef, type SessionAt } from 'kehikot-module-protocol'
 import { shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import type { Inbox } from './inbox/inbox.ts'
 import type { AgentMessages } from './messages/agentMessages.ts'
-import type { Working } from './notices/workFacts.ts'
 import type { Wakes } from './page/wake.ts'
 import { HOST_ID } from './projects/kehikot.ts'
 import { readKehikkoSettings } from './projects/kehikkoSettings.ts'
@@ -20,7 +19,7 @@ interface Wiring {
   trackers: Trackers
   agentMessages: AgentMessages
   wakes: Wakes
-  workingIn(project: number): Promise<Working[]>
+  recipients(project: number): Promise<SessionAt[]>
   agentModulesOn(project: number, key: string): string[]
   answering(module: string): boolean
   notify(project: number, to: AgentSessionRef): void
@@ -29,7 +28,7 @@ interface Wiring {
 }
 
 export function wireDecisions(deps: Wiring) {
-  const { db, inbox, trackers, agentMessages, wakes, workingIn, agentModulesOn, answering } = deps
+  const { db, inbox, trackers, agentMessages, wakes, agentModulesOn, answering } = deps
   const retrying = new Set<number>()
   // Retry only projects with outstanding work. A restart picks these up from the same ledger.
   function retry(project: number) {
@@ -69,11 +68,11 @@ export function wireDecisions(deps: Wiring) {
       retry(project)
     },
     async recipients(project) {
-      return (await workingIn(project)).flatMap(one => {
-        const [module, session] = one.key.split('\n')
-        if (!module || !session || !answering(module)) return []
-        const primary = one.kehikko && shownPrimary(agentModulesOn(project, one.kehikko), readKehikkoSettings(db, project, one.kehikko))
-        return [{ module, session, primary: primary === module, space: one.space }]
+      return (await deps.recipients(project)).flatMap(({ module, session, place }) => {
+        if (!place || !answering(module)) return []
+        const key = place.kehikko
+        const primary = key && shownPrimary(agentModulesOn(project, key), readKehikkoSettings(db, project, key))
+        return [{ module, session, primary: primary === module, space: place.space ? [...place.space] : null }]
       })
     },
     send(project, { space, question, answer }, to) {
