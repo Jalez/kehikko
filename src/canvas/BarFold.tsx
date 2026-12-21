@@ -23,25 +23,7 @@ import { IconButton } from './IconButton.tsx'
 import { toolsSaid } from './toolsSaid.ts'
 import { useUpdates } from './useUpdatesEngine.tsx'
 
-/**
- * The bar's "⋯" in a narrow window: Updates, Settings, Help, the host's tools and Kehikko modules, as rows of one
- * menu (`host/barFold.ts` says which and when). The Inbox control stays in the bar beside it.
- *
- * Each row does what its button does, under the same name: Settings and the tools open their windows, Help is a
- * submenu of the same rows, Updates and Kehikko modules open their own panels, placed under the "⋯" (`FoldAnchor`)
- * and giving the keyboard back to it when they close (`backTo`). A row's action runs once the menu has closed and
- * given focus back to the "⋯", so a window or panel it opens returns there too.
- */
-
-export function BarMore({
-  folded,
-  returnTo,
-  tools,
-  onTools,
-  modules,
-  kehikko,
-  space,
-}: {
+type BarMoreProps = {
   folded: readonly BarControl[]
   returnTo: RefObject<HTMLButtonElement | null>
   /** The host's own door, as the sweep read it (`registry.host.agent`). */
@@ -51,7 +33,9 @@ export function BarMore({
   modules: { label: string; needing: number }
   kehikko: string | null
   space: string | null
-}) {
+}
+
+function useBarMenu({ folded, tools }: Pick<BarMoreProps, 'folded' | 'tools'>) {
   const engine = useUpdates()
   const help = useHelpState()
   const feedback = useFeedback('host')
@@ -63,6 +47,23 @@ export function BarMore({
   const door = toolsSaid(tools, 'Kehikot', 'host')
   const shown = engine?.shown ?? null
   const has = (one: BarControl) => folded.includes(one)
+
+  return { engine, help, feedback, pending, later, door, shown, has }
+}
+
+/**
+ * The bar's "⋯" in a narrow window: Updates, Settings, Help, the host's tools and Kehikko modules, as rows of one
+ * menu (`host/barFold.ts` says which and when). The Inbox control stays in the bar beside it.
+ *
+ * Each row does what its button does, under the same name: Settings and the tools open their windows, Help is a
+ * submenu of the same rows, Updates and Kehikko modules open their own panels, placed under the "⋯" (`FoldAnchor`)
+ * and giving the keyboard back to it when they close (`backTo`). A row's action runs once the menu has closed and
+ * given focus back to the "⋯", so a window or panel it opens returns there too.
+ */
+
+export function BarMore(props: BarMoreProps) {
+  const { returnTo, onTools, modules, kehikko, space } = props
+  const { engine, help, feedback, pending, later, door, shown, has } = useBarMenu(props)
 
   return (
     <>

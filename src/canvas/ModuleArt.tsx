@@ -81,21 +81,7 @@ function Shape({ shape }: { shape: IntroShape }) {
   const draw = shape.motion === 'draw'
   switch (shape.kind) {
     case 'pane':
-      return (
-        <g className={draw ? '' : motion.className} style={motion.style} data-shape="pane">
-          <rect
-            x={shape.x}
-            y={shape.y}
-            width={shape.w}
-            height={shape.h}
-            rx="4"
-            className={`${FILL[shape.tone ?? 'card']}${draw ? ' ia-draw' : ''}`}
-            strokeWidth="1.25"
-            {...(draw ? { pathLength: 1000, style: motion.style } : {})}
-          />
-          <rect x={shape.x} y={shape.y} width={shape.w} height="7" rx="3.5" className={shape.tone === 'strong' ? 'fill-primary/30' : 'fill-muted-foreground/25'} />
-        </g>
-      )
+      return drawPane(shape, motion, draw)
     case 'box':
       return (
         <rect
@@ -176,5 +162,23 @@ export function ModuleArt({ art }: { art: IntroArt }) {
         <Shape key={at} shape={shape} />
       ))}
     </Art>
+  )
+}
+
+function drawPane(shape: Extract<IntroShape, { kind: 'pane' }>, motion: ReturnType<typeof moved>, draw: boolean) {
+  return (
+    <g className={draw ? '' : motion.className} style={motion.style} data-shape="pane">
+      <rect
+        x={shape.x}
+        y={shape.y}
+        width={shape.w}
+        height={shape.h}
+        rx="4"
+        className={`${FILL[shape.tone ?? 'card']}${draw ? ' ia-draw' : ''}`}
+        strokeWidth="1.25"
+        {...(draw ? { pathLength: 1000, style: motion.style } : {})}
+      />
+      <rect x={shape.x} y={shape.y} width={shape.w} height="7" rx="3.5" className={shape.tone === 'strong' ? 'fill-primary/30' : 'fill-muted-foreground/25'} />
+    </g>
   )
 }

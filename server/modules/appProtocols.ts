@@ -142,80 +142,19 @@ export function appProtocolSource(deps: AppProtocolDeps) {
   const ask: NonNullable<AppProtocolDeps['fetch']> = (url, init) => because('which Kehikot each release works with', () => (deps.fetch ?? fetch)(url, init))
   const remote = `https://github.com/${repo}.git`
 
-  let tags: Record<string, ReadTag> = {}
-  let readAt: string | null = null
+  let { tags, readAt, notBefore } = appCache(deps, on, repo)
   let stale = false
-  let notBefore = 0
   let inFlight: Promise<void> | null = null
   /* Catching up with a newer running app: at most once per RETRY_AFTER_MS, so a tag that is not published yet costs one ls-remote an hour. */
   let catchUpAfter = 0
 
-  /* The last good reading, re-checked: it is a file on a disk. */
-  if (on && deps.cache) {
-    try {
-      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; read?: unknown; tags?: unknown }
-      if (kept.from === repo && typeof kept.read === 'string' && !Number.isNaN(Date.parse(kept.read)) && kept.tags && typeof kept.tags === 'object') {
-        for (const [tag, one] of Object.entries(kept.tags as Record<string, unknown>)) {
-          const read = one as { commit?: unknown; protocol?: unknown }
-          if (!APP_TAG.test(tag) || typeof read.commit !== 'string' || !COMMIT.test(read.commit)) continue
-          const protocol = typeof read.protocol === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(read.protocol) ? read.protocol : null
-          tags[tag] = { commit: read.commit, protocol }
-        }
-        readAt = kept.read
-        notBefore = Date.parse(kept.read) + REFRESH_EVERY_MS
-      }
-    } catch {
-      /* No cache, or not one to use. */
-    }
-  }
-
-  async function packageAt(commit: string): Promise<string | null> {
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS)
-    try {
-      const response = await ask(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`, {
-        signal: abort.signal,
-        redirect: 'error',
-        headers: { 'user-agent': 'kehikot-host' },
-      })
-      if (response.ok) return await bounded(response)
-    } catch {
-      /* Asked again through gh, below. */
-    } finally {
-      clearTimeout(timer)
-    }
-    if (!deps.gh) return null
-    const got = (await deps.gh(`repos/${repo}/contents/package.json?ref=${commit}`).catch(() => null)) as { content?: unknown; encoding?: unknown } | null
-    if (!got || typeof got.content !== 'string' || got.encoding !== 'base64') return null
-    const text = Buffer.from(got.content, 'base64').toString('utf8')
-    return text.length > MAX_BYTES ? null : text
-  }
+  const { packageAt } = packageReader(deps, repo, ask)
 
   async function once(): Promise<void> {
     const listed = await because('which Kehikot each release works with', () => deps.run(['git', 'ls-remote', '--tags', remote, 'refs/tags/app-v*'], { timeoutMs: LS_REMOTE_TIMEOUT_MS }))
     if (!listed.ok) throw new Error(listed.why)
     const found = appTagsFromLsRemote(listed.out)
-    const next: Record<string, ReadTag> = {}
-    const toRead: [string, string][] = []
-    for (const [tag, commit] of found) {
-      const had = tags[tag]
-      if (had && had.commit === commit) next[tag] = had
-      else toRead.push([tag, commit])
-    }
-    let missed = 0
-    const batch = toRead.slice(0, MAX_READS)
-    for (let i = 0; i < batch.length; i += 8) {
-      await Promise.all(
-        batch.slice(i, i + 8).map(async ([tag, commit]) => {
-          const pkg = await packageAt(commit)
-          if (pkg === null) {
-            missed++
-            return
-          }
-          next[tag] = { commit, protocol: protocolPin(pkg) }
-        }),
-      )
-    }
+    const { next, missed, toRead, batch } = await readAppTags(found, tags, packageAt)
     if (found.size > 0 && Object.keys(next).length === 0) throw new Error('no app tag could be read')
     tags = next
     readAt = new Date(now()).toISOString()
@@ -226,15 +165,7 @@ export function appProtocolSource(deps: AppProtocolDeps) {
       stale = false
       notBefore = now() + REFRESH_EVERY_MS
     }
-    if (!deps.cache) return
-    try {
-      mkdirSync(dirname(deps.cache), { recursive: true })
-      const tmp = `${deps.cache}.writing-${process.pid}`
-      writeFileSync(tmp, `${JSON.stringify({ from: repo, read: readAt, tags }, null, 2)}\n`)
-      renameSync(tmp, deps.cache)
-    } catch (error) {
-      deps.log?.(`the app protocol mapping could not be kept at ${deps.cache}: ${(error as Error).message}`)
-    }
+    writeAppCache(deps, repo, readAt, tags)
   }
 
   /** Read the tags again, unless they were read today (or failed within the hour). Never rejects. */
@@ -281,3 +212,90 @@ export function appProtocolSource(deps: AppProtocolDeps) {
 }
 
 export type AppProtocolSource = ReturnType<typeof appProtocolSource>
+
+function appCache(deps: AppProtocolDeps, on: boolean, repo: string) {
+  let tags: Record<string, ReadTag> = {}
+  let readAt: string | null = null
+  let notBefore = 0
+  /* The last good reading, re-checked: it is a file on a disk. */
+  if (on && deps.cache) {
+    try {
+      const kept = JSON.parse(readFileSync(deps.cache, 'utf8')) as { from?: unknown; read?: unknown; tags?: unknown }
+      if (kept.from === repo && typeof kept.read === 'string' && !Number.isNaN(Date.parse(kept.read)) && kept.tags && typeof kept.tags === 'object') {
+        for (const [tag, one] of Object.entries(kept.tags as Record<string, unknown>)) {
+          const read = one as { commit?: unknown; protocol?: unknown }
+          if (!APP_TAG.test(tag) || typeof read.commit !== 'string' || !COMMIT.test(read.commit)) continue
+          const protocol = typeof read.protocol === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(read.protocol) ? read.protocol : null
+          tags[tag] = { commit: read.commit, protocol }
+        }
+        readAt = kept.read
+        notBefore = Date.parse(kept.read) + REFRESH_EVERY_MS
+      }
+    } catch {
+      /* No cache, or not one to use. */
+    }
+  }
+  return { tags, readAt, notBefore }
+}
+
+function packageReader(deps: AppProtocolDeps, repo: string, ask: NonNullable<AppProtocolDeps['fetch']>) {
+  async function packageAt(commit: string): Promise<string | null> {
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS)
+    try {
+      const response = await ask(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`, {
+        signal: abort.signal,
+        redirect: 'error',
+        headers: { 'user-agent': 'kehikot-host' },
+      })
+      if (response.ok) return await bounded(response)
+    } catch {
+      /* Asked again through gh, below. */
+    } finally {
+      clearTimeout(timer)
+    }
+    if (!deps.gh) return null
+    const got = (await deps.gh(`repos/${repo}/contents/package.json?ref=${commit}`).catch(() => null)) as { content?: unknown; encoding?: unknown } | null
+    if (!got || typeof got.content !== 'string' || got.encoding !== 'base64') return null
+    const text = Buffer.from(got.content, 'base64').toString('utf8')
+    return text.length > MAX_BYTES ? null : text
+  }
+  return { packageAt }
+}
+
+async function readAppTags(found: Map<string, string>, tags: Record<string, ReadTag>, packageAt: (commit: string) => Promise<string | null>) {
+  const next: Record<string, ReadTag> = {}
+  const toRead: [string, string][] = []
+  for (const [tag, commit] of found) {
+    const had = tags[tag]
+    if (had && had.commit === commit) next[tag] = had
+    else toRead.push([tag, commit])
+  }
+  let missed = 0
+  const batch = toRead.slice(0, MAX_READS)
+  for (let i = 0; i < batch.length; i += 8) {
+    await Promise.all(
+      batch.slice(i, i + 8).map(async ([tag, commit]) => {
+        const pkg = await packageAt(commit)
+        if (pkg === null) {
+          missed++
+          return
+        }
+        next[tag] = { commit, protocol: protocolPin(pkg) }
+      }),
+    )
+  }
+  return { next, missed, toRead, batch }
+}
+
+function writeAppCache(deps: AppProtocolDeps, repo: string, readAt: string, tags: Record<string, ReadTag>) {
+  if (!deps.cache) return
+  try {
+    mkdirSync(dirname(deps.cache), { recursive: true })
+    const tmp = `${deps.cache}.writing-${process.pid}`
+    writeFileSync(tmp, `${JSON.stringify({ from: repo, read: readAt, tags }, null, 2)}\n`)
+    renameSync(tmp, deps.cache)
+  } catch (error) {
+    deps.log?.(`the app protocol mapping could not be kept at ${deps.cache}: ${(error as Error).message}`)
+  }
+}

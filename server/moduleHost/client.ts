@@ -48,7 +48,7 @@ async function over(input: Readable, output: Writable, greet: { token: string; t
   input.setEncoding('utf8')
   const lines = new Lines(LINE_MAX)
   const listeners = new Set<(event: Event) => void>()
-  const waiting = new Map<number, { done: (value: Record<string, unknown>) => void; fail: (error: Error) => void }>()
+  const waiting = new Map<number, Pending>()
   let asks = 0
   let ended: Error | null = null
 
@@ -57,25 +57,7 @@ async function over(input: Readable, output: Writable, greet: { token: string; t
   const timer = greet ? setTimeout(() => greeted(new Error(`The supervisor at ${greet.where} did not answer within ${greet.timeoutMs} ms.`)), greet.timeoutMs) : undefined
   if (greet) input.on('connect', () => output.write(line({ op: 'hello', token: greet.token })))
   else greeted(null)
-  input.on('data', (chunk: string) => {
-    const got = lines.push(chunk)
-    if (got === null) return input.destroy(new Error('The supervisor sent a line too long.'))
-    for (const text of got) {
-      const said = parseLine(text)
-      if (!said) continue
-      if ('hello' in said) greeted(null)
-      else if ('refused' in said) greeted(new ModuleHostRefused(`The supervisor refused this connection: ${String(said.refused)}.`))
-      else if (typeof said.answer === 'number') {
-        const one = waiting.get(said.answer)
-        waiting.delete(said.answer)
-        if (!one) continue
-        if (said.ok === true) one.done(said)
-        else one.fail(new ModuleHostRefused(String(said.why ?? 'refused')))
-      } else if (typeof said.event === 'string') {
-        for (const listener of listeners) listener(said as unknown as Event)
-      }
-    }
-  })
+  listenForMessages(input, lines, greeted, waiting, listeners)
   const closed = new Promise<void>((done) => {
     input.on('close', () => {
       ended ??= new Error('The connection to the supervisor ended.')
@@ -126,4 +108,28 @@ async function over(input: Readable, output: Writable, greet: { token: string; t
       output.end()
     },
   }
+}
+
+type Pending = { done: (value: Record<string, unknown>) => void; fail: (error: Error) => void }
+
+function listenForMessages(input: Readable, lines: Lines, greeted: (error: Error | null) => void, waiting: Map<number, Pending>, listeners: Set<(event: Event) => void>) {
+  input.on('data', (chunk: string) => {
+    const got = lines.push(chunk)
+    if (got === null) return input.destroy(new Error('The supervisor sent a line too long.'))
+    for (const text of got) {
+      const said = parseLine(text)
+      if (!said) continue
+      if ('hello' in said) greeted(null)
+      else if ('refused' in said) greeted(new ModuleHostRefused(`The supervisor refused this connection: ${String(said.refused)}.`))
+      else if (typeof said.answer === 'number') {
+        const one = waiting.get(said.answer)
+        waiting.delete(said.answer)
+        if (!one) continue
+        if (said.ok === true) one.done(said)
+        else one.fail(new ModuleHostRefused(String(said.why ?? 'refused')))
+      } else if (typeof said.event === 'string') {
+        for (const listener of listeners) listener(said as unknown as Event)
+      }
+    }
+  })
 }

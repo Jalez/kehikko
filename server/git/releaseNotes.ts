@@ -118,59 +118,8 @@ type Asked = { ok: true; value: unknown; until: number } | { ok: false; why: str
 type Kept<T> = { at: number; until: number; got: Got<T> }
 
 export function releaseNotesDesk(deps: Deps) {
-  const now = deps.now ?? Date.now
-  const gateway =
-    deps.gateway ??
-    githubGateway({
-      fetch: deps.fetch,
-      now: deps.now,
-      gh: deps.gh
-        ? async (path) => {
-            const value = await deps.gh!(path)
-            return value === null ? { ok: false, status: null, usable: false } : { ok: true, value }
-          }
-        : undefined,
-    })
-  const notes = new Map<string, Kept<Release>>()
-  const lists = new Map<string, Kept<ReleaseSummary[]>>()
-  /* What is being read now, by key: a second ask waits for the same answer. */
-  const reading = oncePerKey<Got<Release>>()
-  const listing = oncePerKey<Got<ReleaseSummary[]>>()
-
-  const key = (repo: string, tag = '') => `${repo.toLowerCase()}@${tag}`
-  const priorityOf = (repo: string): Priority => (isApp(repo) ? PRIORITY.app : PRIORITY.notes)
-
-  async function known(repo: string): Promise<boolean> {
-    if (!isRepo(repo)) return false
-    if (isApp(repo)) return true
-    try {
-      return await deps.allowed(repo)
-    } catch {
-      return false
-    }
-  }
-
-  const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)
-
-  /** Ask through the gateway: a JSON value of the wanted shape, or a failure in words and how long it holds. */
-  async function ask(
-    path: string,
-    page: string,
-    priority: Priority,
-    accept: (value: unknown) => boolean,
-  ): Promise<Asked> {
-    const at = now()
-    const got = await because(`GitHub releases: ${/^\/repos\/([^/]+\/[^/]+)/.exec(path)?.[1] ?? 'a repository'}`, () => gateway.api(path, priority, accept))
-    if (got.ok) return { ok: true, value: got.value, until: at + FRESH_MS }
-    const hold = got.waiting ? Math.max(1000, Math.min(got.retryAt - at, FAILED_MS)) : got.status === 404 ? MISSING_MS : Math.max(1000, got.retryAt - at)
-    return { ok: false, why: got.why, status: got.status, url: page, until: at + hold, waiting: got.waiting }
-  }
-
-  function fresh<T>(cache: Map<string, Kept<T>>, at: string): Got<T> | null {
-    const kept = cache.get(at)
-    if (kept && now() < kept.until) return kept.got
-    return null
-  }
+  const requests = releaseRequests(deps)
+  const { known, fresh, notes, key, reading, ask, priorityOf, isRecord, now } = requests
 
   /** One release's notes. */
   async function release(repo: string, tag: string): Promise<Got<Release>> {
@@ -199,62 +148,7 @@ export function releaseNotesDesk(deps: Deps) {
     return got
   }
 
-  /** What a failed read of a repository's releases is told as. Kehikot's own are never "none". */
-  function troubleWith(repo: string, asked: Extract<Asked, { ok: false }>): string {
-    const reason = asked.why.replace(/[.\s]+$/, '')
-    if (!isApp(repo)) return asked.waiting ? `${repo}'s releases will be read in a moment.` : asked.why
-    return asked.waiting
-      ? `Kehikot's releases will be read in a moment (${reason.replace(/;.*$/, '')}).`
-      : `Couldn't read Kehikot's releases from GitHub (${reason}); try again in a moment.`
-  }
-
-  /** A repository's releases, newest first. Each one's notes are kept as well, so opening one asks nothing more. */
-  async function releases(repo: string, priority: Priority = priorityOf(repo)): Promise<Got<ReleaseSummary[]>> {
-    const page = releasePage(repo)
-    if (!(await known(repo))) return { ok: false, why: `${repo} is not a repository this host knows.`, status: 403, url: page }
-    const kept = fresh(lists, key(repo))
-    if (kept) {
-      because(`GitHub releases: ${repo}`, () => noteHit(`https://api.github.com/repos/${repo}/releases`))
-      return kept
-    }
-    return listing(key(repo), () => listFromGitHub(repo, priority, page))
-  }
-
-  async function listFromGitHub(repo: string, priority: Priority, page: string): Promise<Got<ReleaseSummary[]>> {
-    const path = `/repos/${repo}/releases?per_page=${LIST_SIZE}`
-    const asked = await ask(path, page, priority, Array.isArray)
-    const summaries = (list: unknown[], until: number | null) => {
-      const read = list.map((one) => readRelease(repo, one)).filter((one): one is Release => one !== null)
-      if (until !== null) for (const one of read) notes.set(key(repo, one.tag), { at: now(), until, got: { ok: true, value: one } })
-      return read.map(({ body: _body, ...summary }) => summary)
-    }
-    let got: Got<ReleaseSummary[]>
-    let until = asked.until
-    if (asked.ok) {
-      /* Only here, a 200, can the list be empty and mean "none". */
-      got = { ok: true, value: summaries(asked.value as unknown[], asked.until) }
-    } else {
-      const last = gateway.last(path)
-      const old = last && Array.isArray(last.value) ? summaries(last.value, null) : []
-      if (old.length > 0) {
-        got = { ok: true, value: old, old: troubleWith(repo, asked) }
-      } else if (asked.status === 404 && !isApp(repo)) {
-        /* A module's repository GitHub does not show: it has no releases that can be read. */
-        got = { ok: true, value: [] }
-      } else {
-        got = { ok: false, why: troubleWith(repo, asked), status: asked.status === 404 ? 502 : asked.status, url: asked.url, ...(asked.waiting ? { waiting: true } : {}) }
-      }
-      until = Math.min(until, now() + FAILED_MS)
-    }
-    lists.set(key(repo), { at: now(), until, got })
-    return got
-  }
-
-  /** The tags of a repository that have a release, or null when that could not be read. Never throws. */
-  async function released(repo: string): Promise<ReadonlySet<string> | null> {
-    const got = await releases(repo, isApp(repo) ? PRIORITY.app : PRIORITY.other).catch(() => null)
-    return got?.ok ? new Set(got.value.map((one) => one.tag)) : null
-  }
+  const { releases, released } = releaseCatalog(requests)
 
   const reply = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -324,4 +218,122 @@ async function forSummary(
   if (body !== null) return { ok: true, value: { repo, tag, name: null, body, url: releasePage(repo, tag), publishedAt: null, prerelease: false } }
   await desk.releases(repo)
   return desk.release(repo, tag)
+}
+
+function releaseRequests(deps: Deps) {
+  const now = deps.now ?? Date.now
+  const gateway =
+    deps.gateway ??
+    githubGateway({
+      fetch: deps.fetch,
+      now: deps.now,
+      gh: deps.gh
+        ? async (path) => {
+            const value = await deps.gh!(path)
+            return value === null ? { ok: false, status: null, usable: false } : { ok: true, value }
+          }
+        : undefined,
+    })
+  const notes = new Map<string, Kept<Release>>()
+  const lists = new Map<string, Kept<ReleaseSummary[]>>()
+  /* What is being read now, by key: a second ask waits for the same answer. */
+  const reading = oncePerKey<Got<Release>>()
+  const listing = oncePerKey<Got<ReleaseSummary[]>>()
+
+  const key = (repo: string, tag = '') => `${repo.toLowerCase()}@${tag}`
+  const priorityOf = (repo: string): Priority => (isApp(repo) ? PRIORITY.app : PRIORITY.notes)
+
+  async function known(repo: string): Promise<boolean> {
+    if (!isRepo(repo)) return false
+    if (isApp(repo)) return true
+    try {
+      return await deps.allowed(repo)
+    } catch {
+      return false
+    }
+  }
+
+  const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)
+
+  /** Ask through the gateway: a JSON value of the wanted shape, or a failure in words and how long it holds. */
+  async function ask(
+    path: string,
+    page: string,
+    priority: Priority,
+    accept: (value: unknown) => boolean,
+  ): Promise<Asked> {
+    const at = now()
+    const got = await because(`GitHub releases: ${/^\/repos\/([^/]+\/[^/]+)/.exec(path)?.[1] ?? 'a repository'}`, () => gateway.api(path, priority, accept))
+    if (got.ok) return { ok: true, value: got.value, until: at + FRESH_MS }
+    const hold = got.waiting ? Math.max(1000, Math.min(got.retryAt - at, FAILED_MS)) : got.status === 404 ? MISSING_MS : Math.max(1000, got.retryAt - at)
+    return { ok: false, why: got.why, status: got.status, url: page, until: at + hold, waiting: got.waiting }
+  }
+
+  function fresh<T>(cache: Map<string, Kept<T>>, at: string): Got<T> | null {
+    const kept = cache.get(at)
+    if (kept && now() < kept.until) return kept.got
+    return null
+  }
+  return { known, fresh, notes, key, reading, ask, priorityOf, isRecord, now, lists, listing, gateway }
+}
+
+function releaseCatalog(requests: ReturnType<typeof releaseRequests>) {
+  const { priorityOf, known, fresh, lists, key, listing, ask, notes, now, gateway } = requests
+  /** A repository's releases, newest first. Each one's notes are kept as well, so opening one asks nothing more. */
+  async function releases(repo: string, priority: Priority = priorityOf(repo)): Promise<Got<ReleaseSummary[]>> {
+    const page = releasePage(repo)
+    if (!(await known(repo))) return { ok: false, why: `${repo} is not a repository this host knows.`, status: 403, url: page }
+    const kept = fresh(lists, key(repo))
+    if (kept) {
+      because(`GitHub releases: ${repo}`, () => noteHit(`https://api.github.com/repos/${repo}/releases`))
+      return kept
+    }
+    return listing(key(repo), () => listFromGitHub(repo, priority, page))
+  }
+
+  async function listFromGitHub(repo: string, priority: Priority, page: string): Promise<Got<ReleaseSummary[]>> {
+    const path = `/repos/${repo}/releases?per_page=${LIST_SIZE}`
+    const asked = await ask(path, page, priority, Array.isArray)
+    const summaries = (list: unknown[], until: number | null) => {
+      const read = list.map((one) => readRelease(repo, one)).filter((one): one is Release => one !== null)
+      if (until !== null) for (const one of read) notes.set(key(repo, one.tag), { at: now(), until, got: { ok: true, value: one } })
+      return read.map(({ body: _body, ...summary }) => summary)
+    }
+    let got: Got<ReleaseSummary[]>
+    let until = asked.until
+    if (asked.ok) {
+      /* Only here, a 200, can the list be empty and mean "none". */
+      got = { ok: true, value: summaries(asked.value as unknown[], asked.until) }
+    } else {
+      const last = gateway.last(path)
+      const old = last && Array.isArray(last.value) ? summaries(last.value, null) : []
+      if (old.length > 0) {
+        got = { ok: true, value: old, old: troubleWith(repo, asked) }
+      } else if (asked.status === 404 && !isApp(repo)) {
+        /* A module's repository GitHub does not show: it has no releases that can be read. */
+        got = { ok: true, value: [] }
+      } else {
+        got = { ok: false, why: troubleWith(repo, asked), status: asked.status === 404 ? 502 : asked.status, url: asked.url, ...(asked.waiting ? { waiting: true } : {}) }
+      }
+      until = Math.min(until, now() + FAILED_MS)
+    }
+    lists.set(key(repo), { at: now(), until, got })
+    return got
+  }
+
+  /** The tags of a repository that have a release, or null when that could not be read. Never throws. */
+  async function released(repo: string): Promise<ReadonlySet<string> | null> {
+    const got = await releases(repo, isApp(repo) ? PRIORITY.app : PRIORITY.other).catch(() => null)
+    return got?.ok ? new Set(got.value.map((one) => one.tag)) : null
+  }
+  return { releases, released }
+}
+
+/** What a failed read of a repository's releases is told as. Kehikot's own are never "none". */
+function troubleWith(repo: string, asked: Extract<Asked, { ok: false }>): string {
+  const reason = asked.why.replace(/[.\s]+$/, '')
+  if (!isApp(repo)) return asked.waiting ? `${repo}'s releases will be read in a moment.` : asked.why
+  return asked.waiting
+    ? `Kehikot's releases will be read in a moment (${reason.replace(/;.*$/, '')}).`
+    : `Couldn't read Kehikot's releases from GitHub (${reason}); try again in a moment.`
 }

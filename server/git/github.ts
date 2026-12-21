@@ -145,14 +145,79 @@ function putAnswer(kept: Map<string, Kept>, path: string, one: Kept): boolean {
 }
 
 export function githubGateway(deps: GatewayDeps = {}) {
+  const cache = gatewayCache(deps)
+  const { now, get, stats, kept, writer, prune, budget } = cache
+  let ghBackoffUntil = 0
+  const turn = atOnce(AT_ONCE)
+  const shared = oncePerKey<Fetched>()
+  const ask = githubRequests(deps, cache, viaGh)
+
+  async function viaGh(path: string): Promise<Fetched | null> {
+    if (!deps.gh || now() < ghBackoffUntil) return null
+    stats.gh++
+    const ran = await deps.gh(path).catch((): GhRan => ({ ok: false, status: null, usable: false }))
+    if (ran.ok) return { ok: true, value: ran.value, via: 'gh' }
+    if (!ran.usable) {
+      ghBackoffUntil = now() + GH_BACKOFF_MS
+      return null
+    }
+    /* gh works and GitHub said no: a real answer for the person's account — except a plain 404, which may be anonymous-only knowledge. */
+    return null
+  }
+
+  /**
+   * Ask for `path` (`/repos/…`). `accept` says whether a value is the shape
+   * wanted; one that is not is a failure from gh (and then anonymous is tried)
+   * and a failure from GitHub.
+   */
+  function api(path: string, priority: Priority, accept: (value: unknown) => boolean = () => true): Promise<Fetched> {
+    const clean = path.startsWith('/') ? path : `/${path}`
+    /* Asked again while it is out: the same answer. (`accept` is the shape the path's callers all want.) */
+    return shared(clean, () => turn(() => ask(clean, priority, accept)))
+  }
+
+  /** `raw.githubusercontent.com` (outside the API's allowance); counted, and fetched with the same manners. */
+  async function raw(url: string, init: RequestInit = {}): Promise<Response> {
+    stats.raw++
+    return get(url, { ...init, headers: { 'user-agent': 'kehikot-host', ...(init.headers as Record<string, string> | undefined) } })
+  }
+
+  /** `gh api` for a caller that wants only the value: null when gh cannot say. Counted against nothing here but `stats.gh`. */
+  async function ghValue(path: string): Promise<unknown | null> {
+    const through = await viaGh(path.replace(/^\//, ''))
+    return through?.ok ? through.value : null
+  }
+
+  /** The last good answer for `path`, however old, and when it was read. */
+  function last(path: string): { value: unknown; at: number } | null {
+    const one = kept.get(path.startsWith('/') ? path : `/${path}`)
+    return one ? { value: one.value, at: one.at } : null
+  }
+
+  return {
+    api,
+    raw,
+    ghValue,
+    last,
+    /** For tests and a host closing: the file is written. */
+    written: (): Promise<void> => writer.done(),
+    stats: (): Stats & { spent: number; budget: number; frees: number | null } => {
+      prune()
+      const { spent } = cache
+      /* When the oldest call spent stops counting: the next slot. */
+      return { ...stats, spent: spent.length, budget, frees: spent.length ? spent[0]! + WINDOW_MS : null }
+    },
+  }
+}
+
+export type GitHubGateway = ReturnType<typeof githubGateway>
+
+function gatewayCache(deps: GatewayDeps) {
   const now = deps.now ?? Date.now
   const get = deps.fetch ?? fetch
   const budget = deps.budget ?? BUDGET
   const kept = new Map<string, Kept>()
   let spent: number[] = []
-  let limitedUntil = 0
-  let limitedWhy = ''
-  let ghBackoffUntil = 0
   const stats: Stats = { anonymous: 0, unchanged: 0, gh: 0, raw: 0, waited: 0 }
 
   if (deps.file) {
@@ -175,10 +240,6 @@ export function githubGateway(deps: GatewayDeps = {}) {
   const persist = (): void => {
     if (deps.file) writer.soon()
   }
-
-  const turn = atOnce(AT_ONCE)
-  const shared = oncePerKey<Fetched>()
-
   function remember(path: string, value: unknown, etag: string | null): void {
     let size = 0
     try {
@@ -205,30 +266,18 @@ export function githubGateway(deps: GatewayDeps = {}) {
     return spent[spent.length - room]! + WINDOW_MS
   }
 
-  async function viaGh(path: string): Promise<Fetched | null> {
-    if (!deps.gh || now() < ghBackoffUntil) return null
-    stats.gh++
-    const ran = await deps.gh(path).catch((): GhRan => ({ ok: false, status: null, usable: false }))
-    if (ran.ok) return { ok: true, value: ran.value, via: 'gh' }
-    if (!ran.usable) {
-      ghBackoffUntil = now() + GH_BACKOFF_MS
-      return null
-    }
-    /* gh works and GitHub said no: a real answer for the person's account — except a plain 404, which may be anonymous-only knowledge. */
-    return null
+  /** A call that GitHub did not count: given back. */
+  function refund(at: number): void {
+    const i = spent.lastIndexOf(at)
+    if (i >= 0) spent.splice(i, 1)
   }
+  return { now, get, stats, kept, writer, remember, waitFor, refund, prune, budget, get spent() { return spent } }
+}
 
-  /**
-   * Ask for `path` (`/repos/…`). `accept` says whether a value is the shape
-   * wanted; one that is not is a failure from gh (and then anonymous is tried)
-   * and a failure from GitHub.
-   */
-  function api(path: string, priority: Priority, accept: (value: unknown) => boolean = () => true): Promise<Fetched> {
-    const clean = path.startsWith('/') ? path : `/${path}`
-    /* Asked again while it is out: the same answer. (`accept` is the shape the path's callers all want.) */
-    return shared(clean, () => turn(() => ask(clean, priority, accept)))
-  }
-
+function githubRequests(deps: GatewayDeps, cache: ReturnType<typeof gatewayCache>, viaGh: (path: string) => Promise<Fetched | null>) {
+  const { now, get, stats, kept, remember, waitFor, refund } = cache
+  let limitedUntil = 0
+  let limitedWhy = ''
   async function ask(clean: string, priority: Priority, accept: (value: unknown) => boolean): Promise<Fetched> {
     const through = await viaGh(clean.slice(1))
     if (through?.ok && accept(through.value)) {
@@ -250,7 +299,7 @@ export function githubGateway(deps: GatewayDeps = {}) {
     }
 
     const before = kept.get(clean)
-    spent.push(at)
+    cache.spent.push(at)
     stats.anonymous++
     let response: Response
     try {
@@ -299,44 +348,5 @@ export function githubGateway(deps: GatewayDeps = {}) {
     remember(clean, value, response.headers.get('etag'))
     return { ok: true, value, via: 'anonymous' }
   }
-
-  /** A call that GitHub did not count: given back. */
-  function refund(at: number): void {
-    const i = spent.lastIndexOf(at)
-    if (i >= 0) spent.splice(i, 1)
-  }
-
-  /** `raw.githubusercontent.com` (outside the API's allowance); counted, and fetched with the same manners. */
-  async function raw(url: string, init: RequestInit = {}): Promise<Response> {
-    stats.raw++
-    return get(url, { ...init, headers: { 'user-agent': 'kehikot-host', ...(init.headers as Record<string, string> | undefined) } })
-  }
-
-  /** `gh api` for a caller that wants only the value: null when gh cannot say. Counted against nothing here but `stats.gh`. */
-  async function ghValue(path: string): Promise<unknown | null> {
-    const through = await viaGh(path.replace(/^\//, ''))
-    return through?.ok ? through.value : null
-  }
-
-  /** The last good answer for `path`, however old, and when it was read. */
-  function last(path: string): { value: unknown; at: number } | null {
-    const one = kept.get(path.startsWith('/') ? path : `/${path}`)
-    return one ? { value: one.value, at: one.at } : null
-  }
-
-  return {
-    api,
-    raw,
-    ghValue,
-    last,
-    /** For tests and a host closing: the file is written. */
-    written: (): Promise<void> => writer.done(),
-    stats: (): Stats & { spent: number; budget: number; frees: number | null } => {
-      prune()
-      /* When the oldest call spent stops counting: the next slot. */
-      return { ...stats, spent: spent.length, budget, frees: spent.length ? spent[0]! + WINDOW_MS : null }
-    },
-  }
+  return ask
 }
-
-export type GitHubGateway = ReturnType<typeof githubGateway>

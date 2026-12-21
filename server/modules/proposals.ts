@@ -118,19 +118,30 @@ export function composeProposal(facts: {
 }
 
 export function proposalDesk(deps: Deps) {
-  /**
-   * The repository a registered module is in, as `feedback.ts` finds it: the person's own list
-   * entry for a copy installed from it (a bundle is no git checkout), a developer's own checkout's
-   * origin, and never an installed copy's folder.
-   */
-  async function repoOf(registration: { id: string; dir: string }): Promise<string | null | 'unlisted'> {
-    const entry = deps.mine?.(registration.id) ?? null
-    if (entry) return (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
-    if (deps.installed?.(registration.dir)) return 'unlisted'
-    const remote = await deps.run(['git', '-C', registration.dir, 'remote', 'get-url', 'origin'])
-    return remote.code === 0 && remote.out ? githubRepo(remote.out) : null
+  const { propose } = proposalWriter(deps)
+
+  /** `POST /host/official/propose`; null for any other request. */
+  async function route(request: Request, url: URL): Promise<Response | null> {
+    if (url.pathname !== '/host/official/propose' || request.method !== 'POST') return null
+    const body = (await request.json().catch(() => null)) as { module?: unknown } | null
+    if (!body || typeof body.module !== 'string' || !body.module || body.module.length > 64) {
+      return reply({ error: 'A proposal names one registered module.' }, 400)
+    }
+    const made = await propose(body.module)
+    return made.ok ? reply(made.value, made.value.existing ? 200 : 201) : reply({ error: made.why }, made.status)
   }
 
+  return { propose, route }
+}
+
+function reply(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+}
+
+function proposalWriter(deps: Deps) {
   async function propose(asked: string): Promise<Outcome> {
     const registration = await deps.registration(idOf(asked))
     if (!registration) return { ok: false, why: 'No module is registered under that id.', status: 404 }
@@ -140,7 +151,7 @@ export function proposalDesk(deps: Deps) {
     if (!registration.dir) {
       return { ok: false, why: `${registration.id} is registered without a directory, so there is no repository to propose.`, status: 409 }
     }
-    const found = await repoOf({ id: registration.id, dir: registration.dir })
+    const found = await repoOf(deps, { id: registration.id, dir: registration.dir })
     if (found === 'unlisted') {
       return {
         ok: false,
@@ -200,24 +211,18 @@ export function proposalDesk(deps: Deps) {
     if (!url) return { ok: false, why: `gh did not say where the proposal went: ${made.out || made.err}`, status: 502 }
     return { ok: true, value: { url: url[0], number: Number(url[1]), existing: false } }
   }
-
-  /** `POST /host/official/propose`; null for any other request. */
-  async function route(request: Request, url: URL): Promise<Response | null> {
-    if (url.pathname !== '/host/official/propose' || request.method !== 'POST') return null
-    const body = (await request.json().catch(() => null)) as { module?: unknown } | null
-    if (!body || typeof body.module !== 'string' || !body.module || body.module.length > 64) {
-      return reply({ error: 'A proposal names one registered module.' }, 400)
-    }
-    const made = await propose(body.module)
-    return made.ok ? reply(made.value, made.value.existing ? 200 : 201) : reply({ error: made.why }, made.status)
-  }
-
-  return { propose, route }
+  return { propose }
 }
 
-function reply(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  })
+/**
+ * The repository a registered module is in, as `feedback.ts` finds it: the person's own list
+ * entry for a copy installed from it (a bundle is no git checkout), a developer's own checkout's
+ * origin, and never an installed copy's folder.
+ */
+async function repoOf(deps: Deps, registration: { id: string; dir: string }): Promise<string | null | 'unlisted'> {
+  const entry = deps.mine?.(registration.id) ?? null
+  if (entry) return (entry.host ?? 'github.com') === 'github.com' ? entry.repo : null
+  if (deps.installed?.(registration.dir)) return 'unlisted'
+  const remote = await deps.run(['git', '-C', registration.dir, 'remote', 'get-url', 'origin'])
+  return remote.code === 0 && remote.out ? githubRepo(remote.out) : null
 }

@@ -15,15 +15,15 @@ const MAKES_FOLDERS = /\b(?:mkdirSync|cpSync|mkdir|mkdirp|ensureDir)\s*\(/
 const MACHINE_LEVEL: Record<string, string> = {
   'projects/formerName.ts: mkdirSync(dirname(dest), { recursive: true })': 'the module registry (writeLike, registrations)',
   'projects/formerName.ts: cpSync(before, tmp, { recursive: true, force: true })': 'a temporary folder inside .kehikot/host/, made by makeUnderRoot on the line above',
-  'modules/versionRuns.ts: mkdirSync(home, { recursive: true })': 'the versions directory',
+  'modules/materialisers.ts: mkdirSync(home, { recursive: true })': 'the versions directory',
   'modules/versionRuns.ts: mkdirSync(join(this.#root, id), { recursive: true })': 'the versions directory',
   'base/moduleLog.ts: mkdirSync(dirname(file), { recursive: true })': 'the logs directory',
   'base/hostLog.ts: mkdirSync(dirname(this.file), { recursive: true })': 'the logs directory (host.log, page.log)',
   'page/logRoutes.ts: mkdirSync(dir, { recursive: true })': 'the logs directory, made before it is opened for the person (/host/logs/open)',
   'base/perfRecorder.ts: await mkdir(dir, { recursive: true })': 'a performance recording’s folder, under the logs directory',
-  'modules/installs.ts: mkdirSync(deps.root, { recursive: true })': 'the installed-modules directory',
+  'modules/installSources.ts: mkdirSync(deps.root, { recursive: true })': 'the installed-modules directory',
   'modules/installs.ts: mkdirSync(deps.registry, { recursive: true })': 'the module registry',
-  'modules/installs.ts: mkdirSync(join(deps.root, INCOMING), { recursive: true })': 'a release being cloned beside an installed module, under the installed-modules directory',
+  'modules/installSources.ts: mkdirSync(join(deps.root, INCOMING), { recursive: true })': 'a release being cloned beside an installed module, under the installed-modules directory',
   'modules/moduleBundles.ts: mkdirSync(incoming, { recursive: true })': 'a bundle being checked and unpacked, under the installed-modules directory (installsDir/.incoming)',
   'modules/moduleBundles.ts: mkdirSync(landing, { recursive: true })': 'a bundle being checked and unpacked, under the installed-modules directory or beside a pinned version (versionsDir/<module>/.incoming)',
   'modules/moduleBundles.ts: mkdirSync(previous, { recursive: true })': 'the version before an installed module, kept for rollback (installsDir/.previous)',
@@ -42,7 +42,7 @@ const MACHINE_LEVEL: Record<string, string> = {
   'modules/agentUninstalls.ts: await mkdir(this.#deps.registry, { recursive: true })': 'the module registry (Reinstall of an agent’s uninstall)',
   'agents/skills.ts: mkdirSync(root, { recursive: true })': "Claude Code's skills directory (~/.claude/skills)",
   'agents/skills.ts: mkdirSync(tmp)': "a temporary folder inside Claude Code's skills directory",
-  'moduleHost/supervisor.ts: mkdirSync(folder, { recursive: true, mode: 0o700 })': "the module host's socket folder, in the machine directory (runDir)",
+  'moduleHost/workers.ts: mkdirSync(folder, { recursive: true, mode: 0o700 })': "the module host's socket folder, in the machine directory (runDir)",
 }
 
 export const PROJECT_FOLDERS: Check = {

@@ -1,3 +1,4 @@
+import type { RouteHandlers } from '../base/routes.ts'
 import { frameOriginFor, routeOf, type ModuleRoute } from '../../src/shared/moduleAddress.ts'
 import type { Presence } from '../modules/discover.ts'
 import { toStart, type Standing } from '../modules/lifecycle.ts'
@@ -69,9 +70,10 @@ function frameRouteOf(host: string, pathname: string): ModuleRoute | null {
 }
 
 export function hostDesk<View extends { presences: readonly Presence[] }>(deps: HostRouteDeps<View>): Desk {
-  const { startup, registered, manifests, sweep, govern, standings, pageView, wakes, versionRuns, moduleProxy, openness, arranging, patient, watchOpenProjects } = deps
-  const { hostVersion: HOST_VERSION, port: PORT, bundled: BUNDLED, addresses: ADDRESSES } = deps
-  const headerDesk = deps.headers
+  const { startup } = deps
+  const HOST_VERSION = deps.hostVersion
+  const BUNDLED = deps.bundled
+  const PORT = deps.port
   return routes(HOST_ROUTES, {
     /**
      * Who is on this port.
@@ -103,6 +105,19 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
     /* Whether this host is up, for the desktop app that started it. */
     health: () => json({ ok: true, version: HOST_VERSION, bundled: BUNDLED }),
 
+    ...quietHandlers(deps),
+
+    ...openHandlers(deps),
+
+    ...watchHandlers(deps),
+  })
+}
+
+function quietHandlers<View extends { presences: readonly Presence[] }>(deps: HostRouteDeps<View>): Pick<RouteHandlers<typeof HOST_ROUTES>, 'quiet'> {
+  const { registered, manifests, sweep, govern, wakes, versionRuns, moduleProxy } = deps
+  const PORT = deps.port
+  const ADDRESSES = deps.addresses
+  return {
     /**
      * Why a module that loaded its page said nothing.
      *
@@ -153,7 +168,13 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
       const said = await whyQuiet(presence.module.name, checked, via)
       return json({ ok: true, kind: said.kind, line: said.line, checked })
     },
+  }
+}
 
+function openHandlers<View extends { presences: readonly Presence[] }>(deps: HostRouteDeps<View>): Pick<RouteHandlers<typeof HOST_ROUTES>, 'open'> {
+  const { startup, sweep, govern, standings, wakes, openness, arranging } = deps
+  const headerDesk = deps.headers
+  return {
     /*
      * A page saying which kehikko it has open, or that it has gone away.
      *
@@ -210,38 +231,43 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
         return json({ ok: true, started: true })
       }
     },
+  }
+}
 
-    /*
-     * The stream a page listens on to hear that a kehikko changed under it.
-     *
-     * Server-sent events, one id per message, and nothing else on it — see
-     * `wake.ts` for why what travels is that there IS news rather than the news
-     * itself.
-     *
-     * The comment sent on connect is not decoration: it flushes the headers, so
-     * a proxy in the middle — Vite's, here — hands the stream to the page
-     * immediately instead of holding it until the first real event, which might
-     * be an hour away.
-     *
-     * ## It is also how a page stops saying it has a kehikko open
-     *
-     * `/host/open` is a page SAYING what it has open, and it has one hole: a
-     * page that dies without running `pagehide` — a crashed tab, a force-quit
-     * browser, a headless one closed abruptly — never withdraws, and `open.ts`
-     * deliberately keeps believing it for half a day rather than make the page
-     * poll. Nothing was harmed by that while only an agent read the report. Now
-     * the lifecycle policy reads it too, and a report nobody is behind is a
-     * kehikko's worth of modules kept running for a screen that stopped
-     * existing.
-     *
-     * A socket is the honest answer, because it costs nothing per tick and it
-     * ends exactly when the browser does. So this URL carries the same two
-     * facts `/host/open` carries and is treated the same way: the report stands
-     * while the stream is open and is withdrawn when it closes. The page puts
-     * the kehikko on the url rather than sending it once, because `EventSource`
-     * reconnects on its own and a reconnection that said nothing would withdraw
-     * a report it then never restored.
-     */
+/*
+ * The stream a page listens on to hear that a kehikko changed under it.
+ *
+ * Server-sent events, one id per message, and nothing else on it — see
+ * `wake.ts` for why what travels is that there IS news rather than the news
+ * itself.
+ *
+ * The comment sent on connect is not decoration: it flushes the headers, so
+ * a proxy in the middle — Vite's, here — hands the stream to the page
+ * immediately instead of holding it until the first real event, which might
+ * be an hour away.
+ *
+ * ## It is also how a page stops saying it has a kehikko open
+ *
+ * `/host/open` is a page SAYING what it has open, and it has one hole: a
+ * page that dies without running `pagehide` — a crashed tab, a force-quit
+ * browser, a headless one closed abruptly — never withdraws, and `open.ts`
+ * deliberately keeps believing it for half a day rather than make the page
+ * poll. Nothing was harmed by that while only an agent read the report. Now
+ * the lifecycle policy reads it too, and a report nobody is behind is a
+ * kehikko's worth of modules kept running for a screen that stopped
+ * existing.
+ *
+ * A socket is the honest answer, because it costs nothing per tick and it
+ * ends exactly when the browser does. So this URL carries the same two
+ * facts `/host/open` carries and is treated the same way: the report stands
+ * while the stream is open and is withdrawn when it closes. The page puts
+ * the kehikko on the url rather than sending it once, because `EventSource`
+ * reconnects on its own and a reconnection that said nothing would withdraw
+ * a report it then never restored.
+ */
+function watchHandlers<View extends { presences: readonly Presence[] }>(deps: HostRouteDeps<View>): Pick<RouteHandlers<typeof HOST_ROUTES>, 'watch'> {
+  const { sweep, govern, standings, pageView, wakes, openness, patient, watchOpenProjects } = deps
+  return {
     watch: (request, url) => {
       /* No idle timeout on this one. Nothing is sent until something happens,
          so the server's thirty seconds closed every quiet stream, and a wake
@@ -314,5 +340,5 @@ export function hostDesk<View extends { presences: readonly Presence[] }>(deps: 
         },
       })
     },
-  })
+  }
 }

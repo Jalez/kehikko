@@ -47,9 +47,10 @@ const BACKFILL_AFTER_MS = 5_000
 const BACKFILL_AT_THE_LATEST_MS = 2 * 60_000
 
 export function buildPass(deps: BuildPassDeps) {
-  const { registered, knownName, isInstalled, builds, nursery, starting, wantedNow, versionRuns, materialiser, pinned, versions, installs, run, startup } = deps
+  const { registered, knownName, isInstalled, builds, nursery, starting, wantedNow, startup } = deps
   const log = deps.log ?? ((line: string) => console.log(line))
   const after = deps.after ?? ((ms: number, work: () => void) => void setTimeout(work, ms).unref?.())
+  const { slim } = buildSlimmer(deps, log)
 
   /**
    * How a module runs, for its details: ready-built or from source; whether it
@@ -106,6 +107,14 @@ export function buildPass(deps: BuildPassDeps) {
     }))
   }
 
+  /* With no page open nothing is ever "up", so it happens anyway, later. */
+  after(BACKFILL_AT_THE_LATEST_MS, backfill)
+
+  return { buildOf, backfill, backfilled: () => backfilled }
+}
+
+function buildSlimmer(deps: BuildPassDeps, log: (line: string) => void) {
+  const { run, wantedNow, versions, installs, versionRuns, nursery, builds, pinned, materialiser } = deps
   /**
    * After the background builds: installed copies and prepared versions that
    * are not running share identical package files again, a built copy loses the
@@ -152,9 +161,5 @@ export function buildPass(deps: BuildPassDeps) {
     const freed = await materialiser.prune(pins, new Set(versionRuns.all().map((one) => one.key)), { measure: (dir) => ownBytes(dir, own) })
     recordVersions(installs(), freed)
   }
-
-  /* With no page open nothing is ever "up", so it happens anyway, later. */
-  after(BACKFILL_AT_THE_LATEST_MS, backfill)
-
-  return { buildOf, backfill, backfilled: () => backfilled }
+  return { slim }
 }

@@ -59,26 +59,7 @@ export async function removeBefore(project: number): Promise<{ ok: boolean; why?
   return (await response.json().catch(() => ({ ok: false, why: `Kehikot answered with error ${response.status}` }))) as never
 }
 
-/**
- * The storage overview: how much room every module's data takes, in every
- * project this host knows, and how much Kehikot's own machine data takes.
- *
- * Asked for from the projects menu, because it is about every project at once
- * and that menu is where projects are listed — and kept out of the header row,
- * which has no room. A dialog, so it reads at any width.
- *
- * It only measures. Clearing a module's data is that module's job: a module on
- * the open kehikko that offers its own storage view is linked from its row.
- * Every number is a sentence ("2.4 MB in 12 files"), and a number the
- * measuring did not finish says "at least" — nothing is told by colour alone.
- */
-export function Storage({
-  open,
-  onOpenChange,
-  views,
-  load = fetchStorage,
-  remove = removeBefore,
-}: {
+type StorageProps = {
   open: boolean
   onOpenChange(open: boolean): void
   views?: StorageViews
@@ -86,7 +67,9 @@ export function Storage({
   load?: (fresh: boolean) => Promise<StorageReport>
   /** How what is left from before the move is removed; the server's route unless a test says otherwise. */
   remove?: typeof removeBefore
-}) {
+}
+
+function useStorage({ open, onOpenChange, views, load = fetchStorage, remove = removeBefore }: StorageProps) {
   const [report, setReport] = useState<StorageReport | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -123,6 +106,26 @@ export function Storage({
     if (pressed.ok) onOpenChange(false)
     else setSaid(pressed.why)
   }
+
+  return { report, trouble, busy, said, read, removeOld, openView }
+}
+
+/**
+ * The storage overview: how much room every module's data takes, in every
+ * project this host knows, and how much Kehikot's own machine data takes.
+ *
+ * Asked for from the projects menu, because it is about every project at once
+ * and that menu is where projects are listed — and kept out of the header row,
+ * which has no room. A dialog, so it reads at any width.
+ *
+ * It only measures. Clearing a module's data is that module's job: a module on
+ * the open kehikko that offers its own storage view is linked from its row.
+ * Every number is a sentence ("2.4 MB in 12 files"), and a number the
+ * measuring did not finish says "at least" — nothing is told by colour alone.
+ */
+export function Storage(props: StorageProps) {
+  const { open, onOpenChange, views } = props
+  const { report, trouble, busy, said, read, removeOld, openView } = useStorage(props)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

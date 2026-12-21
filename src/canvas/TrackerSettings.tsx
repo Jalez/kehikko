@@ -11,7 +11,6 @@ import { SETTINGS_TARGETS } from '@/shared/agentSettings.ts'
 import { openSettings } from '@/host/openSettings.ts'
 import type { TrackerState } from '@/shared/projects.ts'
 import { editTrackers } from '@/host/projectsClient.ts'
-import { TARGET_ATTR } from '@/host/settingsTarget.ts'
 import {
   CLOSED_CHOICES,
   kindSaid,
@@ -25,22 +24,19 @@ import {
 } from '@/shared/trackerReads.ts'
 import {
   ago,
-  boardSaid,
-  EVERY_CHOICES,
-  isOwnerWide,
+  boardSaid, isOwnerWide,
   ownerWideSaid,
   readSaid,
   rolesOf,
   sourceName,
   trackerModeOf,
-  type ListedSource,
-  type TrackerMode,
-  type TrackerEdited,
-  type TrackerListing,
+  type ListedSource, type TrackerEdited,
+  type TrackerListing
 } from '@/shared/trackerSources.ts'
 import type { TrackerEdit } from '@/shared/pageEdits.ts'
 import { useNow, WithLimitLink } from './TrackerReading.tsx'
-import { ChoiceRow, Rows, SubSection, SwitchRow } from './settingsKit.tsx'
+import { Rows, SubSection } from './settingsKit.tsx'
+import { target, LIT_ROW, ModeRow, Schedule, RemotesRow, Broken } from './TrackerSchedule.tsx'
 
 /**
  * Project settings › Trackers, the open project's part: its sources and how they are read. Everything a
@@ -74,9 +70,7 @@ export interface TrackersDoor {
   onOpen?(): void
 }
 
-/** A row a link can land on, lit for a moment when it does. */
-export const LIT_ROW = 'rounded-md transition-colors data-[lit=true]:bg-amber-500/10 data-[lit=true]:ring-2 data-[lit=true]:ring-amber-500/50'
-const target = (id: string) => ({ [TARGET_ATTR]: id })
+export { LIT_ROW } from './TrackerSchedule.tsx'
 
 /** What "Check" and an edit say back, as a line under the control that asked. */
 interface Said {
@@ -84,7 +78,9 @@ interface Said {
   text: string
 }
 
-export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
+type TrackerSourcesSettingsProps = { door: TrackersDoor }
+
+function useTrackerSources({ door }: TrackerSourcesSettingsProps) {
   const { tracker, onRefresh } = door
   const now = useNow(30_000)
   const project = tracker.project ?? null
@@ -125,6 +121,12 @@ export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
       setBusy(false)
     }
   }
+
+  return { tracker, onRefresh, now, listing, busy, said, setSaid, reading, send }
+}
+
+export function TrackerSourcesSettings(props: TrackerSourcesSettingsProps) {
+  const { tracker, onRefresh, now, listing, busy, said, setSaid, reading, send } = useTrackerSources(props)
 
   if (!listing) {
     /* A host that does not say what its sources are for: what it does say, and nothing to change. */
@@ -197,86 +199,6 @@ export function TrackerSourcesSettings({ door }: { door: TrackersDoor }) {
         </SubSection>
       )}
     </>
-  )
-}
-
-/** The words of each mode in its picker. */
-const MODE_CHOICES: ReadonlyArray<{ mode: TrackerMode; said: string }> = [
-  { mode: 'schedule', said: 'On a schedule' },
-  { mode: 'manual', said: 'Only on Refresh all' },
-  { mode: 'off', said: 'Off' },
-]
-
-/** What each mode means, under the picker. */
-const MODE_ABOUT: Readonly<Record<TrackerMode, string>> = {
-  schedule: 'At the interval below while somebody is looking, and when you press Refresh all. An item you open, or one of these sources’ items whose text an agent asks for, is read then if it needs to be.',
-  manual: 'Only when you press Refresh all, or when you open, or an agent asks the text of, an item of these sources that was not read yet. Otherwise modules are shown what was last read.',
-  off: 'Never, not even on Refresh all. Modules are shown what was last read.',
-}
-
-/** "Read the trackers": on a schedule, only on a press, or not at all. */
-function ModeRow({ mode, busy, onChange }: { mode: TrackerMode; busy: boolean; onChange(mode: TrackerMode): void }) {
-  return (
-    <ChoiceRow
-      label="Read the trackers"
-      description={MODE_ABOUT[mode]}
-      name="When the host reads the trackers"
-      value={mode}
-      choices={MODE_CHOICES.map((one) => ({ value: one.mode, said: one.said }))}
-      disabled={busy}
-      onChange={onChange}
-      attrs={{ ...target(SETTINGS_TARGETS.trackerMode.target), className: LIT_ROW }}
-    />
-  )
-}
-
-/** "Read again every … while looking". */
-function Schedule({ every, busy, onChange }: { every: number; busy: boolean; onChange(every: number): void }) {
-  return (
-    <ChoiceRow
-      label="Read again every"
-      description="While somebody is looking at this project. A reference a space or a module names and nobody has read yet is read by the next one; one an agent names, only when it is of these sources."
-      name="Read again every N minutes while somebody is looking"
-      value={every}
-      choices={[...new Set([...EVERY_CHOICES, every])]
-        .filter((n) => n > 0)
-        .sort((a, b) => a - b)
-        .map((n) => ({ value: n, said: `${n} minutes` }))}
-      width="w-36"
-      disabled={busy}
-      onChange={onChange}
-      attrs={{ ...target(SETTINGS_TARGETS.trackerSchedule.target), className: LIT_ROW }}
-    />
-  )
-}
-
-/** "Use this project's git remotes". */
-function RemotesRow({ on, busy, onChange }: { on: boolean; busy: boolean; onChange(on: boolean): void }) {
-  return (
-    <SwitchRow
-      label="Use this project's git remotes"
-      description="A GitHub or GitLab remote of the project's repository is a source without being added. Off, only the sources added here are read."
-      checked={on}
-      disabled={busy}
-      onChange={onChange}
-      attrs={{ ...target(SETTINGS_TARGETS.trackerRemotes.target), className: LIT_ROW }}
-    />
-  )
-}
-
-function Broken({ listing, busy, onFresh }: { listing: TrackerListing; busy: boolean; onFresh(): void }) {
-  return (
-    <div className="space-y-2 rounded-lg border border-destructive/40 px-4 py-3 text-xs" data-tracker-broken>
-      <p className="text-destructive">
-        This project&apos;s tracker file will not read: {listing.broken?.why}. Nothing is read from it, and nothing will be written over it.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" disabled={busy} onClick={onFresh}>
-          Start fresh
-        </Button>
-        <span className="text-muted-foreground">keeps the old file beside it as trackers.json.broken.</span>
-      </div>
-    </div>
   )
 }
 
@@ -377,18 +299,7 @@ function ReadsChoice({
   send(edit: TrackerEdit): Promise<TrackerEdited | null>
 }) {
   const [open, setOpen] = useState(false)
-  const reads: Reads = readsOf(s.reads ?? {}) ?? READS_DEFAULT
-  const key = { tracker: s.tracker, host: s.host, repo: s.repo }
-  const kinds = kindsFor(s.tracker)
-  const choose = (next: Reads) => void send({ kind: 'set', ...key, reads: writtenReads(next) })
-  const toggle = (kind: ReadKind, on: boolean) => {
-    const next = on ? [...new Set([...reads.kinds, kind])] : reads.kinds.filter((k) => k !== kind)
-    /* Something has to be read; the last kind cannot be unticked. */
-    if (!next.some((k) => kinds.includes(k))) return
-    choose({ ...reads, kinds: next })
-  }
-  const closedValue = reads.closed === true ? 'all' : reads.closed === false ? 'open' : String(reads.closed)
-  const windows = [...new Set([...CLOSED_CHOICES, ...(typeof reads.closed === 'number' ? [reads.closed] : [])])].sort((a, b) => a - b)
+  const { reads, kinds, choose, toggle, closedValue, windows } = readOptions(s, send)
   return (
     <div className="text-muted-foreground" data-tracker-reads={open ? 'open' : 'closed'}>
       <button
@@ -548,4 +459,20 @@ function AddRow({
       </div>
     </div>
   )
+}
+
+function readOptions(s: ListedSource, send: (edit: TrackerEdit) => Promise<TrackerEdited | null>) {
+  const reads: Reads = readsOf(s.reads ?? {}) ?? READS_DEFAULT
+  const key = { tracker: s.tracker, host: s.host, repo: s.repo }
+  const kinds = kindsFor(s.tracker)
+  const choose = (next: Reads) => void send({ kind: 'set', ...key, reads: writtenReads(next) })
+  const toggle = (kind: ReadKind, on: boolean) => {
+    const next = on ? [...new Set([...reads.kinds, kind])] : reads.kinds.filter((k) => k !== kind)
+    /* Something has to be read; the last kind cannot be unticked. */
+    if (!next.some((k) => kinds.includes(k))) return
+    choose({ ...reads, kinds: next })
+  }
+  const closedValue = reads.closed === true ? 'all' : reads.closed === false ? 'open' : String(reads.closed)
+  const windows = [...new Set([...CLOSED_CHOICES, ...(typeof reads.closed === 'number' ? [reads.closed] : [])])].sort((a, b) => a - b)
+  return { reads, kinds, choose, toggle, closedValue, windows }
 }

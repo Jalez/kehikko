@@ -94,39 +94,7 @@ export function WhatsNewDialog({
           orientation="vertical"
           className="flex min-h-0 flex-1 flex-col gap-0 sm:flex-row"
         >
-          <aside className="bg-muted/40 flex min-w-0 shrink-0 flex-col border-b sm:min-h-0 sm:w-60 sm:border-r sm:border-b-0">
-            <TabsList
-              aria-label="Release notes"
-              data-modal-scroll=""
-              className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none bg-transparent px-2 py-2 sm:min-h-0 sm:flex-1 sm:flex-col sm:items-stretch sm:overflow-x-hidden sm:overflow-y-auto sm:overscroll-contain"
-            >
-              {items.map((item) => (
-                <TabsTrigger
-                  key={item.id}
-                  value={item.id}
-                  data-item={item.id}
-                  className="text-muted-foreground hover:text-foreground data-[state=active]:text-foreground h-auto flex-none flex-col items-start gap-0.5 px-2.5 py-1.5 text-left text-[13px] font-normal data-[state=active]:font-medium"
-                >
-                  <span className="flex w-full min-w-0 items-center gap-2">
-                    {item.kind === 'app' ? <KehikkoMark working={false} className="size-3.5 shrink-0" /> : <ModuleIcon id={item.id} name={item.name} />}
-                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                  </span>
-                  <span className="text-muted-foreground pl-5.5 font-mono text-[11px] font-normal" data-preparing={item.preparing ? '' : undefined}>
-                    {item.preparing ? (
-                      <span className="inline-flex items-center gap-1 font-sans">
-                        <LoaderCircle className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden />
-                        Preparing…
-                      </span>
-                    ) : item.follows === 'main' || item.follows === 'ahead' ? (
-                      `main · ${item.to}`
-                    ) : (
-                      item.to
-                    )}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </aside>
+            <NewsTabs items={items} />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <ScrollArea className="min-h-0 flex-1" data-modal-scroll="">
@@ -422,3 +390,41 @@ function Host({ app, load = fetchWhatsNew, notes = fetchNotes, project = null, m
 
 /* Drawn again only when its own props change, not on every render of the page around it (`dev/perf/renders.mjs`). */
 export const WhatsNewHost = memo(WhatsNewHostNow)
+
+function NewsTabs({ items }: { items: readonly NewsItem[] }) {
+  return (
+    <aside className="bg-muted/40 flex min-w-0 shrink-0 flex-col border-b sm:min-h-0 sm:w-60 sm:border-r sm:border-b-0">
+      <TabsList
+        aria-label="Release notes"
+        data-modal-scroll=""
+        className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none bg-transparent px-2 py-2 sm:min-h-0 sm:flex-1 sm:flex-col sm:items-stretch sm:overflow-x-hidden sm:overflow-y-auto sm:overscroll-contain"
+      >
+        {items.map((item) => (
+          <TabsTrigger
+            key={item.id}
+            value={item.id}
+            data-item={item.id}
+            className="text-muted-foreground hover:text-foreground data-[state=active]:text-foreground h-auto flex-none flex-col items-start gap-0.5 px-2.5 py-1.5 text-left text-[13px] font-normal data-[state=active]:font-medium"
+          >
+            <span className="flex w-full min-w-0 items-center gap-2">
+              {item.kind === 'app' ? <KehikkoMark working={false} className="size-3.5 shrink-0" /> : <ModuleIcon id={item.id} name={item.name} />}
+              <span className="min-w-0 flex-1 truncate">{item.name}</span>
+            </span>
+            <span className="text-muted-foreground pl-5.5 font-mono text-[11px] font-normal" data-preparing={item.preparing ? '' : undefined}>
+              {item.preparing ? (
+                <span className="inline-flex items-center gap-1 font-sans">
+                  <LoaderCircle className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden />
+                  Preparing…
+                </span>
+              ) : item.follows === 'main' || item.follows === 'ahead' ? (
+                `main · ${item.to}`
+              ) : (
+                item.to
+              )}
+            </span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </aside>
+  )
+}

@@ -56,7 +56,8 @@ async function withPressPass(items: Parameters<typeof wantsPressPass>[0], press:
 }
 
 /** A press on a header or footer item, the person's or an agent's. It runs no effect. */
-export function useHeaderPresses({ headers, headersRef, footerStore, presses, byIdRef, openRef, setPressNotes, orderedRef, onUse, mintPass = mintPressPass }: HeaderPressInputs) {
+export function useHeaderPresses(inputs: HeaderPressInputs) {
+  const { headers, headersRef, footerStore, presses, byIdRef, onUse, mintPass = mintPressPass } = inputs
   const onUseRef = useRef(onUse)
   onUseRef.current = onUse
   /**
@@ -98,6 +99,17 @@ export function useHeaderPresses({ headers, headersRef, footerStore, presses, by
     [headers, onPressItem],
   )
 
+  const agentPressedAt = useAgentOrders(inputs, onPressItem, onFooterPressItem)
+  return { onPressItem, onFooterPressItem, storageViews, agentPressedAt }
+}
+
+type PressItem = (id: string, press: Pressing) => Promise<Pressed>
+
+function useAgentOrders(
+  { orderedRef, openRef, footerStore, headersRef, setPressNotes }: HeaderPressInputs,
+  onPressItem: PressItem,
+  onFooterPressItem: PressItem,
+) {
   /**
    * An agent's `press_item`, made by this page.
    *
@@ -154,7 +166,7 @@ export function useHeaderPresses({ headers, headersRef, footerStore, presses, by
     })()
   }
 
-  return { onPressItem, onFooterPressItem, storageViews, agentPressedAt }
+  return agentPressedAt
 }
 
 export interface HeaderPostingInputs {

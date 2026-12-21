@@ -39,7 +39,7 @@ export interface StepPageProps {
 
 const stepKey = (step: StepAsked) => ('n' in step ? `${step.epic}#${step.n}` : `${step.epic}/${step.module}/${step.id}`)
 
-export function StepPage({ project, step, folded: startFolded = false, registry, theme, context, canvas, onClose, read = fetchStepPage, now = Date.now }: StepPageProps) {
+function useStepPage({ project, step, folded: startFolded = false, registry, context, read = fetchStepPage, now = Date.now }: StepPageProps) {
   const [folded, setFolded] = useState(startFolded)
   const [page, setPage] = useState<StepPageRead | null>(null)
   const [trouble, setTrouble] = useState('')
@@ -81,6 +81,13 @@ export function StepPage({ project, step, folded: startFolded = false, registry,
     return presence?.module?.name ?? presence?.name ?? null
   }
   const title = page ? `Step ${page.step.n}: ${page.step.title}` : 'Step'
+
+  return { folded, setFolded, page, trouble, key, nameOf, title, now }
+}
+
+export function StepPage(props: StepPageProps) {
+  const { registry, theme, context, canvas, onClose } = props
+  const { folded, setFolded, page, trouble, key, nameOf, title, now } = useStepPage(props)
 
   return (
     <section className="bg-background flex min-h-0 min-w-0 flex-col text-xs" aria-label={title} data-step-page={key} data-step-folded={folded || undefined}>

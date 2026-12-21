@@ -18,7 +18,7 @@ import { doneShare, fetchPerf, leftSaid, PERF_PRIVACY, revealPerf, revealWords, 
 /* A button's words wrap rather than run out of a narrow window (200 pixels). */
 const NARROW = 'h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left'
 
-export function PerfRecording() {
+function useRecording() {
   const [state, setState] = useState<PerfState | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -89,6 +89,12 @@ export function PerfRecording() {
   }, [])
 
   const recording = state?.state === 'recording' ? state : null
+
+  return { state, said, now, press, copy, reveal, recording }
+}
+
+export function PerfRecording() {
+  const { state, said, now, press, copy, reveal, recording } = useRecording()
   return (
     <div className="mt-3 rounded-lg border px-4 py-3" data-perf-recording>
       <div className="flex min-w-0 items-start gap-3">

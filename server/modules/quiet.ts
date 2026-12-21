@@ -312,26 +312,7 @@ export async function whyQuiet(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = PROBE_TIMEOUT_MS,
 ): Promise<Quiet> {
-  const get = async (url: string): Promise<{ status: number; text: string; type: string; refusal: string | null } | null> => {
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), timeoutMs)
-    try {
-      const response = await fetchImpl(url, { signal: abort.signal, redirect: 'follow' })
-      const refusing = !response.ok && response.headers.get(REFUSAL_HEADER) !== null
-      const text = response.ok || refusing ? (await response.text()).slice(0, PAGE_BYTES) : ''
-      return {
-        status: response.status,
-        text: refusing ? '' : text,
-        type: response.headers.get('content-type') ?? '',
-        refusal: refusing ? text.trim().slice(0, REFUSAL_CHARS) || `it answered ${response.status}` : null,
-      }
-    } catch {
-      return null
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-
+  const { get } = pageProbe(fetchImpl, timeoutMs)
   const page = await get(entry)
   if (!page) {
     return {
@@ -384,73 +365,15 @@ export async function whyQuiet(
   }
 
   while (level.length > 0 && seen.size <= MODULES_MAX) {
-    const fetched: { url: string; got: Awaited<ReturnType<typeof get>> }[] = []
+    const fetched: ScriptProbe[] = []
     for (let at = 0; at < level.length; at += MODULES_AT_ONCE) {
       const batch = level.slice(at, at + MODULES_AT_ONCE)
       fetched.push(...(await Promise.all(batch.map(async (url) => ({ url, got: await get(url) })))))
     }
 
-    /*
-     * A 504 anywhere in this level beats a plain failure anywhere in it, and
-     * that ordering is deliberate rather than incidental. "Reload the page" is
-     * the one remedy on this ladder a person can carry out with certainty, so a
-     * level holding both a stale dependency and a broken file should offer the
-     * stale reading — the reload fixes that one and costs nothing if the other
-     * was real, whereas sending somebody after a file when their page was simply
-     * old is the mistake this whole file exists to stop making.
-     *
-     * 504 from a Vite dev server means one thing and it is not a server fault:
-     * the optimised dependency bundles were rebuilt, and this page is asking
-     * for the fingerprints they had before. Vite calls it "Outdated Optimize
-     * Dep". The page is stale, the module is fine, and the remedy is a reload —
-     * which is precisely what nobody could guess from "not speaking".
-     */
-    const stale = fetched.find((one) => one.got?.status === 504)
-    if (stale) {
-      return {
-        kind: 'stale',
-        line:
-          `${name} is running, but this container is holding a page from before its dependencies were rebuilt: `
-          + `${stale.url} is gone. Nothing is wrong with the module — reload this page and the container will come `
-          + 'back. Starting it again cannot help; the stale addresses are in the page, not in the program.',
-      }
-    }
-
-    const broken = fetched.find((one) => !one.got || one.got.status !== 200)
-    if (broken) {
-      const from = asked.get(broken.url)
-      return {
-        kind: 'script',
-        line:
-          `${name} served its page, but a script that page needs did not load: ${broken.url} answered `
-          + `${broken.got ? broken.got.status : 'nothing'}`
-          + (from && from !== entry ? `, and ${from} imports it` : '')
-          + (broken.got?.refusal ? ` (the host refused it: ${broken.got.refusal.replace(/\.$/, '')})` : '')
-          + '. The page fetches without running, so nothing in the module ever gets as far as answering. '
-          + 'The container will stay blank until that resolves.',
-      }
-    }
-
-    const next: string[] = []
-    for (const one of fetched) {
-      /* Only JavaScript is read for imports. HTML, CSS and JSON come back from
-         these servers too, and scanning them for the word `import` would be
-         inventing URLs to go and blame somebody for. */
-      if (!one.got || !one.got.type.includes('javascript')) continue
-      for (const path of importsIn(one.got.text.slice(0, MODULE_BYTES))) {
-        let url: string
-        try {
-          url = new URL(path, one.url).toString()
-        } catch {
-          continue
-        }
-        if (seen.has(url) || seen.size > MODULES_MAX) continue
-        seen.add(url)
-        asked.set(url, one.url)
-        next.push(url)
-      }
-    }
-    level = next
+    const failure = scriptFailure(name, entry, asked, fetched)
+    if (failure) return failure
+    level = nextScripts(fetched, seen, asked)
   }
 
   return {
@@ -462,4 +385,97 @@ export async function whyQuiet(
         : `How it is served is not the reason: ${filesFetched(seen.size)}, following every import the page needs before it runs, and all of them came back. `
           + 'The page loaded and has said nothing since; reloading it is the thing to try.'),
   }
+}
+
+type ProbeResult = { status: number; text: string; type: string; refusal: string | null } | null
+type ScriptProbe = { url: string; got: ProbeResult }
+
+function pageProbe(fetchImpl: typeof fetch, timeoutMs: number) {
+  const get = async (url: string): Promise<ProbeResult> => {
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), timeoutMs)
+    try {
+      const response = await fetchImpl(url, { signal: abort.signal, redirect: 'follow' })
+      const refusing = !response.ok && response.headers.get(REFUSAL_HEADER) !== null
+      const text = response.ok || refusing ? (await response.text()).slice(0, PAGE_BYTES) : ''
+      return {
+        status: response.status,
+        text: refusing ? '' : text,
+        type: response.headers.get('content-type') ?? '',
+        refusal: refusing ? text.trim().slice(0, REFUSAL_CHARS) || `it answered ${response.status}` : null,
+      }
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return { get }
+}
+
+function scriptFailure(name: string, entry: string, asked: Map<string, string>, fetched: ScriptProbe[]): Quiet | null {
+  /*
+   * A 504 anywhere in this level beats a plain failure anywhere in it, and
+   * that ordering is deliberate rather than incidental. "Reload the page" is
+   * the one remedy on this ladder a person can carry out with certainty, so a
+   * level holding both a stale dependency and a broken file should offer the
+   * stale reading — the reload fixes that one and costs nothing if the other
+   * was real, whereas sending somebody after a file when their page was simply
+   * old is the mistake this whole file exists to stop making.
+   *
+   * 504 from a Vite dev server means one thing and it is not a server fault:
+   * the optimised dependency bundles were rebuilt, and this page is asking
+   * for the fingerprints they had before. Vite calls it "Outdated Optimize
+   * Dep". The page is stale, the module is fine, and the remedy is a reload —
+   * which is precisely what nobody could guess from "not speaking".
+   */
+  const stale = fetched.find((one) => one.got?.status === 504)
+  if (stale) {
+    return {
+      kind: 'stale',
+      line:
+        `${name} is running, but this container is holding a page from before its dependencies were rebuilt: `
+        + `${stale.url} is gone. Nothing is wrong with the module — reload this page and the container will come `
+        + 'back. Starting it again cannot help; the stale addresses are in the page, not in the program.',
+    }
+  }
+
+  const broken = fetched.find((one) => !one.got || one.got.status !== 200)
+  if (broken) {
+    const from = asked.get(broken.url)
+    return {
+      kind: 'script',
+      line:
+        `${name} served its page, but a script that page needs did not load: ${broken.url} answered `
+        + `${broken.got ? broken.got.status : 'nothing'}`
+        + (from && from !== entry ? `, and ${from} imports it` : '')
+        + (broken.got?.refusal ? ` (the host refused it: ${broken.got.refusal.replace(/\.$/, '')})` : '')
+        + '. The page fetches without running, so nothing in the module ever gets as far as answering. '
+        + 'The container will stay blank until that resolves.',
+    }
+  }
+  return null
+}
+
+function nextScripts(fetched: ScriptProbe[], seen: Set<string>, asked: Map<string, string>) {
+  const next: string[] = []
+  for (const one of fetched) {
+    /* Only JavaScript is read for imports. HTML, CSS and JSON come back from
+       these servers too, and scanning them for the word `import` would be
+       inventing URLs to go and blame somebody for. */
+    if (!one.got || !one.got.type.includes('javascript')) continue
+    for (const path of importsIn(one.got.text.slice(0, MODULE_BYTES))) {
+      let url: string
+      try {
+        url = new URL(path, one.url).toString()
+      } catch {
+        continue
+      }
+      if (seen.has(url) || seen.size > MODULES_MAX) continue
+      seen.add(url)
+      asked.set(url, one.url)
+      next.push(url)
+    }
+  }
+  return next
 }

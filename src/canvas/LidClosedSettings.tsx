@@ -13,13 +13,9 @@ const TONE_CLASS = {
   bad: 'border-destructive/40 bg-destructive/10 text-destructive',
 } as const
 
-/**
- * Settings › This computer › Keep working with the lid closed. The desktop shell keeps the setting
- * and acts on the machine (`src/host/lidClosed.ts` says how); this draws what it answers, reads
- * again while shown, and sends a press. Turning it on explains first, then asks the shell, which
- * asks macOS.
- */
-export function LidClosedSettings({ door: given }: { door?: LidDoor | null }) {
+type LidClosedSettingsProps = { door?: LidDoor | null }
+
+function useLidSetting({ door: given }: LidClosedSettingsProps) {
   /* Once: a new door each render would start reading again each render. */
   const [door] = useState(() => (given === undefined ? lidDoor() : given))
   const [status, setStatus] = useState<LidStatus | null>(null)
@@ -53,6 +49,18 @@ export function LidClosedSettings({ door: given }: { door?: LidDoor | null }) {
     const now = await door.set(change)
     if (live.current && now) setStatus(now)
   }
+
+  return { door, status, read, explaining, setExplaining, id, send }
+}
+
+/**
+ * Settings › This computer › Keep working with the lid closed. The desktop shell keeps the setting
+ * and acts on the machine (`src/host/lidClosed.ts` says how); this draws what it answers, reads
+ * again while shown, and sends a press. Turning it on explains first, then asks the shell, which
+ * asks macOS.
+ */
+export function LidClosedSettings(props: LidClosedSettingsProps) {
+  const { door, status, read, explaining, setExplaining, id, send } = useLidSetting(props)
 
   if (!door || (read && !status)) {
     return (

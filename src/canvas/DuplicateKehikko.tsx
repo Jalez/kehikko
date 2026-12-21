@@ -35,13 +35,7 @@ export const DUPLICATE_SAYS = {
   failed: (why: string) => `Nothing was copied: ${why}`,
 } as const
 
-export function DuplicateKehikko({
-  project,
-  open,
-  onMade,
-  copy = copyKehikko,
-  rename = editCanvas,
-}: {
+type DuplicateKehikkoProps = {
   /** The open project, where the copy is made beside the original. */
   project: number | null
   /** The open kehikko: the one duplicated. */
@@ -50,7 +44,9 @@ export function DuplicateKehikko({
   onMade(canvas: Canvas): void
   copy?: typeof copyKehikko
   rename?: typeof editCanvas
-}) {
+}
+
+function useDuplicate({ project, open, onMade, copy = copyKehikko, rename = editCanvas }: DuplicateKehikkoProps) {
   const [made, setMade] = useState<{ copy: Canvas; original: string } | null>(null)
   const [name, setName] = useState('')
   const [said, setSaid] = useState<string | null>(null)
@@ -99,6 +95,12 @@ export function DuplicateKehikko({
       setBusy(false)
     }
   }
+
+  return { made, name, setName, said, busy, close, keep }
+}
+
+export function DuplicateKehikko(props: DuplicateKehikkoProps) {
+  const { made, name, setName, said, busy, close, keep } = useDuplicate(props)
 
   return (
     <Dialog open={made !== null || said !== null} onOpenChange={(next) => (next ? null : close())}>

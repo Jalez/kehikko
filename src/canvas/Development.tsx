@@ -240,21 +240,7 @@ function ModuleLine({ one, on, home, change }: { one: DevModule; on: boolean; ho
       {one.move?.why ? <p className="mt-1 leading-relaxed break-words text-amber-800 dark:text-amber-400">{one.move.why}</p> : null}
       {on && one.folder && one.release ? <p className="text-muted-foreground mt-0.5">Your folder: {pathSaid(one.folder, home)}</p> : null}
       {adding ? (
-        <form
-          className="mt-1.5 flex items-center gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void change({ module: one.id, folder: path.trim() }).then((ok) => ok && setAdding(false))
-          }}
-        >
-          <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder={`Full path to your copy of ${one.name}`} aria-label={`Your folder for ${one.name}`} className="h-7 text-xs" autoFocus />
-          <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={!path.trim()}>
-            Use it
-          </Button>
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setAdding(false)}>
-            Cancel
-          </Button>
-        </form>
+        <FolderForm one={one} change={change} path={path} setPath={setPath} close={() => setAdding(false)} />
       ) : null}
     </li>
   )
@@ -286,5 +272,31 @@ export function RunsFrom({ one, on, home, change }: { one: DevModule | undefined
         </>
       ) : null}
     </p>
+  )
+}
+
+function FolderForm({ one, change, path, setPath, close }: {
+  one: DevModule
+  change(what: DevelopmentChange): Promise<boolean>
+  path: string
+  setPath(path: string): void
+  close(): void
+}) {
+  return (
+    <form
+      className="mt-1.5 flex items-center gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void change({ module: one.id, folder: path.trim() }).then((ok) => ok && close())
+      }}
+    >
+      <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder={`Full path to your copy of ${one.name}`} aria-label={`Your folder for ${one.name}`} className="h-7 text-xs" autoFocus />
+      <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={!path.trim()}>
+        Use it
+      </Button>
+      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => close()}>
+        Cancel
+      </Button>
+    </form>
   )
 }
