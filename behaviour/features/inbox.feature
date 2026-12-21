@@ -104,3 +104,14 @@ Feature: The Inbox remembers what I did with it
   Scenario: Write to a verified conversation in the right project
     Given the same conversation name is listed in two projects but known in only one
     Then only the verified project offers Write to and the relayed question still needs me
+
+  @UC-INBOX-1
+  Scenario: A step decision survives a restart and reaches one available conversation
+    Given two steps share a decision in a nested space without a conversation
+    When I answer the waiting step and the host reloads
+    Then one saved answer waits and reaches the fallback when the primary is offline
+
+  @UC-INBOX-1
+  Scenario: Opening a decision's external action needs a fresh press
+    Given two steps share a decision in a nested space without a conversation
+    Then Next cannot open the external action and a visit does not answer the step

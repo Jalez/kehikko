@@ -102,6 +102,8 @@ interface ItemRow {
   refs: string
   grp: string | null
   event: string | null
+  action: string | null
+  delivery: string | null
   question: string | null
   answered: string | null
   entered: number
@@ -180,6 +182,8 @@ function toEntry(row: ItemRow): Entry {
     refs: Array.isArray(refs) ? refs.filter((one): one is string => typeof one === 'string') : [],
     ...(row.grp ? { group: row.grp } : {}),
     ...eventOf(row.event),
+    ...(row.action === 'review' || row.action === 'external' ? { action: row.action } : {}),
+    ...(row.delivery === 'pending' || row.delivery === 'delivered' ? { delivery: row.delivery } : {}),
     ...questionOf(parseJson(row.question ?? null, null), row),
     ...answeredOf(row.answered ?? null),
     ...(row.origin === 'offer' ? goOf(row.go) : {}),
@@ -590,15 +594,15 @@ export class Inbox {
       .query(
         `insert into inbox_items
            (project, module, id, name, state, label, detail, place, priority, refs, grp, event, question, answered,
-            entered, opened, closed, how, seen, dismissed, origin, touched, go, session)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            entered, opened, closed, how, seen, dismissed, origin, touched, go, session, action, delivery)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          on conflict (project, module, id) do update set
            name = excluded.name, state = excluded.state, label = excluded.label, detail = excluded.detail,
            place = excluded.place, priority = excluded.priority, refs = excluded.refs, grp = excluded.grp, event = excluded.event,
            question = excluded.question, answered = excluded.answered,
            entered = excluded.entered, closed = excluded.closed, how = excluded.how,
            seen = excluded.seen, dismissed = excluded.dismissed, touched = excluded.touched,
-           origin = excluded.origin, go = excluded.go, opened = excluded.opened, session = excluded.session`,
+           origin = excluded.origin, go = excluded.go, opened = excluded.opened, session = excluded.session, action = excluded.action, delivery = excluded.delivery`,
       )
       .run(
         project,
@@ -626,6 +630,8 @@ export class Inbox {
         this.clock(),
         entry.go ? JSON.stringify(entry.go) : null,
         entry.session ?? null,
+        entry.action ?? null,
+        entry.delivery ?? null,
       )
   }
 

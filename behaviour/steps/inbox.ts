@@ -1,3 +1,4 @@
+import { planDecisionSteps } from './planDecisions.ts'
 /** `features/inbox.feature`: the Inbox remembers what I did with it. */
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
@@ -260,4 +261,4 @@ const resolutionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps]
+export const inboxSteps = [...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps]

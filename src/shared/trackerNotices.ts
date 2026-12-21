@@ -196,12 +196,17 @@ export interface Happening {
   bot?: true
 }
 
+/** A deep adoption shares a storage key with its enclosing part. Keep its exact path
+ * as long as that space still holds this ref. Older records know only the key. */
+export type NoticeOwner = (previous?: string[]) => string[]
+
 /**
  * Where a tracker item is: its forge, project path, number and page. What pressing its Inbox item
  * picks (`ref`) or opens (`url`, through the host's own safe open). Read back by the page at
  * `GET /host/inbox/link`; absent on a record from before it, until the next reading.
  */
 export interface NoticeLink {
+  reviewRequested?: true
   ref: string
   tracker: TrackerRow['tracker']
   host: string
@@ -240,6 +245,7 @@ export interface Seen {
   author?: string
   /** The epic naming the ref, when one does. */
   epic?: string
+  space?: string[]
   facts: Facts
   /** What happened since the person last put the item away. */
   events: Happening[]
@@ -520,13 +526,14 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
  * Events the setting does not want are left out; what asked something of the
  * person and is no longer true is left out.
  */
-export function noticeItem(seen: Seen, settings: NoticeSettings): ActivityItem | null {
+export function noticeItem(seen: Seen, settings: NoticeSettings): (ActivityItem & { action?: 'review' }) | null {
   if (!settings.on) return null
   /* An item no epic names, when the person asked not to hear of those. */
   if (!seen.epic && settings.outside === false) return null
   const events = stillTrue(seen.events, seen.facts).filter((one) => settings.events[one.kind])
   if (!events.length || seen.since === null) return null
-  const needs = events.some((one) => one.kind === 'review-requested' || one.kind === 'changes-requested')
+  const review = events.some((one) => one.kind === 'review-requested')
+  const needs = review || (seen.facts.roles?.includes('author') && events.some((one) => one.kind === 'changes-requested'))
   const good = events.some((one) => one.kind === 'approved' || one.kind === 'merged')
   /* "!4454 by mona · review requested from you": which change, whose, and what happened. */
   const label = clip(`${seen.ref}${seen.author ? ` by ${seen.author}` : ''} · ${phrases(events).join(' · ')}`, LIMITS.ACTIVITY_LABEL)
@@ -537,7 +544,8 @@ export function noticeItem(seen: Seen, settings: NoticeSettings): ActivityItem |
     ...(seen.title ? { detail: clip(seen.title, LIMITS.ACTIVITY_DETAIL) } : {}),
     priority: needs || good ? 'normal' : 'low',
     refs: [seen.ref],
-    ...(seen.epic ? { place: { epic: seen.epic } } : {}),
+    ...(review && seen.link?.kind === 'change' && seen.link.url ? { action: 'review' as const } : {}),
+    ...(seen.epic ? { place: { epic: seen.epic, ...(seen.space ? { space: seen.space, parts: seen.space.slice(1, 2) } : {}) } } : {}),
     since: seen.since,
   }
 }

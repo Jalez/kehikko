@@ -112,6 +112,7 @@ export function moduleSaid(module: string, name: string | null | undefined): str
  */
 export type HostAct = 'answer' | 'adopt' | 'keep' | 'undo'
 const HOST_QUESTIONS: readonly { list: (typeof HOST_LISTS)[number]; item: RegExp; by: HostAct }[] = [
+  { list: 'kehikko.decisions', item: /^decision:[^:]+:[^:]*:.+$/, by: 'answer' },
   { list: 'kehikko.modules', item: /^retired-installed$/, by: 'answer' },
   { list: 'kehikko.trackers', item: /./, by: 'adopt' },
   { list: 'kehikko.notices', item: /^notice:[1-9]\d{0,14}:[1-9]\d{0,14}$/, by: 'keep' },

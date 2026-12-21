@@ -100,7 +100,7 @@ export interface InboxDoor {
   say(to: AgentSessionRef, body: string, project?: number): Promise<{ ok: true } | { ok: false; why: string }>
   answer(entry: Entry, said: Said, project?: number): Promise<{ ok: true } | { ok: false; why: string }>
   /** Go to an entry's place, as pressing it did. */
-  open(entry: Entry, project?: number): void
+  open(entry: Entry, project?: number, target?: 'action'): void
   use(module: string, on: boolean): void
   /** Whether a project id is one of the person's (another project named by `project`). */
   hasProject(project: number): boolean
@@ -227,6 +227,7 @@ export function itemOf(
     by: clip(byName(entry, from?.name), LIMITS.TITLE),
     ...(isModuleIcon(icon) ? { icon } : {}),
     state: entry.state,
+    ...(isHostEntry(entry) && entry.action ? { action: entry.action } : {}),
     ...(entry.writeTo ? { writeTo: entry.writeTo } : {}),
     ...(entry.named?.says ? { says: clip(entry.named.says, LIMITS.TITLE) } : {}),
     label,
@@ -247,6 +248,7 @@ export function itemOf(
           question: {
             text: clip(entry.question.text, LIMITS.ACTIVITY_QUESTION),
             choices: fitChoices(entry.question.choices, (one) => one).map((one) => one.label),
+            ...(entry.delivery ? { delivery: entry.delivery } : {}),
             answered: entry.answered?.entered === entry.entered ? clip(entry.answered.text, LIMITS.MESSAGE_BODY) : null,
           },
         }
@@ -446,6 +448,11 @@ async function answerQuestion(door: InboxDoor, method: string, params: Record<st
   return ok(got.ok ? { outcome: 'sent', why: '' } : { outcome: 'declined', why: clip(got.why, LIMITS.REASON) })
 }
 
+function openItem(door: InboxDoor, entry: Entry, project: number | undefined, target: unknown): Answer {
+  if (target === 'action' && (!isHostEntry(entry) || !entry.action)) return declined('inbox.open', DOOR_SAYS.noItem)
+  door.open(entry, project, target === 'action' ? 'action' : undefined)
+  return ok({ outcome: 'opened', why: '' })
+}
 function find(door: InboxDoor, module: string, id: string, project: number | undefined): Entry | null {
   if (project === undefined) return door.entries().find((one) => one.module === module && one.id === id && isLive(one)) ?? null
   return door.elsewhere().find((one) => one.project.id === project)?.entries.find((one) => one.module === module && one.id === id) ?? null
@@ -501,9 +508,7 @@ async function answerUnchecked(
   /* The open project by its id is the open project: a page may hand back what it read before arriving there. */
   const project = typeof params.project === 'number' && params.project !== open ? params.project : undefined
   if (actNeedsPress(method, params) && !pressed) {
-    const byNext =
-      method === 'inbox.open' &&
-      told !== null &&
+    const byNext = method === 'inbox.open' && params.target !== 'action' && told !== null &&
       now - told.at <= INBOX_NEXT_MS &&
       told.key === foundKey({ project: project ?? open, entry: { module: String(params.module), id: String(params.id) } })
     if (!byNext) return declined(method, DOOR_SAYS.noPress)
@@ -535,8 +540,7 @@ async function answerUnchecked(
     case 'inbox.open': {
       const entry = find(door, String(params.module), String(params.id), project)
       if (!entry) return ok({ outcome: 'no-such-item', why: DOOR_SAYS.noItem })
-      door.open(entry, project)
-      return ok({ outcome: 'opened', why: '' })
+      return openItem(door, entry, project, params.target)
     }
     case 'inbox.adoption':
     case 'inbox.adopt':

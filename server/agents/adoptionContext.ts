@@ -36,7 +36,7 @@ export interface AdoptionDeps {
    */
   kehikkoAt?(project: number, key: string | null, space?: readonly string[], prefer?: string | null): { id: number; key: string; name: string } | null
   /** An epic named one of the project's refs, or stopped: notices again, pages told. */
-  changed(project: number): void
+  changed(project: number, adopted?: { id: string; space: string[] }): void
   fetch?: typeof fetch
   clock?: () => number
   /** For tests: the time limits (`ADOPTION_LIMITS`). */
