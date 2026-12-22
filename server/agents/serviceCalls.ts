@@ -671,12 +671,11 @@ export class ServiceCalls {
     const limits = this.#limitsOf(tree)
     const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
-    const stale = ask.validate?.()
-    if (stale) return declined(stale)
     const claimed = this.deps.starts.byConversation(
       { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,
       limits,
+      ask.validate,
     )
     if (!claimed.ok) return 'limit' in claimed ? { outcome: 'limit', limit: claimed.limit, why: claimed.why } : declined(claimed.why)
     const told = () => {

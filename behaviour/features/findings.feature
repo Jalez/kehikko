@@ -20,3 +20,21 @@ Feature: Selected findings reach the next implementer
     When the coordinator queues the previewed finding
     And the reviewer supersedes the finding
     Then the stale assignment is refused with a reason
+
+  @UC-FINDING-1
+  Scenario: Canceling the queue entry while a start waits
+    Given a private review report to the coordinator
+    When the coordinator queues the previewed finding
+    Then canceling the queue entry during dispatch prevents the claim
+
+  @UC-FINDING-1
+  Scenario: Stopping the parent while a start waits
+    Given a private review report to the coordinator
+    When the coordinator queues the previewed finding
+    Then stopping the parent during dispatch prevents the claim
+
+  @UC-FINDING-1
+  Scenario: Replacing the parent while a start waits
+    Given a private review report to the coordinator
+    When the coordinator queues the previewed finding
+    Then replacing the parent during dispatch prevents the claim

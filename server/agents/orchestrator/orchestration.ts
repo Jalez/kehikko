@@ -747,9 +747,9 @@ export class Orchestration {
     return run ? heldSaid(where, run, holder ? this.#said(project, holder.space) : 'another parent') : null
   }
 
-  #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart) {
+  #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, queuedId?: number) {
     const brief = this.briefOf(project, row, who, ask.brief)
-    const validate = () => findingRefusal(this.deps, row, ask, brief)
+    const validate = () => findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
     const why = validate()
     if (why) return { outcome: 'declined' as const, why }
     return this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief, ...(ask.evidence ? { validate } : {}) })
@@ -792,7 +792,7 @@ export class Orchestration {
     try {
       for (const one of this.deps.store.queued(parent)) {
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
-        const got = await this.#dispatch(project, row, who, one.start)
+        const got = await this.#dispatch(project, row, who, one.start, one.id)
         if (got.outcome === 'limit') break
         if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {
