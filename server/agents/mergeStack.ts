@@ -82,9 +82,13 @@ function track(step: Step, row: TrackerRow, io: Inputs) {
     step.observedBase = row.baseSha
   }
   // Different opaque pipeline ids cannot be ordered by the time the host received them.
-  const ambiguous = row.state === 'open' && job.run && row.pipelineId && job.run !== row.pipelineId &&
-    !(Date.parse(row.pipelineAt ?? '') > Date.parse(job.at ?? job.read))
-  if (!ambiguous && observe(job, row)) return job
+  if (row.state === 'open' && row.pipelineId && row.pipelineId !== job.run) {
+    const at = Date.parse(row.pipelineAt ?? '')
+    if (job.run && !(at > Date.parse(job.at ?? job.read))) return
+    // A later run on the same head may still belong to the previous target.
+    if (step.reviewAfter !== undefined && !(at >= step.reviewAfter)) return
+  }
+  if (observe(job, row)) return job
 }
 
 async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, stale: string[]) {

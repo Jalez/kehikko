@@ -221,6 +221,8 @@ async function checkFreshApprovals(w: Maintenance) {
   held.pipelineId = 'three'
   await w.check()
   expect(w.host.stack(1).steps[1]?.reason).toContain('Obtain independent review')
+  held.readAt = '2026-12-01T00:02:48Z'
+  await w.check()
   held.baseSha = 'Z'
   held.readAt = '2026-12-01T00:03:00Z'
   held.pipelineId = 'four'
@@ -229,6 +231,15 @@ async function checkFreshApprovals(w: Maintenance) {
   expect(w.host.stack(1).steps[1]?.reason).toContain('Refresh tracker')
   w.restart()
   held.reviewers = [{ login: 'independent', state: 'approved', reviewedAt: '2026-12-01T00:04:00Z' }]
+  // A delayed green run newer than the last pipeline still predates the last confirmed Y reading.
+  held.readAt = '2026-12-01T00:04:30Z'
+  held.pipelineAt = '2026-12-01T00:02:30Z'
+  held.pipelineId = 'delayed-green'
+  await w.check()
+  expect(w.host.stack(1).state).toBe('active')
+  expect(w.host.stack(1).steps[1]?.reason).toContain('Refresh tracker')
+  w.restart()
+  held.pipelineId = 'four'
   held.readAt = held.pipelineAt = '2026-12-01T00:05:00Z'
   await w.check()
   expect(w.host.stack(1).state).toBe('met')
