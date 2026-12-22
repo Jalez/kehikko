@@ -5,6 +5,7 @@ import { AgentStarts } from '../../server/agents/agentStarts.ts'
 import { Orchestration } from '../../server/agents/orchestrator/orchestration.ts'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { projectById } from '../../server/projects/projects.ts'
+import { ensureDoorPlaces } from '../../server/messages/placeRecords.ts'
 import { open } from '../../server/projects/canvases.ts'
 import { briefOnDemand } from '../../src/shared/worktreeOnDemand.ts'
 import { ALPHA, BETA, type TwoKehikot } from '../harness/primary.ts'
@@ -20,6 +21,7 @@ const report = (w: TwoKehikot, body: string) => {
 
 function fixture(w: TwoKehikot, restart = false) {
   const db = restart ? open(join(w.folder, 'frame.sqlite')) : w.db
+  ensureDoorPlaces(db)
   const project = projectById(db, w.project)!
   const store = new ParentStore(db)
   const row = store.of(project.id, [])
