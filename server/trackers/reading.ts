@@ -566,7 +566,7 @@ export class Trackers {
     this.#listLimit = options.listLimit ?? LIST_LIMIT
     this.#log = options.log ?? ((line) => console.log(line))
     this.#gate = new ReadGate(options.room, this.#log, () => this.#now().getTime())
-    this.#ci = new CiMoved(http, () => this.#now().getTime())
+    this.#ci = new CiMoved(http, () => this.#now().getTime(), options.run)
     this.#pictures = new Pictures({
       rowOf: (root, ref) => this.rowsHeld(root).find((row) => row.ref === ref),
       off: (root) => this.#modeOf(root).mode === 'off',
@@ -1577,8 +1577,8 @@ export class Trackers {
     void this.refresh(root, { space: [] }, 'news').catch(() => {})
   }
 
-  /** Of the refs a conversation waits on for CI, those that may have news (`ciMoved.ts`). */
-  ciMoved: CiMoved['of'] = (own, refs) => this.#ci.of(own, refs)
+  /** Of the refs a conversation waits on for CI, those that may have news, and which run ended (`ciMoved.ts`). */
+  get ci(): CiMoved { return this.#ci }
 
   /** Somebody is looking (`server.ts`): a conditional peek per source in this process (`peek.ts`), and the read of what changed when one moved. */
   async peek(root: string): Promise<boolean> {

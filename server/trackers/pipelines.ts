@@ -75,15 +75,18 @@ export function gitlabPipeline(status: unknown): PipelineState | undefined {
 }
 
 /**
- * Where a person sees a merge request's head pipeline (protocol 2.34.0 `pipelineUrl`): REST's own
- * `web_url` when the answer carried one, else the merge request's Pipelines tab, newest first —
- * spelled from its URL, so GraphQL is asked for no field more. Only `https:`.
+ * Where a person sees a merge request's head pipeline (protocol 2.34.0 `pipelineUrl`): its own page — REST's
+ * `web_url`, or GraphQL's `path` on the merge request's host — else the merge request's Pipelines tab, newest
+ * first. Only `https:`.
  */
 export function pipelineUrlOf(head: unknown, mergeUrl: string, pipeline: PipelineState | undefined): string | undefined {
   if (!pipeline) return undefined
   const own = str(obj(head).web_url) || str(obj(head).webUrl)
   if (/^https:\/\//.test(own) && own.length <= LIMITS.URL) return own
   if (!/^https:\/\/[^/]+\/.+\/-\/merge_requests\/\d+$/.test(mergeUrl)) return undefined
+  const path = str(obj(head).path)
+  const page = /^\/[^/].*\/-\/pipelines\/\d+$/.test(path) ? `${new URL(mergeUrl).origin}${path}` : ''
+  if (page && page.length <= LIMITS.URL) return page
   const tab = `${mergeUrl}/pipelines`
   return tab.length <= LIMITS.URL ? tab : undefined
 }

@@ -1,3 +1,4 @@
+import { withHeadRun } from './headRun.ts'
 import { gitlabPipeline as pipelineOf, pipelineUrlOf, pipelineAtOf } from './pipelines.ts'
 export { pipelineOf, pipelineUrlOf, pipelineAtOf }
 import { gitlabEvidence, reviewRoster, reviewHistory, targetQuery, type Targets } from './reviewEvidence.ts'
@@ -347,7 +348,7 @@ export function mergeRow(source: Source, raw: unknown, now: string, target?: unk
   const from = r.sourceProjectId ?? r.source_project_id
   const into = r.targetProjectId ?? r.target_project_id
   const ownBranch = from !== undefined && from !== null && String(from) === String(into)
-  return row(withPeople({
+  return withHeadRun(row(withPeople({
     ref,
     tracker: 'gitlab',
     host: source.host,
@@ -382,7 +383,7 @@ export function mergeRow(source: Source, raw: unknown, now: string, target?: unk
     headBranch: ownBranch ? branchOf(r.sourceBranch ?? r.source_branch) : undefined,
     lastActivity: activityOf(r.notes, r.author, r.created_at ?? r.createdAt),
     readAt: now,
-  }, peopleRead(r), source.host))
+  }, peopleRead(r), source.host)), status, pipelineUrlOf(head, url, status), pipelineAtOf(head, status))
 }
 
 /**
@@ -461,7 +462,7 @@ export function refsQuery(source: Source, issues: readonly number[], merges: rea
       iid state title webUrl draft createdAt updatedAt closedAt mergedAt description approved
       sourceBranch targetBranch sourceProjectId targetProjectId
       ${evidence ? 'diffHeadSha detailedMergeStatus mergeStatusEnum shouldBeRebased' : ''}
-      headPipeline { ${evidence ? 'id sha' : ''} status finishedAt${people ? ' createdAt' : ''} } ${GRAPH_PEOPLE(people)}${people ? `\n      ${MERGE_PEOPLE}` : ''} } }`)
+      headPipeline { ${evidence ? 'id sha path' : ''} status finishedAt${people ? ' createdAt' : ''} } ${GRAPH_PEOPLE(people)}${people ? `\n      ${MERGE_PEOPLE}` : ''} } }`)
   }
   return `query { project(fullPath: "${source.repo}") {\n${parts.join('\n')}\n} }`
 }

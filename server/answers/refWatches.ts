@@ -6,7 +6,9 @@ import type { AgentTrackers } from './answers.ts'
 import type { Here } from '../messages/doorPlaces.ts'
 import { sessionIdOf } from '../messages/agentMessages.ts'
 import type { Project } from '../projects/projects.ts'
+import { runOf, sameRun, type Run, type RunNow } from '../trackers/headRun.ts'
 import { AGENT_REFRESH_REFUSED, type Trackers } from '../trackers/reading.ts'
+import { endedSaid, goingSaid, PIPELINE_SAID, titled } from './refWatchReport.ts'
 
 /**
  * A conversation waiting for a change's CI (Jalez/kehikko#567): `watch` with `about: { ref }` and `when: 'checks'`.
@@ -37,6 +39,14 @@ import { AGENT_REFRESH_REFUSED, type Trackers } from '../trackers/reading.ts'
  *  - no CI has shown on it in `REF_WATCH.NO_CI_MS`, in a reading that could ask;
  *  - it ran out (`REF_WATCH.LASTS_MS`) with nothing finished: said, so the agent is never left waiting in silence.
  *
+ * A push while a run goes moves the watch on to the new head's run, and the report says the older one was superseded.
+ *
+ * ## What it says of a finished run (`refWatchReport.ts`, Jalez/kehikko#1174)
+ *
+ * Which run it was (id, page, commit), the change's head and when both were read, and whether the run still counts:
+ * current, superseded by a newer run or head, or unknown. All of it is what the reading held but one thing: GitHub's
+ * rollup names no run, so its runs on that commit are asked for once, when a report is about to be said.
+ *
  * ## Where it lives
  *
  * `frame.sqlite`, per project id: a watch outlives a restart of the host, which is when an agent most needs it.
@@ -65,15 +75,8 @@ export const REF_WATCH_WHEN = 'checks'
 
 /** Where a pipeline stops moving on its own. */
 const FINISHED: ReadonlySet<PipelineState> = new Set(['success', 'failed', 'canceled', 'skipped', 'manual'])
-const PIPELINE_SAID: Record<PipelineState, string> = {
-  success: 'CI passed',
-  failed: 'CI failed',
-  canceled: 'CI was canceled',
-  skipped: 'CI was skipped',
-  manual: 'CI stopped at a manual job',
-  running: 'CI is running',
-  pending: 'CI is pending',
-}
+/** Runs a watch keeps of those it saw going: past it the oldest go. */
+const RUNS_MAX = 5
 
 export interface RefWatch {
   id: string
@@ -88,9 +91,12 @@ export interface RefWatch {
   saw: boolean
   /** The last pipeline state the reading showed, said when it runs out. */
   last: PipelineState | null
+  /** The runs the reading showed going since then, each as last read: what a newer one superseded. */
+  runs: Run[]
 }
 
-export type Judged = { fire: string } | { wait: true; saw: boolean; last: PipelineState | null }
+/** `ended`: a run finished, and its report is to be said (`endedSaid`). */
+export type Judged = { fire: string } | { ended: RunNow } | { wait: true; saw: boolean; last: PipelineState | null; runs: Run[] }
 
 /**
  * `#12` is GitLab's issue 12 as a reading spells it, and GitHub's number 12 as everybody writes it. Where the project is
@@ -99,28 +105,37 @@ export type Judged = { fire: string } | { wait: true; saw: boolean; last: Pipeli
 const BARE = /^#(\d+)$/
 const onGithubAlone = (own: readonly { tracker: string }[]) => own.length > 0 && own.every((one) => one.tracker === 'github')
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
-const titled = (row: TrackerRow) => (row.title.trim() ? ` — ${clip(row.title.replace(/\s+/g, ' ').trim(), 100)}` : '')
+/**
+ * The runs seen going, with the one this reading shows going: said again at the newest reading, a new one after the
+ * others. One seen on the head commit keeps that head, which is how an older head's run is told from a merged result's.
+ */
+function withRun(runs: readonly Run[], now: RunNow | null): Run[] {
+  if (!now || FINISHED.has(now.state)) return [...runs]
+  const { state: _state, moved: _moved, ...run } = now
+  const was = runs.find((one) => sameRun(one, run))
+  const head = was?.head && was.head === run.sha ? was.head : run.head
+  return [...runs.filter((one) => one !== was), { ...run, ...(head ? { head } : {}) }].slice(-RUNS_MAX)
+}
 
-/** What the watch does with the row the reading holds for its ref now. Pure. */
-export function judgeChecks(watch: Pick<RefWatch, 'id' | 'ref' | 'at' | 'until' | 'saw' | 'last'>, row: TrackerRow | undefined, now: number, asked = true): Judged {
+/** What the watch does with the row the reading holds for its ref now. Pure. `asked`: the tracker answered at this look. */
+export function judgeChecks(watch: Pick<RefWatch, 'id' | 'ref' | 'at' | 'until' | 'saw' | 'last' | 'runs'>, row: TrackerRow | undefined, now: number, asked = true): Judged {
   const head = `Your watch ${watch.id} on ${watch.ref} ended:`
   if (row && row.kind !== 'change') return { fire: `${head} it is an issue, which has no CI. Watch a merge request or pull request.` }
-  const pipeline = row?.pipeline ?? null
-  const moved = row?.pipelineAt ? Date.parse(row.pipelineAt) : NaN
-  const saw = watch.saw || pipeline === 'running' || pipeline === 'pending'
-  if (row && pipeline && FINISHED.has(pipeline) && (watch.saw || (Number.isFinite(moved) && moved >= watch.at))) {
-    return { fire: `${head} ${PIPELINE_SAID[pipeline]} on ${watch.ref}${titled(row)}.${row.pipelineUrl ? ` ${row.pipelineUrl}` : ''}` }
-  }
-  if (row && (row.state === 'merged' || row.state === 'closed')) return { fire: `${head} ${watch.ref} was ${row.state} before a pipeline finished${titled(row)}.` }
-  if (row && asked && !pipeline && !saw && !watch.last && now - watch.at >= REF_WATCH.NO_CI_MS) {
+  const run = runOf(row)
+  const state = run?.state ?? null
+  const saw = watch.saw || state === 'running' || state === 'pending'
+  if (row && run && FINISHED.has(run.state) && (watch.saw || (Number.isFinite(run.moved) && run.moved >= watch.at))) return { ended: run }
+  const runs = withRun(watch.runs, run)
+  const also = goingSaid(runs)
+  if (row && (row.state === 'merged' || row.state === 'closed')) return { fire: `${head} ${watch.ref} was ${row.state} before a pipeline finished${titled(row)}.${also}` }
+  if (row && asked && !run && !saw && !watch.last && now - watch.at >= REF_WATCH.NO_CI_MS) {
     return { fire: `${head} ${watch.ref} has shown no CI in ${Math.round((now - watch.at) / 60_000)} minutes${titled(row)}. Watch it again after the push that starts some.` }
   }
   if (now >= watch.until) {
-    const last = pipeline ?? watch.last
-    return { fire: `${head} no pipeline finished in ${Math.round((watch.until - watch.at) / 60_000)} minutes since you asked${last ? ` (last read: ${PIPELINE_SAID[last].replace(/^CI /, '')})` : ''}. Watch it again if you still wait.` }
+    const last = state ?? watch.last
+    return { fire: `${head} no pipeline finished in ${Math.round((watch.until - watch.at) / 60_000)} minutes since you asked${last ? ` (last read: ${PIPELINE_SAID[last].replace(/^CI /, '')})` : ''}. Watch it again if you still wait.${also}` }
   }
-  return { wait: true, saw, last: pipeline ?? watch.last }
+  return { wait: true, saw, last: state ?? watch.last, runs }
 }
 
 export function ensureRefWatches(db: Database): void {
@@ -134,22 +149,34 @@ export function ensureRefWatches(db: Database): void {
       at      integer not null,
       until   integer not null,
       saw     integer not null default 0,
-      last    text
+      last    text,
+      runs    text
     );
   `)
+  const columns = db.query<{ name: string }, []>('pragma table_info(ref_watches)').all()
+  if (!columns.some((one) => one.name === 'runs')) db.exec('alter table ref_watches add column runs text')
 }
 
 export interface RefWatchDeps {
   db: Database
-  trackers: () => (Pick<AgentTrackers, 'get' | 'own' | 'refresh'> & { ciMoved?: Trackers['ciMoved'] }) | null | undefined
+  trackers: () => (Pick<AgentTrackers, 'get' | 'own' | 'refresh'> & { ci?: Pick<Trackers['ci'], 'of' | 'runs'> }) | null | undefined
   projectById: (id: number) => Project | null
   /** The host's word to one session (`hostSay`): kept, and its module knocked on. */
   say: (project: number, to: { module: string; session: string }, body: string) => unknown
   now?: () => number
 }
 
-type Row = { id: string; project: number; module: string; session: string; ref: string; at: number; until: number; saw: number; last: string | null }
-const ofRow = (row: Row): RefWatch => ({ ...row, saw: row.saw === 1, last: (row.last as PipelineState | null) ?? null })
+type Row = { id: string; project: number; module: string; session: string; ref: string; at: number; until: number; saw: number; last: string | null; runs: string | null }
+/** The runs kept with a watch; none on one from before they were, or that will not read. */
+function runsOf(text: string | null): Run[] {
+  try {
+    const runs: unknown = JSON.parse(text ?? '[]')
+    return Array.isArray(runs) ? (runs as Run[]) : []
+  } catch {
+    return []
+  }
+}
+const ofRow = (row: Row): RefWatch => ({ ...row, saw: row.saw === 1, last: (row.last as PipelineState | null) ?? null, runs: runsOf(row.runs) })
 
 /** Who a door call is, for a ref watch: a conversation an agent module keeps, which is what delivers the wake. */
 function asker(here: Here | null | undefined): { project: Project; module: string; session: string } | null {
@@ -212,17 +239,15 @@ export class RefWatches {
     const budget: readonly string[] = Object.values(AGENT_REFRESH_REFUSED)
     if (read.outcome === 'declined' && read.why && !budget.includes(read.why)) return { text: `${read.why} So a watch could not see ${ref}'s CI. Nothing was watched.`, failed: true }
     const now = this.#now()
-    const watch: RefWatch = { id: `c${randomBytes(6).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')}`, project: me.project.id, module: me.module, session: me.session, ref, at: now, until: now + REF_WATCH.LASTS_MS, saw: false, last: null }
+    const watch: RefWatch = { id: `c${randomBytes(6).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')}`, project: me.project.id, module: me.module, session: me.session, ref, at: now, until: now + REF_WATCH.LASTS_MS, saw: false, last: null, runs: [] }
     const row = this.#row(me.project, ref, await trackers.own(me.project.path).catch(() => []), trackers)
     if (row && row.kind !== 'change') return { text: `${ref} is an issue, which has no CI. Watch a merge request or pull request. Nothing was watched.`, failed: true }
-    if (row?.pipeline === 'running' || row?.pipeline === 'pending') {
-      watch.saw = true
-      watch.last = row.pipeline
-    }
+    const run = runOf(row)
+    if (run && !FINISHED.has(run.state)) Object.assign(watch, { saw: true, last: run.state, runs: withRun([], run) })
     this.deps.db
-      .query('insert into ref_watches (id, project, module, session, ref, at, until, saw, last) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(watch.id, watch.project, watch.module, watch.session, watch.ref, watch.at, watch.until, watch.saw ? 1 : 0, watch.last)
-    const reads = row?.pipeline ? ` Its CI reads ${PIPELINE_SAID[row.pipeline].replace(/^CI /, '')} now${watch.saw ? '' : ' — that is the pipeline before your watch, so it waits for the next one'}.` : ''
+      .query('insert into ref_watches (id, project, module, session, ref, at, until, saw, last, runs) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(watch.id, watch.project, watch.module, watch.session, watch.ref, watch.at, watch.until, watch.saw ? 1 : 0, watch.last, JSON.stringify(watch.runs))
+    const reads = run ? ` Its CI reads ${PIPELINE_SAID[run.state].replace(/^CI /, '')} now${watch.saw ? '' : ' — that is the pipeline before your watch, so it waits for the next one'}.` : ''
     return {
       text: `Watch ${watch.id} is open until ${new Date(watch.until).toISOString()}: ${ref}, when its CI finishes (or it is merged or closed first).${reads} You will get one message when it does, whether your turn is still running, you are at your prompt or put away; end your turn rather than polling. remove: ${watch.id} takes it back.`,
       failed: false,
@@ -255,29 +280,40 @@ export class RefWatches {
           const refs = [...new Set(watches.map((one) => one.ref))].slice(0, LIMITS.TRACKER_ASK)
           own = await trackers.own(project.path).catch(() => [])
           /* Only those whose checks may have moved: the question is a 304, the read a GraphQL point each (`ciMoved.ts`). */
-          const news = (await trackers.ciMoved?.(own, refs).catch(() => null)) ?? { refs, landed: () => {} }
+          const news = (await trackers.ci?.of(own, refs).catch(() => null)) ?? { refs, landed: () => {} }
           if (news.refs.length) {
             const read = await trackers.refresh(project.path, { refs: news.refs, agent: true }, 'asked').catch(() => null)
             if (read?.outcome === 'read') news.landed()
             else unasked = news.refs
           }
         }
-        for (const watch of watches) this.#judge(project, watch, trackers ? this.#row(project, watch.ref, own, trackers) : undefined, !unasked.includes(watch.ref))
+        for (const watch of watches) await this.#judge(project, watch, trackers ? this.#row(project, watch.ref, own, trackers) : undefined, !unasked.includes(watch.ref), own)
       }
     } finally {
       this.#ticking = false
     }
   }
 
-  #judge(project: Project, watch: RefWatch, row: TrackerRow | undefined, asked: boolean): void {
+  async #judge(project: Project, watch: RefWatch, row: TrackerRow | undefined, asked: boolean, own: Awaited<ReturnType<AgentTrackers['own']>>): Promise<void> {
     const judged = judgeChecks(watch, row, this.#now(), asked)
-    if ('fire' in judged) {
-      this.deps.db.query('delete from ref_watches where id = ?').run(watch.id)
-      this.deps.say(project.id, { module: watch.module, session: watch.session }, judged.fire)
+    if ('wait' in judged) {
+      const runs = JSON.stringify(judged.runs)
+      if (judged.saw !== watch.saw || judged.last !== watch.last || runs !== JSON.stringify(watch.runs)) {
+        this.deps.db.query('update ref_watches set saw = ?, last = ?, runs = ? where id = ?').run(judged.saw ? 1 : 0, judged.last, runs, watch.id)
+      }
       return
     }
-    if (judged.saw !== watch.saw || judged.last !== watch.last) {
-      this.deps.db.query('update ref_watches set saw = ?, last = ? where id = ?').run(judged.saw ? 1 : 0, judged.last, watch.id)
+    const said = 'fire' in judged ? judged.fire : await this.#ended(watch, row!, judged.ended, asked, own)
+    /* Taken back while GitHub was asked: nothing is said. */
+    if (this.deps.db.query('delete from ref_watches where id = ?').run(watch.id).changes) {
+      this.deps.say(project.id, { module: watch.module, session: watch.session }, said)
     }
+  }
+
+  /** The report of a finished run: GitHub is asked which of its runs that was, once, for this report. */
+  async #ended(watch: RefWatch, row: TrackerRow, run: RunNow, asked: boolean, own: Awaited<ReturnType<AgentTrackers['own']>>): Promise<string> {
+    const sha = row.tracker === 'github' ? run.sha : undefined
+    const workflows = sha ? ((await this.deps.trackers()?.ci?.runs(own, watch.ref, sha).catch(() => null)) ?? null) : null
+    return endedSaid({ id: watch.id, ref: watch.ref, row, run, seen: watch.runs, asked, workflows })
   }
 }

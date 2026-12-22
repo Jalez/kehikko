@@ -69,6 +69,7 @@ import { securitySteps } from './steps/security.ts'
 import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
+import { ciWatchSteps } from './steps/ciWatch.ts'
 import { trackerSteps } from './steps/tracker.ts'
 import { updateFeedSteps } from './steps/update-feed.ts'
 import { agentModuleSteps, onScreenSteps, privateModuleSteps, updateSteps } from './steps/updates.ts'
@@ -126,6 +127,7 @@ const STEPS = [
   privateModuleSteps,
   updateFeedSteps,
   trackerSteps,
+  ciWatchSteps,
   headerSignalSteps,
   shownSteps,
   screensSteps,
