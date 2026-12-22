@@ -1,10 +1,12 @@
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
-import type { AgentMessage } from 'kehikot-module-protocol'
+import type { AgentMessage, SpaceNode } from 'kehikot-module-protocol'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import type { StartRow } from '../../server/agents/startRows.ts'
-import type { RunLook } from '../../server/agents/orchestrator/watch.ts'
+import type { Project } from '../../server/projects/projects.ts'
+import { AgentStarts } from '../../server/agents/agentStarts.ts'
+import { OrchestratorWatcher, type RunLook } from '../../server/agents/orchestrator/watch.ts'
 import { deliveredFollows, followRun, pendingFollows, reconcileFollows, setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
 
 const owner = { module: 'parent', session: 'coordinator' }
@@ -19,7 +21,7 @@ class World {
     this.parent = new ParentStore(this.db).of(1, [])
   }
   parent: ReturnType<ParentStore['of']>
-  run = { id: 42, parent: 1, project: 1, depth: 1, space, at: 0, agent: { module: 'agent' }, conversation: 'child', stopped: null, outcome: 'started' } as StartRow
+  run = { id: 42, parent: 1, project: 1, depth: 1, space, at: 0, agent: { module: 'agent' }, conversation: 'child', handle: null, stopped: null, outcome: 'started' } as StartRow
   act(action: string, event?: number, objective = false) {
     const reply = followRun(this.db, this.parent, owner, this.run, { action, start: this.run.id, event, objective })
     expect(reply.failed).toBe(false)
@@ -88,8 +90,10 @@ export const followsSteps = defineSteps<World>((define) => {
     w.look({ state: 'finished' })
     expect(w.pending()).toEqual([])
     gate('active')
-    w.look({ state: 'finished' })
+    expect(w.pending()[0]?.kind).toBe('silent')
+    w.look({ state: 'finished' }, [report(9)])
     expect(w.pending()).toHaveLength(1)
+    expect(w.pending()[0]?.report).toBe(9)
     gate('stopped')
     gate('active')
     expect(w.pending()).toEqual([])
@@ -104,4 +108,62 @@ export const followsSteps = defineSteps<World>((define) => {
     w.look({ state: 'finished' })
     expect(w.act('read').state).toBe('stopped')
   })
+  define('a failed wake retries on return and a stored wake never repeats', checkDelivery)
 })
+
+async function checkDelivery(w: World) {
+  let present = false,
+    accept = false
+  const sent: string[] = []
+  const make = () => {
+    const store = new ParentStore(w.db)
+    store.seen(w.parent.id, owner.module, owner.session, 'fixture')
+    const starts = new AgentStarts(w.db)
+    starts.treeRows = () => [w.run]
+    return new OrchestratorWatcher({
+      store,
+      starts,
+      quietMs: 0,
+      rule: () => 'limits',
+      projectById: () => ({ id: 1, path: '/fixture/follow-run', name: 'Fixture' }) as Project,
+      orchestration: { liveIn: () => [], conversationOf: () => (present ? owner : null), of: () => null, drain: async () => 0 },
+      tree: () => [{ id: 'implementation', name: 'Implementation', children: [] } as SpaceNode],
+      entries: () => [],
+      nameOf: (id) => id,
+      runs: async () => new Map([[42, { state: 'finished' }]]),
+      spaces: async () => ({ state: new Map(), blockers: new Map() }),
+      step: async () => null,
+      links: () => [],
+      reported: () => null,
+      say: (_project, to, body) => {
+        expect(to).toEqual(owner)
+        if (!accept) return { ok: false, why: 'busy' }
+        sent.push(body)
+        return { ok: true, id: 1 }
+      },
+      moduleUp: () => true,
+      wakeModule: async () => true,
+      inbox: () => {},
+      changed: () => {},
+    })
+  }
+  let watcher = make()
+  await watcher.look(1)
+  expect(w.pending()).toHaveLength(1)
+  present = true
+  await watcher.look(1)
+  expect(w.pending()).toHaveLength(1)
+  accept = true
+  await watcher.look(1)
+  watcher.close()
+  expect(w.pending()).toEqual([])
+  w.restart()
+  watcher = make()
+  await watcher.look(1)
+  w.act('ack', 1)
+  await watcher.look(1)
+  watcher.close()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toContain('follow_run start 42')
+  expect(sent[0]).toContain('silent')
+}

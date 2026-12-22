@@ -10,10 +10,8 @@ export const KEHIKKO_PROPERTY = {
   project: {
     type: 'string',
     description:
-      'Which project this is about, whichever one is on screen: its folder (an absolute path), its name or its id. '
-      + 'A folder this host does not know yet that '
-      + 'holds its own .git or .kehikot is added to its projects, as Add a project does, and the answer says so. '
-      + 'Left out: this conversation’s place. With kehikko as well, that kehikko must be in this project.',
+      'Project name, id or absolute folder. Defaults to this conversation’s project regardless of screen. A supplied kehikko must belong to it. '
+      + 'An unknown folder with its own .git or .kehikot is added as a project and the answer says so.',
   },
   kehikko: {
     type: 'number',

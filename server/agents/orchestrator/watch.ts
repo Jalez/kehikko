@@ -35,7 +35,7 @@ import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
-import { deliveredFollows, pendingFollows, reconcileFollows } from './runFollow.ts'
+import { deliveredFollows, followDigest, pendingFollows, reconcileFollows } from './runFollow.ts'
 import { QUIET_MS, WakeFold, judged, ofItsBudget } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
 import { ENDED_KEY, SILENT_KEY, SilentRuns, speakerOf, withSilent, withTurnsEnd, type Ended, type SilentDeps, type SilentFact, type Speaker } from './silentRuns.ts'
@@ -691,13 +691,13 @@ export class OrchestratorWatcher {
       open: { watches: store.openWatches(row.id).length, queued: store.queued(row.id).length },
     })
     const current = store.get(row.id)
-    if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session) return null
+    if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null
     const pending = pendingFollows(store.db, row.id, self)
     if (!facts.some(isNews) && !pending.length) return null
     const said = store.db.transaction(() => {
-      const lines = pending.map(e => `follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind} ${e.waits ?? ''}${e.report ? ' report #' + e.report : ''}`)
-      const result = this.deps.say(project.id, self, [withSilent(body, facts), ...lines].join('\n'))
-      if (result.ok) deliveredFollows(store.db, pending)
+      const digest = followDigest(withSilent(body, facts), pending)
+      const result = this.deps.say(project.id, self, digest.body)
+      if (result.ok) deliveredFollows(store.db, digest.included)
       return result
     })()
     if (!said.ok) {

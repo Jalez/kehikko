@@ -32,15 +32,15 @@ export function ensureFollows(db: Database) {
     create table if not exists objective_follow_state(project integer, space text, state text, primary key(project,space))`)
 }
 
-function active(db: Database, parent: number) {
+function tracking(db: Database, parent: number, paused = false) {
   return db
-    .query<{ data: string }, [number]>("select data from run_follows where parent=? and state='active'")
-    .all(parent)
+    .query<{ data: string }, [number, number]>("select data from run_follows where parent=? and (state='active' or (? and state='paused')) order by start")
+    .all(parent, Number(paused))
     .map((row) => JSON.parse(row.data) as Follow)
 }
 
 function save(db: Database, f: Follow) {
-  db.query("update run_follows set data=? where start=? and state='active'").run(JSON.stringify(f), f.start)
+  db.query("update run_follows set data=? where start=? and state in ('active','paused')").run(JSON.stringify(f), f.start)
 }
 
 export function setRunFollowState(db: Database, project: number, start: number, state: State) {
@@ -108,6 +108,7 @@ export function followRun(db: Database, parent: ParentRow, owner: Owner, run: St
 function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: readonly AgentMessage[]) {
   const session = (run.conversation ?? run.handle ?? '').slice(0, LIMITS.SHOW_ID)
   const module = run.agent.module
+  const before = f.report
   const add = (kind: Event['kind'], more: Partial<Event> = {}) => {
     f.events = f.events.filter((e) => e.kind !== 'progress')
     f.events.push({ start: f.start, event: ++f.seq, module, session, kind, ...more })
@@ -116,6 +117,16 @@ function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: 
     if (session && m.from.module === module && m.from.session === session && Date.parse(m.at) >= run.at && m.id > (f.report ?? 0)) f.report = m.id
   }
   const failed = run.outcome === 'failed' || look?.state === 'failed'
+  // A report may reach the desk during the quiet period after the exit. Fold it into
+  // the still unsent handoff without changing its number or waking a second time.
+  if (f.ended) {
+    const last = f.events.at(-1)
+    if (last && f.report !== before) {
+      last.report = f.report
+      if (last.kind === 'silent') last.kind = 'finished'
+    }
+    return
+  }
   if (failed || look?.state === 'finished') {
     f.ended = true
     add(failed ? 'failed' : f.report ? 'finished' : 'silent', { report: f.report })
@@ -123,6 +134,7 @@ function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: 
   }
   const waits = look?.state === 'waits' ? (look.waits ?? 'answer') : undefined
   if (waits && waits !== f.waits) add('decision', { waits, report: f.report })
+  else if (before !== f.report) add('progress', { report: f.report })
   f.waits = waits
 }
 
@@ -136,7 +148,7 @@ export function reconcileFollows(
 ) {
   const covered = new Set<number>()
   let messages: readonly AgentMessage[] | undefined
-  for (const f of active(db, parent.id)) {
+  for (const f of tracking(db, parent.id, true)) {
     const run = rows.find((r) => r.id === f.start && r.project === parent.project && r.parent === parent.id)
     if (!run) continue
     if (run.stopped !== null) {
@@ -144,7 +156,7 @@ export function reconcileFollows(
       continue
     }
     covered.add(run.id)
-    if (f.ended) continue
+    if (f.ended && f.sent >= f.seq) continue
     messages ??= typeof source === 'function' ? source() : source
     const reader = parentReader(f.owner, parent.space, entries)
     const before = f.report,
@@ -156,26 +168,30 @@ export function reconcileFollows(
       looks.get(run.id),
       messages.filter((m) => !m.from.person && m.kind === 'report' && mayRead(m, reader)),
     )
-    if (f.report !== before && seq === f.seq) {
-      f.events = f.events.filter((e) => e.kind !== 'progress')
-      f.events.push({
-        start: f.start,
-        event: ++f.seq,
-        module: run.agent.module,
-        session: (run.conversation ?? run.handle ?? '').slice(0, LIMITS.SHOW_ID),
-        kind: 'progress',
-        report: f.report,
-      })
-    }
-    if (seq !== f.seq || waits !== f.waits) save(db, f)
+    if (before !== f.report || seq !== f.seq || waits !== f.waits) save(db, f)
   }
   return covered
 }
 
 export function pendingFollows(db: Database, parent: number, self: Owner) {
-  return active(db, parent).flatMap((f) => (same(f.owner, self) ? f.events.filter((e) => e.kind !== 'progress' && e.event > f.sent) : []))
+  return tracking(db, parent).flatMap((f) => (same(f.owner, self) ? f.events.filter((e) => e.kind !== 'progress' && e.event > f.sent) : []))
 }
 
 export function deliveredFollows(db: Database, events: readonly Event[]) {
   for (const e of events) db.query(`update run_follows set data=json_set(data,'$.sent',max(json_extract(data,'$.sent'),?)) where start=?`).run(e.event, e.start)
+}
+
+// A full digest leaves outstanding follows for the next paced wake. Keep the
+// untrusted-data reminder last and mark only the events that actually fit.
+export function followDigest(body: string, pending: readonly Event[]) {
+  const lines = body.split('\n')
+  const included = pending.slice(0, Math.max(0, ORCHESTRATION.DIGEST_LINES - lines.length))
+  if (!included.length) return { body, included }
+  lines[0] = lines[0]!.replace('0 things in your sub-spaces.', 'Run updates.')
+  const updates = included.map(
+    (e) =>
+      `- follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind}${e.waits ? ' ' + e.waits : ''}${e.report ? ' report #' + e.report : ''}`,
+  )
+  lines.splice(-1, 0, ...updates)
+  return { body: lines.join('\n'), included }
 }
