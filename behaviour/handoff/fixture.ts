@@ -7,7 +7,7 @@ import { AgentStarts } from '../../server/agents/agentStarts.ts'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { Orchestration } from '../../server/agents/orchestrator/orchestration.ts'
 import { AgentMessages } from '../../server/messages/agentMessages.ts'
-import type { Here } from '../../server/messages/doorPlaces.ts'
+import { ensureDoorPlaces, type Here } from '../../server/messages/doorPlaces.ts'
 import type { ParentStart, ParentStarted } from '../../server/agents/serviceCalls.ts'
 
 export const root = { module: 'test.agent', session: 'coordinator' }
@@ -29,6 +29,7 @@ export class Fixture {
   open() {
     const db = new Database(this.file, { create: true })
     db.exec('create table if not exists projects(id integer primary key); insert or ignore into projects values (1)')
+    ensureDoorPlaces(db)
     const starts = new AgentStarts(db)
     const store = new ParentStore(db)
     const messages = new AgentMessages(db)
