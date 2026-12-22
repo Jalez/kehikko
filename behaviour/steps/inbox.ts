@@ -1,3 +1,4 @@
+import { parentReplySteps } from './parentReplies.ts'
 import { captured, type Captured } from '../../src/host/goToIt.ts'
 import { planDecisionSteps } from './planDecisions.ts'
 /** `features/inbox.feature`: the Inbox remembers what I did with it. */
@@ -335,4 +336,4 @@ const decisionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps]
+export const inboxSteps = [...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps]

@@ -126,3 +126,9 @@ Feature: The Inbox remembers what I did with it
   Scenario: Opening a decision's external action needs a fresh press
     Given two steps share a decision in a nested space without a conversation
     Then Next cannot open the external action and a visit does not answer the step
+
+  @UC-INBOX-1 @UC-AGENT-2
+  Scenario: Only the authorized parent can resolve a relayed question
+    Given I allow a parent to answer two questions from its child
+    When a different session replies and then the parent replies to the first relay
+    Then only the first question records the parent as answering
