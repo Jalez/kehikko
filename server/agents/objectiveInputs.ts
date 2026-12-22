@@ -1,11 +1,22 @@
 import type { ChecklistEvaluation, SessionAt, TrackerRow } from 'kehikot-module-protocol'
 import type { Goal, Job } from './objectiveEvidence.ts'
 
+export type StackRun = {
+  id?: number
+  queued?: boolean
+  active?: boolean
+  stopped?: boolean
+  since?: number
+  agent?: string
+  session?: string
+  pending?: boolean
+}
+
 export interface StackInputs {
-  run?(owner: string[], space: string[], since: number): { id?: number; queued?: boolean; active?: boolean; stopped?: boolean }
+  run?(owner: string[], space: string[], since: number): StackRun
   follow?(spaces: string[][], state: 'paused' | 'active' | 'stopped'): void
   coordinator?(owner: string[]): { module: string; session: string } | null
-  report?(to: SessionAt, space: string[], since: number): number | undefined
+  report?(to: SessionAt, space: string[], since: number, run: StackRun): number | undefined
 }
 export interface Inputs extends StackInputs {
   ready(): Promise<void>

@@ -1,3 +1,5 @@
+import { closedRuns } from './runCloses.ts'
+import { neverStarted } from './startPhase.ts'
 import { stackDesk } from './stackDesk.ts'
 import { startSpace, type AgentStarts } from './agentStarts.ts'
 import { subSpaceReports } from './orchestrator/subSpaceReports.ts'
@@ -73,6 +75,26 @@ function checklistEvaluator(deps: Dependencies, root: string): Inputs['evaluate'
   }
 }
 
+export function stackReport(
+  all: ReturnType<Wiring['agentMessages']['all']>,
+  to: SessionAt,
+  space: string[],
+  since: number,
+  run: import('./objectiveInputs.ts').StackRun,
+) {
+  if (!run.session || !run.agent || run.since === undefined) return
+  const ids = to.place?.space ?? []
+  const messages = all.filter((m) => m.from.module === run.agent && m.from.session === run.session)
+  return subSpaceReports(messages, { within: space }, Math.max(since, run.since), {
+    module: to.module,
+    session: to.session,
+    space: [...ids],
+    epic: ids[0] ?? null,
+    parts: ids.slice(1, 2),
+    kehikko: to.place?.kehikko ?? null,
+  }).filter((r) => JSON.stringify(r.space) === JSON.stringify(space)).at(-1)?.id
+}
+
 function stackInputs(deps: Dependencies, project: number): import('./objectiveInputs.ts').StackInputs {
   return {
     follow: (spaces, state) => deps.follows?.(deps.db, project, spaces, state),
@@ -80,17 +102,7 @@ function stackInputs(deps: Dependencies, project: number): import('./objectiveIn
       const p = deps.parents().find(project, space)
       return p?.module && p.session ? { module: p.module, session: p.session } : null
     },
-    report(to, space, since) {
-      const ids = to.place?.space ?? []
-      return subSpaceReports(deps.agentMessages.all(project), { within: space }, since, {
-        module: to.module,
-        session: to.session,
-        space: [...ids],
-        epic: ids[0] ?? null,
-        parts: ids.slice(1, 2),
-        kehikko: to.place?.kehikko ?? null,
-      }).at(-1)?.id
-    },
+    report: (to, space, since, run) => stackReport(deps.agentMessages.all(project), to, space, since, run),
     run(owner, space, since) {
       const store = deps.parents()
       const p = store.find(project, owner)
@@ -101,9 +113,14 @@ function stackInputs(deps: Dependencies, project: number): import('./objectiveIn
         .treeRows(project, p.id, since)
         .filter((r) => matches(startSpace(r)))
         .at(-1)
+      const pending = !!last && !closedRuns(deps.db).has(last.id) && !neverStarted(last, Date.now()) && last.outcome !== 'failed'
       return {
         id: last?.id,
-        active: !!last && Date.now() - last.at < 120000 && last.outcome !== 'failed',
+        since: last?.at,
+        agent: last?.agent.module,
+        session: last?.conversation ?? undefined,
+        pending,
+        active: pending && !last.conversation && Date.now() - last.at < 120000,
         stopped: !!last?.stopped,
         queued: store.queued(p.id).some((q) => matches(q.start.space)),
       }

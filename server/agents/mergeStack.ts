@@ -14,6 +14,7 @@ type Step = {
   recipient?: string
   knocked?: number
   start?: number
+  reviewAfter?: number
 }
 export type Stack = Scope & { state: 'active' | 'paused' | 'met'; since: number; steps: Step[]; criterion: 'reviewed-green' }
 const same = (a: readonly string[], b: readonly string[]) => JSON.stringify(a) === JSON.stringify(b)
@@ -63,11 +64,16 @@ async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, s
     attempts: [],
     item: { ref: row.ref, state: 'unknown', reason: '' },
   })
-  if (!(Date.parse(row.readAt) >= Math.max(io.started, io.now() - 1800000)) || !observe(job, row)) {
+  const baseChanged = job.base && row.baseSha && row.baseSha !== job.base
+  // Different opaque pipeline ids cannot be ordered by the time the host received them.
+  const ambiguous = row.state === 'open' && job.run && row.pipelineId && job.run !== row.pipelineId &&
+    !(Date.parse(row.pipelineAt ?? '') > Date.parse(job.at ?? job.read))
+  if (ambiguous || !(Date.parse(row.readAt) >= Math.max(io.started, io.now() - 1800000)) || !observe(job, row)) {
     stale.push(row.ref)
     step.reason = 'Refresh tracker for current evidence'
     return
   }
+  if (baseChanged) step.reviewAfter = Date.parse(row.readAt)
   if (row.state === 'merged') {
     step.reason = 'Merged'
     return 'met'
@@ -91,9 +97,12 @@ async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, s
     return
   }
   if (
+    !row.authorLogin ||
     row.review !== 'approved' ||
     !row.reviewers?.some(
-      (r) => r.state === 'approved' && r.login !== row.authorLogin && Date.parse(r.reviewedAt ?? '') >= Date.parse(row.lastPushAt ?? ''),
+      (r) =>
+        r.state === 'approved' && !!r.login && r.login.toLowerCase() !== row.authorLogin?.toLowerCase() &&
+        Date.parse(r.reviewedAt ?? '') >= Math.max(step.reviewAfter ?? 0, Date.parse(row.lastPushAt ?? '')),
     )
   ) {
     step.reason = 'Obtain independent review of the current revision'
@@ -105,7 +114,8 @@ async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, s
 
 function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch: Batch) {
   const sessions = batch.sessions!
-  const run = io.run?.(stack.space, step.space, stack.since)
+  // treeRows uses an exclusive lower bound. A start can share the control's millisecond.
+  const run = io.run?.(stack.space, step.space, stack.since - 1)
   step.start = run?.id ?? step.start
   const wait = (why: string) => {
     step.reason += ' · ' + why
@@ -120,12 +130,17 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
   const to = here.find((s) => s.session === coordinator?.session && s.module === coordinator.module) ?? here[0]
   if (!to) return wait('Open a coordinator in ' + (stack.space.join('/') || 'Root'))
   if (to.facts?.waits) return wait('Resolve coordinator ' + to.facts.waits)
-  const report = io.report?.(to, step.space, stack.since)
+  const report = run?.id ? io.report?.(to, step.space, Math.max(stack.since, run.since ?? 0), run) : undefined
+  if (run?.pending && !report && !sessions.some((s) => s.module === run.agent && s.session === run.session && s.facts?.working === false))
+    return wait('Confirm status of start ' + run.id + ' before retrying. Checking again within five minutes.')
   const j = step.evidence
-  const token = JSON.stringify([phase, j?.head, j?.base, step.reason, report, step.start])
+  const cause = JSON.stringify([phase, j?.head, j?.base, j?.run, step.reason]) + ':'
+  const token = cause + JSON.stringify([report, step.start, key(to)])
   if (to.facts?.working !== false) return wait('Await coordinator turn ending')
   if (sessions.filter((s) => s.facts?.working).length >= io.capacity(step.space)) return wait('Queued for capacity or permission')
-  if (step.sent.includes(token) || step.sent.length >= 6) {
+  if (!step.sent.includes(token) && step.sent.filter((sent) => sent.startsWith(cause)).length >= 6)
+    return wait('Blocked. Inspect repeated handoffs and resolve or stop.')
+  if (step.sent.includes(token)) {
     if (
       step.message &&
       step.recipient === key(to) &&
@@ -162,7 +177,10 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
         JSON.stringify(data) +
         '. Check read_orchestration first. Stop unless this objective is active and this step is current. Check tracker, reports and existing assignments first. If still needed and authorized, route implementation or fix to the named space, arrange independent re-review and verify CI on the resulting revision. Link its change in that space. Respect pause and stop. No grants, approvals, pushes, merges or duplicate work. Leave human decisions to the person.',
     )
-    if (!id) return
+    if (!id) {
+      step.reason = data.reason + ' · Delivery deferred. Checking again within five minutes.'
+      return
+    }
     step.sent.push(token)
     step.knocked = step.since = io.now()
     step.recipient = key(to)
