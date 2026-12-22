@@ -1,6 +1,8 @@
 import { readTrackerRef } from 'kehikot-module-protocol'
 
+import type { Runner } from '../git/feedback.ts'
 import type { HttpGet } from './common.ts'
+import { runsPath, workflowRuns, type WorkflowRun } from './headRun.ts'
 import { refAt, type Source } from './sources.ts'
 
 /**
@@ -27,7 +29,21 @@ export class CiMoved {
   constructor(
     private readonly get: HttpGet | undefined,
     private readonly now: () => number,
+    private readonly run: Runner,
   ) {}
+
+  /** GitHub's workflow runs on a commit, newest first: one request, for a report about to be said. Null when it did not answer. */
+  async runs(own: readonly Source[], ref: string, sha: string): Promise<WorkflowRun[] | null> {
+    const at = refAt(own, ref)?.at
+    if (at?.tracker !== 'github') return null
+    const path = runsPath(at.repo, sha)
+    if (this.get) {
+      const got = await this.get('gh', at.host, path, undefined)
+      return got?.status === 200 ? workflowRuns(got.body, at.host) : null
+    }
+    const ran = await this.run(['gh', 'api', path, ...(at.host === 'github.com' ? [] : ['--hostname', at.host])])
+    return ran.code === 0 ? workflowRuns(ran.out, at.host) : null
+  }
 
   /** Of `refs`, those to read now; `landed` is called once they were, so news a failed read missed is asked for again. */
   async of(own: readonly Source[], refs: readonly string[]): Promise<{ refs: string[]; landed(): void }> {

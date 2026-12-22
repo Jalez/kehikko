@@ -79,7 +79,7 @@ export function mergeRows(
       ...was,
       // Never carry a green verdict or reviewer history across an incomplete read.
       headSha: undefined, baseSha: undefined, conflicts: undefined, needsRebase: undefined,
-      pipelineId: undefined, pipelineSha: undefined, pipeline: undefined, pipelineUrl: undefined, pipelineAt: undefined,
+      pipelineId: undefined, pipelineSha: undefined, pipeline: undefined, pipelineUrl: undefined, pipelineAt: undefined, headRun: undefined,
       discussions: undefined, reviewers: undefined, lastPushAt: undefined,
       ...fromRead,
     } : fromRead

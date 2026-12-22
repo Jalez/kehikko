@@ -11,6 +11,64 @@ Feature: My issues stay current without using up my GitHub limit
     Then the issue shows as closed
     And that one issue is all that was asked for
 
+  @UC-TRACK-1 @UC-AGENT-3
+  Scenario Outline: A watch on a change's CI reports exactly which run was canceled
+    Given a conversation watches a change on <forge> while its CI runs
+    When that run is canceled
+    Then the conversation is told once, naming the run, its page and its commit
+    And the change's head and when it was read
+    And that the run is current, and that who canceled it is unknown
+    And GitHub was asked for its runs only for that report
+
+    Examples:
+      | forge  |
+      | GitHub |
+      | GitLab |
+
+  @UC-TRACK-1
+  Scenario Outline: A push while CI runs moves the watch to the new head
+    Given a conversation watches a change on <forge> while its CI runs
+    When a newer commit is pushed, the older run is canceled and the app restarts
+    Then nothing is told yet
+    When the newer commit's run passes
+    Then the report is of the newer run, and says the older one was superseded
+    And it does not say CI was canceled
+
+    Examples:
+      | forge  |
+      | GitHub |
+      | GitLab |
+
+  @UC-TRACK-1
+  Scenario: A canceled run of an older head is reported as superseded
+    Given a conversation watches a change on GitLab while its CI runs
+    When a newer commit that starts no CI is pushed, and the older run is canceled
+    Then the report names the older run and says a newer head superseded it
+
+  @UC-TRACK-1
+  Scenario: A run started again on the same commit supersedes the canceled one
+    Given a conversation watches a change on GitHub while its CI runs
+    When that run is canceled by a newer one on the same commit
+    Then the report names both runs and says the canceled one is superseded
+
+  @UC-TRACK-1
+  Scenario: A second pipeline on the same commit supersedes the first
+    Given a conversation watches a change on GitLab while its CI runs
+    When a second pipeline starts on the same commit and passes
+    Then the report is of the second pipeline, and says the first was superseded
+
+  @UC-TRACK-1
+  Scenario: What the tracker does not say about a run is said to be unknown
+    Given a conversation watches a change on GitHub while its CI runs
+    When that run is canceled and GitHub does not say its runs
+    Then the report says it is unknown whether a newer run took its place
+
+  @UC-TRACK-1
+  Scenario: A pipeline on the merged result is not called the head's
+    Given a conversation watches a change on GitLab whose pipelines run on the merged result
+    When that pipeline passes
+    Then the report names it and says it is unknown whether it tested the head
+
   @UC-TRACK-1
   Scenario: When Kehikot’s part of the limit is used, it waits and says so once
     Given a project whose GitHub issues were read
