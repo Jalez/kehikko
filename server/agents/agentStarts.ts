@@ -272,8 +272,11 @@ export class AgentStarts {
     atWork: ReadonlyMap<number, boolean>,
     /* A start a parent made is held to the person's limits for parents, counted under the topmost running parent. */
     limits?: TreeLimits,
+    validate?: () => string | undefined,
   ): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused {
     return this.db.transaction((): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused => {
+      const stale = validate?.()
+      if (stale) return { ok: false, why: stale }
       if (this.same(ask.project, ask.title, ask.brief, ask.step, ask.prepared)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
       const parented = (ask.parent?.id ?? null) !== null && limits !== undefined

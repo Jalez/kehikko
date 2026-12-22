@@ -53,6 +53,15 @@ export const startInSpaceTool = doorTool({
         step: STEP_ARG,
         title: { type: 'string', description: `One line, at most ${LIMITS.TITLE} characters.` },
         brief: { type: 'string', description: 'What the run is to do.' },
+        findings: {
+          type: 'array', minItems: 1, maxItems: 5,
+          description: 'For a space without step, explicitly quote readable reports. Supply the reviewed revision and optionally an exact excerpt per report. References in the brief stay plain text.',
+          items: { type: 'object', additionalProperties: false, required: ['report', 'revision'], properties: {
+            report: { type: 'integer', minimum: 1 }, revision: { type: 'string' }, excerpt: { type: 'string' },
+          } },
+        },
+        preview: { type: 'boolean', description: 'With findings, use true first to see the first turn without starting.' },
+        previewToken: { type: 'string', description: 'To dispatch, replace preview with this value from the preview of the same request.' },
       },
       required: ['space', 'title', 'brief'],
     },
@@ -156,4 +165,26 @@ export const cancelStartTool = doorTool({
   },
 })
 
-export const orchestratorTools = [startInSpaceTool, watchTool, readOrchestrationTool, closeRunTool, cancelStartTool]
+const followRunTool = doorTool({
+  name: 'follow_run',
+  schema: {
+    description: 'Follow one start number from read_orchestration through its first handoff. Set objective:true on follow to respect the objective for that step. Read returns unacknowledged events including the latest progress. Decisions and completion wake you once. Read report IDs with read_messages. After handling, ack through event number. Cancel ends only this follow.',
+    annotations: { title: 'Follow one child run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        start: { type: 'integer', minimum: 1 },
+        action: { type: 'string', enum: ['follow', 'read', 'ack', 'cancel'] },
+        event: { type: 'integer', minimum: 1 },
+        objective: { type: 'boolean' },
+      },
+      required: ['start', 'action'],
+    },
+  },
+  run: async ({ door }, args) => {
+    const host = of(door)
+    return host?.followRun ? host.followRun(door.here, host.who(door.here), args) : unset('follow_run')
+  },
+})
+
+export const orchestratorTools = [startInSpaceTool, watchTool, readOrchestrationTool, closeRunTool, cancelStartTool, followRunTool]

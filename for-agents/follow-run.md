@@ -1,0 +1,1 @@
+- Use `follow_run` with a start number and action `follow` for progress and a final handoff from that run. Use `read` for outstanding events, `ack` with the last handled event number, or `cancel` to end the follow. A space watch still fires once.

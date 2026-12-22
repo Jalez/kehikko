@@ -1,3 +1,4 @@
+import { MergeStack } from './MergeStack.tsx'
 import { ChevronDown, ListOrdered, ListPlus, LoaderCircle, Play, Square, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -58,7 +59,7 @@ export function useParents(project: number | null, door: Pick<ParentsDoor, 'load
  * on the kehikko open (`open`, when it is this project's): null with no project.
  */
 export function useSubSpaces(
-  project: { id: number; missing?: boolean } | null,
+  project: { id: number; missing?: boolean; uid?: string | null } | null,
   space: readonly string[],
   here: { path: readonly { name: string }[] } | null,
   open: { project?: number | null; key?: string | null } | null,
@@ -68,7 +69,10 @@ export function useSubSpaces(
   if (id === null) return null
   const name = here?.path.at(-1)?.name || ROOT_SPACE_NAME
   const kehikko = open?.project === id ? (open.key ?? null) : null
-  return <SubSpaces project={id} space={space} name={name} kehikko={kehikko} view={view} onView={setView} />
+  return <>
+    <SubSpaces project={id} space={space} name={name} kehikko={kehikko} view={view} onView={setView} />
+    {project?.uid && kehikko && <MergeStack key={JSON.stringify([id,space,kehikko])} project={id} uid={project.uid} space={space} kehikko={kehikko} />}
+  </>
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((one, at) => one === b[at])

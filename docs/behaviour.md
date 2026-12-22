@@ -21,8 +21,10 @@ date. Each feature has a page of its own:
 - [Running a module from my own folder](behaviour/development.md) — on every pull request
 - [A space knows its parent and its sub-spaces](behaviour/family.md) — on every pull request
 - [Sending feedback as an issue](behaviour/feedback.md) — on every pull request
+- [Selected findings reach the next implementer](behaviour/findings.md) — on every pull request
 - [A kehikko fits the window](behaviour/fits.md) — in a real browser
 - [A module's footer items that live in ⋯](behaviour/footer-menu.md) — in a real browser
+- [Keep one review handoff through coordinator restarts](behaviour/handoff.md) — on every pull request
 - [Seeing that another conversation here is working](behaviour/header-signal.md) — on every pull request
 - [The Inbox remembers what I did with it](behaviour/inbox.md) — on every pull request
 - [One space, one kehikko](behaviour/kehikko.md) — on every pull request
@@ -42,6 +44,7 @@ date. Each feature has a page of its own:
 - [A module that fails recovers](behaviour/recovery.md) — on every pull request
 - [What conversations report](behaviour/reports.md) — on every pull request
 - [Restarting Kehikot](behaviour/restart.md) — on every pull request
+- [Follow a single child start](behaviour/run-follow.md) — on every pull request
 - [Going from space to space](behaviour/screens.md) — in a real browser
 - [Who the app answers](behaviour/security.md) — on every pull request
 - [Updating a module that runs agent sessions](behaviour/session-updates.md) — on every pull request

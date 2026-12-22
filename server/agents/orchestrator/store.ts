@@ -1,9 +1,10 @@
+import type { Reader } from '../../messages/agentMessages.ts'
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
 import { messageLimitsOf, setMessageLimits } from '../../messages/messageLimits.ts'
 
 import { PARENT_DEFAULTS, type ParentLogAct, type ParentSettings } from '../../../src/shared/orchestrator.ts'
-import { ensureParents } from './parentSchema.ts'
+import { ensureFollows, ensureParents } from './parentSchema.ts'
 
 export { ensureParents, migrateOrchestrator } from './parentSchema.ts'
 
@@ -69,6 +70,7 @@ export interface WatchRow {
 
 /** A start that waits for a limit, as `start_in_space` asked it. */
 export interface QueuedStart {
+  evidence?: { reader: Reader; reports: number[]; binding: string }
   space: string[]
   step?: { module: string; epic: string; id: string }
   title: string
@@ -132,6 +134,7 @@ export class ParentStore {
     private readonly clock: () => number = Date.now,
   ) {
     ensureParents(db)
+    ensureFollows(db)
   }
 
   now(): number {
@@ -305,7 +308,7 @@ export class ParentStore {
       .all(parent)
       .flatMap((row) => {
         const body = json<QueuedStart & { log?: number }>(row.body)
-        return body ? [{ id: row.id, start: { space: body.space, ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
+        return body ? [{ id: row.id, start: { space: body.space, ...(body.evidence ? { evidence: body.evidence } : {}), ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
       })
   }
 

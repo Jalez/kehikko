@@ -1,0 +1,1 @@
+- When you coordinate a merge readiness objective, check `read_orchestration` for its current state and ordered dependencies before acting on a reminder. Stop if it is absent, paused or complete. A reminder grants no permissions.

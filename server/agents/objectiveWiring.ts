@@ -1,3 +1,8 @@
+import { closedRuns } from './runCloses.ts'
+import { neverStarted } from './startPhase.ts'
+import { stackDesk } from './stackDesk.ts'
+import { startSpace, type AgentStarts } from './agentStarts.ts'
+import { subSpaceReports } from './orchestrator/subSpaceReports.ts'
 import { wireDecisions, type Wiring } from './decisionWiring.ts'
 import { shownPrimary } from '../../src/shared/kehikkoSettings.ts'
 import { readKehikkoSettings } from '../projects/kehikkoSettings.ts'
@@ -21,10 +26,14 @@ import type { ParentStore } from './orchestrator/store.ts'
 import { Objectives, type Inputs } from './objectives.ts'
 
 export const OBJECTIVE_ROUTES = {
+  stack: { method: 'POST', path: '/host/merge-stack', pageOnly: true },
   objective: { method: 'POST', path: '/host/objective', pageOnly: true },
 } as const satisfies RouteTable
 
-interface Dependencies extends Wiring {
+export interface Dependencies extends Wiring {
+  holders(): string[]
+  starts(): AgentStarts
+  follows?(db: Wiring['db'], project: number, spaces: string[][], state: 'active' | 'paused' | 'stopped'): void
   trackers: Wiring['trackers'] & {
     rowsHeld(root: string): readonly TrackerRow[]
     ready(root: string): Promise<void>
@@ -66,6 +75,59 @@ function checklistEvaluator(deps: Dependencies, root: string): Inputs['evaluate'
   }
 }
 
+export function stackReport(
+  all: ReturnType<Wiring['agentMessages']['all']>,
+  to: SessionAt,
+  space: string[],
+  since: number,
+  run: import('./objectiveInputs.ts').StackRun,
+) {
+  if (!run.session || !run.agent || run.since === undefined) return
+  const ids = to.place?.space ?? []
+  const messages = all.filter((m) => m.from.module === run.agent && m.from.session === run.session)
+  return subSpaceReports(messages, { within: space }, Math.max(since, run.since), {
+    module: to.module,
+    session: to.session,
+    space: [...ids],
+    epic: ids[0] ?? null,
+    parts: ids.slice(1, 2),
+    kehikko: to.place?.kehikko ?? null,
+  }).filter((r) => JSON.stringify(r.space) === JSON.stringify(space)).at(-1)?.id
+}
+
+function stackInputs(deps: Dependencies, project: number): import('./objectiveInputs.ts').StackInputs {
+  return {
+    follow: (spaces, state) => deps.follows?.(deps.db, project, spaces, state),
+    coordinator(space) {
+      const p = deps.parents().find(project, space)
+      return p?.module && p.session ? { module: p.module, session: p.session } : null
+    },
+    report: (to, space, since, run) => stackReport(deps.agentMessages.all(project), to, space, since, run),
+    run(owner, space, since) {
+      const store = deps.parents()
+      const p = store.find(project, owner)
+      if (!p) return {}
+      const matches = (ids: string[]) => JSON.stringify(ids) === JSON.stringify(space)
+      const last = deps
+        .starts()
+        .treeRows(project, p.id, since)
+        .filter((r) => matches(startSpace(r)))
+        .at(-1)
+      const pending = !!last && !closedRuns(deps.db).has(last.id) && !neverStarted(last, Date.now()) && last.outcome !== 'failed'
+      return {
+        id: last?.id,
+        since: last?.at,
+        agent: last?.agent.module,
+        session: last?.conversation ?? undefined,
+        pending,
+        active: pending && !last.conversation && Date.now() - last.at < 120000,
+        stopped: !!last?.stopped,
+        queued: store.queued(p.id).some((q) => matches(q.start.space)),
+      }
+    },
+  }
+}
+
 export function wireObjectives(deps: Dependencies) {
   const { db, trackers } = deps
   const started = Date.now()
@@ -100,6 +162,7 @@ export function wireObjectives(deps: Dependencies) {
         }
         return store.settings(project).atWork
       },
+      ...stackInputs(deps, project),
       now: Date.now,
       started,
       refresh(refs) {
@@ -166,6 +229,7 @@ function ownersOf(root: string, { trackers, refsOf }: Dependencies) {
 function objectiveDesk(deps: Dependencies, objectives: Objectives) {
   const { db, refsOf } = deps
   return routes(OBJECTIVE_ROUTES, {
+    stack: stackDesk(deps, objectives),
     objective: async (request) => {
       const body = await request.json().catch(() => null)
       const at = Number.isSafeInteger(body?.project) && projectById(db, body.project)

@@ -78,12 +78,12 @@ function CrumbButton({ hint, quiet, className, ...rest }: ComponentProps<typeof 
 /*
  * The floors the parts shrink to, in pixels. The bar's other controls hardly give way, so the breadcrumbs take the
  * squeeze, and each part stops at a floor where its name is still begun: an ancestor's name and chevron (`min-w-12`),
- * a separator, "…", where you are (`min-w-16`, its name begun beside its chevron; less under 300 pixels, and under
+ * a separator, "…", where you are (`min-w-16`, its name begun beside its chevron; less under 540 pixels, and under
  * 220, where the chevron goes), and the projects' chevron beside it at the root and at the narrowest. The breadcrumbs as a whole hold the
  * sum, so no part is drawn past them, over the kehikko's control.
  */
 const FLOOR = { ancestor: 48, separator: 16, fold: 20, last: 64, lastNarrow: 44, lastNarrowest: 22, project: 48, projectNarrow: 20, projectNarrowest: 16 } as const
-const lastFloor = (width: number) => (width < 220 ? FLOOR.lastNarrowest : width < 300 ? FLOOR.lastNarrow : FLOOR.last)
+const lastFloor = (width: number) => (width < 220 ? FLOOR.lastNarrowest : width < 540 ? FLOOR.lastNarrow : FLOOR.last)
 /* The project's part: its name begun and its chevron, then a separator; under 300 pixels its chevron alone. */
 const projectFloor = (width: number) => (width < 220 ? FLOOR.projectNarrowest : width < 300 ? FLOOR.projectNarrow : FLOOR.project + FLOOR.separator)
 const floorOf = (before: number, folds: boolean, width: number) =>
@@ -171,7 +171,7 @@ export function PlaceCrumbs(props: PlaceCrumbsProps) {
             <BreadcrumbSeparator className="text-muted-foreground shrink-0 px-0.5 [&>svg]:size-3" />
           </>
         ) : null}
-        <BreadcrumbItem className="min-w-16 gap-0 max-[300px]:min-w-11 max-[220px]:min-w-[22px]" data-crumb-last="">
+        <BreadcrumbItem className="min-w-16 gap-0 max-[540px]:min-w-11 max-[220px]:min-w-[22px]" data-crumb-last="">
           {/* Where you are opens the space picker at your space; it is placed against this part. */}
           {project ? (
             <SpacePicker

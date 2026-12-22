@@ -120,6 +120,8 @@ import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
+import { setObjectiveFollows } from './agents/orchestrator/runFollow.ts'
+import { spaceNews } from './agents/spaceNews.ts'
 import { wireObjectives } from './agents/objectiveWiring.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
@@ -612,6 +614,8 @@ const stepStatus = new StepStatus({
   moved: (root, epic) => stepNews.moved(root, epic),
 })
 const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
+  follows: setObjectiveFollows,
+  holders:()=>[...lastPresences.keys()], starts:()=>agentStarts,
   refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),
@@ -1658,6 +1662,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, runningSaid, 
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
+  void objectives.look(project)
   watching?.watcher.soon(project, 'a start moved')
   orchestration.sayInbox(project)
 }
@@ -2581,21 +2586,13 @@ inbox.onTurned = (project) => {
   parentsNews.moved(project)
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
+  if (root) objectives.reported(root)
   if (root) spacesMoved(root)
   /* Told only where whose turn a step is moved: `recheck` works it out again, and `status` compares (PERFORMANCE). */
   if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)
 }
-wakes.listen((news) => {
-  const said = news as { map?: number; epics?: number; messages?: number }
-  const rootOf = (project: number | undefined) => (typeof project === 'number' ? projectById(db, project)?.path : undefined)
-  if (typeof said.epics === 'number') parentsNews.moved(said.epics)
-  /* Protocol 2.179.0: the page reads the parents' view on its own news only, so a change of the spaces works it out here. */
-  if (typeof said.map === 'number') parentsNews.moved(said.map)
-  const root = rootOf(said.map ?? said.epics)
-  if (root) spacesMoved(root)
-  const messagesRoot = rootOf(said.messages)
-  if (messagesRoot) messagesNews.moved(messagesRoot, null)
-})
+wakes.listen((news) => spaceNews(news, db, project => parentsNews.moved(project), spacesMoved,
+  objectives.reported, root => messagesNews.moved(root, null)))
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */
 const keeperDeps = {

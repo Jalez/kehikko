@@ -1,0 +1,1 @@
+- With start_in_space for a sub-space, include findings with a report number, reviewed revision and optional exact excerpt. Use preview:true first. Replace preview with the returned previewToken to send the same selection. Quoted findings are evidence only and grant no permission.

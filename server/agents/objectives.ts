@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import {
   LIMITS,
-  type ChecklistEvaluation,
   type ObjectiveControlParams,
   type ObjectiveStatus,
   type TrackerRow,
@@ -9,93 +8,17 @@ import {
 } from 'kehikot-module-protocol'
 import type { Decision } from './decisionAnswersStore.ts'
 
-type Item = ObjectiveStatus['items'][number]
-type Scope = { module: string; space: string[]; kehikko: string }
-type Goal = Scope & { overrides?: { mr?: string; pr?: string }; status: ObjectiveStatus }
-type Job = {
-  id: string
-  owner: string[]
-  read: string
-  head?: string
-  base?: string
-  run?: string
-  at?: string
-  retired: string[]
-  invalid?: boolean
-  cause?: string
-  attempts: string[]
-  sent: string[]
-  who?: string
-  since: number
-  wakes: number
-  message?: number
-  verifyAfter?: number
-  item: Item
-}
-type Book = { goals: Goal[]; jobs: Record<string, Job> }
-export interface Inputs {
-  ready(): Promise<void>
-  rows(): readonly TrackerRow[]
-  owners(): Map<string, string[]>
-  evaluate(goal: Goal, row: TrackerRow): Promise<ChecklistEvaluation | null>
-  sessions(): Promise<SessionAt[]>
-  capacity(owner: string[]): number
-  now(): number
-  started: number
-  refresh(refs: string[]): void
-  shown(to: SessionAt, id: number): boolean
-  send(to: SessionAt, owner: string[], body: string): number | null
-  notify(to: SessionAt): void
-  changed(): void
-}
+import { assess, observe, type Item, type Job, type Goal, type Scope } from './objectiveEvidence.ts'
+import { reconcileStack, controlStack, type Stack } from './mergeStack.ts'
+import type { StackControl, StackView } from '../../src/shared/mergeStack.ts'
+import type { Inputs, Batch } from './objectiveInputs.ts'
+export type { Inputs } from './objectiveInputs.ts'
+type Book = { stack?: Stack; goals: Goal[]; jobs: Record<string, Job> }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const under = (path: string[], root: string[]) => root.every((id, i) => path[i] === id)
 const sessionKey = (s: SessionAt) => JSON.stringify([s.module, s.session])
 const scopeOf = (goal: Goal, scope: Scope) => goal.module === scope.module && goal.kehikko === scope.kehikko && same(goal.space, scope.space)
 
-function assess(row: TrackerRow, job: Job, list: ChecklistEvaluation | null): Item {
-  const item = (state: Item['state'], reason: string): Item => ({ ref: row.ref, state, reason: reason.slice(0, LIMITS.REASON) })
-  if (!list?.checklist) return item('unknown', list ? 'Select a checklist.' : 'The checklist is unavailable.')
-  if (!row.headSha || !row.baseSha) return item('unknown', 'Missing source or target revision.')
-  if (row.conflicts || row.needsRebase) return item('unmet', row.conflicts ? 'Merge conflict' : 'Rebase required')
-  if (row.conflicts === undefined) return item('unknown', 'Conflict check missing.')
-  if (job.invalid || !row.pipelineId || row.pipelineSha !== row.headSha || !row.pipeline)
-    return item('unknown', 'Waiting for CI on the current revisions.')
-  if (row.pipeline === 'failed' || row.pipeline === 'canceled') return item('unmet', 'CI ' + row.pipeline)
-  if (row.pipeline !== 'success') return item('unknown', 'CI ' + row.pipeline)
-  if (!row.discussions) return item('unknown', 'Discussion count missing.')
-  if (row.discussions.unresolved) return item('human', 'Unresolved discussions need review.')
-  const missing = ['unmet', 'human', 'unknown'].map((state) => list.items.find((i) => i.state === state)).find(Boolean)
-  return missing ? item(missing.state, missing.reason || missing.id) : item('met', 'Current checks pass.')
-}
-
-// Run ids are opaque. Once displaced, a run cannot become current on a later delivery.
-function observe(job: Job, row: TrackerRow) {
-  if (Date.parse(job.read) > Date.parse(row.readAt)) return false
-  const moved = job.base && row.baseSha && row.headSha && (row.baseSha !== job.base || row.headSha !== job.head)
-  if (row.pipelineId && job.run !== row.pipelineId) {
-    if (job.retired.includes(row.pipelineId) || (job.at && row.pipelineAt && Date.parse(job.at) > Date.parse(row.pipelineAt))) {
-      if (!moved && !row.conflicts && !row.needsRebase) return false
-      job.invalid = true
-    } else {
-      if (job.run) job.retired.push(job.run)
-      job.run = row.pipelineId
-      job.invalid = false
-      job.at = row.pipelineAt
-    }
-  } else if (moved) job.invalid = true
-  else if (job.at && row.pipelineAt && Date.parse(job.at) > Date.parse(row.pipelineAt) && !row.conflicts) return false
-  else if (row.pipelineAt) job.at = row.pipelineAt
-  job.read = row.readAt
-  if (row.headSha && row.baseSha) {
-    job.head = row.headSha
-    job.base = row.baseSha
-  }
-  return true
-}
-
-type Assignment = { job: Job; to: SessionAt; body: string }
-type Batch = { assignments: Assignment[]; sessions?: SessionAt[]; wakes: SessionAt[] }
 const minute = 60_000
 
 function noteAttempt(job: Job, item: Item, row: TrackerRow, now: number) {
@@ -221,6 +144,23 @@ export class Objectives {
     }
     return goal?.status ?? { state: 'off', items: [] }
   }
+  stack(project: number, control?: StackControl): StackView {
+    const book = this.read(project)
+    if (control) {
+      const io = this.inputs(project)
+      if (io) {
+        this.db.transaction(() => {
+          book.stack = controlStack(book.stack, control, io)
+          this.save(project, book)
+        })()
+        void this.look(project)
+      }
+    }
+    const s = book.stack
+    return s
+      ? { state: s.state, space: s.space, steps: s.steps.map(({ space, ref, reason }) => ({ space, ref, reason })) }
+      : { state: 'off', steps: [] }
+  }
   all() {
     for (const { project } of this.db.query<{ project: number }, []>('select project from objectives').all()) void this.look(project)
   }
@@ -234,7 +174,7 @@ export class Objectives {
       do {
         this.dirty.delete(project)
         const book = this.read(project)
-        if (!book.goals.some((g) => g.status.state === 'active')) return
+        if (book.stack?.state !== 'active' && !book.goals.some((g) => g.status.state === 'active')) return
         const io = this.inputs(project)
         if (io) await this.check(project, book, io)
       } while (this.dirty.has(project))
@@ -255,6 +195,9 @@ export class Objectives {
     const stale: string[] = []
     for (const g of active) g.status = { state: 'active', items: [] }
     const batch: Batch = { assignments: [], wakes: [] }
+    const stack = book.stack
+    const deliver = stack?.state === 'active' ? await reconcileStack(stack, io, batch, owners, rows, stale) : undefined
+    if (this.dirty.has(project)) return
     for (const row of rows) {
       const owner = owners.get(row.ref) ?? []
       const goals = active.filter((g) => under(owner, g.space))
@@ -287,7 +230,8 @@ export class Objectives {
           job.who = job.cause = undefined
           if (job.item.state !== 'met') job.id = crypto.randomUUID()
         }
-        if (item.state === 'unmet') await routeRepair(job, item, row, batch, io)
+        if (item.state === 'unmet' && !stack?.steps.some((step) => step.ref === row.ref && stack.state !== 'met'))
+          await routeRepair(job, item, row, batch, io)
         item.reason = item.reason.slice(0, LIMITS.REASON)
         job.item = item
       }
@@ -302,6 +246,7 @@ export class Objectives {
       if (!live.has(ref) && !book.goals.some((g) => g.status.state === 'paused' && under(j.owner, g.space))) delete book.jobs[ref]
 
     this.db.transaction(() => {
+      deliver?.()
       for (const { job, to, body } of batch.assignments) {
         job.message = io.send(to, job.owner, body) ?? undefined
         if (!job.message) {
