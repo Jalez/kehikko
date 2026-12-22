@@ -10,8 +10,8 @@ import type { ParentChange, ParentSettings } from '@/shared/orchestrator.ts'
  */
 
 export const MESSAGE_LIMIT_WORDS = {
-  messagesPerMinute: { per: 'minute', label: 'Messages a minute', default: LIMITS.MESSAGES_PER_MINUTE },
-  messagesPerHour: { per: 'hour', label: 'Messages an hour', default: LIMITS.MESSAGES_PER_HOUR },
+  messagesPerMinute: { a: 'a minute', label: 'Messages a minute', default: LIMITS.MESSAGES_PER_MINUTE },
+  messagesPerHour: { a: 'an hour', label: 'Messages an hour', default: LIMITS.MESSAGES_PER_HOUR },
 } as const
 
 type Which = keyof typeof MESSAGE_LIMIT_WORDS
@@ -37,8 +37,8 @@ export function MessageLimits({ settings, save, trouble }: { settings: ParentSet
         return (
           <div key={which} data-message-limit={which}>
             <SwitchRow
-              label={`Limit messages a ${words.per}`}
-              description={`From each conversation to the others (send_message). Off: no limit. On, ${words.default} unless you change it, with no most; a send past it is refused, and its conversation is told when the next one will go through.`}
+              label={`Limit ${words.label.toLowerCase()}`}
+              description={`From each conversation to the others. Off: no limit. On, ${words.default} unless you change it, with no most; a send past it is refused, and its conversation is told when the next one will go through.`}
               checked={value !== null}
               onChange={(on) => save({ [which]: on ? words.default : null })}
               switchAttrs={{ 'data-message-limit-switch': which }}
@@ -46,7 +46,7 @@ export function MessageLimits({ settings, save, trouble }: { settings: ParentSet
             {value !== null ? (
               <NumberRow
                 label={words.label}
-                description={`At most this many from one conversation in a ${words.per}.`}
+                description={`At most this many from one conversation in ${words.a}.`}
                 value={value}
                 bounds={{ min: 1, max: Number.MAX_SAFE_INTEGER }}
                 read={(text) => {
