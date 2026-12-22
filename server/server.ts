@@ -613,7 +613,8 @@ const stepStatus = new StepStatus({
   moved: (root, epic) => stepNews.moved(root, epic),
 })
 const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
-  ...{ follows: setObjectiveFollows },
+  follows: setObjectiveFollows,
+  holders:()=>[...lastPresences.keys()], starts:()=>agentStarts,
   refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),
@@ -1660,6 +1661,7 @@ const { taskReported, wakeAgent, adoption, adoptDesk, agentStarts, runningSaid, 
 let watching: ReturnType<typeof orchestratorWatching> | null = null
 /** A start's row moved: a limit may have freed, a run of its tree ended. The watcher looks, and drains the queue; the parents' acts say what came of it again (#721). */
 function drainSoon(project: number): void {
+  void objectives.look(project)
   watching?.watcher.soon(project, 'a start moved')
   orchestration.sayInbox(project)
 }
@@ -2583,6 +2585,7 @@ inbox.onTurned = (project) => {
   parentsNews.moved(project)
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
+  if (root) objectives.reported(root)
   if (root) spacesMoved(root)
   /* Told only where whose turn a step is moved: `recheck` works it out again, and `status` compares (PERFORMANCE). */
   if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)
@@ -2596,6 +2599,7 @@ wakes.listen((news) => {
   const root = rootOf(said.map ?? said.epics)
   if (root) spacesMoved(root)
   const messagesRoot = rootOf(said.messages)
+  if (messagesRoot) objectives.reported(messagesRoot)
   if (messagesRoot) messagesNews.moved(messagesRoot, null)
 })
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })

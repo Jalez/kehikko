@@ -13,6 +13,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 ## Checklist maintenance
 
 - **UC-OBJECTIVE-1** I keep my open changes in a space ready for review and decide what to do when repairs stall.
+- **UC-OBJECTIVE-2** I keep an ordered group of spaces moving before their changes exist and see which dependency holds the next merge.
 
 ## Spaces
 

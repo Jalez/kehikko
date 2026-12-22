@@ -23,4 +23,11 @@ Feature: Keep my open changes ready for review
     Then no work starts and a human judgment stays human
     When successive current pipelines are canceled
     Then one blocker survives restart and my answer reaches the replacement owner once
+
+  @UC-OBJECTIVE-2
+  Scenario: A stopped turn leaves an ordered stack unfinished
+    Given two dependent spaces have no change yet
+    When a report arrives twice across a restart
+    Then one coordinator gets the handoff and a paused objective stays quiet
+    And only fresh approvals and green revisions complete both changes
 ```

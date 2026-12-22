@@ -1,3 +1,4 @@
+import { stackLines } from '../stackRead.ts'
 import { ORCHESTRATION, type ActivityItem, type OrchestratorWatch, type SpaceNode } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
@@ -77,6 +78,7 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
   const queued = store.queued(row.id)
   return [
     `This conversation is the parent of ${ask.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${one.ids.join('/')}${one.also ? ', also under it' : ''})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(ask.name)}`,
+    ...stackLines(store.db, project.id, row.space),
     ...ask.held,
     `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
     ...(ask.never ? [PARENT_SAYS.never] : []),

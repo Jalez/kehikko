@@ -1,3 +1,4 @@
+import { stackLines } from '../../server/agents/stackRead.ts'
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
 import type { SessionAt, TrackerRow, ChecklistEvaluation } from 'kehikot-module-protocol'
@@ -150,7 +151,85 @@ async function checkAnswerAfterRestart(w: Maintenance) {
 }
 
 export const objectivesWorld = async () => new Maintenance()
+function stackSteps(define: Parameters<Parameters<typeof defineSteps<Maintenance>>[0]>[0]) {
+  define('two dependent spaces have no change yet', async (w) => {
+    w.rows = []
+    w.capacity = 0
+    w.inputs.owners = () => new Map(w.rows.map((r) => [r.ref, [...owner, r.ref === '!1' ? 'api' : 'ui']]))
+    w.host.stack(1, {
+      ...scope,
+      space: owner,
+      action: 'start',
+      steps: [
+        [...owner, 'api'],
+        [...owner, 'ui'],
+      ],
+    })
+    await Bun.sleep(0)
+    expect(w.host.stack(1).steps[1]?.reason).toContain('Waiting for')
+    expect(w.messages).toEqual([])
+  })
+  define('a report arrives twice across a restart', async (w) => {
+    w.inputs.report = () => 42
+    w.capacity = 1
+    w.agent.facts!.waits = 'permission'
+    await w.check()
+    delete w.agent.facts!.waits
+    w.inputs.run = () => ({ id: 11, active: true })
+    await w.check()
+    w.inputs.run = () => ({ id: 11, stopped: true })
+    await w.check()
+    expect(w.messages).toEqual([])
+    w.inputs.run = () => ({ id: 11 })
+    await w.check()
+    w.restart()
+    await Promise.all([w.check(), w.check()])
+    expect(w.knocks).toBe(1)
+    w.clock += 16 * 60000
+    await w.check()
+    expect(w.host.stack(1).steps[0]?.reason).toContain('Blocked')
+  })
+  define('one coordinator gets the handoff and a paused objective stays quiet', async (w) => {
+    w.host.stack(1, { action: 'pause' })
+    w.restart()
+    expect(stackLines(w.db, 1, owner)[0]).toContain('paused')
+    expect(stackLines(w.db, 1, [])).toEqual([])
+    w.rows = [w.row]
+    await w.check({ conflicts: true })
+    expect(w.messages).toEqual(['first'])
+    w.host.stack(1, { action: 'resume' })
+    await Bun.sleep(0)
+    expect(w.messages).toEqual(['first', 'first'])
+    expect(w.host.stack(1).steps[0]?.ref).toBe('!1')
+  })
+  define('only fresh approvals and green revisions complete both changes', async (w) => {
+    const reviewedAt = '2026-11-30T00:00:00Z'
+    await w.check({
+      headSha: 'new',
+      conflicts: false,
+      pipelineSha: 'new',
+      draft: false,
+      review: 'approved',
+      lastPushAt: reviewedAt,
+      reviewers: [{ login: 'independent', state: 'approved', reviewedAt }],
+    })
+    expect(w.host.stack(1).steps[1]?.reason).toContain('Waiting for')
+    await w.check({ pipelineId: 'two', lastPushAt: w.row.readAt })
+    expect(w.host.stack(1).steps[0]?.reason).toContain('review')
+    await w.check({ lastPushAt: reviewedAt })
+    expect(w.host.stack(1).state).toBe('active')
+    w.rows.push({ ...w.row, ref: '!2' })
+    await w.check()
+    expect(w.host.stack(1).state).toBe('met')
+    const count = w.messages.length
+    w.restart()
+    await w.check({ conflicts: true })
+    expect(w.messages).toHaveLength(count)
+    expect(w.host.stack(1, { action: 'stop' }).state).toBe('off')
+  })
+}
 export const objectivesSteps = defineSteps<Maintenance>((define) => {
+  stackSteps(define)
   define('I maintain my open changes under Build', async (w) => {
     const frame = {
       project: () => 1,
