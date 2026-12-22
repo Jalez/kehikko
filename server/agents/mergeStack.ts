@@ -3,15 +3,20 @@ import type { StackControl } from '../../src/shared/mergeStack.ts'
 import { assess, observe, type Job, type Scope } from './objectiveEvidence.ts'
 import type { Batch, Inputs } from './objectiveInputs.ts'
 
+type Delivery = { message: number; since: number; knocked: number }
 type Step = {
   space: string[]
   ref?: string
   reason: string
   evidence?: Job
+  deliveries?: Record<string, Delivery>
+  observedBase?: string
+  observedAt?: number
+  unknown?: { start: number; since: number }
+  // Existing stacks keep their original tokens and last delivery.
   sent: string[]
   since?: number
   message?: number
-  recipient?: string
   knocked?: number
   start?: number
   reviewAfter?: number
@@ -52,7 +57,8 @@ function link(step: Step, owners: Map<string, string[]>, rows: readonly TrackerR
   return matches.find((r) => r.ref === step.ref) ?? (open.length > 1 ? 'Choose one open change in this space' : undefined)
 }
 
-async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, stale: string[]) {
+// Record revision history even while a dependency prevents evaluation or delivery.
+function track(step: Step, row: TrackerRow, io: Inputs) {
   const job = (step.evidence ??= {
     id: crypto.randomUUID(),
     owner: step.space,
@@ -64,16 +70,30 @@ async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, s
     attempts: [],
     item: { ref: row.ref, state: 'unknown', reason: '' },
   })
-  const baseChanged = job.base && row.baseSha && row.baseSha !== job.base
+  const read = Date.parse(row.readAt)
+  if (!(read >= Math.max(io.started, io.now() - 1800000, step.observedAt ?? 0)) || read < Date.parse(job.read)) return
+  step.observedAt = read
+  const previous = step.observedBase ?? job.base
+  if (row.baseSha) {
+    if (previous && previous !== row.baseSha) {
+      step.reviewAfter = read
+      job.invalid = true
+    }
+    step.observedBase = row.baseSha
+  }
   // Different opaque pipeline ids cannot be ordered by the time the host received them.
   const ambiguous = row.state === 'open' && job.run && row.pipelineId && job.run !== row.pipelineId &&
     !(Date.parse(row.pipelineAt ?? '') > Date.parse(job.at ?? job.read))
-  if (ambiguous || !(Date.parse(row.readAt) >= Math.max(io.started, io.now() - 1800000)) || !observe(job, row)) {
+  if (!ambiguous && observe(job, row)) return job
+}
+
+async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, stale: string[]) {
+  const job = track(step, row, io)
+  if (!job) {
     stale.push(row.ref)
     step.reason = 'Refresh tracker for current evidence'
     return
   }
-  if (baseChanged) step.reviewAfter = Date.parse(row.readAt)
   if (row.state === 'merged') {
     step.reason = 'Merged'
     return 'met'
@@ -131,32 +151,33 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
   if (!to) return wait('Open a coordinator in ' + (stack.space.join('/') || 'Root'))
   if (to.facts?.waits) return wait('Resolve coordinator ' + to.facts.waits)
   const report = run?.id ? io.report?.(to, step.space, Math.max(stack.since, run.since ?? 0), run) : undefined
-  if (run?.pending && !report && !sessions.some((s) => s.module === run.agent && s.session === run.session && s.facts?.working === false))
+  if (run?.pending && run.id && !report && !sessions.some((s) => s.module === run.agent && s.session === run.session && s.facts?.working === false)) {
+    if (step.unknown?.start !== run.id) step.unknown = { start: run.id, since: io.now() }
+    if (io.now() - step.unknown.since >= 900000)
+      return wait('Blocked. Inspect start ' + run.id + ' in read_orchestration. Request a report or close the run if finished.')
     return wait('Confirm status of start ' + run.id + ' before retrying. Checking again within five minutes.')
+  }
+  step.unknown = undefined
   const j = step.evidence
   const cause = JSON.stringify([phase, j?.head, j?.base, j?.run, step.reason]) + ':'
   const token = cause + JSON.stringify([report, step.start, key(to)])
   if (to.facts?.working !== false) return wait('Await coordinator turn ending')
   if (sessions.filter((s) => s.facts?.working).length >= io.capacity(step.space)) return wait('Queued for capacity or permission')
-  if (!step.sent.includes(token) && step.sent.filter((sent) => sent.startsWith(cause)).length >= 6)
-    return wait('Blocked. Inspect repeated handoffs and resolve or stop.')
-  if (step.sent.includes(token)) {
-    if (
-      step.message &&
-      step.recipient === key(to) &&
-      !io.shown(to, step.message) &&
-      io.now() - (step.since ?? 0) < 900000 &&
-      io.now() - (step.knocked ?? 0) >= 300000
-    ) {
-      step.knocked = io.now()
+  const deliveries = step.deliveries ??= {}
+  const previous = step.sent.at(-1)
+  if (previous && !deliveries[previous] && step.message && step.since !== undefined)
+    deliveries[previous] = { message: step.message, since: step.since, knocked: step.knocked ?? step.since }
+  const delivery = deliveries[token]
+  if (delivery) {
+    if (io.now() - delivery.since >= 900000) return wait('Blocked. Inspect the handoff and resolve or stop.')
+    if (!io.shown(to, delivery.message) && io.now() - delivery.knocked >= 300000) {
+      delivery.knocked = io.now()
       batch.wakes.push(to)
     }
-    return wait(
-      io.now() - (step.since ?? 0) >= 900000
-        ? 'Blocked. Inspect the handoff and resolve or stop.'
-        : 'Coordinator notified. Checking again within five minutes.',
-    )
+    return wait('Coordinator notified. Checking again within five minutes.')
   }
+  if (step.sent.includes(token) || step.sent.filter((sent) => sent.startsWith(cause)).length >= 6)
+    return wait('Blocked. Inspect repeated handoffs and resolve or stop.')
   const data = {
     space: step.space,
     ref: step.ref,
@@ -182,9 +203,8 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
       return
     }
     step.sent.push(token)
-    step.knocked = step.since = io.now()
-    step.recipient = key(to)
-    step.message = id
+    const now = io.now()
+    deliveries[token] = { message: id, since: now, knocked: now }
     batch.wakes.push(to)
   }
 }
@@ -202,6 +222,7 @@ export async function reconcileStack(
   for (const step of stack.steps) {
     const row = link(step, owners, rows)
     if (held) {
+      if (row && typeof row !== 'string') track(step, row, io)
       step.reason = 'Waiting for ' + held + ' · recheck when ready'
       continue
     }

@@ -205,9 +205,31 @@ async function checkFreshApprovals(w: Maintenance) {
   expect(w.host.stack(1).steps[0]?.reason).toContain('Reviewed')
   await w.check({ baseSha: 'new-base', pipelineId: 'two', pipelineAt: w.row.readAt })
   expect(w.host.stack(1).steps[0]?.reason).toContain('Obtain independent review')
+  const held = { ...w.row, ref: '!2', baseSha: 'X' }
+  w.rows.push(held)
+  const before = w.messages.length
+  await w.check()
+  held.baseSha = 'Y'
+  held.readAt = '2026-12-01T00:01:00Z'
+  await w.check()
+  expect(w.messages).toHaveLength(before)
   w.restart()
   await w.check({ reviewers: [{ login: 'independent', state: 'approved', reviewedAt: w.row.readAt }] })
-  w.rows.push({ ...w.row, ref: '!2' })
+  expect(w.host.stack(1).steps[1]?.reason).toContain('Waiting for CI')
+  held.pipelineAt = '2026-12-01T00:02:00Z'
+  held.readAt = held.pipelineAt
+  held.pipelineId = 'three'
+  await w.check()
+  expect(w.host.stack(1).steps[1]?.reason).toContain('Obtain independent review')
+  held.baseSha = 'Z'
+  held.readAt = '2026-12-01T00:03:00Z'
+  held.pipelineId = 'four'
+  held.pipelineAt = undefined
+  await w.check()
+  expect(w.host.stack(1).steps[1]?.reason).toContain('Refresh tracker')
+  w.restart()
+  held.reviewers = [{ login: 'independent', state: 'approved', reviewedAt: '2026-12-01T00:04:00Z' }]
+  held.readAt = held.pipelineAt = '2026-12-01T00:05:00Z'
   await w.check()
   expect(w.host.stack(1).state).toBe('met')
   const count = w.messages.length
@@ -215,6 +237,54 @@ async function checkFreshApprovals(w: Maintenance) {
   await w.check({ conflicts: true })
   expect(w.messages).toHaveLength(count)
   expect(w.host.stack(1, { action: 'stop' }).state).toBe('off')
+}
+
+async function checkReturningCoordinator(w: Maintenance) {
+  checkStackReports(w)
+  w.inputs.report = () => 42
+  w.capacity = 1
+  w.agent.facts!.waits = 'permission'
+  await w.check()
+  delete w.agent.facts!.waits
+  w.inputs.run = () => ({ id: 11, active: true })
+  await w.check()
+  w.inputs.run = () => ({ id: 11, stopped: true })
+  await w.check()
+  expect(w.messages).toEqual([])
+  w.inputs.report = () => undefined
+  w.inputs.run = () => ({ id: 11, pending: true })
+  await w.check()
+  w.clock += 15 * 60000
+  w.restart()
+  await w.check()
+  expect(w.host.stack(1).steps[0]?.reason).toContain('Blocked. Inspect start 11')
+  expect(w.messages).toEqual([])
+  w.inputs.report = () => 42
+  w.inputs.run = (_, __, since) => ({ id: since < 0 ? 11 : undefined })
+  await w.check()
+  w.restart()
+  await Promise.all([w.check(), w.check()])
+  expect(w.knocks).toBe(1)
+  w.clock += 4 * 60000
+  w.agent.session = 'replacement'
+  w.agent.facts!.working = true
+  await w.check()
+  w.agent.facts!.working = false
+  await w.check()
+  w.restart()
+  await w.check()
+  expect(w.messages).toEqual(['first', 'replacement'])
+  expect(w.knocks).toBe(2)
+  w.agent.session = 'first'
+  w.clock += 60000
+  await w.check()
+  await w.check()
+  expect(w.knocks).toBe(3)
+  expect(w.messages).toEqual(['first', 'replacement'])
+  w.clock += 10 * 60000
+  await w.check()
+  expect(w.host.stack(1).steps[0]?.reason).toContain('Blocked')
+  w.agent.session = 'replacement'
 }
 
 function stackSteps(define: Parameters<Parameters<typeof defineSteps<Maintenance>>[0]>[0]) {
@@ -235,41 +305,7 @@ function stackSteps(define: Parameters<Parameters<typeof defineSteps<Maintenance
     expect(w.host.stack(1).steps[1]?.reason).toContain('Waiting for')
     expect(w.messages).toEqual([])
   })
-  define('a report arrives twice across a restart', async (w) => {
-    checkStackReports(w)
-    w.inputs.report = () => 42
-    w.capacity = 1
-    w.agent.facts!.waits = 'permission'
-    await w.check()
-    delete w.agent.facts!.waits
-    w.inputs.run = () => ({ id: 11, active: true })
-    await w.check()
-    w.inputs.run = () => ({ id: 11, stopped: true })
-    await w.check()
-    expect(w.messages).toEqual([])
-    w.inputs.report = () => undefined
-    w.inputs.run = () => ({ id: 11, pending: true })
-    await w.check()
-    expect(w.messages).toEqual([])
-    w.inputs.report = () => 42
-    w.inputs.run = (_, __, since) => ({ id: since < 0 ? 11 : undefined })
-    await w.check()
-    w.restart()
-    await Promise.all([w.check(), w.check()])
-    expect(w.knocks).toBe(1)
-    w.agent.session = 'replacement'
-    w.agent.facts!.working = true
-    await w.check()
-    w.agent.facts!.working = false
-    await w.check()
-    w.restart()
-    await w.check()
-    expect(w.messages).toEqual(['first', 'replacement'])
-    expect(w.knocks).toBe(2)
-    w.clock += 16 * 60000
-    await w.check()
-    expect(w.host.stack(1).steps[0]?.reason).toContain('Blocked')
-  })
+  define('a report arrives twice across a restart', checkReturningCoordinator)
   define('one coordinator gets the handoff and a paused objective stays quiet', async (w) => {
     w.host.stack(1, { action: 'pause' })
     w.restart()
