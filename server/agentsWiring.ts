@@ -341,7 +341,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     ask: (project, raw, kind, kehikko) => orchestration.ask(project, raw, kind, kehikko),
     store: orchestratorStore,
     retract: (project, id, to) => retractUnshown(db, project, id, to),
-    shown: (project, to, id) => agentMessages.shown(project, to, id),
+    shown: (project, to, id) => agentMessages.shown(project, to, id) || agentMessages.claimState(project, to, id) === 'submitted',
     /* The messages desk is made below, and this is called only after. */
     say: (project, to, body) => deps.messageRoutes().hostSay(project, to, body),
     liveIn: (project, space) => orchestration.liveIn(project, space),

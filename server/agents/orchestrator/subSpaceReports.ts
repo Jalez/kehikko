@@ -28,8 +28,8 @@ export interface SubSpaceReport extends ReportSeen {
 }
 
 /** The space a message's sender was placed in when it sent, by its ids; null when it was placed in none. */
-export const senderSpace = (one: AgentMessage): string[] | null =>
-  one.from.place.space?.length ? [...one.from.place.space] : one.from.place.epic ? [one.from.place.epic, ...one.from.place.parts.slice(0, 1)] : null
+import { senderSpace } from '../../messages/questionDelivery.ts'
+export { senderSpace }
 
 /**
  * Whether a conversation sent it: a session of a module that runs conversations (`runsAgents`: it delivers messages to

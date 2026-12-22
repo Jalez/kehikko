@@ -16,6 +16,7 @@ export function retractUnshown(db: Database, project: number, id: number, to: Se
   const gone = db
     .query(
       `delete from agent_messages where project = ? and id = ?
+         and not exists (select 1 from agent_delivery_claims where message=agent_messages.id and state!='rejected')
          and not exists (select 1 from agent_message_cursors where project = ? and module = ? and session = ? and last >= ?)`,
     )
     .run(project, id, project, to.module, to.session, id)

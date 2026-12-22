@@ -1,3 +1,4 @@
+import { readWithDelivery, resultWithDelivery } from './deliveryClaims.ts'
 import { sendKeyed } from './messageKeys.ts'
 import {
   LIMITS, messageNotifyParams, messageNotifySessionParams, messagePostParams, messageSayParams,
@@ -32,7 +33,7 @@ export { type MessageDeps, ORCHESTRATION_FROM, type MessageAsked, MESSAGE_ROUTE_
 
 export function messageDesk(given: MessageDeps) {
   /* A knock names a session also by each token the host holds for it (`knockNames.ts`). */
-  const deps: MessageDeps = { ...given, changed: (project, whom,id) => given.changed(project, byToken(given.db, whom),id) }
+  const deps: MessageDeps = { ...given, changed: (project, whom, id) => given.changed(project, byToken(given.db, whom), id) }
   const { messages, db } = deps
   const mutes = new MessageMutes(db)
   /** A muted module's own message, declined: nothing kept, nothing woken. */
@@ -220,29 +221,10 @@ export function messageDesk(given: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       ))
-      if (sent.ok && !sent.repeated) deps.changed(project.id, whomFor(address.to),sent.id)
+      if (sent.ok && !sent.repeated) deps.changed(project.id, whomFor(address.to), sent.id)
       return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id, repeated: sent.repeated } : { outcome: 'declined', why: sent.why }) }
     }
-    const asked = messageReadParams.safeParse(params ?? {})
-    if (!asked.success) return { ok: false, reason: 'failed', error: clip(`messages.read: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`) }
-    const found = await sessionFor(module, asked.data.token)
-    if (!('here' in found)) return found
-    /* In another project the door named (#556): only what was sent to this session there and what it sent, as it stands at no place of it. */
-    const project = projectFor(found.here, into)
-    const reader = readerIn(found.here, asked.data.token, project)
-    const read = messages.read(project.id, reader, {
-      unread: asked.data.unread,
-      limit: asked.data.limit,
-      ...(asked.data.since !== undefined ? { since: asked.data.since } : {}),
-      ...(asked.data.thread !== undefined ? { thread: asked.data.thread } : {}),
-    })
-    return {
-      ok: true,
-      data: messageReadResult.parse({
-        ...read,
-        you: { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key } },
-      }),
-    }
+    return readFromModule(deps, sessionFor, module, params, into)
   }
 
   /**
@@ -409,7 +391,7 @@ export function messageDesk(given: MessageDeps) {
       if (!Number.isInteger(project) || project <= 0) return reply({ ok: false, error: 'project is a project’s number.' }, 400)
       const limit = Number(url.searchParams.get('limit') ?? LIMITS.MESSAGES_KEPT)
       const all = Number.isInteger(limit) && limit >= 0 ? messages.all(project, limit) : messages.all(project)
-      return reply({ ok: true, count: messages.count(project), messages: all, delivery:deps.deliveryStatus?.(project,limit===0), muted: mutes.muted(project) })
+      return reply({ ok: true, count: messages.count(project), messages: all, delivery: deps.deliveryStatus?.(project, limit === 0), muted: mutes.muted(project) })
     }
     /* The person's "Messages to agents" switch, one module in one project. `PAGE_ONLY`. */
     if (at(MESSAGE_ROUTES.mute, request, url)) {
@@ -478,3 +460,43 @@ function toldByHost(
  */
 const hostNote = (deps: Pick<MessageDeps, 'messages' | 'changed'>, wakeWhenDue: (project: number, from: string) => void, project: number, to: { module: string; session: string }, body: string): HostTold =>
   toldByHost(deps, wakeWhenDue, project, {}, body, ORCHESTRATION_FROM, to)
+
+async function readFromModule(
+  deps: MessageDeps,
+  find: (module: string, token: string) => Promise<{ here: Here } | MessageAsked>,
+  module: string,
+  params: unknown,
+  into: Project | null,
+): Promise<MessageAsked> {
+  const { messages } = deps
+  const asked = readWithDelivery.safeParse(params ?? {})
+  if (!asked.success)
+    return {
+      ok: false,
+      reason: 'failed',
+      error: clip(`messages.read: ${asked.error.issues[0]?.path.join('.') || 'params'} — ${asked.error.issues[0]?.message ?? 'malformed'}.`),
+    }
+  const found = await find(module, asked.data.token)
+  if (!('here' in found)) return found
+  /* In another project the door named (#556): only what was sent to this session there and what it sent, as it stands at no place of it. */
+  const project = projectFor(found.here, into)
+  const reader = readerIn(found.here, asked.data.token, project)
+  const delivery = asked.data.delivery
+  if (delivery && (!deps.claims || into || asked.data.unread || asked.data.since !== undefined || asked.data.thread !== undefined))
+    return { ok: false, reason: 'failed', error: 'Delivery needs a separate read in this session’s own project.' }
+  const read = delivery
+    ? deps.claims!.read(project.id, reader, delivery, asked.data.limit)
+    : messages.read(project.id, reader, {
+        unread: asked.data.unread,
+        limit: asked.data.limit,
+        ...(asked.data.since !== undefined ? { since: asked.data.since } : {}),
+        ...(asked.data.thread !== undefined ? { thread: asked.data.thread } : {}),
+      })
+  return {
+    ok: true,
+    data: resultWithDelivery.parse({
+      ...read,
+      you: { module, session: reader.session, place: { epic: found.here.epic, parts: found.here.parts, kehikko: found.here.key } },
+    }),
+  }
+}

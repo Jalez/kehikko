@@ -8,7 +8,7 @@ import { knownIn, type KnownSession } from './addresses.ts'
 /** What it reads: the record, the sessions heard from, and whether each is in a turn now (`MessageDeps`'). */
 export interface ReachDeps {
   db: Database
-  messages: Pick<AgentMessages, 'one' | 'shown'>
+  messages: Pick<AgentMessages, 'one' | 'shown'> & Partial<Pick<AgentMessages,'claimState'>>
   working?(project: number, session: SessionKey): boolean | null
   /** The question a session waits on the person for (`needs-decision`), as the Inbox holds it; null for none (#694). */
   decision?(project: number, session: SessionKey): string | null
@@ -23,7 +23,7 @@ export interface Reach {
    * Each session of the project it is for that was heard from lately: handed it yet, whether it is in a turn now, and,
    * for a message to it alone, the question it waits on the person for (#694).
    */
-  sessions: { module: string; session: string; shown: boolean; working: boolean | null; decides?: string | null; heard?: number | null; tool?: ToolSeen | null }[]
+  sessions: { module: string; session: string; shown: boolean; claim?: string; working: boolean | null; decides?: string | null; heard?: number | null; tool?: ToolSeen | null }[]
 }
 
 /**
@@ -44,6 +44,7 @@ export function reachOf(deps: ReachDeps, project: Project, id: number, sender: S
       module: one.module,
       session: one.session,
       shown: shown(one),
+      claim: deps.messages.claimState?.(project.id,one,id),
       working: deps.working?.(project.id, one) ?? null,
       decides: message.to.session ? (deps.decision?.(project.id, one) ?? null) : null,
       /* When it was last heard from: what a message unshown for long says (#965, `unshownSaid`). */
