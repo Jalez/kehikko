@@ -180,11 +180,9 @@ type TreeAt = { id: number; depth: number } | null
 /** A start a parent's conversation asked for (`start_in_space`), as `ServiceCalls.parent` takes it. */
 export interface ParentStart {
   project: number
-  /** The parent space's row. */
+  validate?: () => string | undefined
   parent: number
-  /** The parent's conversation, by its token. */
   who: Seen
-  /** The space it works in, by ids. With a step, the step's own space is made under the step's (`stepFolders.ts`). */
   space: readonly string[]
   step?: { module: string; epic: string; id: string }
   title: string
@@ -673,6 +671,8 @@ export class ServiceCalls {
     const limits = this.#limitsOf(tree)
     const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
+    const stale = ask.validate?.()
+    if (stale) return declined(stale)
     const claimed = this.deps.starts.byConversation(
       { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,

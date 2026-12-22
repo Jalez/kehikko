@@ -1,3 +1,5 @@
+import { prepareStart, findingRefusal } from './findings.ts'
+import { readerOf } from '../../messages/messageAddressing.ts'
 import { randomBytes } from 'node:crypto'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
@@ -5,7 +7,6 @@ import {
   ORCHESTRATION,
   findSpace,
   linkKey,
-  orchestrationStepSchema,
   sameSpace,
   strictlyBelowAny,
   watchRefusal,
@@ -722,21 +723,12 @@ export class Orchestration {
     if (this.deps.rule() === 'never') return { text: PARENT_SAYS.never, failed: true }
     const space = this.#space(project, args.space)
     if (!space.ok) return { text: `${space.why} Nothing was started.`, failed: true }
-    const title = typeof args.title === 'string' ? args.title.trim() : ''
-    const brief = typeof args.brief === 'string' ? args.brief.trim() : ''
-    if (!title || title.length > LIMITS.TITLE) return { text: `title is one line of at most ${LIMITS.TITLE} characters. Nothing was started.`, failed: true }
-    if (!brief) return { text: 'brief says what the run is to do. Nothing was started.', failed: true }
-    let step: QueuedStart['step']
-    if (args.step !== undefined) {
-      const read = orchestrationStepSchema.safeParse(args.step)
-      if (!read.success) return { text: 'step is { module, epic, id }: a step of a plan, as its plan’s module lists it. Nothing was started.', failed: true }
-      step = read.data
-    }
-    /* Where it works and whether it may — a step's own space made under the step's, or the space named, in this space's
-       subtree — is the one start path's (`ServiceCalls.parent`, the same guard every start is held to). */
-    const ask: QueuedStart = { space: space.ids, ...(step ? { step } : {}), title, brief }
+    const ask = prepareStart(this.deps, me.row, readerOf(here!, me.seen.token), space.ids, args,
+      () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), me.space, space.ids),
+      brief => this.briefOf(project, me.row, me.seen, brief))
+    if ('failed' in ask) return ask
     /* The same brief again while its last run is blocked on a permission prompt, or stalled, would stall the same way (#742). */
-    const again = restartRefusal({ ...this.deps, entries: this.deps.entries(project.id) }, { project: project.id, parent: me.row.id, space: space.ids, title, brief }, space.names.join(' › '))
+    const again = restartRefusal({ ...this.deps, entries: this.deps.entries(project.id) }, { project: project.id, parent: me.row.id, space: space.ids, title: ask.title, brief: ask.brief }, space.names.join(' › '))
     return again ? { text: again, failed: true } : this.#start(project, me.row, me.seen, ask, space.names)
   }
 
@@ -755,11 +747,19 @@ export class Orchestration {
     return run ? heldSaid(where, run, holder ? this.#said(project, holder.space) : 'another parent') : null
   }
 
+  #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart) {
+    const brief = this.briefOf(project, row, who, ask.brief)
+    const validate = () => findingRefusal(this.deps, row, ask, brief)
+    const why = validate()
+    if (why) return { outcome: 'declined' as const, why }
+    return this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief, ...(ask.evidence ? { validate } : {}) })
+  }
+
   async #start(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, names: readonly string[], queuedId?: number): Promise<Answer> {
     const where = names.join(' › ')
     const held = this.#held(project, row, ask.space, where) // one start at a time per space, whichever parent asks (#675)
     if (held) return { text: held, failed: true }
-    const got = await this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief: this.briefOf(project, row, who, ask.brief) })
+    const got = await this.#dispatch(project, row, who, ask)
     if (got.outcome === 'started') {
       const said = startActSaid(got.row, clip(ask.title, 80), where, got.row.agent.name)
       this.deps.store.log(row.id, 'start', said, { start: got.row.id, brief: briefKey(ask.brief) })
@@ -785,14 +785,14 @@ export class Orchestration {
   async drain(project: Project, parent: number): Promise<number> {
     if (this.#draining.has(parent)) return 0
     const row = this.deps.store.get(parent)
-    if (!row || row.off || row.stoppedAt !== null || !row.module || !row.session || !row.token || this.deps.rule() === 'never') return 0
+    if (!row || row.project !== project.id || row.off || row.stoppedAt !== null || !row.module || !row.session || !row.token || this.deps.rule() === 'never') return 0
     const who: Seen = { module: row.module, conversation: row.session, token: row.token }
     this.#draining.add(parent)
     let started = 0
     try {
       for (const one of this.deps.store.queued(parent)) {
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
-        const got = await this.deps.calls.parent({ project: project.id, parent, who, space: one.start.space, ...(one.start.step ? { step: one.start.step } : {}), title: one.start.title, brief: this.briefOf(project, row, who, one.start.brief) })
+        const got = await this.#dispatch(project, row, who, one.start)
         if (got.outcome === 'limit') break
         if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {

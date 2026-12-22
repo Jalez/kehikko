@@ -53,6 +53,15 @@ export const startInSpaceTool = doorTool({
         step: STEP_ARG,
         title: { type: 'string', description: `One line, at most ${LIMITS.TITLE} characters.` },
         brief: { type: 'string', description: 'What the run is to do.' },
+        findings: {
+          type: 'array', minItems: 1, maxItems: 5,
+          description: 'For a space without step, explicitly quote readable reports. Supply the reviewed revision and optionally an exact excerpt per report. References in the brief stay plain text.',
+          items: { type: 'object', additionalProperties: false, required: ['report', 'revision'], properties: {
+            report: { type: 'integer', minimum: 1 }, revision: { type: 'string' }, excerpt: { type: 'string' },
+          } },
+        },
+        preview: { type: 'boolean', description: 'With findings, use true first to see the first turn without starting.' },
+        previewToken: { type: 'string', description: 'To dispatch, replace preview with this value from the preview of the same request.' },
       },
       required: ['space', 'title', 'brief'],
     },

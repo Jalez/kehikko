@@ -56,6 +56,7 @@ import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
 import { pinnedSteps } from './steps/pinned.ts'
+import { findingSteps } from './steps/findings.ts'
 import { primarySteps } from './steps/primary.ts'
 import { projectsSteps } from './steps/projects.ts'
 import { protocolSteps } from './steps/protocol.ts'
@@ -127,6 +128,7 @@ const STEPS = [
   screensSteps,
   crownSteps,
   pinnedSteps,
+  findingSteps,
   primarySteps,
   projectsSteps,
   protocolSteps,

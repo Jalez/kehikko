@@ -70,6 +70,7 @@ export interface WatchRow {
 
 /** A start that waits for a limit, as `start_in_space` asked it. */
 export interface QueuedStart {
+  evidence?: import('./findings.ts').Evidence
   space: string[]
   step?: { module: string; epic: string; id: string }
   title: string
@@ -307,7 +308,7 @@ export class ParentStore {
       .all(parent)
       .flatMap((row) => {
         const body = json<QueuedStart & { log?: number }>(row.body)
-        return body ? [{ id: row.id, start: { space: body.space, ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
+        return body ? [{ id: row.id, start: { space: body.space, ...(body.evidence ? { evidence: body.evidence } : {}), ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
       })
   }
 
