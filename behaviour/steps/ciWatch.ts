@@ -127,10 +127,10 @@ class CiWatch {
   }
 }
 
-export const ciWatchSteps = defineSteps<Tracked>((define) => {
-  const watches = new WeakMap<Tracked, CiWatch>()
-  const of = (w: Tracked) => watches.get(w)!
+const watches = new WeakMap<Tracked, CiWatch>()
+const of = (w: Tracked) => watches.get(w)!
 
+export const ciWatchSteps = defineSteps<Tracked>((define) => {
   define('a conversation watches a change on {word} while its CI runs', async (w, forge) => {
     const one = new CiWatch(w, String(forge))
     watches.set(w, one)
@@ -188,7 +188,9 @@ export const ciWatchSteps = defineSteps<Tracked>((define) => {
     of(w).run.state = 'success'
     await of(w).look()
   })
+})
 
+export const ciWatchReportSteps = defineSteps<Tracked>((define) => {
   define('nothing is told yet', (w) => expect(of(w).told).toEqual([]))
   define('the conversation is told once, naming the run, its page and its commit', (w) => {
     expect(of(w).report).toContain(`CI was canceled on ${of(w).ref} —`)
