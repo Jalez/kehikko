@@ -6,6 +6,7 @@ import { Fixture, root } from './fixture.ts'
 
 export class Stack extends Fixture {
   reviewing = true
+  coordinator = root.session
   notifications = 0
   objectives = this.connect()
 
@@ -21,7 +22,7 @@ export class Stack extends Fixture {
     const inputs: Inputs = {
       ready: async () => {}, rows: () => rows, owners: () => new Map(), evaluate: async () => null,
       sessions: async () => [
-        { ...root, place: { epic: null, parts: [], space: [] }, facts: { running: true, working: false } },
+        { ...root, session: this.coordinator, place: { epic: null, parts: [], space: [] }, facts: { running: true, working: false } },
         { module: root.module, session: 'reviewer', place: { epic: 'review', parts: [], space: ['review'] },
           facts: { running: true, working: this.reviewing } },
       ],

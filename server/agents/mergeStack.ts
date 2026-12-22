@@ -151,7 +151,8 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
   if (run?.active || child) return wait('Working in ' + step.space.join('/'))
   const coordinator = io.coordinator?.(stack.space)
   const here = sessions.filter((s) => s.place && same(s.place.space ?? [], stack.space))
-  const to = here.find((s) => s.session === coordinator?.session && s.module === coordinator.module) ?? here[0]
+  const eligible = io.coordinator ? here.filter(s => s.module === coordinator?.module) : here
+  const to = eligible.length === 1 && (!io.coordinator || eligible[0]!.session === coordinator?.session) ? eligible[0] : undefined
   if (!to) return wait('Open a coordinator in ' + (stack.space.join('/') || 'Root'))
   if (to.facts?.waits) return wait('Resolve coordinator ' + to.facts.waits)
   const report = run?.id ? io.report?.(to, step.space, Math.max(stack.since, run.since ?? 0), run) : undefined
@@ -195,6 +196,10 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
   wait('Queued for coordinator')
   return () => {
     if (!io.capacity(step.space)) return
+    if (io.coordinator) {
+      const current = io.coordinator(stack.space)
+      if (!current || current.module !== to.module || current.session !== to.session) return
+    }
     const id = io.send(
       to,
       stack.space,

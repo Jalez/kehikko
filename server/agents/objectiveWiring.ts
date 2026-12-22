@@ -100,7 +100,7 @@ function stackInputs(deps: Dependencies, project: number): import('./objectiveIn
     follow: (spaces, state) => deps.follows?.(deps.db, project, spaces, state),
     coordinator(space) {
       const p = deps.parents().find(project, space)
-      return p?.module && p.session ? { module: p.module, session: p.session } : null
+      return p?.token && !p.off && p.stoppedAt === null && p.module && p.session ? { module: p.module, session: p.session } : null
     },
     report: (to, space, since, run) => stackReport(deps.agentMessages.all(project), to, space, since, run),
     run(owner, space, since) {
