@@ -48,7 +48,9 @@ export const askParent = (project: number, space: readonly string[], kind: SubSp
 export const cancelAsk = (project: number, space: readonly string[]): Promise<ParentsDone> => post('cancel', project, { space: [...space] })
 
 /** Everything the page asks of the parents' routes, injectable for tests. */
-export const PARENTS_DOOR = { load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent, ask: askParent, cancel: cancelAsk }
+type Address = { module: string; session: string }
+const choose = (project: number, space: string[], next: Address, expected: Address | null, transfer?: { project: number; space: string[]; from: Address | null; to: Address; queued: number[]; watches: string[] }) => post('choose', project, { space, next, expected, transfer })
+export const PARENTS_DOOR = { choose, load: fetchParents, save: saveParents, switch: switchParent, start: startParent, stop: stopParent, ask: askParent, cancel: cancelAsk }
 
 type Done = { outcome: 'done' | 'declined'; changed: number; why: string }
 

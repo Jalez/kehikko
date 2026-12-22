@@ -74,7 +74,9 @@ export interface MessageDeps {
    * `whom`, when given: the modules, and the one session of each where a message was for one (#548, `knockWhom.ts`).
    * `[]`: knock nobody (nothing to deliver).
    */
-  changed(project: number, whom?: readonly Whom[]): void
+  changed(project: number, whom?: readonly Whom[], id?: number): void
+  claims?: ReturnType<typeof import('./deliveryClaims.ts').deliveryClaims>
+  deliveryStatus?(project: number, folded: boolean): unknown
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean
   /** Whether a module is registered here, one registered since the last sweep too (`modules/newcomers.ts`). */

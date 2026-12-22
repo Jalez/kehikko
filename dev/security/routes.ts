@@ -27,7 +27,7 @@ const PAGE_ONLY_PATHS = [
   '/host/merge-stack', '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt', '/host/mine/check', '/host/mine/install',
   '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings', '/host/module-settings/file', '/host/module-settings/list',
   '/host/module-settings/set', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/objective', '/host/onboarding',
-  '/host/orchestrator/ask', '/host/orchestrator/cancel', '/host/orchestrator/settings', '/host/orchestrator/start', '/host/orchestrator/stop',
+  '/host/orchestrator/ask', '/host/orchestrator/cancel', '/host/orchestrator/choose', '/host/orchestrator/settings', '/host/orchestrator/start', '/host/orchestrator/stop',
   '/host/orchestrator/switch', '/host/orchestrator/take-back', '/host/perf/record', '/host/perf/reveal', '/host/perf/stop', '/host/pinned-places',
   '/host/press-pass', '/host/pressed', '/host/projects/followed', '/host/projects/locate', '/host/restart-anyway', '/host/restart-module',
   '/host/restart/now', '/host/restart/queue', '/host/service-calls/offer', '/host/service-calls/start', '/host/sessions/move', '/host/settings',

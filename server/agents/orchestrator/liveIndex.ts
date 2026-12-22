@@ -11,7 +11,7 @@ import { keyOf as nodeKey, spaceOfPlace } from '../../../src/shared/spaces.ts'
 export function liveIndexOf(entries: readonly Entry[], tree: readonly SpaceNode[] | undefined): Map<string, { module: string; session: string }[]> {
   const out = new Map<string, { module: string; session: string }[]>()
   const seen = new Set<string>()
-  const live = [...entries].filter((entry) => isLive(entry) && entry.session).sort((a, b) => b.opened - a.opened)
+  const live = [...entries].filter((entry) => isLive(entry) && entry.place && entry.session).sort((a, b) => b.opened - a.opened)
   for (const entry of live) {
     const key = nodeKey(spaceOfPlace(entry.place, tree) ?? [])
     const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }

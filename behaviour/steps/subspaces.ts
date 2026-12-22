@@ -22,8 +22,12 @@ export const subspacesSteps = defineSteps<Kehikot>((define) => {
     await w.host.addModule('kehikot.alpha', 'Alpha')
     const token = `alpha-token-${'x'.repeat(24)}`
     await w.host.placeConversation('kehikot.alpha', token, 'alpha-1', path)
+    // Root is an explicit placement. An activity without a place cannot identify a live parent.
+    const place = path.length
+      ? { space: [...path], epic: path[0]!, ...(path.length > 1 ? { parts: [path[1]!] } : {}) }
+      : { space: [] satisfies [] }
     await w.person.inbox().moduleSays('kehikot.alpha', 'Alpha', [
-      { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', ...(path.length ? { place: { epic: path[0]!, ...(path.length > 1 ? { parts: [path[1]!] } : {}), space: [...path] } } : {}) },
+      { id: 'conversation', state: 'working', label: 'Working', session: 'alpha-1', place },
     ])
     /* Its first parent tool claims the space for it (the one rule of a space's parent conversation). */
     await new Agent(w.host, token).must('read_orchestration')

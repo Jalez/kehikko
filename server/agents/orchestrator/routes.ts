@@ -30,6 +30,7 @@ export const ORCHESTRATOR_ROUTES = {
   settings: { method: 'POST', path: '/host/orchestrator/settings', pageOnly: true },
   switch: { method: 'POST', path: '/host/orchestrator/switch', pageOnly: true },
   stop: { method: 'POST', path: '/host/orchestrator/stop', pageOnly: true },
+  choose: { method: 'POST', path: '/host/orchestrator/choose', pageOnly: true },
   start: { method: 'POST', path: '/host/orchestrator/start', pageOnly: true },
   ask: { method: 'POST', path: '/host/orchestrator/ask', pageOnly: true },
   cancel: { method: 'POST', path: '/host/orchestrator/cancel', pageOnly: true },
@@ -75,28 +76,29 @@ export class ParentsNews {
   }
 }
 
+const projectIn = (db: Database, raw: unknown) => {
+  const id = typeof raw === 'number' ? raw : Number(raw ?? '')
+  const project = Number.isInteger(id) ? projectById(db, id) : null
+  return project && !project.missing ? project : null
+}
+const body = async (request: Request): Promise<Record<string, unknown> | null> => {
+  const read = (await request.json().catch(() => null)) as unknown
+  return read && typeof read === 'object' && !Array.isArray(read) ? (read as Record<string, unknown>) : null
+}
+
 export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
   const { db, orchestration, planning } = deps
-  const projectIn = (raw: unknown) => {
-    const id = typeof raw === 'number' ? raw : Number(raw ?? '')
-    const project = Number.isInteger(id) ? projectById(db, id) : null
-    return project && !project.missing ? project : null
-  }
-  const body = async (request: Request): Promise<Record<string, unknown> | null> => {
-    const read = (await request.json().catch(() => null)) as unknown
-    return read && typeof read === 'object' && !Array.isArray(read) ? (read as Record<string, unknown>) : null
-  }
   /** What every answer carries: the parents, and the requests in hand. */
   const viewOf = (project: Project): ParentsView => parentsViewOf(orchestration, planning, project)
   return routes(ORCHESTRATOR_ROUTES, {
     read: (_request, url) => {
-      const project = projectIn(url.searchParams.get('project'))
+      const project = projectIn(db, url.searchParams.get('project'))
       if (!project) return json({ error: NO_PROJECT }, 404)
       return json({ ok: true, parents: viewOf(project) })
     },
     settings: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const change = parentChange(said)
       if (!change.ok) return json({ ok: false, why: change.why }, 400)
@@ -107,23 +109,30 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     /* The person's switch of one space's running of its sub-spaces: theirs alone, never an agent's. */
     switch: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = orchestration.setOff(project, said?.space, said?.off)
       return json(done.ok ? { ok: true, parents: viewOf(project) } : done, done.ok ? 200 : 400)
     },
     stop: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = await orchestration.stop(project, said?.parent)
       /* What each run's module said, in words: stopped, or why it could not be and that it is held apart. */
       return json(done.ok ? { ok: true, runs: done.runs, said: stopSaid(done.runs), parents: viewOf(project) } : done)
     },
     /* The person's Start sub-spaces: their press alone, never an agent's. It starts nothing itself. */
+    choose: async (request) => {
+      const said = await body(request)
+      const project = projectIn(db, said?.project)
+      if (!project) return json({ error: NO_PROJECT }, 404)
+      const done = orchestration.choose(project, said?.space, said?.next, said?.expected, said?.transfer)
+      return json(done.ok ? { ok: true, parents: viewOf(project) } : done)
+    },
     start: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = orchestration.start(project, said?.space)
       return json(done.ok ? { ok: true, said: done.said, parents: viewOf(project) } : done)
@@ -131,7 +140,7 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     /* The person's Plan sub-spaces or Organize: their press alone. It asks for a proposal and changes nothing itself. */
     ask: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = await planning.ask(project, said?.space, said?.kind, said?.kehikko)
       return json(done.ok ? { ok: true, said: done.said, parents: viewOf(project) } : { ok: false, why: done.why })
@@ -139,14 +148,14 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
     /* The person's Cancel of a request in hand: theirs alone. */
     cancel: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       const done = planning.cancel(project.id, said?.space)
       return json(done.ok ? { ok: true, said: done.said, parents: viewOf(project) } : done)
     },
     takeBack: async (request) => {
       const said = await body(request)
-      const project = projectIn(said?.project)
+      const project = projectIn(db, said?.project)
       if (!project) return json({ error: NO_PROJECT }, 404)
       if (typeof said?.id !== 'number' || !Number.isInteger(said.id)) return json({ ok: false, why: 'id names one act of a space’s conversation.' }, 400)
       const done = await orchestration.takeBack(project, said.id)

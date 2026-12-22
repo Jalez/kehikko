@@ -13,7 +13,6 @@ import {
   type OrchestrationStep,
   type OrchestratorBusiness,
   type OrchestratorWatch,
-  type RunWaits,
   type SpaceChain,
   type SpaceNode,
   type StepRunState,
@@ -97,7 +96,7 @@ import { spaceStore } from '../../base/spaceStore.ts'
  * `nextUpLine` once per place the chain reaches and after Start sub-spaces. The first look only notes it. Starts nothing.
  */
 
-import type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
+import { settled, RUN_WAITS_OF, type RunLook, type WatchedLink, type SpacesLook, type StepLook } from './watchLooks.ts'
 export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
 
 export interface WatchDeps extends SilentDeps {
@@ -179,11 +178,6 @@ export const SUB_SPACES_NOTE = '⟦Sub-spaces · note⟧'
 
 /** Kept once the first look at a parent noted where its chain stands: from then on a move is told. */
 const NEXT_UP_SEEDED = 'next-up-seeded'
-
-const terminalOutcome = (row: StartRow): boolean => row.outcome === 'failed'
-/** A row whose business is over: failed, its step done, or its change merged or closed. */
-const settled = (row: StartRow, look: RunLook | undefined): boolean => terminalOutcome(row) || look?.turn === 'done' || look?.change === 'merged' || look?.change === 'closed'
-const RUN_WAITS_OF: Record<NonNullable<RunLook['waits']>, RunWaits> = { permission: 'permission', answer: 'answer', decision: 'decision' }
 
 export class OrchestratorWatcher {
   readonly repeats = new RepeatTurns()
@@ -412,12 +406,14 @@ export class OrchestratorWatcher {
     }
 
     const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => this.#fold.saidLately(row.id, fact, now))
-    store.tell(row.id, quiet)
+    // An unresolved owner may resume. Do not consume its watches during repair.
+    if (self || !row.module) store.tell(row.id, quiet)
 
     const pending = self ? pendingFollows(store.db, row.id, self) : []
     const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.queued(row.id).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
+    if (!self && row.module) return looked
     if (!self) {
       /* No live conversation: nobody is woken and nothing is started; its sub-spaces work with the person. Told quietly. */
       store.tell(row.id, wakeKeys)
@@ -693,6 +689,7 @@ export class OrchestratorWatcher {
     })
     const current = store.get(row.id)
     if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null
+    if (!this.deps.orchestration.conversationOf(current)) return null
     const pending = pendingFollows(store.db, row.id, self)
     if (!facts.some(isNews) && !pending.length) return null
     const said = store.db.transaction(() => {

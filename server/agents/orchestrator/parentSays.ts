@@ -1,3 +1,4 @@
+import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import { ORCHESTRATION, PLACE_TOKEN_ARG, PLACE_TOKEN_LINE } from 'kehikot-module-protocol'
 
 import { SUB_SPACES_WORDS } from '../../../src/shared/orchestrator.ts'
@@ -39,3 +40,8 @@ export const PARENT_SAYS = {
   noAnswerBack: 'An answer cannot be taken back.',
   heldLink: 'The person stopped the space that started this work, and a link between spaces is a change: nothing it started asks is done until they resume it. Nothing was linked.',
 } as const
+
+/** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
+export const DELEGATE_SAYS =
+  SUB_SPACE_DRIVEN
+  + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'

@@ -44,11 +44,11 @@ import {
 } from '../../../src/shared/orchestrator.ts'
 import { keyOf as nodeKey, ROOT_SPACE_NAME } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { isParentSpace, parentConversationOf } from './parentIdentity.ts'
+import { claimParent, chooseParent, heldQueue, queueConflict, queueFields, repair, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
 import { followRun } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
-import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
+import type { Here } from '../../messages/doorPlaces.ts'
 import { isKehikotAct, undoKehikkoAct } from '../../projects/kehikotTidy.ts'
 import type { Project } from '../../projects/projects.ts'
 import { linkTakenBack } from './takeBackLink.ts'
@@ -57,7 +57,7 @@ import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
-import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
+import { DELEGATE_SAYS, NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
@@ -81,8 +81,8 @@ import { cancelQueued, requeued } from './cancelStart.ts'
  * sub-spaces, or the root while the project has spaces), unless the person switched that space's running off. A place
  * the conversation named itself with `set_my_place`, or one Kehikot set by itself for a conversation that had none
  * (`settle` in `server/agents/placeRoutes.ts`, for a side job such as adoption), never makes one: such a conversation
- * gets no parent tools AND no parent wakes. The conversation a parent's news goes to is the one last seen claiming the
- * space so, while it is live there; never merely the newest conversation placed there. A run a parent started is of
+ * gets no parent tools AND no parent wakes. The conversation a parent's news goes to is the first claimant or its explicitly selected
+ * successor, while it is live there; never merely the newest conversation placed there. A run a parent started is of
  * that parent's tree (`tree`), however deep, and the guard holds it to the "never" list
  * (`server/mcp/orchestratorGuard.ts`); placed by its token in a space with sub-spaces, it is that space's parent too.
  *
@@ -150,21 +150,13 @@ export interface Answer {
 }
 
 /* The refusals' words (`NOT_PLACED`, `PARENT_SAYS`) are their own file; re-exported for those that read them here. */
-export { PARENT_SAYS }
+export { DELEGATE_SAYS, PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
-export { isParentSpace, parentConversationOf } from './parentIdentity.ts'
-
-/** The space a door call's conversation is in: its record's, or the root (`[]`) for one placed at the project with no space. */
-export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): string[] => (here.space && here.space.length ? [...here.space] : (spaceOfRecord({ epic: here.epic, parts: here.parts }) ?? []))
+export { isParentSpace, parentConversationOf, spaceOfHere } from './parentIdentity.ts'
 
 export { SUB_SPACE_DRIVEN }
-
-/** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
-export const DELEGATE_SAYS =
-  SUB_SPACE_DRIVEN
-  + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
 
 /** What a parent's conversation was last told of its chain is kept under this prefix (`next-up:<next path>`, `#done`, `#none`; `watch.ts`). */
 export const NEXT_UP_TOLD = 'next-up:'
@@ -184,11 +176,11 @@ export class Orchestration {
   /* ---- the Inbox ---- */
 
   /** One parent's acts as Inbox items: the last day's, not taken back, newest first. */
-  #acts(project: Project, row: ParentRow): ActivityItem[] {
+  #acts(project: Project, row: ParentRow, reader?: ParentRow): ActivityItem[] {
     const since = this.deps.store.now() - PARENT_ACT_LISTED_MS
     const names = this.#names(project, row.space)
     return this.deps.store
-      .logged(row.id, 50)
+      .logged(row.id, 50, reader)
       .filter((one) => one.takenBack === null && one.at >= since)
       .map((one) => parentActItem(startActNow(one, this.deps.starts), row.space, names))
   }
@@ -226,27 +218,9 @@ export class Orchestration {
     return [...space]
   }
 
-  /**
-   * THE rule's door half (see the essay): whether a door call's conversation is its space's parent — placed by its
-   * token (by the person, or by a parent's start), in a parent space, not switched off. One that is becomes the
-   * conversation the space's news goes to (`parentConversation`). `who` and every parent tool ask this, and nothing
-   * else, so the one woken as a parent is the one that may act as one.
-   */
-  #claim(here: Here | null | undefined): { ok: true; project: Project; row: ParentRow; space: string[]; seen: Seen } | { ok: false; why: 'placed' | 'leaf' | 'off'; space?: string[] } {
-    if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { ok: false, why: 'placed' }
-    const project = here.project.id
-    const space = spaceOfHere(here)
-    if (!isParentSpace(this.deps.tree(here.project.path), space)) return { ok: false, why: 'leaf', space }
-    const had = this.deps.store.find(project, space)
-    if (had?.off) return { ok: false, why: 'off', space }
-    const row = had ?? this.deps.store.of(project, space)
-    this.deps.store.seen(row.id, here.module, sessionIdOf(here.conversation, here.token), here.token)
-    return { ok: true, project: here.project, row, space, seen: { module: here.module, conversation: here.conversation, token: here.token } }
-  }
-
   /** Where a door call stands: the conversation of a parent space, a run of a parent's tree, or neither. */
   who(here: Here | null | undefined): Caller {
-    const claimed = this.#claim(here)
+    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here)
     if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { role: 'none' }
     const project = here.project.id
     const started = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
@@ -308,7 +282,7 @@ export class Orchestration {
 
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
   conversationOf(row: ParentRow): { module: string; session: string } | null {
-    return parentConversationOf(row, this.liveIn(row.project, row.space))
+    return row.token ? parentConversationOf(row, this.liveIn(row.project, row.space)) : null
   }
 
   /** A space's parent conversation by its path (`conversationOf`); null when it has none, or no row yet. */
@@ -317,9 +291,12 @@ export class Orchestration {
     return row ? this.conversationOf(row) : null
   }
 
-  /** The one conversation that speaks for a space: its parent conversation, else the newest live in it; null when nobody is. */
+  /** The one conversation that speaks for a space: its parent conversation, else the only live chat in an unclaimed space; null when nobody is. */
   spokesOf(project: number, space: readonly string[]): { module: string; session: string } | null {
-    return this.parentConversation(project, space) ?? this.liveIn(project, space)[0] ?? null
+    const row = this.deps.store.find(project, space)
+    if (row?.module || row?.off) return this.conversationOf(row)
+    const live = this.liveIn(project, space)
+    return live.length === 1 ? live[0]! : null
   }
 
   /* ---- words ---- */
@@ -344,6 +321,8 @@ export class Orchestration {
     if (this.deps.store.find(project.id, parentIds)?.off) return `${label}: ${parentName}. The person switched off its running of its sub-spaces: work with the person directly.`
     if (live)
       return `${label}: ${parentName}. Its conversation is ${live.name} ${live.session} (module ${live.module}): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`
+    if (this.deps.store.find(project.id, parentIds)?.module || this.liveIn(project.id, parentIds).length > 1)
+      return `${label}: ${parentName}. No verified parent. Ask the person to repair it before sending reports. ${repair}`
     return `${label}: ${parentName}. It has no live conversation now: work with the person directly.`
   }
 
@@ -442,17 +421,18 @@ export class Orchestration {
       shape,
       off: row?.off ?? false,
       stoppedAt: row?.stoppedAt ?? null,
+      owner: row?.module && row.session ? { module: row.module, session: row.session } : null,
       live: this.#live(project.id, ids),
       conversation: this.#parentOf(project.id, row),
       atWork: row ? this.#atWork(project.id, row.id) : 0,
-      queued: row ? this.deps.store.queued(row.id).length : 0,
+      ...queueFields(this.deps.store, row),
       watches: row ? this.deps.store.openWatches(row.id).map((one) => ({ id: one.id, about: this.#aboutSaid(project, one.about), when: one.when, why: one.why, until: one.until, log: one.log })) : [],
     }
   }
 
   /** A space's parent conversation for the page, by THE rule, whatever its switch says (Start switches it on). */
   #parentOf(project: number, row: ParentRow | null): LiveConversation | null {
-    const one = row ? parentConversationOf({ ...row, off: false }, this.liveIn(project, row.space)) : null
+    const one = row?.token ? parentConversationOf({ ...row, off: false }, this.liveIn(project, row.space)) : null
     return one ? { ...one, name: this.deps.nameOf(one.module) } : null
   }
 
@@ -580,6 +560,15 @@ export class Orchestration {
     return { ok: true }
   }
 
+  choose(project: Project, raw: unknown, next: unknown, expected: unknown, transfer?: unknown) {
+    const at = this.#parentAt(project, raw)
+    if (!at.ok) return at
+    const store = this.deps.store
+    const result = store.db.transaction(() => chooseParent(store, project.id, at.ids, this.liveIn(project.id, at.ids), next, expected, transfer))()
+    if (result.ok) this.deps.changed(project.id)
+    return result
+  }
+
   /**
    * The person's Start sub-spaces (`[]`: Root), from a space's header or its own menu in the space picker: ONE path.
    * Its running switched on and resumed, and its live conversation told it may start work again. It starts nothing
@@ -604,7 +593,7 @@ export class Orchestration {
 
   /**
    * The person's Plan sub-spaces or Organize (`kind`), from a space's header (`[]`: Root): ONE path at every depth, for
-   * a space with sub-spaces or none. Its conversation — the one that claimed it, else the newest live there — is told in
+   * a space with sub-spaces or none. Its conversation — the one that claimed it, else the sole live chat if unclaimed — is told in
    * one host line to run the spaces skill, spelled as its program spells skills, and to propose the shape and wait for
    * the person's yes (`SUB_SPACES_WORDS.asked`). With no conversation there, one is started with the kehikko's agent
    * (`startIn`, the person's own start), that line its brief. It changes nothing itself. What came of it, in words, and whom it went to (`Plannings`).
@@ -625,6 +614,7 @@ export class Orchestration {
       const told = this.deps.say(project.id, to, line(to.module))
       return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)), ids, name, to: { module: to.module, session: to.session }, message: told.id } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
     }
+    if (this.liveIn(project.id, ids).length || this.deps.store.find(project.id, ids)?.module) return { ok: false, why: repair }
     if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
     const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
     return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name), ids, name, started: got.agent.module } : got
@@ -686,14 +676,16 @@ export class Orchestration {
    * that is a parent, not switched off, (unless only reading) not stopped.
    */
   #asParent(here: Here | null | undefined, tool: string, reading = false): { ok: true; project: Project; row: ParentRow; space: string[]; name: string; seen: Seen } | { ok: false; why: string } {
-    const claimed = this.#claim(here)
+    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here)
     if (!claimed.ok) {
       if (!here || claimed.why === 'placed') return { ok: false, why: PARENT_SAYS.named(tool) }
+      if (claimed.why === 'owner') return { ok: false, why: repair }
       const name = this.#said(here.project, claimed.space ?? [])
       return { ok: false, why: claimed.why === 'off' ? PARENT_SAYS.off(name) : PARENT_SAYS.noSubSpaces(tool, name) }
     }
     const { project, row, space, seen } = claimed
     const name = this.#said(project, space)
+    if (heldQueue(this.deps.store, row)) return { ok: false, why: 'Unverified queued work. ' + repair }
     if (!reading && row.stoppedAt !== null) return { ok: false, why: PARENT_SAYS.stopped(name) }
     return { ok: true, project, row, space, name, seen }
   }
@@ -749,10 +741,12 @@ export class Orchestration {
 
   #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, queuedId?: number) {
     const brief = this.briefOf(project, row, who, ask.brief)
-    const validate = () => findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
+    const validate = (targetModule?: string) => {
+      return startConflict(this.deps.store.get(row.id), who, this.liveIn.bind(this), ask.space, targetModule) ?? queueConflict(this.deps.store, row, ask, queuedId) ?? findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
+    }
     const why = validate()
     if (why) return { outcome: 'declined' as const, why }
-    return this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief, ...(ask.evidence ? { validate } : {}) })
+    return this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief, validate })
   }
 
   async #start(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, names: readonly string[], queuedId?: number): Promise<Answer> {
@@ -767,13 +761,14 @@ export class Orchestration {
       return { text: [`${said}: start ${got.row.id}.`, got.row.outcome === 'started' ? '' : startPendingSaid(got.row.agent.name), got.row.works].filter(Boolean).join(' '), failed: false }
     }
     if (got.outcome === 'limit' && queuedId === undefined) {
-      const log = this.deps.store.log(row.id, 'start', `Queued “${clip(ask.title, 80)}” in ${where}`, null)
-      const id = this.deps.store.enqueue(row.id, ask, log)
+      if (startConflict(this.deps.store.get(row.id), who, this.liveIn.bind(this), ask.space)) return { failed: true, text: repair }
+      const log = this.deps.store.log(row.id, 'start', `Queued a start in ${where}`, null)
+      const id = this.deps.store.enqueue(row.id, { ...ask, owner: { project: project.id, module: who.module, session: sessionIdOf(who.conversation, who.token) } }, log)
       if (id === null) {
         this.deps.store.takenBack(log)
         return { text: `${got.why} ${PARENT_SAYS.queueFull}`, failed: true }
       }
-      this.deps.store.relog(log, `Queued “${clip(ask.title, 80)}” in ${where}`, { queued: id })
+      this.deps.store.relog(log, `Queued a start in ${where}`, { queued: id })
       this.deps.changed(project.id)
       return { text: `${got.why} It waits in your queue (${this.deps.store.queued(row.id).length} of ${ORCHESTRATION.QUEUED}) and starts when a limit frees.`, failed: false }
     }
@@ -791,9 +786,10 @@ export class Orchestration {
     let started = 0
     try {
       for (const one of this.deps.store.queued(parent)) {
+        if (!this.conversationOf(row) || this.deps.store.get(parent)?.token !== who.token) break
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
         const got = await this.#dispatch(project, row, who, one.start, one.id)
-        if (got.outcome === 'limit') break
+        if (got.outcome === 'limit' || (got.outcome === 'declined' && got.why === repair)) break
         if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {
           this.deps.store.relog(
@@ -854,7 +850,7 @@ export class Orchestration {
     const top = this.#top(project.id, row.space)
     /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */
     const held = heldLines(this.deps.held, this.deps.starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: this.deps.store.settings(project.id), here: here!, now: this.deps.store.now(), said: (ids) => this.#said(project, ids) })
-    const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row) }
+    const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row, row) }
     return { text: orchestrationRead(this.deps, { ...ask, about: (one) => this.#aboutSaid(project, one) }), failed: false }
   }
 

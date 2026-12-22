@@ -97,7 +97,7 @@ export function decisionSaid(one: DecisionReach, waitedMs: number): string | nul
 export interface UnshownDeps {
   /** The frame database the messages are kept in (`agent_messages`, its `unshown_told` column). */
   db: Database
-  messages: Pick<AgentMessages, 'one' | 'shown'>
+  messages: Pick<AgentMessages, 'one' | 'shown'> & Partial<Pick<AgentMessages,'consumed'>>
   /** When a session was last heard from (its place token last used), or null. */
   heard(project: number, session: SessionKey): number | null
   /** Its last tool call as its module said it, or null (`toolReports.ts`). */
@@ -135,7 +135,7 @@ export function tellUnshown(deps: UnshownDeps): number {
     const to = message?.to.session
     if (!message || !to) continue
     const from = { module: message.from.module, session: message.from.session ?? '' }
-    if (!from.session || to.module === OUTSIDE.module || (to.module === from.module && to.session === from.session) || deps.messages.shown(project, to, message.id)) continue
+    if (!from.session || to.module === OUTSIDE.module || (to.module === from.module && to.session === from.session) || (deps.messages.consumed?.(project,to,message.id) ?? deps.messages.shown(project, to, message.id))) continue
     const sentAt = Date.parse(message.at) || now
     const decides = deps.decision?.(project, to) ?? null
     const who = `${deps.nameOf(to.module)} session ${to.session}`

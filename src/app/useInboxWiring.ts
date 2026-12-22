@@ -25,7 +25,7 @@ import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/in
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
 import { parentActsDoor } from '@/host/parentsClient.ts'
-import { fetchMessages, onMessagesChanged, postMute } from '@/host/messagesClient.ts'
+import { useMessageSummary } from './useMessageSummary.ts'
 import { onNextEvent } from '@/host/nextEvent.ts'
 import { fetchOfficial, installOfficial } from '@/host/official.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -545,38 +545,7 @@ export function useInboxWiring({
       off()
     }
   }, [])
-  /* Whether the open project has messages between agent sessions (protocol 2.41.0): the Inbox's
-     control is then there to reach them, even with nothing else in it. */
-  const [, setMessageCount] = useState(0)
-  /* "Messages to agents" off, per module in the open project (`host/messagesUse.ts`): read with the count. */
-  const [messagesMuted, setMessagesMuted] = useState<ReadonlySet<string>>(() => new Set())
-  const muteMessages = useCallback(
-    (module: string, muted: boolean) => {
-      if (projectId === null) return
-      void postMute(projectId, module, muted).then((now) => now && setMessagesMuted(new Set(now)))
-    },
-    [projectId],
-  )
-  useEffect(() => {
-    if (projectId === null) {
-      setMessageCount(0)
-      setMessagesMuted(new Set())
-      return
-    }
-    let cancelled = false
-    const read = () =>
-      void fetchMessages(projectId, 0).then((got) => {
-        if (cancelled || !got) return
-        setMessageCount(got.count)
-        setMessagesMuted((was) => (was.size === got.muted.length && got.muted.every((one) => was.has(one)) ? was : new Set(got.muted)))
-      })
-    read()
-    const off = onMessagesChanged((project) => project === projectId && read())
-    return () => {
-      cancelled = true
-      off()
-    }
-  }, [projectId])
+  const {messagesMuted,muteMessages,unanswered}=useMessageSummary(projectId)
 
   /* "Use inbox" off, named for the panel: the way back is where the muting is said. */
   const mutedModules = useMemo(
@@ -628,9 +597,9 @@ export function useInboxWiring({
       colour: inboxColour,
       onColour: setInboxColour,
       /* Messages between agent sessions in the open project (protocol 2.41.0): read-only, at the foot. */
-      messages: { project: projectId, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
+      messages: { project: projectId, unanswered, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
     }
-  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages])
+  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages, unanswered])
 
   /*
    * The person's Inbox, answered to a module's page that declares `inbox:person` (protocol

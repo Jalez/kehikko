@@ -16,6 +16,7 @@ export function heldMessages(messages: AgentMessages, withheld: Withheld): Agent
   const held = Object.create(messages) as AgentMessages
   held.send = (project, from, ...rest) => (withheld(project, from.module, from.session) ? { ok: false, why: WITHHELD_SAYS } : messages.send(project, from, ...rest))
   held.read = (project, reader, ask) => (withheld(project, reader.module, reader.session) ? { messages: [], unread: 0 } : messages.read(project, reader, ask))
+  held.unread = (project, reader) => withheld(project, reader.module, reader.session) ? [] : messages.unread(project, reader)
   held.deliver = (project, reader, most) => (withheld(project, reader.module, reader.session) ? { messages: [], more: 0 } : messages.deliver(project, reader, most))
   return held
 }

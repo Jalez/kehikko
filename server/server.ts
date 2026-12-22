@@ -37,6 +37,7 @@ import { serverAskDesk } from './answers/serverAsk.ts'
 import { newsDesk } from './page/newsRoute.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { projectsMine } from './projects/projectsMine.ts'
+import { deliveryWiring } from './agents/orchestrator/deliveryWiring.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
 import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
@@ -113,7 +114,6 @@ import { answersAs } from './modules/portTaken.ts'
 import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
-import { heldMessages } from './messages/heldMessages.ts'
 import { inboxDecision, unshownTeller } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
@@ -145,7 +145,7 @@ import { lookForNews } from './agents/agentNews.ts'
 import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
-import { endedOf } from './messages/endedSessions.ts'
+import { byToken } from './messages/knockNames.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -1838,35 +1838,27 @@ const placeRoutes = placeDesk({
  */
 /* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
 const messageKeys = new MessageKeys(db)
+const { delivery, options: deliveryOptions } = deliveryWiring(orchestratorStore, orchestration, agentMessages, inbox, (project) => wakes.messagesChanged(project))
 const messageRoutes = messageDesk({
+  ...deliveryOptions,
   keys: messageKeys,
   db,
   decision: inboxDecision(inbox),
-  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, whom) => {
+  changed: (project, whom, id) => {
     wakes.messagesChanged(project)
     /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
-    knocker.knock(project, 'messages', whom)
+    knocker.knock(project, 'messages', whom, id)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: registeredNow,
   may: (module, capability) => declared(module, capability),
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
-  /* Whether a session is in a turn now (#557): the Inbox's latest word on its conversation, the one record of what modules are doing. */
-  working: (project, session) => {
-    const entry = inbox
-      .all(project)
-      .filter((one) => one.module === session.module && one.session === session.session && one.closed === null)
-      .sort((a, b) => b.entered - a.entered)[0]
-    return entry ? entry.state === 'working' : null
-  },
-  ended: (project, writers) => (writers.length ? endedOf(inbox.all(project), writers) : []),
 })
 const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
 /* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
@@ -2043,6 +2035,8 @@ setInterval(() => void because('notices: what ends by itself', () => noticeRoute
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
 const knocker = deliveryKnocker({
+  tracking: delivery,
+  aliases: (to) => byToken(db, [to]) ?? [to],
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
   issuersIn: (project) => {
     const uid = projectById(db, project)?.uid
@@ -2052,6 +2046,7 @@ const knocker = deliveryKnocker({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   saysNotices: (module) => noticeBoard.saysBoard(module),
 })
+for (const ticket of delivery.retries()) knocker.recover(ticket.project)
 
 /*
  * Who provides a service here (protocol 2.81.0): the modules answering at the

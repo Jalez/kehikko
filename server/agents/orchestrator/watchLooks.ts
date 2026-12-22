@@ -1,4 +1,5 @@
-import type { SpaceState, StepRunState, StepTurn } from 'kehikot-module-protocol'
+import type { StartRow } from '../agentStarts.ts'
+import type { RunWaits, SpaceState, StepRunState, StepTurn } from 'kehikot-module-protocol'
 
 /** What one run of its tree is doing now, as the host can say it. */
 export interface RunLook {
@@ -36,3 +37,8 @@ export interface StepLook {
   change: 'open' | 'merged' | 'closed' | null
   waits: boolean
 }
+
+const terminalOutcome = (row: StartRow): boolean => row.outcome === 'failed'
+/** A row whose business is over: failed, its step done, or its change merged or closed. */
+export const settled = (row: StartRow, look: RunLook | undefined): boolean => terminalOutcome(row) || look?.turn === 'done' || look?.change === 'merged' || look?.change === 'closed'
+export const RUN_WAITS_OF: Record<NonNullable<RunLook['waits']>, RunWaits> = { permission: 'permission', answer: 'answer', decision: 'decision' }

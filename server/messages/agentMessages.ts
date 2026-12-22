@@ -1,3 +1,4 @@
+import { ensureAgentMessages } from './messageSchema.ts'
 import { spaceFromEpicParts, spaceWithin } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
@@ -132,71 +133,7 @@ export function sessionIdOf(conversation: string | null | undefined, token: stri
   return `t-${createHash('sha256').update(token).digest('base64url').slice(0, 16)}`
 }
 
-export function ensureAgentMessages(db: Database): void {
-  db.exec(`
-    create table if not exists agent_messages (
-      id           integer primary key autoincrement,
-      project      integer not null references projects(id) on delete cascade,
-      at           integer not null,
-      from_module  text    not null,
-      from_name    text    not null default '',
-      from_session text    not null,
-      from_place   text    not null,
-      to_json      text    not null,
-      thread       text,
-      body         text    not null
-    );
-    create index if not exists agent_messages_project on agent_messages (project, id);
-    create table if not exists agent_message_once (
-      project     integer not null references projects(id) on delete cascade,
-      from_module text    not null,
-      module      text    not null,
-      session     text    not null,
-      message     integer not null,
-      primary key (project, from_module, module, session)
-    );
-    create table if not exists agent_message_cursors (
-      project integer not null references projects(id) on delete cascade,
-      module  text    not null,
-      session text    not null,
-      last    integer not null,
-      used    integer not null,
-      primary key (project, module, session)
-    );
-  `)
-  /* Protocol 2.50.0: what a message is, a question's choices, what it answers,
-     the person's mark, an introduction, and the copy of one handed to a session. */
-  const has = new Set(db.query<{ name: string }, []>('pragma table_info(agent_messages)').all().map((one) => one.name))
-  const columns: [string, string][] = [
-    ['kind', "text not null default 'note'"],
-    ['choices', "text not null default '[]'"],
-    ['reply_to', 'integer'],
-    ['person', 'integer not null default 0'],
-    ['once', 'integer not null default 0'],
-    ['copy_of', 'integer'],
-    /* Protocol 2.55.0: the Inbox question a person's answer answers. */
-    ['answers', 'text'],
-    ['answer_item', 'text'],
-    /* Protocol 2.75.0: a module's news to a place, and the session one copy of it is for. */
-    ['tell', 'integer not null default 0'],
-    ['for_module', 'text'],
-    ['for_session', 'text'],
-    /* #965: when its sender was told a message to one session was still not shown (`decisionAnswers.ts`, `tellUnshown`). */
-    ['unshown_told', 'integer'],
-  ]
-  for (const [name, type] of columns) if (!has.has(name)) db.exec(`alter table agent_messages add column ${name} ${type}`)
-  db.exec(`
-    create table if not exists agent_message_tells (
-      project     integer not null references projects(id) on delete cascade,
-      from_module text    not null,
-      module      text    not null,
-      session     text    not null,
-      last_id     integer not null,
-      last_at     integer not null,
-      primary key (project, from_module, module, session)
-    );
-  `)
-}
+export { ensureAgentMessages } from './messageSchema.ts'
 
 /**
  * Whether a session may be handed this row at all: anything but news to a
@@ -527,7 +464,21 @@ export class AgentMessages {
 
   /** Whether this session was handed message `id` already (#557): its cursor went past it, or a read listed it out of order (#697, `messageSeen.ts`). */
   shown(project: number, reader: SessionKey, id: number): boolean {
+    const claim = this.claimState(project, reader, id)
+    if (claim && claim !== 'rejected') return false
     return this.cursor(project, reader) >= id || MessageSeen.of(this.db).has(project, reader, id)
+  }
+
+  claimState(project: number, reader: SessionKey, id: number): string | undefined {
+    return this.db.query<{state:string},[number,string,string,number]>(
+      'select state from agent_delivery_claims where project=? and module=? and session=? and message=?',
+    ).get(project, reader.module, reader.session, id)?.state
+  }
+
+  /** For duplicate prevention only. A reserved message may never reach the prompt. */
+  consumed(project: number, reader: SessionKey, id: number): boolean {
+    const claim = this.claimState(project, reader, id)
+    return (!!claim && claim !== 'rejected') || this.shown(project, reader, id)
   }
 
   /** One message of the project as the person's view lists it, or null. */
@@ -536,7 +487,13 @@ export class AgentMessages {
     return row ? toMessage(row) : null
   }
 
-  private moveCursor(project: number, reader: SessionKey, last: number): void {
+  private moveCursor(project: number, reader: SessionKey, last: number, handed: AgentMessage[]): void {
+    // A concurrent notes read can take later messages. Keep the hole for a
+    // pending batch that may still be explicitly rejected before any write.
+    if (this.db.query("select 1 from agent_delivery_claims where project=? and module=? and session=? and message<? and state='claimed'").get(project,reader.module,reader.session,last)) {
+      MessageSeen.of(this.db).mark(project,reader,handed.map(m=>m.id),this.cursor(project,reader))
+      return
+    }
     this.db
       .query(
         `insert into agent_message_cursors (project, module, session, last, used) values (?, ?, ?, ?, ?)
@@ -556,6 +513,9 @@ export class AgentMessages {
     const fresh = this.clock() - LIMITS.MESSAGES_UNREAD_MS
     const cursor = this.cursor(project, reader)
     const seen = MessageSeen.of(this.db).after(project, reader, cursor)
+    for (const row of this.db.query<{message:number},[number,string,string,number]>(
+      "select message from agent_delivery_claims where project=? and module=? and session=? and message>? and state!='rejected'"
+    ).all(project,reader.module,reader.session,cursor)) seen.add(row.message)
     /* Only the last `MESSAGES_UNREAD_MS` is unread: older rows are left in the query, not read into a message (zod, per
        row) and dropped after. A session new to a project has no cursor, and its first `POST /host/place` read every
        message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
@@ -572,7 +532,7 @@ export class AgentMessages {
     const all = this.unread(project, reader)
     const messages = all.slice(0, most)
     const last = messages.at(-1)
-    if (last) this.moveCursor(project, reader, last.id)
+    if (last) this.moveCursor(project, reader, last.id,messages)
     return { messages, more: all.length - messages.length }
   }
 
@@ -586,7 +546,7 @@ export class AgentMessages {
       const all = this.unread(project, reader).filter((one) => (ask.since === undefined || one.id > ask.since) && (ask.thread === undefined || one.thread === ask.thread))
       const messages = all.slice(0, ask.limit)
       const last = messages.at(-1)
-      if (last) this.moveCursor(project, reader, last.id)
+      if (last) this.moveCursor(project, reader, last.id,messages)
       return { messages, unread: this.unread(project, reader).length }
     }
     const waiting = this.unread(project, reader)

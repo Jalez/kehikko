@@ -112,6 +112,9 @@ export interface ParentLine {
   /** When the person pressed Stop; null when they did not, or pressed Resume. */
   stoppedAt: number | null
   /** Its live conversations, newest first: none, and its sub-spaces work with the person directly. */
+  queueIds?: number[]
+  heldQueue?: boolean
+  owner?: { module: string; session: string } | null
   live: LiveConversation[]
   /** Its parent conversation (`parentConversationOf`: the one that claimed it, while live), whether or not its running is switched off; null for none. */
   conversation: LiveConversation | null

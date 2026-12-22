@@ -51,6 +51,10 @@ const reviewSteps = defineSteps<Handoff>(define => {
     expect(ready).toHaveLength(1)
     expect(ready[0]).toMatchObject({ kind: 'finished', start: w.review, session: 'reviewer', report: w.final })
     w.event = ready[0]!.event
+    w.coordinator = 'different-chat'
+    await w.check()
+    expect(w.repairs()).toHaveLength(0)
+    w.coordinator = root.session
     await w.check()
     w.report('older', 'Late reply from a previous review')
     await w.check()
@@ -58,6 +62,17 @@ const reviewSteps = defineSteps<Handoff>(define => {
     expect(w.repairs()[0]!.body).toContain('"report":' + w.final)
   })
   define('Root receives the final handoff and restarts before acknowledging it', w => {
+    const { runs } = w.host
+    const original = w.entries[0]!
+    const duplicate = { ...original, opened: 2, session: 'visible' }
+    w.entries = [duplicate, original]
+    expect(runs.parentConversation(1, [])).toBeNull()
+    expect(runs.spokesOf(1, [])).toBeNull()
+    expect(runs.who({ ...w.here, conversation: duplicate.session })).toEqual({ role: 'none' })
+    w.entries = [{ ...duplicate, place: undefined }, original, { ...duplicate, module: 'test.other' }]
+    expect(runs.parentConversation(1, [])).toEqual(root)
+    expect(runs.who({ ...w.here, module: 'test.other', conversation: duplicate.session })).toEqual({ role: 'none' })
+    w.entries = [original]
     const pending = w.reconcile()
     expect(pending.map(e => e.event)).toEqual([w.event])
     deliveredFollows(w.host.db, pending)

@@ -247,20 +247,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     say: w.say,
   })
 
-  /* Questions its sub-spaces meant for the person, while the person lets a parent answer them. */
-  const questions = new OrchestratorQuestions(
-    {
-      entries: w.entries,
-      waits: waitsAsker(w),
-      held: (project, module, session) => w.orchestration.withheld(project, module, session),
-      replies: (project, self, to) => repliesOf(w.messages(project), self, to),
-      answered: (project, module, id, entered, text, space) => w.answered?.(project, module, id, entered, text, space) ?? false,
-    },
-    w.store,
-    w.say,
-    w.nameOf,
-  )
-
+  const questions = questionsFor(w)
   const watcher = new OrchestratorWatcher({
     questions,
     store: w.store,
@@ -303,4 +290,25 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     log: w.log,
   })
   return { watcher, spaces }
+}
+
+function questionsFor(w: WatchWiring) {
+  /* Questions its sub-spaces meant for the person, while the person lets a parent answer them. */
+  return new OrchestratorQuestions(
+    {
+      entries: w.entries,
+      current: (row, self) => {
+        const current = w.store.get(row.id)
+        const owner = current && current.stoppedAt === null && w.orchestration.conversationOf(current)
+        return !!owner && owner.module === self.module && owner.session === self.session && w.store.settings(row.project).answersForMe
+      },
+      waits: waitsAsker(w),
+      held: (project, module, session) => w.orchestration.withheld(project, module, session),
+      replies: (project, self, to) => repliesOf(w.messages(project), self, to),
+      answered: (project, module, id, entered, text, space) => w.answered?.(project, module, id, entered, text, space) ?? false,
+    },
+    w.store,
+    w.say,
+    w.nameOf,
+  )
 }

@@ -1,3 +1,4 @@
+import type { DeliveryTicket, QuestionDelivery } from './questionDelivery.ts'
 import { keyUsedSaid, type MessageKeys } from './messageKeys.ts'
 import {
   AGENT_DELIVERY,
@@ -182,6 +183,7 @@ const waitedOf = (reach: Pick<Reach, 'at'>, now: number): number => Math.max(0, 
  * one waiting at the person's decision, whether it was woken for it (#694, `decisionSaid`), or one unshown past UNSHOWN_TELL_MS (#965, `unshownSaid`).
  */
 function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
+  if (one.claim && !one.shown) return addressWords(one)+' — provider '+one.claim+', turn and acknowledgement unconfirmed'
   const state = one.shown
     ? 'shown it'
     : unshownSaid(one, waitedMs) ?? (one.working === true
@@ -289,7 +291,12 @@ async function answerOutside(
   return { text: [readMessagesText(result), `In ${project.name}, only what was sent to this conversation’s own address and what it sent.`, ...deliveryLines(result, project, me, deps), ...waits].join('\n'), failed: false }
 }
 
+
+
 export interface KnockerDeps {
+  tracking?: QuestionDelivery
+  aliases?(to: Whom): readonly Whom[]
+
   /** The modules providing `agent.delivery` that are in use here. */
   deliverers(): readonly ServiceProvider[]
   /** The modules that issued tokens in a project (by its id), most recent first. */
@@ -326,34 +333,37 @@ export function deliveryKnocker(deps: KnockerDeps) {
   /* What the next knock is about: messages (for whom, `knockWhom.ts`), the notice board, or both. */
   const about = new Map<number, { messages: boolean; notices: boolean; whom: Gathered }>()
 
-  async function send(project: number): Promise<number> {
+  const waiting = new Map<number, DeliveryTicket[]>()
+  const timers = new Set<number>()
+  function recover(project: number) {
+    if (timers.has(project)) return
+    timers.add(project)
+    setTimer(() => {
+      timers.delete(project)
+      if (!deps.tracking?.retries(project).length) return
+      if (held.has(project) || now() - (last.get(project) ?? -Infinity) < KNOCK_EVERY_MS) return recover(project)
+      void send(project, true)
+    }, 5000)
+  }
+  async function send(project: number, recovery = false): Promise<number> {
     last.set(project, now())
-    const news = about.get(project) ?? { messages: true, notices: false, whom: null }
+    const news = about.get(project) ?? { messages: !recovery, notices: false, whom: recovery ? new Map() : null }
+    const tickets = waiting.get(project) ?? []
+    waiting.delete(project)
+    const tracking = deps.tracking
+    const retries = tracking?.retries(project) ?? []
+    const pending = new Set([...tickets, ...retries])
     about.delete(project)
     const path = deps.pathOf(project)
-    if (!path) return 0
-    const issuers = new Set(deps.issuersIn(project))
-    let knocked = 0
-    for (const provider of deps.deliverers()) {
-      if (!issuers.has(provider.module)) continue
-      const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
-      /* Messages for some modules' sessions only, naming them (`knockBody`): the others have nothing new to read. */
-      const body = knockBody(path, notices, news.messages, news.whom, provider.module)
-      if (!body) continue
-      const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
-      const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
-      if (!descriptor || !origin) continue
-      try {
-        const response = await (deps.fetch ?? fetch)(new URL(descriptor.deliver, origin), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(3000),
-        })
-        if (response.ok && agentDeliverResult.safeParse(await response.json().catch(() => null)).success) knocked++
-      } catch (error) {
-        deps.log?.(`delivery knock on ${provider.module} failed: ${error instanceof Error ? error.message : String(error)}`)
-      }
+    if (!path) {
+      for (const t of pending) tracking?.set(t, 'project unavailable')
+      return 0
+    }
+    const knocked = await dispatch(deps, project, path, news, pending)
+    for (const t of pending) {
+      if (t.retry) {
+        if (recovery) tracking?.set(t, 'provider still unavailable')
+      } else if (tracking?.set(t, 'retry scheduled')) recover(project)
     }
     return knocked
   }
@@ -363,7 +373,10 @@ export function deliveryKnocker(deps: KnockerDeps) {
      * Messages (or, with `notices`, the notice board) changed in this project: knock now, or once when the second is
      * up. `whom`: the only modules (and sessions) messages are for (`whomFor`); absent, every one; `[]`, none.
      */
-    knock(project: number, what: 'messages' | 'notices' = 'messages', whom?: readonly Whom[]): void {
+    recover,
+    knock(project: number, what: 'messages' | 'notices' = 'messages', whom?: readonly Whom[], id?: number): void {
+      const t = id && deps.tracking?.record(project, id)
+      if (t) waiting.set(project, [...(waiting.get(project) ?? []), t])
       const was = about.get(project) ?? { messages: false, notices: false, whom: new Map() }
       if (what === 'messages' && whom?.length === 0) {
         if (!was.messages && !was.notices) return
@@ -381,10 +394,73 @@ export function deliveryKnocker(deps: KnockerDeps) {
       held.add(project)
       setTimer(() => {
         held.delete(project)
-        void send(project)
+        if (about.has(project)) void send(project)
       }, KNOCK_EVERY_MS - since)
     },
     /** For tests: knock at once and say on how many modules. */
     send,
   }
+}
+
+async function dispatch(
+  deps: KnockerDeps,
+  project: number,
+  path: string,
+  news: { messages: boolean; notices: boolean; whom: Gathered },
+  pending: Set<DeliveryTicket>,
+) {
+  const { tracking } = deps
+  const issuers = new Set(deps.issuersIn(project))
+  let knocked = 0
+  for (const provider of deps.deliverers()) {
+    if (!issuers.has(provider.module)) continue
+    const notices = news.notices && (deps.saysNotices?.(provider.module) ?? false)
+    /* Messages for some modules' sessions only, naming them (`knockBody`): the others have nothing new to read. */
+    const ordinary = knockBody(path, notices, news.messages, news.whom, provider.module)
+    const batch = [...pending].filter((t) => t.to.module === provider.module)
+    if (!ordinary && !batch.length) continue
+    const descriptor = serviceDescriptor(AGENT_DELIVERY, provider.descriptor)
+    const origin = descriptor ? await deps.originOf(provider.module).catch(() => null) : null
+    if (!descriptor || !origin) continue
+    const { body, sent } = targets(deps, ordinary, path, batch, pending)
+    if (!body) continue
+    try {
+      const response = await (deps.fetch ?? fetch)(new URL(descriptor.deliver, origin), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(3000),
+      })
+      const result = response.ok && agentDeliverResult.safeParse(await response.json().catch(() => null))
+      if (result && result.success) {
+        knocked++
+        for (const t of sent) tracking?.set(t, 'knock accepted (batch: ' + result.data.outcome + ')', 'dispatch uncertain')
+      }
+    } catch (error) {
+      deps.log?.(`delivery knock on ${provider.module} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return knocked
+}
+function targets(deps: KnockerDeps, ordinary: ReturnType<typeof knockBody>, path: string, batch: DeliveryTicket[], pending: Set<DeliveryTicket>) {
+  const { tracking } = deps
+  const sent: DeliveryTicket[] = []
+  let whom = new Set(ordinary?.sessions ?? [])
+  for (const t of batch) {
+    pending.delete(t)
+    if (t.retry && !tracking?.allowed(t)) continue
+    if (t.retry && (!ordinary || ordinary.sessions)) {
+      const names = new Set(whom)
+      for (const name of deps.aliases?.(t.to) ?? [t.to]) if (name.session) names.add(name.session)
+      if (names.size > LIMITS.SESSION_MODULES) {
+        tracking?.set(t, 'retry exceeds session limit')
+        continue
+      }
+      whom = names
+    }
+    if (tracking?.set(t, 'dispatch uncertain')) sent.push(t)
+  }
+  if (!ordinary && !sent.length) return { body: null, sent }
+  const body = ordinary && !ordinary.sessions ? ordinary : { ...ordinary, project: path, sessions: [...whom] }
+  return { body, sent }
 }

@@ -1,3 +1,5 @@
+import { testClaims } from './deliveryClaims.ts'
+import { exerciseDelivery } from './questionDelivery.ts'
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
 import { LIMITS, ORCHESTRATION, type AgentMessage, type SpaceNode } from 'kehikot-module-protocol'
@@ -45,6 +47,13 @@ function report(id: number, session = 'child', to = owner) {
 }
 export const followsWorld = async () => new World()
 export const followsSteps = defineSteps<World>((define) => {
+  define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
+  define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
+    for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
+  })
+  define('uncertain dispatch, a stop or a pause prevents replay', async () => {
+    for (const mode of ['uncertain', 'stop', 'pause', 'read']) await exerciseDelivery(mode)
+  })
   define('I follow one child start', (w) => {
     w.act('follow')
     expect(followRun(w.db, w.parent, { ...owner, session: 'other' }, w.run, { action: 'read', start: 42 }).failed).toBe(true)

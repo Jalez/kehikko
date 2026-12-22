@@ -28,6 +28,7 @@ export function withdrawNotices(db: Database, project: number, module: string, t
   const audience = JSON.stringify({ session: { module: to.module, session: to.session } })
   const take = db.query(
     `delete from agent_messages where project = ?1 and id = ?2 and from_module = ?3 and from_session = '' and person = 0 and to_json = ?4
+       and not exists (select 1 from agent_delivery_claims where message=?2 and module=?5 and session=?6 and state!='rejected')
        and not exists (select 1 from agent_message_cursors where project = ?1 and module = ?5 and session = ?6 and last >= ?2)
        and not exists (select 1 from agent_message_seen where project = ?1 and module = ?5 and session = ?6 and message = ?2)`,
   )
