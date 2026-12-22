@@ -24,6 +24,7 @@ date. Each feature has a page of its own:
 - [Selected findings reach the next implementer](behaviour/findings.md) — on every pull request
 - [A kehikko fits the window](behaviour/fits.md) — in a real browser
 - [A module's footer items that live in ⋯](behaviour/footer-menu.md) — in a real browser
+- [Keep one review handoff through coordinator restarts](behaviour/handoff.md) — on every pull request
 - [Seeing that another conversation here is working](behaviour/header-signal.md) — on every pull request
 - [The Inbox remembers what I did with it](behaviour/inbox.md) — on every pull request
 - [One space, one kehikko](behaviour/kehikko.md) — on every pull request

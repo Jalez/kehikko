@@ -1,8 +1,7 @@
 # A review survives two handoffs
 
-Run `bun test ./behaviour/handoff/handoff.behaviour.ts` from the combined checkout
-of #1165, #1166 and #1167. This standalone Gherkin runner stays outside the
-shared feature registry. Run it explicitly alongside the main suite.
+The quick behaviour suite runs [this scenario](../features/handoff.feature) in CI.
+Run it alone with `KEHIKOT_BEHAVIOUR_WORLDS=handoff bun run behaviour`.
 
 The [use cases](../../docs/use-cases.md) are UC-OBJECTIVE-1, UC-AGENT-1,
 UC-AGENT-2 and UC-SPACE-3. Root follows a review while coordinating two

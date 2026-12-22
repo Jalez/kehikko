@@ -22,6 +22,7 @@ import { parseFeature, runFeatures, type GherkinWorld, type StepDefinition } fro
 import { featureFiles } from '../dev/behaviour.ts'
 import { idsIn } from '../dev/use-cases.ts'
 import { browserTest } from '../test/browser-gate.ts'
+import { handoffWorld, handoffSteps } from './steps/handoff.ts'
 import { followsWorld, followsSteps } from './steps/run-follow.ts'
 import { objectivesWorld, objectivesSteps } from './steps/objectives.ts'
 import { header } from './harness/header.ts'
@@ -91,6 +92,7 @@ const WORLDS: Record<string, (scenario: string) => Promise<GherkinWorld>> = {
   header,
   shown,
   screens,
+  handoff: handoffWorld,
   follows: followsWorld,
   objectives:objectivesWorld,
   primary,
@@ -101,6 +103,7 @@ const BROWSER_WORLDS = new Set(['screens'])
 
 /* Each definition is written for its own world; a sentence runs only in the features of that world. */
 const STEPS = [
+  handoffSteps,
   followsSteps,
   objectivesSteps,
   commonSteps,

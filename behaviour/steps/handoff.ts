@@ -1,10 +1,9 @@
-import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { defineSteps, runFeatures } from 'kehikot-module-protocol/testing/gherkin'
+import { expect } from 'bun:test'
+import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { deliveredFollows, pendingFollows, reconcileFollows } from '../../server/agents/orchestrator/runFollow.ts'
 import { parentReader } from '../../server/agents/orchestrator/subSpaceReports.ts'
-import { Stack } from './stack.ts'
-import { excerpt, here, privateLine, revision, root } from './fixture.ts'
+import { Stack } from '../handoff/stack.ts'
+import { excerpt, privateLine, revision, root } from '../handoff/fixture.ts'
 
 class Handoff extends Stack {
   review = 0
@@ -14,7 +13,7 @@ class Handoff extends Stack {
 
   follow(action: 'follow' | 'read' | 'ack') {
     const { runs, caller } = this.host
-    const answer = runs.followRun(here, caller, { action, start: this.review,
+    const answer = runs.followRun(this.here, caller, { action, start: this.review,
       ...(action === 'follow' ? { objective: true } : action === 'ack' ? { event: this.event } : {}) })
     if (answer.failed) throw new Error(answer.text)
     return JSON.parse(answer.text)
@@ -114,6 +113,5 @@ const repairSteps = defineSteps<Handoff>(define => {
   })
 })
 
-const file = import.meta.dir + '/handoff.feature'
-runFeatures({ features: [{ file, text: readFileSync(file, 'utf8') }], steps: [...reviewSteps, ...repairSteps],
-  world: async () => new Handoff(), runner: { describe, test: (name, run) => test(name, run) } })
+export const handoffWorld = async () => new Handoff()
+export const handoffSteps = [...reviewSteps, ...repairSteps]

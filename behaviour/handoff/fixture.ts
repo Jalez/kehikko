@@ -1,6 +1,7 @@
 import { briefOnDemand } from '../../src/shared/worktreeOnDemand.ts'
-import { Database } from 'bun:sqlite'
-import { mkdtempSync } from 'node:fs'
+import { open } from '../../server/projects/canvases.ts'
+import { addProject } from '../../server/projects/projects.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentStarts } from '../../server/agents/agentStarts.ts'
@@ -14,21 +15,26 @@ export const root = { module: 'test.agent', session: 'coordinator' }
 export const revision = '411f4258'
 export const excerpt = 'Reopen before acknowledging. Expect one repair.'
 export const privateLine = 'Internal reviewer notes'
-const project = { id: 1, name: 'Test', path: '/test', epics: true, git: false, shared: false,
-  missing: false, uid: null, followed: null, baseBranch: null }
-export const here: Here = { project, token: 't'.repeat(32), via: 'token', module: root.module,
-  conversation: root.session, epic: null, parts: [], key: '12345678', canvas: null, space: [] }
-
 export class Fixture {
-  file = join(mkdtempSync(join(tmpdir(), 'handoff-')), 'frame.sqlite')
+  readonly folder = mkdtempSync(join(tmpdir(), 'handoff-'))
+  readonly file = join(this.folder, 'frame.sqlite')
+  readonly here: Here
   turns: {session: string; brief: string}[] = []
   capacity = true
   session = 'reviewer'
-  host = this.open()
+  host: ReturnType<Fixture['connectHost']>
 
-  open() {
-    const db = new Database(this.file, { create: true })
-    db.exec('create table if not exists projects(id integer primary key); insert or ignore into projects values (1)')
+  constructor() {
+    const db = open(this.file)
+    const added = addProject(db, mkdtempSync(join(this.folder, 'project-')), 'Test')
+    if (!added.ok) throw new Error(added.why)
+    this.here = { project: added.project, token: 't'.repeat(32), via: 'token', module: root.module,
+      conversation: root.session, epic: null, parts: [], key: '12345678', canvas: null, space: [] }
+    this.host = this.connectHost(db)
+  }
+
+  connectHost(db: ReturnType<typeof open>) {
+    const { project } = this.here
     ensureDoorPlaces(db)
     const starts = new AgentStarts(db)
     const store = new ParentStore(db)
@@ -40,16 +46,19 @@ export class Fixture {
       nameOf: () => 'Agent', changed: () => {},
       calls: { parent: ask => this.dispatch(ask), stopTree: async () => [], unstopTree: () => {} },
     })
-    const caller = runs.who(here)
+    const caller = runs.who(this.here)
     return { db, starts, store, messages, parent: store.get(parent.id)!, runs, caller }
   }
 
   restart() {
     this.host.db.close()
-    this.host = this.open()
+    this.host = this.connectHost(open(this.file))
   }
 
-  async end() { this.host.db.close() }
+  async end() {
+    this.host.db.close()
+    rmSync(this.folder, { recursive: true, force: true })
+  }
 
   // Only the capacity gate and agent module are simulated. The host persists every accepted start.
   async dispatch(ask: ParentStart): Promise<ParentStarted> {
@@ -57,7 +66,7 @@ export class Fixture {
     const { starts } = this.host
     const got = starts.byConversation({
       project: 1, module: root.module, asker: root, agent: { module: root.module, name: 'Agent' },
-      title: ask.title, brief: ask.brief, folder: project.path, step: null,
+      title: ask.title, brief: ask.brief, folder: this.here.project.path, step: null,
       place: { epic: ask.space[0]!, parts: [], space: [...ask.space], kehikko: null },
       parent: { id: ask.parent, depth: 1 },
     }, new Map(), { running: 10, hour: 10, top: [] })
@@ -68,7 +77,7 @@ export class Fixture {
   }
 
   async start(args: Record<string, unknown>) {
-    const answer = await this.host.runs.startInSpace(here, this.host.caller, args)
+    const answer = await this.host.runs.startInSpace(this.here, this.host.caller, args)
     if (answer.failed) throw new Error(answer.text)
     return answer.text
   }
@@ -80,5 +89,5 @@ export class Fixture {
     return sent.id
   }
 
-  drain() { return this.host.runs.drain(project, this.host.parent.id) }
+  drain() { return this.host.runs.drain(this.here.project, this.host.parent.id) }
 }
