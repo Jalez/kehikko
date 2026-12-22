@@ -132,3 +132,13 @@ Feature: The Inbox remembers what I did with it
     Given I allow a parent to answer two questions from its child
     When a different session replies and then the parent replies to the first relay
     Then only the first question records the parent as answering
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: An explicit chat resolution survives a stale activity replay
+    Given Alpha has two decisions for the same conversation
+    When Alpha omits both questions and reports them again
+    Then both decisions still need me
+    When Alpha confirms a chat answer to the first decision
+    Then no completion notice appears for the decision
+    When Alpha omits both questions and replays them after a restart
+    Then only the second decision returns

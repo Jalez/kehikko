@@ -1,3 +1,5 @@
+import { decisionClosing, handledDecision, type DecisionClosing } from './pendingDecision.ts'
+import { questionState, sameQuestion } from './questionState.ts'
 import {
   LIMITS,
   STALLED_EVENT,
@@ -96,7 +98,7 @@ export type Place = NonNullable<ActivityItem['place']>
  * before it reads one as `activity`, and stores that when it writes.
  */
 export type Origin = 'activity' | 'notice' | 'imported' | 'offer' | 'host'
-export type Closing = 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
+export type Closing = DecisionClosing | 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
 
 /**
  * How long a module's new page has to say its list again before what the last
@@ -328,9 +330,6 @@ export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, mod
   }
 }
 
-const sameQuestion = (a: EntryQuestion | undefined, b: EntryQuestion | undefined): boolean =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-
 /**
  * What the person answered, read off a press: one of the question's choices (`choice`, its
  * index), or words of their own (`answer`, at most `LIMITS.MESSAGE_BODY`, not empty). Refused,
@@ -408,20 +407,6 @@ function ownSession(item: ActivityItem, module: string, host: boolean): string |
 }
 
 const withSession = (session: string | undefined): { session?: string } => (session ? { session } : {})
-
-// A replacement question needs a fresh press even when its reporter reuses the timestamp.
-function questionState(was: Entry | undefined, item: ActivityItem, question: EntryQuestion | undefined, now: number, host = false) {
-  const same = was && was.state === item.state
-  if (was && question && (!host || question.to?.module === 'kehikko.decisions') &&
-      (!sameQuestion(was.question, question) || (host && was.closed !== null))) {
-    return { entered: Math.max(now, was.entered + 1), answered: undefined }
-  }
-  const entered = item.since ?? (same ? was.entered : now)
-  return {
-    entered: same && question && !host ? Math.max(entered, was.entered) : entered,
-    answered: question && was?.question?.text === question.text ? was.answered : undefined,
-  }
-}
 
 /** Whose an entry is as it is written now: a row of the host's that somebody else writes is no longer the host's, and the other way. */
 const writtenBy = (was: Entry | undefined, host = false): Origin => (host ? 'host' : was && was.origin !== 'host' ? was.origin : 'activity')
@@ -504,6 +489,7 @@ export function applyList(
       dismissed: was?.dismissed ?? null,
       origin,
     }
+    if (handledDecision(was, next, item, out.puts)) continue
     const moved = !was || was.state !== next.state || was.entered !== next.entered
     const changed =
       moved ||
@@ -1047,6 +1033,7 @@ export function closedWords(entry: Pick<Entry, 'state' | 'how' | 'origin'>): str
   if (entry.origin === 'notice' || entry.origin === 'imported' || entry.how === 'notice') {
     return entry.state === 'attention' ? 'needed you' : 'finished'
   }
+  if (decisionClosing(entry.how)) return entry.how
   if (entry.how === 'silent') return `stopped answering, was ${STATE_WORDS[entry.state]}`
   if (entry.how === 'unreported') return `not said again after the module restarted, was ${STATE_WORDS[entry.state]}`
   if (entry.how === 'gone') return `its module or place is gone, was ${STATE_WORDS[entry.state]}`

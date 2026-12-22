@@ -119,7 +119,7 @@ interface ItemRow {
 
 const STATES = new Set<string>(['working', 'attention', 'done'])
 const PRIORITIES = new Set<string>(['urgent', 'normal', 'low'])
-const HOWS = new Set<string>(['listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
+const HOWS = new Set<string>(['answered', 'cancelled', 'superseded', 'listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
 const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer', 'host'])
 /* The host's own lists, as SQL reads them: an entry the host wrote is `origin = 'host'` in one of these (`isHostEntry`). */
 const LISTS_JSON = JSON.stringify(HOST_LISTS)

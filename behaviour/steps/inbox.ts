@@ -264,12 +264,45 @@ const resolutionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
+const decisions = ['First file', 'Second file'].map((label, index) => ({
+  id: CONVERSATION + ':decision:' + index, label, session: CONVERSATION, event: 'needs-decision',
+  state: 'attention' as const, since: 1000 + index, question: { text: 'Which name?', to: { module: ALPHA, session: CONVERSATION } },
+}))
+
+const replaySteps = defineSteps<Kehikot>((define) => {
+  const closures = new WeakMap<Kehikot, { news: Entry[]; open: Entry[] }>()
+  define('Alpha omits both questions and reports them again', async w => {
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [])
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', decisions)
+  })
+  define('Alpha confirms a chat answer to the first decision', async w => {
+    const { id: project } = await w.person.project()
+    const { id, session, label } = decisions[0]!
+    const items = [{ id, session, label, state: 'done', detail: 'answered', since: Date.now() }, decisions[1]]
+    const response = await w.host.fetch('/host/inbox/report', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+      body: JSON.stringify({ project, module: ALPHA, name: 'Alpha', items }),
+    })
+    expect(response.ok).toBe(true)
+    closures.set(w, await response.json())
+  })
+  define('no completion notice appears for the decision', w => {
+    const { news, open } = closures.get(w)!
+    expect(news).toHaveLength(0)
+    expect(open.map(one => one.id)).not.toContain(decisions[0]!.id)
+  })
+  define('Alpha omits both questions and replays them after a restart', async w => {
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [])
+    await w.host.restart()
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', decisions)
+  })
+  define('only the second decision returns', async w => {
+    expect((await w.person.inbox().items()).filter(needsMe).map(one => one.label)).toEqual(['Second file'])
+  })
+})
+
 const decisionSteps = defineSteps<Kehikot>((define) => {
   const to = { module: ALPHA, session: CONVERSATION }
-  const decisions = ['First file', 'Second file'].map((label, index) => ({
-    id: CONVERSATION + ':decision:' + index, label, session: CONVERSATION, event: 'needs-decision',
-    state: 'attention' as const, since: 1000 + index, question: { text: 'Which name?', to },
-  }))
   define('Alpha has two decisions for the same conversation', async w => {
     await w.host.addModule(ALPHA, 'Alpha', { STANDIN_EVENTS: JSON.stringify(DECISION) })
     await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
@@ -336,4 +369,4 @@ const decisionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps]
+export const inboxSteps = [...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps, ...replaySteps]
