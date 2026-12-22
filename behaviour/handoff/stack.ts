@@ -1,7 +1,6 @@
 import { Objectives, type Inputs } from '../../server/agents/objectives.ts'
-import { sendRepair } from '../../server/agents/objectiveWiring.ts'
+import { sendRepair, stackReport } from '../../server/agents/objectiveWiring.ts'
 import { setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
-import { parentReader, subSpaceReports } from '../../server/agents/orchestrator/subSpaceReports.ts'
 import { startSpace } from '../../server/agents/agentStarts.ts'
 import { Fixture, root } from './fixture.ts'
 
@@ -29,12 +28,15 @@ export class Stack extends Fixture {
       capacity: () => Number(this.capacity), started: Date.now(), now: Date.now,
       coordinator: () => root,
       follow: (spaces, state) => setObjectiveFollows(db, 1, spaces, state),
-      report: (to, space, since) =>
-        subSpaceReports(messages.all(1), { within: space }, since, parentReader(to, [], [])).at(-1)?.id,
-      run: (_, space, since) => ({
-        id: starts.treeRows(1, parent.id, since).filter(row => startSpace(row)[0] === space[0]).at(-1)?.id,
-        queued: store.queued(parent.id).some(q => q.start.space[0] === space[0]),
-      }),
+      report: (to, space, since, run) => stackReport(messages.all(1), to, space, since, run),
+      run: (_, space, since) => {
+        const matches = (ids: string[]) => JSON.stringify(ids) === JSON.stringify(space)
+        const last = starts.treeRows(1, parent.id, since).filter(row => matches(startSpace(row))).at(-1)
+        return {
+          id: last?.id, since: last?.at, agent: last?.agent.module, session: last?.conversation ?? undefined,
+          queued: store.queued(parent.id).some(q => matches(q.start.space)),
+        }
+      },
       send: (to, space, body) => sendRepair(messages, 1, to, space, body),
       shown: (to, id) => messages.shown(1, to, id),
       notify: () => { this.notifications++ },

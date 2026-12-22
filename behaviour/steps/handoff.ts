@@ -52,6 +52,10 @@ const reviewSteps = defineSteps<Handoff>(define => {
     expect(ready[0]).toMatchObject({ kind: 'finished', start: w.review, session: 'reviewer', report: w.final })
     w.event = ready[0]!.event
     await w.check()
+    w.report('older', 'Late reply from a previous review')
+    await w.check()
+    expect(w.repairs()).toHaveLength(1)
+    expect(w.repairs()[0]!.body).toContain('"report":' + w.final)
   })
   define('Root receives the final handoff and restarts before acknowledging it', w => {
     const pending = w.reconcile()
