@@ -1648,6 +1648,9 @@
   its place, when no epic names it, is the project's name. A review or changes asked of the
   person need them only while still true (`stillTrue`), and also end when the item drops out of a
   reading that did read its repository (merged, closed, no longer asked).
+- Why a review is asked AGAIN (a push after the person's own) is `src/shared/reviewAgain.ts`, one explanation for the
+  notice, its link (`TrackerNotices.link`) and `read_tracker` (`reviewsAgain`): the commit reviewed, the head, CI as a
+  separate fact. A commit no reading established is said to be unknown, never worked out from GitHub's commit dates.
 - Entries about the whole project (`aboutProject`: no kehikko, no epic) are handed to the Inbox
   module as `project`, and one with no place said is at "This project" (`PROJECT_GROUP`). They
   belong to the project; never word them as a fault. How rows and choices are drawn is the module's.
