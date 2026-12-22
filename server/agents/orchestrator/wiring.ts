@@ -285,12 +285,13 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     reported: (project, space, since, to) => reportedTo(w.messages(project), space, since, to ? parentReader(to.self, to.space, w.entries(project)) : null, runsAgents()),
     toldParent: (project, who, since, to) => toldParent(w.messages(project), who, since, parentReader(to.self, to.space, w.entries(project))),
     /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */
-    say: (project, to, body) => {
+    say: w.say,
+    describeBlocked: (project, body) => {
       const row = (start: string) => w.starts.get(Number(start))
-      return w.say(project, to, withBlocked(body, (start) => {
+      return withBlocked(body, (start) => {
         const one = row(start)
         return one && one.project === project ? blockedOf(w.entries(project), one) : null
-      }))
+      })
     },
     moduleUp: w.moduleUp,
     wakeModule: w.wakeModule,

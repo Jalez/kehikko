@@ -101,6 +101,7 @@ import type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts
 export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
 
 export interface WatchDeps extends SilentDeps {
+  describeBlocked?(project: number, body: string): string
   messages?(project: number): readonly import('kehikot-module-protocol').AgentMessage[]
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'parentStartsSince' | 'since' | 'get'>
@@ -695,7 +696,9 @@ export class OrchestratorWatcher {
     const pending = pendingFollows(store.db, row.id, self)
     if (!facts.some(isNews) && !pending.length) return null
     const said = store.db.transaction(() => {
-      const digest = followDigest(withSilent(body, facts), pending)
+      const silent = withSilent(body, facts)
+      const detailed = this.deps.describeBlocked?.(project.id, silent) ?? silent
+      const digest = followDigest(detailed.length <= LIMITS.MESSAGE_BODY ? detailed : silent, pending)
       const result = this.deps.say(project.id, self, digest.body)
       if (result.ok) deliveredFollows(store.db, digest.included)
       return result

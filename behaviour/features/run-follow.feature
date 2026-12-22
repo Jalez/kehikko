@@ -22,3 +22,7 @@ Feature: Follow a single child start
   Scenario: The parent is away when its child finishes
     Given I follow one child start
     Then a failed wake retries on return and a stored wake never repeats
+
+  @UC-SPACE-4
+  Scenario: A nested parent receives many handoffs at once
+    Then long child session names fit in separate durable wakes and paused acknowledgements stick

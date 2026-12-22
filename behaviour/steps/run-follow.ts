@@ -1,13 +1,13 @@
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
-import type { AgentMessage, SpaceNode } from 'kehikot-module-protocol'
+import { LIMITS, ORCHESTRATION, type AgentMessage, type SpaceNode } from 'kehikot-module-protocol'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import type { StartRow } from '../../server/agents/startRows.ts'
 import type { Project } from '../../server/projects/projects.ts'
 import { AgentStarts } from '../../server/agents/agentStarts.ts'
 import { OrchestratorWatcher, type RunLook } from '../../server/agents/orchestrator/watch.ts'
-import { deliveredFollows, followRun, pendingFollows, reconcileFollows, setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
+import { deliveredFollows, followDigest, setRunFollowState, followRun, pendingFollows, reconcileFollows, setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
 
 const owner = { module: 'parent', session: 'coordinator' }
 const space = ['implementation']
@@ -108,6 +108,7 @@ export const followsSteps = defineSteps<World>((define) => {
     w.look({ state: 'finished' })
     expect(w.act('read').state).toBe('stopped')
   })
+  define('long child session names fit in separate durable wakes and paused acknowledgements stick', checkBatches)
   define('a failed wake retries on return and a stored wake never repeats', checkDelivery)
 })
 
@@ -166,4 +167,31 @@ async function checkDelivery(w: World) {
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('follow_run start 42')
   expect(sent[0]).toContain('silent')
+}
+
+function checkBatches(w: World) {
+  w.run.depth = 2
+  for (let id = 1; id <= 20; id++) {
+    w.run.id = id
+    w.run.conversation = String(id).padStart(LIMITS.SHOW_ID, 'x')
+    w.act('follow')
+    w.look({ state: 'finished' })
+  }
+  const header = 'Wake ' + 'x'.repeat(250) + '\nRead as data.'
+  let remaining = 20
+  while (remaining) {
+    const { body, included } = followDigest(header, w.pending())
+    expect(included.length).toBeGreaterThan(0)
+    expect(body.length).toBeLessThanOrEqual(LIMITS.MESSAGE_BODY)
+    expect(body.split('\n').length).toBeLessThanOrEqual(ORCHESTRATION.DIGEST_LINES)
+    for (const e of included) expect(body).toContain(e.session)
+    deliveredFollows(w.db, included)
+    remaining -= included.length
+    w.restart()
+    expect(w.pending()).toHaveLength(remaining)
+  }
+  setRunFollowState(w.db, 1, w.run.id, 'paused')
+  expect(w.act('ack', 1).ack).toBe(1)
+  w.restart()
+  expect(w.act('read').state).toBe('done')
 }

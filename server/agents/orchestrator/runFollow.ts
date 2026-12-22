@@ -58,8 +58,7 @@ const same = (a: Owner, b: Owner) => a.module === b.module && a.session === b.se
 const fail = (text: string) => ({ text, failed: true })
 
 export function followRun(db: Database, parent: ParentRow, owner: Owner, run: StartRow | null | undefined, args: Record<string, unknown>) {
-  if (!run || run.depth > 1 || run.parent !== parent.id || run.project !== parent.project || run.id !== args.start)
-    return fail('Choose a start of this parent from read_orchestration.')
+  if (!run || run.parent !== parent.id || run.project !== parent.project || run.id !== args.start) return fail('Choose a start of this parent from read_orchestration.')
   const start = run.id
   const row = db.query<{ state: string; data: string }, [number]>('select state,data from run_follows where start=?').get(start)
   let state = row?.state ?? 'active'
@@ -85,7 +84,7 @@ export function followRun(db: Database, parent: ParentRow, owner: Owner, run: St
   } else if (args.action === 'ack') {
     const n = args.event
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || n > f.seq) return fail('Acknowledge through an event returned by follow_run.')
-    if (state === 'active' && n > f.ack) {
+    if ((state === 'active' || state === 'paused') && n > f.ack) {
       f.ack = n
       f.events = f.events.filter((e) => e.event > n)
       save(db, f)
@@ -178,13 +177,16 @@ export function deliveredFollows(db: Database, events: readonly Event[]) {
 // untrusted-data reminder last and mark only the events that actually fit.
 export function followDigest(body: string, pending: readonly Event[]) {
   const lines = body.split('\n')
-  const included = pending.slice(0, Math.max(0, ORCHESTRATION.DIGEST_LINES - lines.length))
-  if (!included.length) return { body, included }
-  lines[0] = lines[0]!.replace('0 things in your sub-spaces.', 'Run updates.')
-  const updates = included.map(
-    (e) =>
-      `- follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind}${e.waits ? ' ' + e.waits : ''}${e.report ? ' report #' + e.report : ''}`,
-  )
-  lines.splice(-1, 0, ...updates)
+  const included: Event[] = []
+  let length = body.length
+  for (const e of pending) {
+    if (lines.length >= ORCHESTRATION.DIGEST_LINES) break
+    const update = `- follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind}${e.waits ? ' ' + e.waits : ''}${e.report ? ' report #' + e.report : ''}`
+    length += update.length + 1
+    if (length > LIMITS.MESSAGE_BODY) break
+    included.push(e)
+    lines.splice(-1, 0, update)
+  }
+  if (included.length) lines[0] = lines[0]!.replace('0 things in your sub-spaces.', 'Run updates.')
   return { body: lines.join('\n'), included }
 }
