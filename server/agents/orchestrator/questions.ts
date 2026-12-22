@@ -29,6 +29,7 @@ import type { ParentRow, ParentStore } from './store.ts'
  */
 
 export interface QuestionDeps {
+  current?(row: ParentRow, self: { module: string; session: string }): boolean
   /** The project's open Inbox entries. */
   entries(project: number): readonly Entry[]
   /** What the conversation's module says it waits for the person for, asked now; null when it says none or cannot be asked. */
@@ -43,6 +44,7 @@ export interface QuestionDeps {
 
 /** A question handed to a parent, as it is kept (`parent_events`, kind `question`) until answered or gone. */
 interface Handed {
+  recipient: string | null
   key: string
   message: number
   module: string
@@ -73,7 +75,7 @@ function whereOf(tree: readonly SpaceNode[], entry: Pick<Entry, 'place'>): strin
 
 const handedOf = (body: Record<string, unknown>): Handed | null =>
   typeof body.key === 'string' && typeof body.message === 'number' && typeof body.module === 'string' && typeof body.id === 'string' && typeof body.entered === 'number' && typeof body.session === 'string'
-    ? { key: body.key, message: body.message, module: body.module, id: body.id, entered: body.entered, session: body.session, from: typeof body.from === 'string' ? body.from : body.module, where: typeof body.where === 'string' ? body.where : 'the project' }
+    ? { recipient: typeof body.recipient === 'string' ? body.recipient : null, key: body.key, message: body.message, module: body.module, id: body.id, entered: body.entered, session: body.session, from: typeof body.from === 'string' ? body.from : body.module, where: typeof body.where === 'string' ? body.where : 'the project' }
     : null
 
 /** Whether an entry's conversation is placed in a direct sub-space of `space` (`[]`, the root: a top-level space); one that only picked it is not (#672). */
@@ -96,6 +98,7 @@ export class OrchestratorQuestions {
    */
   async look(project: Project, row: ParentRow, self: { module: string; session: string } | null, tree: readonly SpaceNode[], add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void): Promise<string[]> {
     if (!self || row.off || row.stoppedAt !== null || !this.store.settings(project.id).answersForMe) return []
+    const recipient = JSON.stringify([project.id, self.module, self.session])
     const handed = this.#handed(row.id)
     for (const entry of this.deps.entries(project.id)) {
       if (!inChildOf(entry, row.space)) continue
@@ -107,16 +110,18 @@ export class OrchestratorQuestions {
       /* Asked only of what passes everything else: what the conversation waits for, from its own module, now. */
       const waits = await this.deps.waits(project, entry.module, session).catch((): QuestionWaits => null)
       if (!questionForParent(entry, { answersForMe: true, self, waits, held: false }).ok) continue
+      if (this.deps.current && !this.deps.current(row, self)) break
       const from = digestName(entry.name || this.nameOf(entry.module), entry.module)
       const where = whereOf(tree, entry)
       const sent = this.say(project.id, self, QUESTION_SAYS.relay({ from, module: entry.module, session, where, text: entry.question!.text }).slice(0, LIMITS.MESSAGE_BODY))
       if (!sent.ok) continue
-      const one: Handed = { key, message: sent.id, module: entry.module, id: entry.id, entered: entry.entered, session, from, where }
+      const one: Handed = { recipient, key, message: sent.id, module: entry.module, id: entry.id, entered: entry.entered, session, from, where }
       this.store.addEvent(row.id, 'question', { ...one })
       handed.push(one)
     }
-    for (const one of handed) add({ kind: 'question-for-person', key: one.key, by: 'other' }, { from: one.from, message: one.message })
-    return handed.map((one) => one.key)
+    const own = handed.filter(one => one.recipient === recipient)
+    for (const one of own) add({ kind: 'question-for-person', key: one.key, by: 'other' }, { from: one.from, message: one.message })
+    return own.map((one) => one.key)
   }
 
   /**
@@ -133,6 +138,8 @@ export class OrchestratorQuestions {
         continue
       }
       if (!self || row.off || row.stoppedAt !== null || !this.store.settings(project.id).answersForMe) continue
+      if (one.recipient !== JSON.stringify([project.id, self.module, self.session])) continue
+      if (this.deps.current && !this.deps.current(row, self)) continue
       const reply = this.deps.replies(project.id, self, one.message).find((said) => !said.person && said.to?.module === one.module && said.to.session === one.session)
       if (!reply) {
         /* Its module withdrew the question (the person answered it in the conversation, or it moved on): let go. */

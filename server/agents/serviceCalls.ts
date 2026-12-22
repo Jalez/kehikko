@@ -180,7 +180,7 @@ type TreeAt = { id: number; depth: number } | null
 /** A start a parent's conversation asked for (`start_in_space`), as `ServiceCalls.parent` takes it. */
 export interface ParentStart {
   project: number
-  validate?: () => string | undefined
+  validate?: (targetModule?: string) => string | undefined
   parent: number
   who: Seen
   space: readonly string[]
@@ -675,7 +675,7 @@ export class ServiceCalls {
       { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,
       limits,
-      ask.validate,
+      () => ask.validate?.(picked.agent!.module),
     )
     if (!claimed.ok) return 'limit' in claimed ? { outcome: 'limit', limit: claimed.limit, why: claimed.why } : declined(claimed.why)
     const told = () => {

@@ -70,6 +70,7 @@ export interface WatchRow {
 
 /** A start that waits for a limit, as `start_in_space` asked it. */
 export interface QueuedStart {
+  owner?: { project: number; module: string; session: string }
   evidence?: { reader: Reader; reports: number[]; binding: string }
   space: string[]
   step?: { module: string; epic: string; id: string }
@@ -178,10 +179,10 @@ export class ParentStore {
    * space's row of the project that still names it (by its address or its token) lets it go, Root's and every
    * depth's alike, so it is never woken as the parent of a space it has left.
    */
-  seen(id: number, module: string, session: string, token: string): void {
+  seen(id: number, module: string, session: string, token: string | null): void {
     const run = this.db.transaction(() => {
       this.db
-        .query('update space_parents set module = null, session = null, token = null where id <> ? and project = (select project from space_parents where id = ?) and ((module = ? and session = ?) or token = ?)')
+        .query('update space_parents set token = null where id <> ? and project = (select project from space_parents where id = ?) and ((module = ? and session = ?) or token = ?)')
         .run(id, id, module, session, token)
       this.db.query('update space_parents set module = ?, session = ?, token = ? where id = ? and (module is not ? or session is not ? or token is not ?)').run(module, session, token, id, module, session, token)
     })
@@ -193,7 +194,7 @@ export class ParentStore {
    * parent, so every row that still names that token lets it go, in every project. How many did.
    */
   release(token: string): number {
-    return this.db.query('update space_parents set module = null, session = null, token = null where token = ?').run(token).changes
+    return this.db.query('update space_parents set token = null where token = ?').run(token).changes
   }
 
   stop(id: number): void {
@@ -230,7 +231,7 @@ export class ParentStore {
   /* ---- the log ---- */
 
   log(parent: number, act: ParentLogAct, target: string, undo: Record<string, unknown> | null): number {
-    const { lastInsertRowid } = this.db.query('insert into parent_log (parent, act, target, undo_json, at) values (?, ?, ?, ?, ?)').run(parent, act, target, undo ? JSON.stringify(undo) : null, this.clock())
+    const { lastInsertRowid } = this.db.query('insert into parent_log (parent, act, target, undo_json, at, owner) select id, ?, ?, ?, ?, json_array(module, session) from space_parents where id = ?').run(act, target, undo ? JSON.stringify(undo) : null, this.clock(), parent)
     this.db.query('delete from parent_log where parent = ? and id <= (select max(id) from parent_log where parent = ?) - ?').run(parent, parent, LOG_KEPT)
     this.onLog?.(parent)
     return Number(lastInsertRowid)
@@ -242,7 +243,9 @@ export class ParentStore {
     this.#told(id)
   }
 
-  logged(parent: number, limit = 50): LogRow[] {
+  logged(parent: number, limit = 50, reader?: ParentRow): LogRow[] {
+    if (reader) return this.db.query<LogRaw, [number, string, number]>('select * from parent_log where parent = ? and owner = ? order by id desc limit ?')
+      .all(parent, JSON.stringify([reader.module, reader.session]), limit).map(readLog)
     return this.db.query<LogRaw, [number, number]>('select * from parent_log where parent = ? order by id desc limit ?').all(parent, limit).map(readLog)
   }
 
@@ -308,7 +311,7 @@ export class ParentStore {
       .all(parent)
       .flatMap((row) => {
         const body = json<QueuedStart & { log?: number }>(row.body)
-        return body ? [{ id: row.id, start: { space: body.space, ...(body.evidence ? { evidence: body.evidence } : {}), ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
+        return body ? [{ id: row.id, start: { ...(body.owner ? { owner: body.owner } : {}), space: body.space, ...(body.evidence ? { evidence: body.evidence } : {}), ...(body.step ? { step: body.step } : {}), title: body.title, brief: body.brief }, at: row.at, log: body.log ?? null }] : []
       })
   }
 

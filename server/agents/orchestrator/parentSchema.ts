@@ -77,6 +77,8 @@ export function ensureParents(db: Database): void {
       primary key (project, key)
     );
   `)
+  if (!db.query("select 1 from pragma_table_info('parent_log') where name = 'owner'").get())
+    db.exec('alter table parent_log add column owner text')
   migrateOrchestrator(db)
 }
 

@@ -1,3 +1,4 @@
+import { attachedChat } from '../harness/attachedChat.ts'
 import { expect } from 'bun:test'
 import { join } from 'node:path'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
@@ -28,8 +29,9 @@ function fixture(w: TwoKehikot, restart = false) {
   const here = { project, token: 'placed', via: 'token' as const, module: ALPHA, conversation: 'coordinator', epic: null, parts: [], key: null, canvas: null }
   const sent: string[] = []
   const starts = new AgentStarts(db)
+  const live = attachedChat(to.session)
   const host = new Orchestration({
-    store, starts, rule: () => 'limits', projectById: () => project, entries: () => [],
+    store, starts, rule: () => 'limits', projectById: () => project, entries: () => [live],
     tree: () => ['fix', 'other'].map(id => ({ id, name: id, children: [] })), nameOf: () => 'Alpha', changed: () => {},
     calls: {
       stopTree: async () => [], unstopTree: () => {},
@@ -59,7 +61,7 @@ function fixture(w: TwoKehikot, restart = false) {
     return host.startInSpace(at, host.who(at), args)
   }
   const args = { title: 'Fix', space: ['fix'], brief: 'Check the race.', findings: [{ report: w.kept.get('id'), revision: 'abc1234', excerpt }] }
-  return { db, host, sent, project, store, row, start, args }
+  return { db, host, sent, project, store, row, start, args, live, here }
 }
 
 async function preview(w: TwoKehikot) {
@@ -114,6 +116,17 @@ export const findingSteps = defineSteps<TwoKehikot>((define) => {
   define('after restart a successor can dispatch that selection without mailbox access', async w => {
     const f = fixture(w, true)
     try {
+      const next = { module: ALPHA, session: 'successor' }
+      const prior = f.store.log(f.row.id, 'start', 'former-private-log', null)
+      f.store.log(f.row.id, 'start', 'unrelated-private-log', null)
+      f.store.takenBack(prior)
+      f.live.session = next.session
+      expect(await f.host.drain(f.project, f.row.id)).toBe(0)
+      expect(f.host.choose(f.project, [], next, to.session).ok).toBe(false)
+      const approval = { project: f.project.id, space: [], from: to.session, to: next, watches: [], queued: f.store.queued(f.row.id).map(one => one.id) }
+      expect(f.host.choose(f.project, [], next, to.session, { ...approval, queued: [] }).ok).toBe(false)
+      expect(f.host.choose(f.project, [], next, to.session, approval).ok).toBe(true)
+      expect(await f.host.drain(f.project, f.row.id)).toBe(0)
       expect((await f.start({ ...f.args, preview: true }, 'successor')).failed).toBe(true)
       expect(await f.host.drain({ ...f.project, id: f.project.id + 1 }, f.row.id)).toBe(0)
       expect(await f.host.drain(f.project, f.row.id)).toBe(1)
@@ -122,6 +135,13 @@ export const findingSteps = defineSteps<TwoKehikot>((define) => {
       expect(f.sent[0]).toContain('successor')
       expect(f.sent[0]).toContain(JSON.stringify(excerpt))
       expect(f.sent[0]).not.toContain('PRIVATE')
+      expect((await f.start(f.args)).failed).toBe(true)
+      expect(f.store.get(f.row.id)?.session).toBe(next.session)
+      const at = { ...f.here, conversation: next.session, token: 'rotated' }
+      const result = await f.host.readOrchestration(at, f.host.who(at))
+      expect(result.failed).toBe(false)
+      expect(result.text).not.toContain('private-log')
+      expect(f.store.get(f.row.id)?.token).toBe('rotated')
     } finally { f.db.close() }
   })
   for (const [action, change] of Object.entries({ cancel: 'canceling the queue entry', stop: 'stopping the parent', replace: 'replacing the parent' })) {

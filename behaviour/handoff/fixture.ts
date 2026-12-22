@@ -1,3 +1,4 @@
+import { attachedChat } from '../harness/attachedChat.ts'
 import { briefOnDemand } from '../../src/shared/worktreeOnDemand.ts'
 import { open } from '../../server/projects/canvases.ts'
 import { addProject } from '../../server/projects/projects.ts'
@@ -20,6 +21,7 @@ export class Fixture {
   readonly file = join(this.folder, 'frame.sqlite')
   readonly here: Here
   turns: {session: string; brief: string}[] = []
+  entries = [attachedChat(root)]
   capacity = true
   session = 'reviewer'
   host: ReturnType<Fixture['connectHost']>
@@ -41,7 +43,7 @@ export class Fixture {
     const messages = new AgentMessages(db)
     const parent = store.of(1, [])
     const runs = new Orchestration({
-      starts, store, projectById: () => project, rule: () => 'limits', entries: () => [],
+      starts, store, projectById: () => project, rule: () => 'limits', entries: () => this.entries,
       tree: () => ['review', 'fix'].map(id => ({ id, name: id, children: [] })),
       nameOf: () => 'Agent', changed: () => {},
       calls: { parent: ask => this.dispatch(ask), stopTree: async () => [], unstopTree: () => {} },

@@ -412,12 +412,14 @@ export class OrchestratorWatcher {
     }
 
     const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => this.#fold.saidLately(row.id, fact, now))
-    store.tell(row.id, quiet)
+    // An unresolved owner may resume. Do not consume its watches during repair.
+    if (self || !row.module) store.tell(row.id, quiet)
 
     const pending = self ? pendingFollows(store.db, row.id, self) : []
     const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.queued(row.id).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
+    if (!self && row.module) return looked
     if (!self) {
       /* No live conversation: nobody is woken and nothing is started; its sub-spaces work with the person. Told quietly. */
       store.tell(row.id, wakeKeys)
@@ -693,6 +695,7 @@ export class OrchestratorWatcher {
     })
     const current = store.get(row.id)
     if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null
+    if (!this.deps.orchestration.conversationOf(current)) return null
     const pending = pendingFollows(store.db, row.id, self)
     if (!facts.some(isNews) && !pending.length) return null
     const said = store.db.transaction(() => {

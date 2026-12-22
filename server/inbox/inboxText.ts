@@ -1,3 +1,4 @@
+import { PARENT_INBOX_MODULE } from '../../src/shared/orchestrator.ts'
 import type { Database } from 'bun:sqlite'
 import { nodeAt } from 'kehikot-module-protocol'
 
@@ -76,7 +77,7 @@ export function namerFor(db: Database, project: number): Namer {
 /** Everything the inbox holds that is not put away, as `read_canvas` lists it. Newest-entered last is not a thing: urgent first, then waiting. */
 export function activityRowsFor(inbox: Inbox, db: Database, project: number, now = Date.now()): ActivityRow[] {
   const names = namerFor(db, project)
-  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one) && publicActivity(one)), folderName(projectById(db, project)?.path))
   const s = sections(open, now)
   const muted = new Set(inbox.muted())
   return [...s.needs, ...s.working, ...s.finished, ...s.seen].map((entry) => ({
@@ -125,7 +126,7 @@ function logLine(row: LogRow, names: Namer, now: number, muted: ReadonlySet<stri
 /** A bounded summary of what is Earlier, for `read_canvas`: counts and the newest few lines. */
 export function earlierLines(inbox: Inbox, db: Database, project: number, take: number, now: number): string[] {
   /* A `done` the person has seen is still listed among the activity lines, marked seen. */
-  const rows = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => row.kind !== 'seen')
+  const rows = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => publicActivity(row) && row.kind !== 'seen')
   if (!rows.length) return []
   const names = namerFor(db, project)
   const lines = [
@@ -194,7 +195,7 @@ export function readInboxText(
     const h = hereness(entry.place, at)
     return h === 'here' ? 'here' : h === 'elsewhere' ? 'in another space' : 'space not named'
   }
-  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one)), folderName(projectById(db, project)?.path))
+  const open = foldNameless(inbox.open(project).filter((one) => !isDismissed(one) && publicActivity(one)), folderName(projectById(db, project)?.path))
   const shown = open.filter((one) => inScope(one.place, options.scope, at))
   /* What finished more than a day ago and nobody went to is Earlier, as in the person's Inbox. */
   const s = sections(shown, now)
@@ -237,7 +238,7 @@ export function readInboxText(
   block('Working', s.working)
   block('Finished and not yet seen, newest first', s.finished)
 
-  const earlier = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => inScope(row.place, options.scope, at))
+  const earlier = logRows(inbox.all(project), inbox.moves(project), inbox.clearedActs(project), now).filter((row) => publicActivity(row) && inScope(row.place, options.scope, at))
   lines.push('')
   if (!earlier.length) lines.push('Earlier: nothing in this scope.')
   else {
@@ -256,4 +257,10 @@ export function readInboxText(
   )
   void isOpen
   return lines.join('\n')
+}
+
+// These agent-facing summaries have no authenticated parent reader. The person's
+// Inbox keeps every act. read_orchestration lists the authenticated owner's acts.
+function publicActivity(row: { module: string; id: string }) {
+  return row.module !== PARENT_INBOX_MODULE || !/^(act|answer):/.test(row.id)
 }

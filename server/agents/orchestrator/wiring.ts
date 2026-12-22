@@ -251,6 +251,11 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
   const questions = new OrchestratorQuestions(
     {
       entries: w.entries,
+      current: (row, self) => {
+        const current = w.store.get(row.id)
+        const owner = current && current.stoppedAt === null && w.orchestration.conversationOf(current)
+        return !!owner && owner.module === self.module && owner.session === self.session && w.store.settings(row.project).answersForMe
+      },
       waits: waitsAsker(w),
       held: (project, module, session) => w.orchestration.withheld(project, module, session),
       replies: (project, self, to) => repliesOf(w.messages(project), self, to),

@@ -30,6 +30,7 @@ export const ORCHESTRATOR_ROUTES = {
   settings: { method: 'POST', path: '/host/orchestrator/settings', pageOnly: true },
   switch: { method: 'POST', path: '/host/orchestrator/switch', pageOnly: true },
   stop: { method: 'POST', path: '/host/orchestrator/stop', pageOnly: true },
+  choose: { method: 'POST', path: '/host/orchestrator/choose', pageOnly: true },
   start: { method: 'POST', path: '/host/orchestrator/start', pageOnly: true },
   ask: { method: 'POST', path: '/host/orchestrator/ask', pageOnly: true },
   cancel: { method: 'POST', path: '/host/orchestrator/cancel', pageOnly: true },
@@ -121,6 +122,13 @@ export function orchestratorDesk(deps: OrchestratorRouteDeps): Desk {
       return json(done.ok ? { ok: true, runs: done.runs, said: stopSaid(done.runs), parents: viewOf(project) } : done)
     },
     /* The person's Start sub-spaces: their press alone, never an agent's. It starts nothing itself. */
+    choose: async (request) => {
+      const said = await body(request)
+      const project = projectIn(said?.project)
+      if (!project) return json({ error: NO_PROJECT }, 404)
+      const done = orchestration.choose(project, said?.space, said?.next, said?.expected, said?.transfer)
+      return json(done.ok ? { ok: true, parents: viewOf(project) } : done)
+    },
     start: async (request) => {
       const said = await body(request)
       const project = projectIn(said?.project)
