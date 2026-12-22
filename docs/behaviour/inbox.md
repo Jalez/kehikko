@@ -40,11 +40,22 @@ Feature: The Inbox remembers what I did with it
     Then I am told it no longer asks, and nothing changes
 
   @UC-INBOX-1
-  Scenario: A question that was answered leaves Needs you at once
+  Scenario: A direct message leaves the question in Needs you
     Given a conversation of the agent module Alpha asks me "Which name should the parser have?"
-    When another conversation answers it with a message
-    Then the question no longer needs me
-    And an agent reading the Inbox finds it going on, not needing me
+    When another conversation suggests a name in a message
+    Then the question still needs me and the message reaches Alpha
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Only my named answer resolves one of two decisions
+    Given Alpha has two decisions for the same conversation
+    When another conversation reports progress and Alpha works and finishes
+    And I open one decision in its conversation
+    Then both decisions still need me
+    When I answer the older decision and the host restarts
+    And a delayed landing arrives for both decisions
+    Then only that decision has my answer and its message identifies it
+    When I dismiss the other decision and the host restarts
+    Then the other decision is put away without an answer
 
   @UC-INBOX-1
   Scenario: A decision its conversation went past leaves Needs you
@@ -122,4 +133,20 @@ Feature: The Inbox remembers what I did with it
   Scenario: Opening a decision's external action needs a fresh press
     Given two steps share a decision in a nested space without a conversation
     Then Next cannot open the external action and a visit does not answer the step
+
+  @UC-INBOX-1 @UC-AGENT-2
+  Scenario: Only the authorized parent can resolve a relayed question
+    Given I allow a parent to answer two questions from its child
+    When a different session replies and then the parent replies to the first relay
+    Then only the first question records the parent as answering
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: An explicit chat resolution survives a stale activity replay
+    Given Alpha has two decisions for the same conversation
+    When Alpha omits both questions and reports them again
+    Then both decisions still need me
+    When Alpha confirms a chat answer to the first decision
+    Then no completion notice appears for the decision
+    When Alpha omits both questions and replays them after a restart
+    Then only the second decision returns
 ```

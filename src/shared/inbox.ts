@@ -1,3 +1,6 @@
+import type { Priority, Place, Origin, Closing, EntryQuestion, EntryAnswer, HostFields, Entry, EntryGo } from './inboxEntry.ts'
+import { decisionClosing, handledDecision } from './pendingDecision.ts'
+import { questionState, sameQuestion } from './questionState.ts'
 import {
   LIMITS,
   STALLED_EVENT,
@@ -84,19 +87,7 @@ import { TRACKER_NOTICES_BY, TRACKER_NOTICES_MODULE } from './trackerNotices.ts'
  * the longest waiting first. Finished is newest first. See `sections`.
  */
 
-export type Priority = 'urgent' | 'normal' | 'low'
-export type Place = NonNullable<ActivityItem['place']>
-
-/**
- * How an entry came to close, or where it came from. `offer` is an agent's offer to take the person
- * somewhere (`offerEntry`), filed by the host for the session that made it: `taken` closes it once
- * the person went there, `replaced` once the same session offered somewhere else. `host` is what the
- * host process itself wrote in one of its own lists, a one-off line of its (`how: 'notice'`) too: set
- * by its own call and nothing else, and what every trust in an entry rests on (`hostIds.ts`). A host
- * before it reads one as `activity`, and stores that when it writes.
- */
-export type Origin = 'activity' | 'notice' | 'imported' | 'offer' | 'host'
-export type Closing = 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
+export type { Priority, Place, Origin, Closing, EntryEvent, EntryQuestion, EntryAnswer, HostFields, Entry, EntryGo } from './inboxEntry.ts'
 
 /**
  * How long a module's new page has to say its list again before what the last
@@ -106,117 +97,6 @@ export type Closing = 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | '
  * them changed.
  */
 export const REREPORT_GRACE_MS = 20_000
-
-export interface EntryEvent {
-  id: string
-  says: string
-}
-
-/**
- * A question an `attention` item asks the person (protocol 2.55.0, `question`), as the record
- * holds it: the whole text, its choices (none is a free answer only), the agent session the answer
- * goes to, and the message it answers when the question was one. Text throughout: drawn as text,
- * never as markup or a link.
- */
-export interface EntryQuestion {
-  text: string
-  choices: string[]
-  /** Legacy text-only questions may lack a destination. */
-  to?: { module: string; session: string }
-  replyTo?: number
-}
-
-/** The person's answer to an entry's question from the Inbox, held against the `entered` it answered. */
-export interface EntryAnswer {
-  entered: number
-  at: number
-  text: string
-  /**
-   * Who answered when it was not the person, as its own message to the asking conversation, never as the person's:
-   * `space`, its parent space's conversation the person let answer for them (protocol 2.128.0, `orchestrator/questions.ts`);
-   * `session`, another conversation's message to it alone while it waited (#694, `messages/decisionAnswers.ts`). Absent: the person.
-   */
-  by?: 'space' | 'session'
-  /** Who, by name: that parent space's, as the person wrote it (the project's for the root), or the sending conversation's by-line. */
-  space?: string
-}
-
-export interface HostFields {
-  action?: 'review' | 'external'
-  delivery?: 'pending' | 'delivered'
-}
-
-export interface Entry extends HostFields {
-  module: string
-  /** What the host knew the module as when it last said anything: the by-line's word. */
-  name: string
-  id: string
-  state: ActivityState
-  label: string
-  detail?: string
-  place?: Place
-  priority: Priority
-  refs: string[]
-  group?: string
-  /**
-   * The module's named event this item is (protocol 2.31.0; `named` because
-   * an item's `event` is the bare id the module sent): its id and what
-   * the module calls it, "Research complete". Only one the module's manifest
-   * declares for the item's state (`declaredEvent`); anything else is dropped
-   * and the item is an ordinary item of its state. Still one of the states:
-   * an event names a case, it is not a kind of its own.
-   */
-  named?: EntryEvent
-  /**
-   * The question it asks the person (protocol 2.55.0), held to the module that reported it
-   * (`heldQuestion`). Only on an `attention` item.
-   */
-  question?: EntryQuestion
-  /**
-   * The person answered the question from the Inbox, before questions were answered in their
-   * conversation (protocol 2.120.0); kept so the row says "Answered: …" until its module withdraws it.
-   * An answered entry no longer needs the person (`needsPerson`).
-   */
-  answered?: EntryAnswer
-  /**
-   * The reporting module's own conversation the entry is about (protocol 2.120.0, `reportedSession`):
-   * never another module's, never on the host's own. The entries of one conversation are one row and
-   * count once (`threadOf`); Go to it lands there and clears them.
-   */
-  session?: string
-  /**
-   * Where an offer takes the person beyond its `place` (protocol 2.87.0, `go`): the step, and its
-   * title for the Go back mark. Only on an `offer`; its presence is what makes the item one to go to.
-   */
-  go?: EntryGo
-  /** When it entered `state`: the module's own `since`, else when the host first held it there. */
-  entered: number
-  /** When it was first reported. */
-  opened: number
-  /** When it closed; `null` while it is open. */
-  closed: number | null
-  how: Closing | null
-  /** The `entered` at which a `done` was seen; `null` for never. */
-  seen: number | null
-  /** The `entered` at which it was dismissed; `null` for never. */
-  dismissed: number | null
-  origin: Origin
-  /**
-   * When its module last reported its list for the project (protocol 2.113.0); for a tracker notice,
-   * when the project's trackers were last read. Said when the record is read, never stored on the entry.
-   */
-  heard?: number
-  /** Its module is not running or not answering now: it may be out of date, and is not closed. Said when read, as `heard` is. */
-  quiet?: true
-  /** Read only, verified by the host for the project of this snapshot. */
-  writeTo?: { module: string; session: string }
-}
-
-/** What an offer carries beyond its place: the step to walk the kehikko to, and the step's title. Text only. */
-export interface EntryGo {
-  step?: number
-  title?: string
-}
 
 /** Whether an entry is an agent's offer to take the person somewhere: its press goes there with Go back. */
 export const isOffer = (entry: Pick<Entry, 'origin'>): boolean => entry.origin === 'offer'
@@ -328,9 +208,6 @@ export function heldQuestion(item: Pick<ActivityItem, 'state' | 'question'>, mod
   }
 }
 
-const sameQuestion = (a: EntryQuestion | undefined, b: EntryQuestion | undefined): boolean =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-
 /**
  * What the person answered, read off a press: one of the question's choices (`choice`, its
  * index), or words of their own (`answer`, at most `LIMITS.MESSAGE_BODY`, not empty). Refused,
@@ -409,20 +286,6 @@ function ownSession(item: ActivityItem, module: string, host: boolean): string |
 
 const withSession = (session: string | undefined): { session?: string } => (session ? { session } : {})
 
-// A replacement question needs a fresh press even when its reporter reuses the timestamp.
-function questionState(was: Entry | undefined, item: ActivityItem, question: EntryQuestion | undefined, now: number, host = false) {
-  const same = was && was.state === item.state
-  if (was && question && (!host || question.to?.module === 'kehikko.decisions') &&
-      (!sameQuestion(was.question, question) || (host && was.closed !== null))) {
-    return { entered: Math.max(now, was.entered + 1), answered: undefined }
-  }
-  const entered = item.since ?? (same ? was.entered : now)
-  return {
-    entered: same && question && !host ? Math.max(entered, was.entered) : entered,
-    answered: question && was?.question?.text === question.text ? was.answered : undefined,
-  }
-}
-
 /** Whose an entry is as it is written now: a row of the host's that somebody else writes is no longer the host's, and the other way. */
 const writtenBy = (was: Entry | undefined, host = false): Origin => (host ? 'host' : was && was.origin !== 'host' ? was.origin : 'activity')
 
@@ -436,6 +299,61 @@ export const PLACE_UNKNOWN = 'place unknown'
 function withoutPlace(item: ActivityItem): ActivityItem {
   const { place: _place, ...rest } = item
   return rest
+}
+
+function reportedEntry(was: Entry | undefined, module: string, name: string, item: ActivityItem, options: ListOptions): Entry {
+  const { now } = options
+  const event = declaredEvent(options.events, item)
+  const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
+  const { entered, answered } = questionState(was, item, question, now, options.host)
+  const session = ownSession(item, module, options.host ?? false)
+  const origin = writtenBy(was, options.host)
+  /* An answer stays with the question it answered: a new question is asked afresh. */
+  const hostItem: ActivityItem & HostFields = item
+  return {
+    ...(options.host && hostItem.action ? { action: hostItem.action } : {}),
+    ...(options.host && hostItem.delivery ? { delivery: hostItem.delivery } : {}),
+    module,
+    name,
+    id: item.id,
+    state: item.state,
+    label: item.label,
+    ...(item.detail ? { detail: item.detail } : {}),
+    ...(item.place ? { place: item.place } : {}),
+    priority: item.priority ?? 'normal',
+    refs: item.refs ? [...item.refs] : [],
+    ...(item.group ? { group: item.group } : {}),
+    ...(event ? { named: { id: event.id, says: event.says } } : {}),
+    ...(question ? { question } : {}),
+    ...(answered ? { answered } : {}),
+    ...withSession(session),
+    entered,
+    opened: was?.opened ?? now,
+    closed: null,
+    how: null,
+    seen: was?.seen ?? null,
+    dismissed: was?.dismissed ?? null,
+    origin,
+  }
+}
+
+function entryChanged(was: Entry | undefined, next: Entry): boolean {
+  return !was ||
+    was.closed !== null ||
+    was.origin !== next.origin ||
+    was.name !== next.name ||
+    was.label !== next.label ||
+    was.detail !== next.detail ||
+    was.action !== next.action || was.delivery !== next.delivery ||
+    was.priority !== next.priority ||
+    was.group !== next.group ||
+    was.named?.id !== next.named?.id ||
+    was.named?.says !== next.named?.says ||
+    !sameQuestion(was.question, next.question) ||
+    was.answered !== next.answered ||
+    was.session !== next.session ||
+    !sameList(was.refs, next.refs) ||
+    !samePlace(was.place, next.place)
 }
 
 /**
@@ -472,56 +390,11 @@ export function applyList(
     const item: ActivityItem = lost ? withoutPlace(listedItem) : listedItem
     listed.add(item.id)
     const was = byId.get(item.id)
-    const event = declaredEvent(options.events, item)
-    const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
-    const { entered, answered } = questionState(was, item, question, now, options.host)
-    const session = ownSession(item, module, options.host ?? false)
-    const origin = writtenBy(was, options.host)
-    /* An answer stays with the question it answered: a new question is asked afresh. */
-    const hostItem: ActivityItem & HostFields = item
-    const next: Entry = {
-      ...(options.host && hostItem.action ? { action: hostItem.action } : {}),
-      ...(options.host && hostItem.delivery ? { delivery: hostItem.delivery } : {}),
-      module,
-      name,
-      id: item.id,
-      state: item.state,
-      label: item.label,
-      ...(item.detail ? { detail: item.detail } : {}),
-      ...(item.place ? { place: item.place } : {}),
-      priority: item.priority ?? 'normal',
-      refs: item.refs ? [...item.refs] : [],
-      ...(item.group ? { group: item.group } : {}),
-      ...(event ? { named: { id: event.id, says: event.says } } : {}),
-      ...(question ? { question } : {}),
-      ...(answered ? { answered } : {}),
-      ...withSession(session),
-      entered,
-      opened: was?.opened ?? now,
-      closed: null,
-      how: null,
-      seen: was?.seen ?? null,
-      dismissed: was?.dismissed ?? null,
-      origin,
-    }
+    const next = reportedEntry(was, module, name, item, options)
+    const { entered } = next
+    if (handledDecision(was, next, item, out.puts)) continue
     const moved = !was || was.state !== next.state || was.entered !== next.entered
-    const changed =
-      moved ||
-      was.closed !== null ||
-      was.origin !== next.origin ||
-      was.name !== next.name ||
-      was.label !== next.label ||
-      was.detail !== next.detail ||
-      was.action !== next.action || was.delivery !== next.delivery ||
-      was.priority !== next.priority ||
-      was.group !== next.group ||
-      was.named?.id !== next.named?.id ||
-      was.named?.says !== next.named?.says ||
-      !sameQuestion(was.question, next.question) ||
-      was.answered !== next.answered ||
-      was.session !== next.session ||
-      !sameList(was.refs, next.refs) ||
-      !samePlace(was.place, next.place)
+    const changed = moved || entryChanged(was, next)
     if (!changed) continue
     out.puts.push(next)
     if (!moved) continue
@@ -1047,6 +920,7 @@ export function closedWords(entry: Pick<Entry, 'state' | 'how' | 'origin'>): str
   if (entry.origin === 'notice' || entry.origin === 'imported' || entry.how === 'notice') {
     return entry.state === 'attention' ? 'needed you' : 'finished'
   }
+  if (decisionClosing(entry.how)) return entry.how
   if (entry.how === 'silent') return `stopped answering, was ${STATE_WORDS[entry.state]}`
   if (entry.how === 'unreported') return `not said again after the module restarted, was ${STATE_WORDS[entry.state]}`
   if (entry.how === 'gone') return `its module or place is gone, was ${STATE_WORDS[entry.state]}`

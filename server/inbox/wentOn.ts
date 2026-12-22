@@ -1,3 +1,4 @@
+import { pendingDecision } from '../../src/shared/pendingDecision.ts'
 import { DECISION_EVENT } from 'kehikot-module-protocol'
 
 import { CLEARING_ACTS } from '../../src/shared/clearing.ts'
@@ -5,7 +6,7 @@ import { isDismissed, isOpen, rowKey, type Entry } from '../../src/shared/inbox.
 import type { Inbox } from './inbox.ts'
 
 /**
- * A conversation's question answered by its going on (Jalez/kehikko#746).
+ * A legacy turn-scoped question answered by its going on (Jalez/kehikko#746).
  *
  * An agent that ends a turn with `tell_finished needs-decision` leaves an `attention` item with the
  * module's `needs-decision` event, filed for its conversation (`session`). The module keeps reporting
@@ -36,7 +37,7 @@ export function answeredByTurn(entries: readonly Entry[], module: string): Entry
       one.state === 'attention' &&
       one.named?.id === DECISION_EVENT &&
       one.session !== undefined &&
-      !isDismissed(one) &&
+      !pendingDecision(one) && !isDismissed(one) &&
       later.some((turn) => turn.id !== one.id && conversationOf(turn) === one.session && turn.entered > one.entered),
   )
 }

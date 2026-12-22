@@ -1,6 +1,6 @@
+import { pendingDecision } from '../../src/shared/pendingDecision.ts'
 import { questionOf } from './storedQuestion.ts'
 import type { Database } from 'bun:sqlite'
-
 import { Stamps } from '../base/quietWrites.ts'
 import { ensureInbox } from './inboxSchema.ts'
 import { turnedBy } from '../../src/shared/inboxTurn.ts'
@@ -119,7 +119,7 @@ interface ItemRow {
 
 const STATES = new Set<string>(['working', 'attention', 'done'])
 const PRIORITIES = new Set<string>(['urgent', 'normal', 'low'])
-const HOWS = new Set<string>(['listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
+const HOWS = new Set<string>(['answered', 'cancelled', 'superseded', 'listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
 const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer', 'host'])
 /* The host's own lists, as SQL reads them: an entry the host wrote is `origin = 'host'` in one of these (`isHostEntry`). */
 const LISTS_JSON = JSON.stringify(HOST_LISTS)
@@ -946,15 +946,15 @@ export class Inbox {
    * A parent space's conversation answered an open entry's question its sub-space meant for the person (protocol
    * 2.128.0), which the person let it (`answersForMe`): its answer went to the asking conversation as its own message. Held against
    * the `entered` the question was relayed at — a question asked again since is not marked — and recorded in the entry's timeline as an act, as the person's answer is. Only a module's question, never the host's own, and never
-   * one answered already, and never a program's permission prompt, which takes no message (`isPermissionPrompt`). Null when there is nothing open to mark. `by: 'session'` (#694): another conversation's message to it alone, `space` its by-line; the space's own word replaces it.
+   * one answered already, and never a program's permission prompt, which takes no message (`isPermissionPrompt`). Null when there is nothing open to mark.
    */
-  answerBySpace(project: number, module: string, id: string, entered: number, text: string, space: string, by: 'space' | 'session' = 'space'): { rev: number; entry: Entry } | null {
+  answerBySpace(project: number, module: string, id: string, entered: number, text: string, space: string): { rev: number; entry: Entry } | null {
     const run = this.db.transaction(() => {
       const was = this.entry(project, module, id)
-      if (!was || !isOpen(was) || was.state !== 'attention' || !was.question || was.entered !== entered || (isAnswered(was) && !(by === 'space' && was.answered?.by === 'session')) || isHostEntry(was) || isPermissionPrompt(was)) return null
+      if (!was || !isOpen(was) || was.state !== 'attention' || !was.question || was.entered !== entered || isDismissed(was) || isAnswered(was) || isHostEntry(was) || isPermissionPrompt(was)) return null
       const at = this.clock()
       const said = text.slice(0, LIMITS.MESSAGE_BODY)
-      const entry: Entry = { ...was, answered: { entered: was.entered, at, text: said, by, space: space.slice(0, LIMITS.TITLE) } }
+      const entry: Entry = { ...was, answered: { entered: was.entered, at, text: said, by: 'space', space: space.slice(0, LIMITS.TITLE) } }
       this.#write(project, entry)
       this.db
         .query("insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, 'answered')")
@@ -981,7 +981,7 @@ export class Inbox {
    * 2.120.0): each entry captured at the press is put away (`dismissed = entered`) while it is still the
    * one captured — the `entered` it had then — and an `act = 'went'` row says so in its timeline. A newer
    * question (another `entered`), the host's own entries, and an entry of no conversation are left as they
-   * are. Asked again, nothing changes: a second press, or a late reply, clears nothing more.
+   * are. Independently tracked decisions stay open.
    */
   went(project: number, keys: readonly { module: string; id: string; entered: number }[]): { changed: number; rev: number } {
     const run = this.db.transaction(() => {
@@ -990,7 +990,7 @@ export class Inbox {
       for (const key of keys) {
         const was = this.entry(project, key.module, key.id)
         if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered) continue
-        if (was.origin === 'host' || !was.session) continue
+        if (was.origin === 'host' || !was.session || pendingDecision(was)) continue
         this.#write(project, { ...was, dismissed: was.entered })
         this.db
           .query("insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, 'went')")

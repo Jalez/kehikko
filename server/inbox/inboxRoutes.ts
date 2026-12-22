@@ -246,7 +246,10 @@ async function answerQuestion(deps: InboxDeps, project: number, module: string |
     const { messages } = deps
     const { to } = question
     const sent = inbox.reply(project, entry, said.text, () => messages.send(project, inboxSender(entry), said.text,
-      { session: to }, null, question.replyTo ? { replyTo: question.replyTo } : { answers: question.text }))
+      { session: to }, null, question.replyTo ? { replyTo: question.replyTo } : {
+        answers: question.text,
+        answerItem: module === to.module && entry.session === to.session ? { module, id } : undefined,
+      }))
     if (!sent.ok) return reply(sent, 409)
     deps.changed(project, sent.rev)
     deps.messagesChanged?.(project, question.to)
