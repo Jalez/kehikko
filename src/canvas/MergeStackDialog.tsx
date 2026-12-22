@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { WindowProps } from './lazyPage.tsx'
-import type { MergeStackProps } from './MergeStack.tsx'
-import type { StackView } from '@/shared/mergeStack.ts'
+import type { MergeStackProps, StackView } from '@/shared/mergeStack.ts'
 
 const button = 'rounded border px-3 py-1 disabled:opacity-50'
 

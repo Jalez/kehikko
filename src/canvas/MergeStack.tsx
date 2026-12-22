@@ -1,16 +1,10 @@
 import { GitPullRequest } from 'lucide-react'
 import { IconButton } from './IconButton.tsx'
 import { useState } from 'react'
+import type { MergeStackProps } from '@/shared/mergeStack.ts'
 import { lazyWindow, windowSaid } from './lazyPage.tsx'
 
 const MergeStackDialog = lazyWindow(() => import('./Windows.ts').then((module) => module.MergeStackDialog), windowSaid('Merge readiness'))
-
-export interface MergeStackProps {
-  project: number
-  uid: string
-  space: readonly string[]
-  kehikko: string
-}
 
 export function MergeStack(props: MergeStackProps) {
   const [open, setOpen] = useState(false)

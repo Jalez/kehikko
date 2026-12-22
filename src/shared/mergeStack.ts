@@ -5,3 +5,10 @@ export interface StackView {
   space?: string[]
   steps: { space: string[]; ref?: string; reason: string }[]
 }
+
+export interface MergeStackProps {
+  project: number
+  uid: string
+  space: readonly string[]
+  kehikko: string
+}
