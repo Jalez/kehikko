@@ -58,3 +58,33 @@ Feature: My issues stay current without using up my GitHub limit
     Then the latest reply by another person and my own activity are separate
     And a short page cannot prove I never reviewed
     And only complete reviewer lists within the limit can establish who still needs to review
+
+  @UC-TRACK-1 @UC-INBOX-1
+  Scenario Outline: A push after my review says why the review is back
+    Given a change on <forge> in one of my spaces that I am asked to review
+    When I approve it and the app reads that
+    And a newer commit is pushed and its CI is canceled
+    Then the card says there are new commits since I approved, not that a question waits
+    And it names the commit I reviewed and the head now
+    And it says apart that CI was canceled
+    And opening the review shows what changed since mine
+    And an agent in that space reads the same in the Inbox and in the tracker
+    And when I approve the new head, nothing asks me any more
+
+    Examples:
+      | forge  |
+      | GitHub |
+      | GitLab |
+
+  @UC-TRACK-1
+  Scenario: A push that replaced the commit I reviewed still leads to what changed
+    Given a change on GitHub in one of my spaces that I am asked to review
+    When I approve it and the app reads that
+    And the push replaced the commit I reviewed
+    Then opening the review compares the two commits, which the change itself no longer can
+
+  @UC-TRACK-1
+  Scenario: A reviewed commit the app never read is said to be unknown
+    Given a change on GitLab in one of my spaces that I am asked to review
+    When I approve it and a newer commit is pushed before the app reads again
+    Then the tracker says the reviewed commit is unknown and leads to the whole change

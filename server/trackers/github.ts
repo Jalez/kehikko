@@ -1,6 +1,6 @@
 import { githubPipeline as pipelineOf, checksUrl, currentChecks } from './pipelines.ts'
 export { pipelineOf, checksUrl }
-import { githubEvidence, reviewRoster, reviewHistory } from './reviewEvidence.ts'
+import { githubEvidence, reviewedHeads, reviewRoster, reviewHistory } from './reviewEvidence.ts'
 import {
   LIMITS,
   type LastActivityKind,
@@ -429,7 +429,7 @@ export function pullRow(source: Source, raw: unknown, now: string): TrackerRow |
   const url = clip(str(r.url), LIMITS.URL)
   const evidence = githubEvidence(r, head)
   const pipeline = currentChecks(rollup, evidence)
-  return row(withPeople({
+  return reviewedHeads(row(withPeople({
     ref,
     tracker: 'github',
     host: source.host,
@@ -464,7 +464,7 @@ export function pullRow(source: Source, raw: unknown, now: string): TrackerRow |
     lastActivity: read('timelineItems') ? activityOf(r.timelineItems, r.author, r.createdAt) : undefined,
     ...placed(r.projectItems),
     readAt: now,
-  }, peopleRead(r), source.host))
+  }, peopleRead(r), source.host)), r.latestReviews, r.timelineItems)
 }
 
 /**
@@ -610,7 +610,7 @@ const ISSUE_GRAPH = (boards: boolean, branches = true) => `number state stateRea
     ${ISSUE_ACTIVITY}${branches ? `\n    ${LINKED_BRANCHES}` : ''}${boards ? `\n    ${PROJECT_ITEMS}` : ''}`
 /** A pull request's people: see "People" above. Users, bots and mannequins; never a team (`read:org`). */
 const peopleGraph = (openers: boolean) => `reviewRequests(first: 32) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login name ${AVATAR} } ... on Bot { login ${AVATAR} } ... on Mannequin { login ${AVATAR} } } } }
-    latestReviews(first: 32) { pageInfo { hasNextPage } nodes { state submittedAt author { login ${AVATAR} ... on User { name } } } }
+    latestReviews(first: 32) { pageInfo { hasNextPage } nodes { state submittedAt commit { oid } author { login ${AVATAR} ... on User { name } } } }
     reviewThreads(first: 100) { totalCount nodes { isResolved${openers ? ` comments(first: 10) { totalCount nodes { createdAt author ${ACTOR} } }` : ''} } }`
 /* `body` for the issues a pull request says it is part of (protocol 2.26.0): a field of the node, at no cost in GitHub's points. */
 /* Who opened each thread is most of what GitHub charges for a page of changes (a point a change): asked of every change but a listing's closed ones. */

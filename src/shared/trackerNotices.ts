@@ -8,6 +8,8 @@ import {
   type TrackerRow,
 } from 'kehikot-module-protocol'
 
+import { REVIEW_AGAIN, againFacts, againSaid, againUrl, reviewedBefore, reviewedBy, type Reviewed } from './reviewAgain.ts'
+
 /**
  * Tracker notices: what happened on the issues and changes a person cares
  * about — approved, changes requested, their review asked for, somebody else
@@ -174,6 +176,10 @@ export interface Facts {
    * What agents are told "CI failed" or "CI passes again" from (`trackerNews.ts`).
    */
   ci?: 'passed' | 'failed' | 'none'
+  /** A change's head commit, that head's pipeline, and the person's latest review: why a review is asked again (`reviewAgain.ts`). */
+  head?: string
+  pipeline?: PipelineState
+  reviewed?: Reviewed
 }
 
 /** One thing that happened, as kept on the item until it is put away. */
@@ -283,9 +289,10 @@ export function ciOf(row: Pick<TrackerRow, 'kind' | 'pipeline'>, was?: Facts): F
   return was?.ci ?? 'none'
 }
 
-/** What is kept of a row; `was`, the facts last kept, carries what a row alone does not say (`ci`). */
-export function factsOf(row: TrackerRow, was?: Facts): Facts {
+/** What is kept of a row; `was`, the facts last kept, carries what a row alone does not say (`ci`, `reviewed`). */
+export function factsOf(row: TrackerRow, was: Facts | undefined, me: string | null): Facts {
   const ci = ciOf(row, was)
+  const reviewed = reviewedBy(row, me, was?.reviewed)
   return {
     kind: row.kind,
     state: row.state,
@@ -305,6 +312,9 @@ export function factsOf(row: TrackerRow, was?: Facts): Facts {
     ...(row.myRoles ? { roles: [...row.myRoles] } : {}),
     ...(row.updatedAt ? { updatedAt: row.updatedAt } : {}),
     ...(ci ? { ci } : {}),
+    ...(row.headSha ? { head: row.headSha } : {}),
+    ...(row.pipeline ? { pipeline: row.pipeline } : {}),
+    ...(reviewed ? { reviewed } : {}),
   }
 }
 
@@ -487,12 +497,12 @@ const withBy = (words: string, events: readonly Happening[]) => {
   return who ? `${words} by ${who}` : words
 }
 
-/** The phrases of an item's events, most pressing first. */
-export function phrases(events: readonly Happening[]): string[] {
+/** The phrases of an item's events, most pressing first. `again`: the review a push asks the person to give again. */
+export function phrases(events: readonly Happening[], again: Reviewed | null = null): string[] {
   const of = (kind: NoticeEvent) => events.filter((one) => one.kind === kind)
   const out: string[] = []
   if (of('changes-requested').length) out.push(withBy('changes requested', of('changes-requested')))
-  if (of('review-requested').length) out.push('review requested from you')
+  if (of('review-requested').length) out.push(again ? againSaid(again) : 'review requested from you')
   if (of('approved').length) out.push(withBy('approved', of('approved')))
   /* Of merged, closed and reopened, only where it ended up. */
   const states = events.filter((one) => one.kind === 'merged' || one.kind === 'closed' || one.kind === 'reopened')
@@ -515,11 +525,17 @@ export function phrases(events: readonly Happening[]): string[] {
     /* "ali pushed 3 commits", or "3 new commits" when who is not known. */
     const count = `${push.commits} ${push.commits === 1 ? 'commit' : 'commits'}`
     out.push(push.by ? `${push.name ?? push.by} pushed ${count}` : `${push.commits} new ${push.commits === 1 ? 'commit' : 'commits'}`)
-  } else if (pushes.length) out.push('new commits')
+  } else if (pushes.length && !again) out.push('new commits')
   return out
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+/** Where the person's re-review of an item starts: what changed since their review. Null when none is asked. */
+export function againLink({ link, facts }: Seen): string | null {
+  const again = reviewedBefore(facts)
+  return again && link ? againUrl(link.tracker, link.url, again, facts.head) : null
+}
 
 /**
  * The Inbox item for one tracker item, or null when nothing is left to tell.
@@ -535,13 +551,15 @@ export function noticeItem(seen: Seen, settings: NoticeSettings): (ActivityItem 
   const review = events.some((one) => one.kind === 'review-requested')
   const needs = review || (seen.facts.roles?.includes('author') && events.some((one) => one.kind === 'changes-requested'))
   const good = events.some((one) => one.kind === 'approved' || one.kind === 'merged')
+  const again = review ? reviewedBefore(seen.facts) : null
   /* "!4454 by mona · review requested from you": which change, whose, and what happened. */
-  const label = clip(`${seen.ref}${seen.author ? ` by ${seen.author}` : ''} · ${phrases(events).join(' · ')}`, LIMITS.ACTIVITY_LABEL)
+  const label = clip(`${seen.ref}${seen.author ? ` by ${seen.author}` : ''} · ${phrases(events, again).join(' · ')}`, LIMITS.ACTIVITY_LABEL)
   return {
     id: seen.id,
     state: needs ? 'attention' : 'done',
     label,
-    ...(seen.title ? { detail: clip(seen.title, LIMITS.ACTIVITY_DETAIL) } : {}),
+    ...(again || seen.title ? { detail: clip([...(again ? [againFacts(again, seen.facts)] : []), ...(seen.title ? [seen.title] : [])].join(' · '), LIMITS.ACTIVITY_DETAIL) } : {}),
+    ...(again ? { event: REVIEW_AGAIN.id } : {}),
     priority: needs || good ? 'normal' : 'low',
     refs: [seen.ref],
     ...(review && seen.link?.kind === 'change' && seen.link.url ? { action: 'review' as const } : {}),
