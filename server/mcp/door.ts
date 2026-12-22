@@ -59,6 +59,7 @@ export interface OrchestrationDoor {
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
   closeRun(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   /** `cancel_start` (#744): one of the parent's own queued starts taken out of its queue. */
+  followRun?(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   cancelStart(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   /** A conversation named a place of its own (`set_my_place`): parent records naming its token let it go. */
   released?(token: string): void

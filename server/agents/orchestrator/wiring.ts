@@ -281,6 +281,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     /* What its parents closed is never news again (`wakeRules.ts`, rule 1). */
     closed: () => closedRuns(w.db),
     /* A watch for a report ends with no wake when the report's own delivery tells the parent (`subSpaceReports.ts`). */
+    messages: w.messages,
     reported: (project, space, since, to) => reportedTo(w.messages(project), space, since, to ? parentReader(to.self, to.space, w.entries(project)) : null, runsAgents()),
     toldParent: (project, who, since, to) => toldParent(w.messages(project), who, since, parentReader(to.self, to.space, w.entries(project))),
     /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */

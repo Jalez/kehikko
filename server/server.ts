@@ -120,6 +120,7 @@ import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
 import { spaceTree } from './projects/spaces.ts'
 import { epicStepsOf, spaceStepsOf } from './projects/spaceSteps.ts'
+import { setObjectiveFollows } from './agents/orchestrator/runFollow.ts'
 import { wireObjectives } from './agents/objectiveWiring.ts'
 import { StepNews, StepStatus, hasStepRuns } from './agents/stepStatus.ts'
 import { ParentsNews, parentsViewOf } from './agents/orchestrator/routes.ts'
@@ -612,6 +613,7 @@ const stepStatus = new StepStatus({
   moved: (root, epic) => stepNews.moved(root, epic),
 })
 const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
+  ...{ follows: setObjectiveFollows },
   refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),

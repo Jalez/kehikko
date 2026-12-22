@@ -1,0 +1,181 @@
+import type { Database } from 'bun:sqlite'
+import { LIMITS, ORCHESTRATION, type AgentMessage } from 'kehikot-module-protocol'
+import type { Entry } from '../../../src/shared/inbox.ts'
+import { mayRead } from '../../messages/agentMessages.ts'
+import type { StartRow } from '../startRows.ts'
+import type { ParentRow } from './store.ts'
+import { parentReader } from './subSpaceReports.ts'
+import type { RunLook } from './watchLooks.ts'
+
+type Owner = { module: string; session: string }
+type State = 'active' | 'paused' | 'stopped'
+type Event = Owner & { start: number; event: number; kind: 'progress' | 'decision' | 'finished' | 'silent' | 'failed'; report?: number; waits?: string }
+interface Follow {
+  owner: Owner
+  start: number
+  space: string[]
+  objective: boolean
+  ack: number
+  sent: number
+  seq: number
+  report?: number
+  waits?: string
+  ended?: boolean
+  events: Event[]
+}
+
+export function ensureFollows(db: Database) {
+  db.exec(`create table if not exists run_follows (
+    start integer primary key, project integer not null, parent integer not null references space_parents(id) on delete cascade,
+    state text not null, data text not null);
+    create index if not exists follows_parent on run_follows(parent,state);
+    create table if not exists objective_follow_state(project integer, space text, state text, primary key(project,space))`)
+}
+
+function active(db: Database, parent: number) {
+  return db
+    .query<{ data: string }, [number]>("select data from run_follows where parent=? and state='active'")
+    .all(parent)
+    .map((row) => JSON.parse(row.data) as Follow)
+}
+
+function save(db: Database, f: Follow) {
+  db.query("update run_follows set data=? where start=? and state='active'").run(JSON.stringify(f), f.start)
+}
+
+export function setRunFollowState(db: Database, project: number, start: number, state: State) {
+  db.query("update run_follows set state=? where project=? and start=? and state in ('active','paused')").run(state, project, start)
+}
+
+export function setObjectiveFollows(db: Database, project: number, spaces: readonly (readonly string[])[], state: State) {
+  ensureFollows(db)
+  db.transaction(() => {
+    for (const space of spaces) {
+      const key = JSON.stringify(space)
+      db.query('insert or replace into objective_follow_state values(?,?,?)').run(project, key, state)
+      db.query(
+        `update run_follows set state=? where project=? and state in ('active','paused')
+        and json_extract(data,'$.objective')=1 and json_extract(data,'$.space')=?`,
+      ).run(state, project, key)
+    }
+  })()
+}
+
+const same = (a: Owner, b: Owner) => a.module === b.module && a.session === b.session
+const fail = (text: string) => ({ text, failed: true })
+
+export function followRun(db: Database, parent: ParentRow, owner: Owner, run: StartRow | null | undefined, args: Record<string, unknown>) {
+  if (!run || run.depth > 1 || run.parent !== parent.id || run.project !== parent.project || run.id !== args.start)
+    return fail('Choose a start of this parent from read_orchestration.')
+  const start = run.id
+  const row = db.query<{ state: string; data: string }, [number]>('select state,data from run_follows where start=?').get(start)
+  let state = row?.state ?? 'active'
+  const f: Follow = row
+    ? JSON.parse(row.data)
+    : { owner, start, space: run.space ?? run.place?.space ?? [], objective: args.objective === true, ack: 0, sent: 0, seq: 0, events: [] }
+  if (!same(f.owner, owner)) return fail('Only the subscribing conversation can manage this follow.')
+  if (!row) {
+    if (args.action !== 'follow' || run.stopped !== null) return fail('No follow for this start.')
+    if (f.objective) {
+      const gate = db
+        .query<{ state: string }, [number, string]>('select state from objective_follow_state where project=? and space=?')
+        .get(parent.project, JSON.stringify(f.space))
+      if (gate?.state !== 'active') return fail('No active objective for this space.')
+    }
+    const count = db.query<{ n: number }, [number]>("select count(*) n from run_follows where parent=? and state in ('active','paused')").get(parent.id)
+    if ((count?.n ?? 0) >= ORCHESTRATION.WATCHES) return fail('Cancel an open follow first.')
+    db.query('insert into run_follows values(?,?,?,?,?)').run(start, parent.project, parent.id, state, JSON.stringify(f))
+  }
+  if (args.action === 'cancel' || run.stopped !== null) {
+    setRunFollowState(db, parent.project, start, 'stopped')
+    if (state !== 'done') state = 'stopped'
+  } else if (args.action === 'ack') {
+    const n = args.event
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || n > f.seq) return fail('Acknowledge through an event returned by follow_run.')
+    if (state === 'active' && n > f.ack) {
+      f.ack = n
+      f.events = f.events.filter((e) => e.event > n)
+      save(db, f)
+      if (f.ended && n === f.seq) {
+        state = 'done'
+        db.query("update run_follows set state='done' where start=?").run(start)
+      }
+    }
+  } else if (args.action !== 'read' && args.action !== 'follow') return fail('Choose follow, read, ack or cancel.')
+  return { text: JSON.stringify({ start, state, ack: f.ack, events: state === 'active' ? f.events : [] }), failed: false }
+}
+
+function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: readonly AgentMessage[]) {
+  const session = (run.conversation ?? run.handle ?? '').slice(0, LIMITS.SHOW_ID)
+  const module = run.agent.module
+  const add = (kind: Event['kind'], more: Partial<Event> = {}) => {
+    f.events = f.events.filter((e) => e.kind !== 'progress')
+    f.events.push({ start: f.start, event: ++f.seq, module, session, kind, ...more })
+  }
+  for (const m of messages) {
+    if (session && m.from.module === module && m.from.session === session && Date.parse(m.at) >= run.at && m.id > (f.report ?? 0)) f.report = m.id
+  }
+  const failed = run.outcome === 'failed' || look?.state === 'failed'
+  if (failed || look?.state === 'finished') {
+    f.ended = true
+    add(failed ? 'failed' : f.report ? 'finished' : 'silent', { report: f.report })
+    return
+  }
+  const waits = look?.state === 'waits' ? (look.waits ?? 'answer') : undefined
+  if (waits && waits !== f.waits) add('decision', { waits, report: f.report })
+  f.waits = waits
+}
+
+export function reconcileFollows(
+  db: Database,
+  parent: ParentRow,
+  rows: readonly StartRow[],
+  looks: ReadonlyMap<number, RunLook>,
+  source: readonly AgentMessage[] | (() => readonly AgentMessage[]),
+  entries: readonly Entry[] = [],
+) {
+  const covered = new Set<number>()
+  let messages: readonly AgentMessage[] | undefined
+  for (const f of active(db, parent.id)) {
+    const run = rows.find((r) => r.id === f.start && r.project === parent.project && r.parent === parent.id)
+    if (!run) continue
+    if (run.stopped !== null) {
+      setRunFollowState(db, parent.project, f.start, 'stopped')
+      continue
+    }
+    covered.add(run.id)
+    if (f.ended) continue
+    messages ??= typeof source === 'function' ? source() : source
+    const reader = parentReader(f.owner, parent.space, entries)
+    const before = f.report,
+      seq = f.seq,
+      waits = f.waits
+    observe(
+      f,
+      run,
+      looks.get(run.id),
+      messages.filter((m) => !m.from.person && m.kind === 'report' && mayRead(m, reader)),
+    )
+    if (f.report !== before && seq === f.seq) {
+      f.events = f.events.filter((e) => e.kind !== 'progress')
+      f.events.push({
+        start: f.start,
+        event: ++f.seq,
+        module: run.agent.module,
+        session: (run.conversation ?? run.handle ?? '').slice(0, LIMITS.SHOW_ID),
+        kind: 'progress',
+        report: f.report,
+      })
+    }
+    if (seq !== f.seq || waits !== f.waits) save(db, f)
+  }
+  return covered
+}
+
+export function pendingFollows(db: Database, parent: number, self: Owner) {
+  return active(db, parent).flatMap((f) => (same(f.owner, self) ? f.events.filter((e) => e.kind !== 'progress' && e.event > f.sent) : []))
+}
+
+export function deliveredFollows(db: Database, events: readonly Event[]) {
+  for (const e of events) db.query(`update run_follows set data=json_set(data,'$.sent',max(json_extract(data,'$.sent'),?)) where start=?`).run(e.event, e.start)
+}

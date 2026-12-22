@@ -1,3 +1,4 @@
+import { ensureFollows } from './runFollow.ts'
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
 import { messageLimitsOf, setMessageLimits } from '../../messages/messageLimits.ts'
@@ -132,6 +133,7 @@ export class ParentStore {
     private readonly clock: () => number = Date.now,
   ) {
     ensureParents(db)
+    ensureFollows(db)
   }
 
   now(): number {

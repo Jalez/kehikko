@@ -1,0 +1,107 @@
+import { Database } from 'bun:sqlite'
+import { expect } from 'bun:test'
+import type { AgentMessage } from 'kehikot-module-protocol'
+import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
+import { ParentStore } from '../../server/agents/orchestrator/store.ts'
+import type { StartRow } from '../../server/agents/startRows.ts'
+import type { RunLook } from '../../server/agents/orchestrator/watch.ts'
+import { deliveredFollows, followRun, pendingFollows, reconcileFollows, setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
+
+const owner = { module: 'parent', session: 'coordinator' }
+const space = ['implementation']
+class World {
+  db = new Database(':memory:')
+  async end() {
+    this.db.close()
+  }
+  constructor() {
+    this.db.exec('create table projects(id integer primary key); insert into projects values (1)')
+    this.parent = new ParentStore(this.db).of(1, [])
+  }
+  parent: ReturnType<ParentStore['of']>
+  run = { id: 42, parent: 1, project: 1, depth: 1, space, at: 0, agent: { module: 'agent' }, conversation: 'child', stopped: null, outcome: 'started' } as StartRow
+  act(action: string, event?: number, objective = false) {
+    const reply = followRun(this.db, this.parent, owner, this.run, { action, start: this.run.id, event, objective })
+    expect(reply.failed).toBe(false)
+    return JSON.parse(reply.text)
+  }
+  look(look: RunLook, messages: AgentMessage[] = []) {
+    reconcileFollows(this.db, this.parent, [this.run], new Map([[this.run.id, look]]), messages)
+  }
+  pending() {
+    return pendingFollows(this.db, this.parent.id, owner)
+  }
+  restart() {
+    const data = this.db.serialize()
+    this.db.close()
+    this.db = Database.deserialize(data)
+    this.parent = new ParentStore(this.db).of(1, [])
+  }
+}
+function report(id: number, session = 'child', to = owner) {
+  return { id, kind: 'report', from: { module: 'agent', session, place: { space } }, to: { session: to }, at: new Date(id).toISOString() } as AgentMessage
+}
+export const followsWorld = async () => new World()
+export const followsSteps = defineSteps<World>((define) => {
+  define('I follow one child start', (w) => {
+    w.act('follow')
+    expect(followRun(w.db, w.parent, { ...owner, session: 'other' }, w.run, { action: 'read', start: 42 }).failed).toBe(true)
+    expect(followRun(w.db, w.parent, owner, { ...w.run, parent: 2 }, { action: 'follow', start: 42 }).failed).toBe(true)
+  })
+  define('an older session reports and the child sends progress and its patch', (w) => {
+    w.look({ state: 'working' }, [report(1, 'old')])
+    expect(w.act('read').events).toEqual([])
+    for (const n of [2, 3]) w.look({ state: 'working' }, [report(n)])
+    expect(w.act('read').events).toHaveLength(1)
+    expect(w.pending()).toEqual([])
+    w.look({ state: 'finished' }, [report(4), report(5, 'old'), report(6, 'child', { ...owner, session: 'private' })])
+    w.restart()
+  })
+  define('only the current handoff wakes me and survives restart until acknowledged', (w) => {
+    const wake = w.pending()
+    expect(wake).toEqual([{ start: 42, event: 3, module: 'agent', session: 'child', kind: 'finished', report: 4 }])
+    deliveredFollows(w.db, wake)
+    w.restart()
+    w.look({ state: 'finished' }, [report(4)])
+    expect(w.pending()).toEqual([])
+    expect(w.act('read').events).toEqual(wake)
+    expect(w.act('ack', 3).state).toBe('done')
+    w.restart()
+    expect(w.act('ack', 3).ack).toBe(3)
+    expect(w.act('follow').events).toEqual([])
+  })
+  define('the child needs a decision twice in the same wait and exits quietly', (w) => {
+    for (let n = 0; n < 2; n++) w.look({ state: 'waits', waits: 'decision' })
+    w.look({ state: 'finished' })
+  })
+  define('I see one decision and one silent exit', (w) => {
+    expect(w.pending().map((e) => e.kind)).toEqual(['decision', 'silent'])
+    expect(w.act('ack', 1).events[0].kind).toBe('silent')
+    expect(w.act('ack', 2).state).toBe('done')
+  })
+  define('pause holds an objective handoff and cancel and stop prevent delivery', (w) => {
+    const gate = (state: 'paused' | 'active' | 'stopped') => setObjectiveFollows(w.db, 1, [space], state)
+    gate('active')
+    w.run.id++
+    w.act('follow', undefined, true)
+    gate('paused')
+    w.look({ state: 'finished' })
+    expect(w.pending()).toEqual([])
+    gate('active')
+    w.look({ state: 'finished' })
+    expect(w.pending()).toHaveLength(1)
+    gate('stopped')
+    gate('active')
+    expect(w.pending()).toEqual([])
+    w.run.id--
+    w.look({ state: 'finished' })
+    expect(w.pending()).toHaveLength(1)
+    w.act('cancel')
+    expect(w.pending()).toEqual([])
+    w.run.id = 44
+    w.act('follow')
+    w.run.stopped = 1
+    w.look({ state: 'finished' })
+    expect(w.act('read').state).toBe('stopped')
+  })
+})

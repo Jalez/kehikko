@@ -19,6 +19,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-SPACE-1** I make, rename, move, delete and restore a space, at any depth.
 - **UC-SPACE-2** I go to a space (picker, crumbs, pins) and go back.
 - **UC-SPACE-3** I plan sub-spaces as a chain, and start and stop them.
+- **UC-SPACE-4** I follow one child run through its reports and final handoff, even across a restart.
 
 ## Kehikko
 

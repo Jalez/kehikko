@@ -12,7 +12,6 @@ import {
   watchRemoveSchema,
   watchSchema,
   watchUntil,
-  nodeOf,
   type OrchestratorWatch,
   type ActivityItem,
   type PlanSpaceEdge,
@@ -44,6 +43,8 @@ import {
 } from '../../../src/shared/orchestrator.ts'
 import { keyOf as nodeKey, ROOT_SPACE_NAME } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
+import { isParentSpace, parentConversationOf } from './parentIdentity.ts'
+import { followRun } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import { spaceOfRecord, type Here } from '../../messages/doorPlaces.ts'
@@ -152,24 +153,7 @@ export { PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
-/** Whether a space is a parent: the root while the project has spaces, a top-level space (its plan's steps are its sub-spaces), or a space with sub-spaces. */
-export function isParentSpace(tree: readonly SpaceNode[], ids: readonly string[]): boolean {
-  /* Root is a node like any other: a parent while it has spaces. On the tree rooted once (`rootedOnce`): rooted again per call, the space states, the view's marks and the watch,
-     which ask it of every space, copied the tree once per space and grew the host past a gigabyte (#611). */
-  const node = nodeOf(rootedOnce(tree), ids)
-  return node !== null && (ids.length === 1 || node.children.length > 0)
-}
-
-/**
- * The live conversation a parent's news goes to, by THE rule (see the essay): the one last seen claiming the space
- * (`#claim`, recorded on its row), while it is live there and the person did not switch the space off; else none.
- * Never the newest conversation that merely happens to be placed there. Pure, so the watcher's tests use it as is.
- */
-export function parentConversationOf(row: Pick<ParentRow, 'off' | 'module' | 'session'>, live: readonly { module: string; session: string }[]): { module: string; session: string } | null {
-  if (row.off || !row.module || !row.session) return null
-  const session = row.session.slice(0, LIMITS.SHOW_ID)
-  return live.find((one) => one.module === row.module && one.session.slice(0, LIMITS.SHOW_ID) === session) ?? null
-}
+export { isParentSpace, parentConversationOf } from './parentIdentity.ts'
 
 /** The space a door call's conversation is in: its record's, or the root (`[]`) for one placed at the project with no space. */
 export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): string[] => (here.space && here.space.length ? [...here.space] : (spaceOfRecord({ epic: here.epic, parts: here.parts }) ?? []))
@@ -568,6 +552,7 @@ export class Orchestration {
     if (!row) return { ok: false, why: 'That space has nothing to stop.' }
     const { store } = this.deps
     store.stop(row.id)
+    store.db.query("update run_follows set state='stopped' where parent=? and state in ('active','paused')").run(row.id)
     store.emptyQueue(row.id)
     store.endWatches(row.id)
     /* Stopped is true from here: every open view is told now, not after each run's module has answered (up to eight
@@ -710,6 +695,17 @@ export class Orchestration {
     const name = this.#said(project, space)
     if (!reading && row.stoppedAt !== null) return { ok: false, why: PARENT_SAYS.stopped(name) }
     return { ok: true, project, row, space, name, seen }
+  }
+
+  followRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
+    const me = this.#asParent(here, 'follow_run')
+    if (!me.ok) return { text: me.why, failed: true }
+    const { store, starts } = this.deps
+    const owner = { module: me.seen.module, session: sessionIdOf(me.seen.conversation, me.seen.token) }
+    const run = typeof args.start === 'number' && Number.isSafeInteger(args.start) ? starts.get(args.start) : null
+    const result = store.db.transaction(() => followRun(store.db, me.row, owner, run, args))()
+    if (!result.failed && args.action === 'follow') this.deps.changed(me.project.id)
+    return result
   }
 
   /** `close_run`: a run this parent started that finished, never started, stalled or is unknown stops counting, with Undo in the Inbox (#737, #790). */

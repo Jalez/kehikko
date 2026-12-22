@@ -2593,6 +2593,46 @@
       }
     },
     {
+      "name": "follow_run",
+      "description": "Follow one start number from read_orchestration through its first handoff. Set objective:true on follow to respect the objective for that step. Read returns unacknowledged events including the latest progress. Decisions and completion wake you once. Read report IDs with read_messages. After handling, ack through event number. Cancel ends only this follow.",
+      "annotations": {
+        "title": "Follow one child run",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "follow",
+              "read",
+              "ack",
+              "cancel"
+            ]
+          },
+          "event": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "objective": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "action"
+        ]
+      }
+    },
+    {
       "name": "move_session",
       "description": "For the conversation of a space with sub-spaces (or of the project itself, the root space): file an agent session that is in YOUR subtree under another space of your subtree, when it was started in the wrong space or its work moved. module and session are as read_orchestration and my_place list a live conversation (\"… <session> (module <id>)\"); space is where it goes. The module that runs it moves its record; its runs, Inbox items and parent’s news follow. Refused outside your subtree, in another project, and for a space the project does not have. A session moves itself with set_my_place; the person moves one from the Container menu of the module that runs it.",
       "annotations": {

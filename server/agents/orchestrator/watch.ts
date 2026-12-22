@@ -16,9 +16,7 @@ import {
   type RunWaits,
   type SpaceChain,
   type SpaceNode,
-  type SpaceState,
   type StepRunState,
-  type StepTurn,
 } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
@@ -37,6 +35,7 @@ import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
+import { deliveredFollows, pendingFollows, reconcileFollows } from './runFollow.ts'
 import { QUIET_MS, WakeFold, judged, ofItsBudget } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
 import { ENDED_KEY, SILENT_KEY, SilentRuns, speakerOf, withSilent, withTurnsEnd, type Ended, type SilentDeps, type SilentFact, type Speaker } from './silentRuns.ts'
@@ -98,44 +97,11 @@ import { spaceStore } from '../../base/spaceStore.ts'
  * `nextUpLine` once per place the chain reaches and after Start sub-spaces. The first look only notes it. Starts nothing.
  */
 
-/** What one run of its tree is doing now, as the host can say it. */
-export interface RunLook {
-  state: StepRunState
-  /** What it waits for, when it waits: the person's permission, answer or decision. */
-  waits?: 'permission' | 'answer' | 'decision'
-  /** Its step's turn, for a run for a step. */
-  turn?: StepTurn | null
-  /** Its change as the tracker reading has its step's refs: open, merged or closed; null when none is known. */
-  change?: 'open' | 'merged' | 'closed' | null
-  /** The branch it works on, when the host knows. */
-  branch?: string | null
-  heard?: number | null // when anything was last heard of a run said to work (`heardOf`, #965)
-  inCall?: boolean // its module last said a tool call of it was running (`heardOf`)
-}
-
-/** A link between spaces as the watcher reads it, with its stacked mark. */
-export interface WatchedLink {
-  from: string[]
-  to: string[]
-  kind: 'blocks' | 'shares'
-  stacked: boolean
-}
-
-/** The state of the spaces a look needs (`spaceStates.ts`): each space's state by its key, and what blocks each. */
-export interface SpacesLook {
-  state: ReadonlyMap<string, SpaceState>
-  /** The keys of the spaces that block a space, by its key (links and the plans' order). */
-  blockers: ReadonlyMap<string, readonly string[]>
-}
-
-/** One step, as a watch on it is looked at. */
-export interface StepLook {
-  turn: StepTurn
-  change: 'open' | 'merged' | 'closed' | null
-  waits: boolean
-}
+import type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
+export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
 
 export interface WatchDeps extends SilentDeps {
+  messages?(project: number): readonly import('kehikot-module-protocol').AgentMessage[]
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'parentStartsSince' | 'since' | 'get'>
   orchestration: Pick<Orchestration, 'drain' | 'liveIn' | 'conversationOf' | 'of'> & Partial<Pick<Orchestration, 'batch'>>
@@ -447,7 +413,8 @@ export class OrchestratorWatcher {
     const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => this.#fold.saidLately(row.id, fact, now))
     store.tell(row.id, quiet)
 
-    const open = this.#open(mine, looks, watches.length, store.queued(row.id).length)
+    const pending = self ? pendingFollows(store.db, row.id, self) : []
+    const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.queued(row.id).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
     if (!self) {
@@ -457,9 +424,9 @@ export class OrchestratorWatcher {
       for (const one of [...takenBack, ...freed]) store.dropEvent(row.id, one.id)
       for (const kind of ['pace', 'quiet']) this.#clear(`${kind}:${row.id}`)
       this.#fold.clear(row.id)
-    } else if (wakes > 0) {
+    } else if (wakes > 0 || pending.length) {
       /* Rule 3: news waits for a quiet moment, so what comes together goes as one wake. */
-      const gate = this.#fold.gate(row.id, wakeKeys, now)
+      const gate = this.#fold.gate(row.id, [...wakeKeys, ...pending.map(e => `follow:${e.start}:${e.event}`)], now)
       if (gate.act === 'hold') this.#set(`quiet:${row.id}`, () => this.poke(project.id, 'quiet'), gate.at - now)
       const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, now) : null
       if (sent !== null) {
@@ -517,10 +484,14 @@ export class OrchestratorWatcher {
     const closed = this.deps.closed?.() ?? new Set<number>()
     const mine = rows.filter((one) => ofItsBudget(one, closed))
     /* A turn that ended with no word to it is news of its own; one that reported is not said (`silentRuns.ts`). */
+    const followed = reconcileFollows(store.db, row, rows, looks, () => this.deps.messages?.(project.id) ?? [], this.deps.entries(project.id))
+    for (const id of followed) {
+      if (looks.get(id)?.state === 'finished' && !store.told(row.id, SILENT_KEY + id)) store.tell(row.id, [SILENT_KEY + id, ENDED_KEY + id])
+    }
     const spoke = this.#spoke(project.id, row, self)
     const { ended, again } = this.#silent.look(store, row.id, mine, looks, self && ((one, since) => spoke(speakerOf(one), since)), now)
     if (again !== null) this.#set(`silent:${row.id}`, () => this.poke(project.id, 'silent'), again - now)
-    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell, ended.get(one.id))
+    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell, followed.has(one.id) ? undefined : ended.get(one.id))
     this.#stalls.mark(store, row.id, mine, looks, now, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
@@ -685,7 +656,7 @@ export class OrchestratorWatcher {
 
   /** A wake now, or merged into the one due, or held past the hour's cap (a line in the log). The wake's number, or null. */
   async #paced(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number): Promise<number | null> {
-    if (!facts.some(isNews)) return null // No news, no wake: the budget alone wakes nobody (`wakeNews.ts`).
+    if (!facts.some(isNews) && !pendingFollows(this.deps.store.db, row.id, self).length) return null // No news, no wake: the budget alone wakes nobody (`wakeNews.ts`).
     const { store } = this.deps
     const last = store.lastWake(row.id)
     const hour = store.wakes(row.id, now - HOUR)
@@ -719,7 +690,16 @@ export class OrchestratorWatcher {
       budget: { atWork: budget.counted.length, atWorkLimit: settings.atWork, startsLeft: Math.max(0, settings.startsAnHour - budget.hour), startsLimit: settings.startsAnHour },
       open: { watches: store.openWatches(row.id).length, queued: store.queued(row.id).length },
     })
-    const said = this.deps.say(project.id, self, withSilent(body, facts))
+    const current = store.get(row.id)
+    if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session) return null
+    const pending = pendingFollows(store.db, row.id, self)
+    if (!facts.some(isNews) && !pending.length) return null
+    const said = store.db.transaction(() => {
+      const lines = pending.map(e => `follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind} ${e.waits ?? ''}${e.report ? ' report #' + e.report : ''}`)
+      const result = this.deps.say(project.id, self, [withSilent(body, facts), ...lines].join('\n'))
+      if (result.ok) deliveredFollows(store.db, pending)
+      return result
+    })()
     if (!said.ok) {
       this.deps.log?.(`kehikko: a parent space’s wake was not kept: ${said.why}`)
       return null

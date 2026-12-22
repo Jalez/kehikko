@@ -1,0 +1,19 @@
+@world:follows
+Feature: Follow a single child start
+
+  @UC-SPACE-4
+  Scenario: A busy space hands off one implementation
+    Given I follow one child start
+    When an older session reports and the child sends progress and its patch
+    Then only the current handoff wakes me and survives restart until acknowledged
+
+  @UC-SPACE-4
+  Scenario: A decision and a quiet exit
+    Given I follow one child start
+    When the child needs a decision twice in the same wait and exits quietly
+    Then I see one decision and one silent exit
+
+  @UC-SPACE-4
+  Scenario: Control delivery independently of other starts
+    Given I follow one child start
+    Then pause holds an objective handoff and cancel and stop prevent delivery

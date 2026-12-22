@@ -126,6 +126,7 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   /* A parent's own act on a run it started that is done (#737); refused while the person has stopped it. */
   close_run: { kind: 'allowed', acts: true },
   /* A parent's own act on a start it queued (#744); refused while the person has stopped the space above it. */
+  follow_run: { kind: 'allowed', acts: true },
   cancel_start: { kind: 'allowed', acts: true },
   /* A parent's own act on a session of its subtree (#817): the tool holds it to that subtree and its own project. */
   move_session: { kind: 'allowed', acts: true },
