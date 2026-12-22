@@ -1,3 +1,4 @@
+import { ensureFollows } from './parentSchema.ts'
 import type { Database } from 'bun:sqlite'
 import { LIMITS, ORCHESTRATION, type AgentMessage } from 'kehikot-module-protocol'
 import type { Entry } from '../../../src/shared/inbox.ts'
@@ -22,14 +23,6 @@ interface Follow {
   waits?: string
   ended?: boolean
   events: Event[]
-}
-
-export function ensureFollows(db: Database) {
-  db.exec(`create table if not exists run_follows (
-    start integer primary key, project integer not null, parent integer not null references space_parents(id) on delete cascade,
-    state text not null, data text not null);
-    create index if not exists follows_parent on run_follows(parent,state);
-    create table if not exists objective_follow_state(project integer, space text, state text, primary key(project,space))`)
 }
 
 function tracking(db: Database, parent: number, paused = false) {

@@ -1,10 +1,9 @@
-import { ensureFollows } from './runFollow.ts'
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
 import { messageLimitsOf, setMessageLimits } from '../../messages/messageLimits.ts'
 
 import { PARENT_DEFAULTS, type ParentLogAct, type ParentSettings } from '../../../src/shared/orchestrator.ts'
-import { ensureParents } from './parentSchema.ts'
+import { ensureFollows, ensureParents } from './parentSchema.ts'
 
 export { ensureParents, migrateOrchestrator } from './parentSchema.ts'
 
