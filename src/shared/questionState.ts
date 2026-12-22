@@ -1,5 +1,5 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
-import type { Entry, EntryQuestion } from './inbox.ts'
+import type { Entry, EntryQuestion } from './inboxEntry.ts'
 
 export const sameQuestion = (a: EntryQuestion | undefined, b: EntryQuestion | undefined): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null)

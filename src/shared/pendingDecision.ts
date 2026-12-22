@@ -1,5 +1,5 @@
 import type { ActivityItem } from 'kehikot-module-protocol'
-import type { Entry } from './inbox.ts'
+import type { DecisionClosing, Entry } from './inboxEntry.ts'
 
 function identified(entry: Entry): boolean {
   const prefix = entry.session + ':decision:'
@@ -11,8 +11,6 @@ function identified(entry: Entry): boolean {
 export function pendingDecision(entry: Entry): boolean {
   return entry.state === 'attention' && identified(entry) && entry.answered?.entered !== entry.entered
 }
-
-export type DecisionClosing = 'answered' | 'cancelled' | 'superseded'
 
 export const decisionClosing = (how: unknown): how is DecisionClosing =>
   how === 'answered' || how === 'cancelled' || how === 'superseded'
