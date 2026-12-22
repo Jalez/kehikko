@@ -17,8 +17,10 @@ export class Stack extends Fixture {
 
   connect() {
     const { db, starts, store, messages, parent } = this.host
+    // A changed snapshot identity invalidates reconciliation, even when both snapshots are empty.
+    const rows = [] as const
     const inputs: Inputs = {
-      ready: async () => {}, rows: () => [], owners: () => new Map(), evaluate: async () => null,
+      ready: async () => {}, rows: () => rows, owners: () => new Map(), evaluate: async () => null,
       sessions: async () => [
         { ...root, place: { epic: null, parts: [], space: [] }, facts: { running: true, working: false } },
         { module: root.module, session: 'reviewer', place: { epic: 'review', parts: [], space: ['review'] },

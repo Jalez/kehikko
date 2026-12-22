@@ -28,7 +28,7 @@ class Handoff extends Stack {
   }
 }
 
-const steps = defineSteps<Handoff>(define => {
+const reviewSteps = defineSteps<Handoff>(define => {
   define('Root follows the current review under a two-step objective', async w => {
     w.objectives.stack(1, { action: 'start', module: 'holder', kehikko: '12345678', space: [], steps: [['review'], ['fix']] })
     await w.start({ space: ['review'], title: 'Review', brief: 'Check the restart sequence' })
@@ -70,6 +70,9 @@ const steps = defineSteps<Handoff>(define => {
     expect(w.repairs()[0]!.body).toContain('"report":' + w.final)
     expect(w.repairs()[0]!.body).toContain('"start":' + w.review)
   })
+})
+
+const repairSteps = defineSteps<Handoff>(define => {
   define('Root previews an excerpt and queues the repair at capacity', async w => {
     w.capacity = false
     w.session = 'original-implementer'
@@ -112,5 +115,5 @@ const steps = defineSteps<Handoff>(define => {
 })
 
 const file = import.meta.dir + '/handoff.feature'
-runFeatures({ features: [{ file, text: readFileSync(file, 'utf8') }], steps,
+runFeatures({ features: [{ file, text: readFileSync(file, 'utf8') }], steps: [...reviewSteps, ...repairSteps],
   world: async () => new Handoff(), runner: { describe, test: (name, run) => test(name, run) } })
