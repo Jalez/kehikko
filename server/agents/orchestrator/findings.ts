@@ -6,8 +6,7 @@ import { briefOnDemand } from '../../../src/shared/worktreeOnDemand.ts'
 import { mayRead, type Reader } from '../../messages/agentMessages.ts'
 import { toMessage, type Row } from '../../messages/messageRow.ts'
 import { fromAConversation, senderSpace } from './subSpaceReports.ts'
-import type { ParentRow, QueuedStart } from './store.ts'
-import type { Answer, OrchestrationDeps } from './orchestration.ts'
+import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
 
 const selection = z.array(z.object({
   report: z.number().int().positive().safe(),
@@ -15,13 +14,8 @@ const selection = z.array(z.object({
   excerpt: z.string().min(1).max(2000).optional(),
 }).strict()).min(1).max(5)
 
-export interface Evidence {
-  reader: Reader
-  reports: number[]
-  binding: string
-}
-
-type Source = Pick<OrchestrationDeps, 'store' | 'held'>
+type Answer = { failed: boolean; text: string }
+type Source = { store: Pick<ParentStore, 'db'>; held?: { runsAgents?(module: string): boolean } }
 type Parent = Pick<ParentRow, 'project' | 'id' | 'space'>
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const refuse = (why: string) => ({ failed: true, text: why + ' Nothing was started.' })

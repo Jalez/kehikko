@@ -1,3 +1,4 @@
+import type { Reader } from '../../messages/agentMessages.ts'
 import type { Database } from 'bun:sqlite'
 import { ORCHESTRATION, type WatchAbout, type WatchWhen } from 'kehikot-module-protocol'
 import { messageLimitsOf, setMessageLimits } from '../../messages/messageLimits.ts'
@@ -69,7 +70,7 @@ export interface WatchRow {
 
 /** A start that waits for a limit, as `start_in_space` asked it. */
 export interface QueuedStart {
-  evidence?: import('./findings.ts').Evidence
+  evidence?: { reader: Reader; reports: number[]; binding: string }
   space: string[]
   step?: { module: string; epic: string; id: string }
   title: string
