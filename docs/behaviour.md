@@ -43,6 +43,7 @@ date. Each feature has a page of its own:
 - [A module that fails recovers](behaviour/recovery.md) — on every pull request
 - [What conversations report](behaviour/reports.md) — on every pull request
 - [Restarting Kehikot](behaviour/restart.md) — on every pull request
+- [Follow a single child start](behaviour/run-follow.md) — on every pull request
 - [Going from space to space](behaviour/screens.md) — in a real browser
 - [Who the app answers](behaviour/security.md) — on every pull request
 - [Updating a module that runs agent sessions](behaviour/session-updates.md) — on every pull request
