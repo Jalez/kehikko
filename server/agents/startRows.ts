@@ -52,6 +52,8 @@ export interface StartRow {
   stopped: number | null
   /** What its module said to that Stop, in words (host slice H3): stopped, or why it could not be and is held instead; '' before. */
   stopSaid: string
+  /** Its agent's usage limit ended it (`orchestrator/outOfUsage.ts`): it did nothing, whatever id it got. */
+  outOfUsage?: boolean
 }
 
 export interface Row {
@@ -84,6 +86,7 @@ export interface Row {
   depth: number | null
   stopped: number | null
   stop_said?: string | null
+  out_of_usage?: number | null
 }
 
 const OUTCOMES = new Set<string>(['making', 'starting', 'accepted', 'started', 'failed', 'unknown'])
@@ -142,4 +145,5 @@ export const read = (row: Row): StartRow => ({
   depth: row.depth ?? 0,
   stopped: row.stopped ?? null,
   stopSaid: row.stop_said ?? '',
+  ...(row.out_of_usage ? { outOfUsage: true } : {}),
 })

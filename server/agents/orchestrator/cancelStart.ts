@@ -26,7 +26,7 @@ const clip = (text: string, most: number): string => (text.length <= most ? text
 export function cancelQueued(store: ParentStore, row: ParentRow, where: (space: readonly string[]) => string, args: Record<string, unknown>): { text: string; failed: boolean } {
   const n = args.queued
   if (typeof n !== 'number' || !Number.isInteger(n) || n <= 0) return { text: CANCEL_SAYS.how, failed: true }
-  const one = store.queued(row.id).find((queued) => queued.id === n)
+  const one = store.ownQueue(row).find((queued) => queued.id === n)
   if (!one || !store.dequeue(row.id, n)) return { text: CANCEL_SAYS.none(n), failed: true }
   const said = where(one.start.space)
   store.log(row.id, 'cancel', `Cancelled queued “${clip(one.start.title, 80)}” in ${said}`, { requeue: one.start, log: one.log })

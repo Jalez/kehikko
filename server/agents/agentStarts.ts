@@ -118,7 +118,7 @@ export function ensureAgentStarts(db: Database): void {
    * The tree (protocol 2.122.0): which, how deep, and when the person stopped it. Absent from an older file. `tree` was
    * the chosen orchestrator's project and is no longer read; `parent` (protocol 2.128.0) is the parent space's row.
    */
-  for (const column of ['tree', 'depth', 'stopped', 'parent']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
+  for (const column of ['tree', 'depth', 'stopped', 'parent', 'out_of_usage']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
   /* What its module said to the person's Stop, in words (host slice H3). Absent from an older file; an older host ignores it. */
   if (!columns.some((one) => one.name === 'stop_said')) db.exec('alter table agent_starts add column stop_said text')
   /* A start that only reads, and the draft it prepares (protocol 2.126.0). Absent from an older file; an older host ignores them. */
@@ -213,9 +213,12 @@ export class AgentStarts {
   /** The same start, made lately and neither failed nor given up on: the one a second press is about. */
   same(project: number, title: string, brief: string, step?: TaskStep | null, prepared?: string | null): StartRow | null {
     const now = this.clock()
+    /* One its parent closed is over: the same work may start again, with another agent too (#1175). */
+    const closed = closedRuns(this.db)
     const row = this.db
-      .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' order by id desc limit 1")
-      .get(project, sameKey(title, brief, step, prepared), now - START_LIMITS.sameMs)
+      .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' order by id desc")
+      .all(project, sameKey(title, brief, step, prepared), now - START_LIMITS.sameMs)
+      .find((one) => !closed.has(one.id))
     return row ? read(row) : null
   }
 
@@ -294,7 +297,7 @@ export class AgentStarts {
   maybeAtWork(project: number, parent?: number | null): StartRow[] {
     const rows = this.startedBy(project, parent)
     const cut = this.cutOff(rows)
-    return rows.filter((row) => !cut.has(row.id))
+    return rows.filter((row) => !cut.has(row.id) && !row.outOfUsage)
   }
 
   /** The same with those a restart of their module cut off (`cutOff`): a parent's record of its runs, never forgotten for a restart (#835). */
@@ -310,7 +313,7 @@ export class AgentStarts {
   }
 
   /** The starts parents made since then under `top` that ran (a queued one makes no row; one that failed with nothing started is none, #697): a parent's hourly limit. */
-  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
+  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && !row.outOfUsage && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
 
   /** The rows of one parent's tree since then, oldest first. */
   treeRows(project: number, parent: number, since: number): StartRow[] {
@@ -372,6 +375,17 @@ export class AgentStarts {
 
   ended(id: number, outcome: 'failed' | 'unknown', why: string): void {
     this.db.query('update agent_starts set outcome = ?, why = ?, maker = null where id = ?').run(outcome, why, id)
+  }
+
+  /** Its agent's usage limit ended it (why), or it works after all (null). `orchestrator/outOfUsage.ts`. */
+  limited(id: number, why: string | null): void {
+    this.db.query('update agent_starts set outcome = ?, why = ?, out_of_usage = ? where id = ?').run(why ? 'failed' : 'started', why ?? '', why ? 1 : null, id)
+  }
+
+  /** Whether a conversation is only what a start that failed left behind: nobody works in it. */
+  leftBehind(project: number, one: { module: string; session: string }): boolean {
+    const rows = this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.agent.module === one.module && [row.conversation, row.handle].some((id) => id?.slice(0, LIMITS.SHOW_ID) === one.session.slice(0, LIMITS.SHOW_ID)))
+    return rows.length > 0 && rows.at(-1)!.outcome === 'failed'
   }
 
   /**

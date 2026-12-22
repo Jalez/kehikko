@@ -731,6 +731,9 @@ with a brief for just that task, a substantial piece no sub-space fits gets one
 (`edit_space`), and only small glue is done in place; up, a conversation that
 finishes, is blocked or needs a decision reports to its parent space's
 conversation, and only one with no parent conversation asks the person. The
+primary agent's conversation speaks for a space, the secondary's while the primary
+is out of usage: its module keeps an Inbox item of a declared event `out-of-usage`,
+filed for the conversation that met the limit, until it resets. The
 protocol's notes say it to every conversation, `my_place` lists the sub-spaces
 with what each is for, and the `/kehikko-spaces-work` skill Kehikot installs
 (`$kehikko-spaces-work` where an agent spells skills with `$`) says how.

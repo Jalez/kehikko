@@ -4,6 +4,7 @@ import { keyOf } from '../../src/shared/spaces.ts'
 import type { SpaceKehikot as Remembered } from '../../src/shared/spaceKehikot.ts'
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
 import { readKehikkoSettings } from '../projects/kehikkoSettings.ts'
+import { shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
 import { kehikkoOf } from './adoption.ts'
 import type { TaskAgentDeps } from './taskAgent.ts'
 
@@ -30,11 +31,18 @@ export function kehikkoAtIn(db: Database, memory: () => Remembered, shown: () =>
 }
 
 /** The agent modules placed on that kehikko, in order, its name, and ITS primary (Kehikko settings), as `taskAgentOn` reads them. */
-export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): TaskAgentDeps['agentsOn'] {
+export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null } {
   return (project, key) => {
     const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
     const agents = canvas ? agentModulesOf(canvas) : []
     const names = Object.fromEntries(agents.map((id) => [id, nameOf(id)]))
-    return { agents, primary: readKehikkoSettings(db, project, key).primary, names, kehikko: canvas?.name ?? null }
+    const { primary, secondary = null } = readKehikkoSettings(db, project, key)
+    return { agents, primary, secondary, names, kehikko: canvas?.name ?? null }
   }
+}
+
+/** A kehikko's primary and secondary agent as the person reads them: the chosen ones still there, or its only agent. */
+export const rolesOn = (on: { agents: readonly string[]; primary: string | null; secondary: string | null }): { primary: string | null; secondary: string | null } => {
+  const settings = { primary: on.primary, secondary: on.secondary, later: [] }
+  return { primary: shownPrimary(on.agents, settings), secondary: shownSecondary(on.agents, settings) }
 }

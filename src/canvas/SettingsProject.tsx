@@ -211,49 +211,13 @@ function CareCountField({ which, value, onChange }: { which: CareCount; value: n
 }
 
 /**
- * Project › Sub-space runs, its own page (#700) — "Spaces that run their sub-spaces" (protocol 2.128.0): the person's limits for what spaces start in their
+ * Project › Sub-space runs, its own page (#700), limits only (#1176): the person's limits for what spaces start in their
  * sub-spaces, how deep that may start, and whether a space's conversation may answer questions its sub-spaces meant
  * for them. Each space's own switch — the root space's, Root, the same as every other — is in that space's menu in the
  * space picker. Machine-level (`frame.sqlite`), never in the project's folder. Every change is a page-only route; no
  * agent reaches any of it.
  */
-function ParentChoices({ view, project, door, done, trouble }: {
-  view: ParentsView
-  project: SettingsProject
-  door: Partial<ParentsDoor>
-  done: (result: ParentsDone) => void
-  trouble: (message: string | null) => void
-}) {
-  const [confirmation, setConfirmation] = useState('')
-  return <>
-    {view.parents.filter(line => line.heldQueue || line.live.length > 1 || (line.owner && !line.conversation)).map(line => (
-      <div key={JSON.stringify(line.ids)} className="space-y-2 text-sm">
-        <strong>{line.names.join(' › ') || 'Root'}</strong>
-        <p>Parent conversation {line.owner ? `${line.owner.module} · ${line.owner.session}` : 'unassigned'}</p>
-        <p>Choosing a parent gives it the space’s watches, queued briefs and future work. Private messages stay in their original chats.</p>
-        {!line.live.length && <p>Resolve duplicate attachments in the agent module and resume the chosen chat, then reopen settings.</p>}
-        {line.live.map(one => {
-          const conflict = line.live.some(other => other.module === one.module && other.session !== one.session)
-          if (conflict) return <p key={one.module + one.session}>Choose one attached chat in {one.name} first, then reopen settings. Conflicting chat {one.session}</p>
-          if (!line.heldQueue && !line.conversation && line.owner?.module === one.module && line.owner.session === one.session)
-            return <p key={one.module + one.session}>Resume {one.name} · {one.session} and run my_place to activate this choice.</p>
-          if (!line.heldQueue && line.conversation?.module === one.module && line.conversation.session === one.session) return null
-          const transfer = { project: project.id, space: line.ids, from: line.owner ?? null, to: { module: one.module, session: one.session }, queued: line.queueIds ?? [], watches: line.watches.map(w => w.id) }
-          const key = JSON.stringify(transfer)
-          const pending = line.queued > 0 || line.watches.length > 0
-          return <button type="button" className="block underline" key={one.module + one.session} onClick={() => {
-            trouble(null)
-            if (pending && confirmation !== key) return setConfirmation(key)
-            setConfirmation('')
-            void door.choose?.(project.id, line.ids, one, line.owner ?? null, pending ? transfer : undefined).then(done)
-          }}>{pending && confirmation === key ? `Confirm transfer of queued briefs [${transfer.queued.join(', ')}] and watches [${transfer.watches.join(', ')}] to` : 'Choose'} {one.name} · {one.session} as parent</button>
-        })}
-      </div>
-    ))}
-  </>
-}
-
-export function ProjectParents({ project, door = PARENTS_DOOR }: { project: SettingsProject; door?: Pick<ParentsDoor, 'load' | 'save'> & Partial<Pick<ParentsDoor, 'choose'>> }) {
+export function ProjectParents({ project, door = PARENTS_DOOR }: { project: SettingsProject; door?: Pick<ParentsDoor, 'load' | 'save'> }) {
   const [view, setView] = useState<ParentsView | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   useEffect(() => {
@@ -284,7 +248,6 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
           <p className="text-muted-foreground text-xs leading-relaxed" data-parents-switch-where>
             {W.switchWhere}
           </p>
-          <ParentChoices view={view} project={project} door={door} done={done} trouble={setTrouble} />
           <Rows>
             {counts.map(({ which, bounds, words }) => (
               <NumberRow
@@ -308,7 +271,6 @@ export function ProjectParents({ project, door = PARENTS_DOOR }: { project: Sett
               <SwitchRow label={W.answers} description={W.answersAbout} checked={view.settings.answersForMe} onChange={(next) => save({ answersForMe: next })} />
             </div>
           </Rows>
-          <p className="text-muted-foreground text-xs leading-relaxed">{W.twice}</p>
           <p className="text-muted-foreground text-xs leading-relaxed" data-parents-never>
             {W.never}
           </p>

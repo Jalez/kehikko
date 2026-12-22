@@ -7,6 +7,8 @@
  * Drawn by Vite from `dev/visual/sub-spaces.html`, with the real theme and components; run in GitHub Actions
  * (`.github/workflows/visual.yml`), which keeps the pictures as an artifact to be looked at.
  *
+ * The question who hands out the work (`WhoHandsOut.tsx`) is drawn beside it in each of its forms, open and answered.
+ *
  * At every width it also fails when the row scrolls sideways or the control is cut off: the header is one row. And
  * when a tooltip or the menu is drawn past the window's edge.
  *
@@ -21,6 +23,8 @@ const HOST = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const OUT = process.env.SHOTS_DIR ?? join(tmpdir(), 'kehikko-sub-spaces-shots')
 const WIDTHS = [380, 280, 200]
 const THEMES = ['light', 'dark']
+/* The question who hands out the work, each with the button that answers it. */
+const WHO = { which: '[data-who-use]', left: '[data-who-move]', 'take-over': '[data-who-pick]' }
 const STATES = ['plan', 'organize', 'start', 'stop', 'planning']
 
 mkdirSync(OUT, { recursive: true })
@@ -89,6 +93,30 @@ try {
           shots += 1
           await page.keyboard.press('Escape')
         }
+      }
+      await page.setViewportSize({ width, height: 560 })
+      for (const [state, button] of Object.entries(WHO)) {
+        await page.goto(`${origin}/dev/visual/sub-spaces.html?state=${state}&theme=${theme}`)
+        const name = `who-${state}-${width}-${theme}`
+        const trigger = page.locator(`[data-who-hands-out="${state}"]`)
+        await trigger.waitFor({ state: 'visible', timeout: 30_000 })
+        const row = await page.evaluate(() => {
+          const bar = document.querySelector('[data-shot-bar]')
+          return { scrolls: bar.scrollWidth > bar.clientWidth, right: document.querySelector('[data-who-hands-out]').getBoundingClientRect().right }
+        })
+        if (row.scrolls || row.right > width) failures.push(`${name}: ${JSON.stringify(row)}`)
+        await trigger.click()
+        const panel = page.locator('[data-who-panel]')
+        await panel.waitFor({ state: 'visible', timeout: 5000 })
+        await page.waitForTimeout(250)
+        const box = await panel.boundingBox()
+        const across = await panel.evaluate((one) => one.scrollWidth > one.clientWidth)
+        if (!box || box.x < 0 || box.x + box.width > width || box.y + box.height > 560 || across) failures.push(`${name}: past the window, ${JSON.stringify({ box, across })}`)
+        await page.screenshot({ path: join(OUT, `${name}.png`) })
+        await page.locator(button).first().click()
+        await page.locator('[data-who-said][role="status"]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => failures.push(`${name}: the press said nothing`))
+        await page.screenshot({ path: join(OUT, `${name}-said.png`) })
+        shots += 2
       }
       await page.close()
     }

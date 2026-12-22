@@ -31,7 +31,7 @@ export const KEHIKKO_SECTIONS: readonly KehikkoSection[] = ['general', 'skills',
 /** What is kept for one kehikko. `later` is the agent modules that were there when the person said Later. */
 export interface KehikkoSettings {
   primary: string | null
-  /** A visual designation only. Older settings omit it. */
+  /** Does the primary's work while the primary is out of usage. Older settings omit it. */
   secondary?: string | null
   later: string[]
 }
@@ -102,7 +102,7 @@ export const PRIMARY_SAID = {
   lede: 'This kehikko has more than one agent. Choose the one that should get its shared news.',
   implications:
     'The primary agent gets this kehikko’s shared news: tracker news about the epic, and news modules send to the whole kehikko or epic. '
-    + 'It is also the agent that work started on this kehikko goes to, such as a sub-space a parent conversation starts. '
+    + 'It also does the work started on this kehikko, hands out a space’s work to its sub-spaces and gets their reports. A secondary agent does all that while the primary is out of usage. '
     + 'The other agents still work normally, and still get messages meant for them directly. You can change this in Kehikko settings.',
   none: 'No primary agent is chosen, so every agent here gets the shared news.',
   later: 'You chose Later: every agent here gets the shared news until you choose a primary one.',

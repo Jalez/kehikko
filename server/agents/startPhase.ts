@@ -9,6 +9,7 @@ interface StartSeen {
   agent: { name: string }
   conversation: string | null
   token: string | null
+  outOfUsage?: boolean
 }
 
 /** A start whose module has not said what became of it in all this time. */
@@ -27,6 +28,7 @@ export function phaseOf(row: Pick<StartSeen, 'outcome' | 'at' | 'why' | 'agent'>
  * its conversation turn up after all, it is bound to the start (`AgentStarts.saw`) and is counted again from then.
  */
 export function neverStarted(row: StartSeen, now: number): boolean {
+  if (row.outOfUsage) return true // its agent's usage limit ended it: a conversation was opened and did nothing (#1175)
   if (row.conversation !== null || row.token !== null) return false
   const { phase } = phaseOf(row, now)
   return phase === 'failed' || phase === 'unknown'
