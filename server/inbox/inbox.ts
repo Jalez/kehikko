@@ -1,6 +1,6 @@
+import { pendingDecision } from '../../src/shared/pendingDecision.ts'
 import { questionOf } from './storedQuestion.ts'
 import type { Database } from 'bun:sqlite'
-
 import { Stamps } from '../base/quietWrites.ts'
 import { ensureInbox } from './inboxSchema.ts'
 import { turnedBy } from '../../src/shared/inboxTurn.ts'
@@ -981,7 +981,7 @@ export class Inbox {
    * 2.120.0): each entry captured at the press is put away (`dismissed = entered`) while it is still the
    * one captured — the `entered` it had then — and an `act = 'went'` row says so in its timeline. A newer
    * question (another `entered`), the host's own entries, and an entry of no conversation are left as they
-   * are. Asked again, nothing changes: a second press, or a late reply, clears nothing more.
+   * are. Independently tracked decisions stay open.
    */
   went(project: number, keys: readonly { module: string; id: string; entered: number }[]): { changed: number; rev: number } {
     const run = this.db.transaction(() => {
@@ -990,7 +990,7 @@ export class Inbox {
       for (const key of keys) {
         const was = this.entry(project, key.module, key.id)
         if (!was || !isOpen(was) || isDismissed(was) || was.entered !== key.entered) continue
-        if (was.origin === 'host' || !was.session) continue
+        if (was.origin === 'host' || !was.session || pendingDecision(was)) continue
         this.#write(project, { ...was, dismissed: was.entered })
         this.db
           .query("insert into inbox_moves (project, module, id, state, at, label, act) values (?, ?, ?, ?, ?, ?, 'went')")

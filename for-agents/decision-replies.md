@@ -1,0 +1,1 @@
+- Sending a message to another conversation leaves its Inbox questions open. To answer a question handed to you as its parent, follow the relay instructions and include the relay message ID in `replyTo`.

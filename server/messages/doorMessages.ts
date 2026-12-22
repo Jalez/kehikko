@@ -179,7 +179,7 @@ const waitedOf = (reach: Pick<Reach, 'at'>, now: number): number => Math.max(0, 
 
 /**
  * The words for one session a message is for: its address, and whether it was handed it or when it will be — and for
- * one waiting at the person's decision, that this is its answer and whether it was woken for it (#694, `decisionSaid`), or one unshown past UNSHOWN_TELL_MS (#965, `unshownSaid`).
+ * one waiting at the person's decision, whether it was woken for it (#694, `decisionSaid`), or one unshown past UNSHOWN_TELL_MS (#965, `unshownSaid`).
  */
 function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
   const state = one.shown

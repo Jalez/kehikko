@@ -33,11 +33,22 @@ Feature: The Inbox remembers what I did with it
     Then I am told it no longer asks, and nothing changes
 
   @UC-INBOX-1
-  Scenario: A question that was answered leaves Needs you at once
+  Scenario: A direct message leaves the question in Needs you
     Given a conversation of the agent module Alpha asks me "Which name should the parser have?"
-    When another conversation answers it with a message
-    Then the question no longer needs me
-    And an agent reading the Inbox finds it going on, not needing me
+    When another conversation suggests a name in a message
+    Then the question still needs me and the message reaches Alpha
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Only my named answer resolves one of two decisions
+    Given Alpha has two decisions for the same conversation
+    When another conversation reports progress and Alpha works and finishes
+    And I open one decision in its conversation
+    Then both decisions still need me
+    When I answer the older decision and the host restarts
+    And a delayed landing arrives for both decisions
+    Then only that decision has my answer and its message identifies it
+    When I dismiss the other decision and the host restarts
+    Then the other decision is put away without an answer
 
   @UC-INBOX-1
   Scenario: A decision its conversation went past leaves Needs you

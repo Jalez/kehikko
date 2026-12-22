@@ -1,5 +1,6 @@
 import { landedWaitFor, type Landing as Landed } from 'kehikot-module-protocol'
 
+import { pendingDecision } from '../shared/pendingDecision.ts'
 import { conversationOf, type Entry } from '../shared/inbox.ts'
 import type { Landing } from './presses.ts'
 
@@ -17,7 +18,7 @@ import type { Landing } from './presses.ts'
 
 export { goesToConversation } from '../shared/conversationPrompt.ts'
 
-/** What the press captured: every open entry of the conversation, with the `entered` each had then. */
+/** What the press captured: each eligible entry of the conversation, with the `entered` each had then. */
 export interface Captured {
   module: string
   id: string
@@ -25,7 +26,7 @@ export interface Captured {
 }
 
 export const captured = (entries: readonly Entry[], entry: Entry): Captured[] =>
-  conversationOf(entries, entry).map((one) => ({ module: one.module, id: one.id, entered: one.entered }))
+  conversationOf(entries, entry).filter(one => !pendingDecision(one)).map((one) => ({ module: one.module, id: one.id, entered: one.entered }))
 
 /** A token for one press: letters, digits, `-` and `_`, as `openedSchema.go` takes it. Never reused. */
 export function goToken(random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {

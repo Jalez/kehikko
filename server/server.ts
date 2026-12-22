@@ -114,7 +114,7 @@ import { headersDesk } from './page/headers.ts'
 import { Inbox } from './inbox/inbox.ts'
 import { adoptionDoor } from './agents/adoptionDoor.ts'
 import { heldMessages } from './messages/heldMessages.ts'
-import { decidingDesk, unshownTeller } from './messages/decisionAnswers.ts'
+import { inboxDecision, unshownTeller } from './messages/decisionAnswers.ts'
 import { conversationAsker, orchestratorWatching, runsAgentsOf } from './agents/orchestrator/wiring.ts'
 import { readOnce } from './agents/orchestrator/lookReads.ts'
 import { ghostKey } from './projects/spaceStates.ts'
@@ -1836,8 +1836,8 @@ const messageKeys = new MessageKeys(db)
 const messageRoutes = messageDesk({
   keys: messageKeys,
   db,
-  /* Stop of a parent space holds its tree's messages (protocol 2.128.0, `heldMessages.ts`); one to a conversation at the person's decision answers it (#694, `decisionAnswers.ts`). */
-  ...decidingDesk(heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)), inbox, (project, rev) => wakes.inboxChanged(project, rev)),
+  decision: inboxDecision(inbox),
+  messages: heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session)),
   resolve: (token) => placeRoutes.resolve(token, null),
   nameOf: (module) => {
     const presence = lastPresences.get(module)
@@ -1863,7 +1863,7 @@ const messageRoutes = messageDesk({
   },
   ended: (project, writers) => (writers.length ? endedOf(inbox.all(project), writers) : []),
 })
-const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body), changed: (project, rev) => wakes.inboxChanged(project, rev) })
+const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
 /* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
 setInterval(() => void because('messages: the unshown told to their senders', async () => tellUnshownNow()).catch(() => undefined), 60_000).unref?.()
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */

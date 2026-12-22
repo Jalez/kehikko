@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import {
   LIMITS,
   NOTES_MESSAGES_MOST,
-  agentMessageSchema,
   messageToSchema,
   type AgentMessage,
   type MessageKind,
@@ -17,7 +16,7 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
-import { readOnce } from './messageReads.ts'
+import { toMessage, type Row } from './messageRow.ts'
 import { newsBefore } from './updateNews.ts'
 
 /**
@@ -113,6 +112,7 @@ export interface Extras {
    * message (`replyTo` says that). The host's fact, set only by the Inbox's answer (`inboxRoutes.ts`).
    */
   answers?: string
+  answerItem?: { module: string; id: string }
   /** Protocol 2.54.0: a module's notice to the one session that asked it, bounded per module and receiving session. */
   notice?: boolean
   /** Protocol 2.81.0: a notice to a session that did not ask (`messages.notifySession`), bounded harder (`OBSERVED_PER_HOUR`). */
@@ -176,6 +176,7 @@ export function ensureAgentMessages(db: Database): void {
     ['copy_of', 'integer'],
     /* Protocol 2.55.0: the Inbox question a person's answer answers. */
     ['answers', 'text'],
+    ['answer_item', 'text'],
     /* Protocol 2.75.0: a module's news to a place, and the session one copy of it is for. */
     ['tell', 'integer not null default 0'],
     ['for_module', 'text'],
@@ -197,69 +198,12 @@ export function ensureAgentMessages(db: Database): void {
   `)
 }
 
-type Row = {
-  id: number
-  at: number
-  from_module: string
-  from_name: string
-  from_session: string
-  from_place: string
-  to_json: string
-  thread: string | null
-  body: string
-  kind: string
-  choices: string
-  reply_to: number | null
-  person: number
-  once: number
-  copy_of: number | null
-  answers: string | null
-  tell: number
-  for_module: string | null
-  for_session: string | null
-}
-
 /**
  * Whether a session may be handed this row at all: anything but news to a
  * place, which a session is handed only as its own copy (protocol 2.75.0).
  */
 const visibleTo = (row: Row, reader: SessionKey): boolean =>
   row.tell !== 1 || (row.copy_of !== null && row.for_module === reader.module && row.for_session === reader.session)
-
-const parse = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-/** A row read into a message, once per row (`readOnce`, `messageReads.ts`). */
-const toMessage = (row: Row): AgentMessage | null => readOnce(row, readMessage)
-
-function readMessage(row: Row): AgentMessage | null {
-  const place = parse(row.from_place) as { epic?: unknown; parts?: unknown; kehikko?: unknown; space?: unknown } | null
-  const read = agentMessageSchema.safeParse({
-    id: row.id,
-    at: new Date(row.at).toISOString(),
-    from: {
-      module: row.from_module,
-      name: row.from_name,
-      session: row.from_session || null,
-      place: { epic: place?.epic ?? null, parts: Array.isArray(place?.parts) ? place.parts : [], kehikko: place?.kehikko ?? null, space: place?.space ?? undefined },
-      person: row.person === 1,
-    },
-    to: parse(row.to_json),
-    thread: row.thread,
-    body: row.body,
-    kind: row.kind,
-    choices: parse(row.choices) ?? [],
-    replyTo: row.reply_to,
-    once: row.once === 1,
-    answers: row.answers ?? null,
-  })
-  return read.success ? read.data : null
-}
 
 /** Whether a message is for this reader: to it, its module, its place as it is now, or the project. */
 export function isFor(to: MessageTo, reader: Reader): boolean {
@@ -359,6 +303,7 @@ export class AgentMessages {
       once: Boolean(extras.once) && !person && from.session === '',
       copyOf: null,
       /* What it answers is the person's alone: an answer from the Inbox, with no message to reply to. */
+      answerItem: person && extras.answers && !extras.replyTo && target.session?.module === extras.answerItem?.module ? extras.answerItem : undefined,
       answers: person && extras.answers && extras.replyTo === undefined ? extras.answers.slice(0, LIMITS.ACTIVITY_QUESTION) : null,
     })
     this.trim(project, now)
@@ -488,14 +433,14 @@ export class AgentMessages {
   private insert(
     project: number,
     at: number,
-    row: { module: string; name: string; session: string; place: string; to: string; thread: string | null; body: string; kind: string; choices: string; replyTo: number | null; person: boolean; once: boolean; copyOf: number | null; answers?: string | null; tell?: boolean; for?: SessionKey },
+    row: { module: string; name: string; session: string; place: string; to: string; thread: string | null; body: string; kind: string; choices: string; replyTo: number | null; person: boolean; once: boolean; copyOf: number | null; answers?: string | null; answerItem?: Extras['answerItem']; tell?: boolean; for?: SessionKey },
   ): number {
     return this.db
-      .query<{ id: number }, [number, number, string, string, string, string, string, string | null, string, string, string, number | null, number, number, number | null, string | null, number, string | null, string | null]>(
-        `insert into agent_messages (project, at, from_module, from_name, from_session, from_place, to_json, thread, body, kind, choices, reply_to, person, once, copy_of, answers, tell, for_module, for_session)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+      .query<{ id: number }, [number, number, string, string, string, string, string, string | null, string, string, string, number | null, number, number, number | null, string | null, string | null, number, string | null, string | null]>(
+        `insert into agent_messages (project, at, from_module, from_name, from_session, from_place, to_json, thread, body, kind, choices, reply_to, person, once, copy_of, answers, answer_item, tell, for_module, for_session)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
       )
-      .get(project, at, row.module, row.name, row.session, row.place, row.to, row.thread, row.body, row.kind, row.choices, row.replyTo, row.person ? 1 : 0, row.once ? 1 : 0, row.copyOf, row.answers ?? null, row.tell ? 1 : 0, row.for?.module ?? null, row.for?.session ?? null)!.id
+      .get(project, at, row.module, row.name, row.session, row.place, row.to, row.thread, row.body, row.kind, row.choices, row.replyTo, row.person ? 1 : 0, row.once ? 1 : 0, row.copyOf, row.answers ?? null, row.answerItem ? JSON.stringify(row.answerItem) : null, row.tell ? 1 : 0, row.for?.module ?? null, row.for?.session ?? null)!.id
   }
 
   /** The once-message from `from` that this reader was handed (its id), or null: at most one per sending module, ever. */

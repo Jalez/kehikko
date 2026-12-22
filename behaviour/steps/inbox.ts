@@ -1,3 +1,4 @@
+import { captured, type Captured } from '../../src/host/goToIt.ts'
 import { planDecisionSteps } from './planDecisions.ts'
 /** `features/inbox.feature`: the Inbox remembers what I did with it. */
 import { expect } from 'bun:test'
@@ -195,10 +196,13 @@ const replySteps = defineSteps<Kehikot>((define) => {
     await new Agent(w.host, KEY).must('read_messages', { unread: true })
     const to = (await w.person.inbox().item(NAME_QUESTION)).writeTo
     expect(to).toEqual({ module: ALPHA, session: CONVERSATION })
-    const params = { to, body: words }
+    const params = { to, body: words, answerItem: { module: ALPHA, id: CONVERSATION } }
     expect(await w.person.inbox().sendWords('say', { ...params, to: { module: ALPHA, session: 'unknown' } })).toBe(false)
     expect(await w.person.inbox().sendWords('say', params, false)).toBe(false)
     expect(await w.person.inbox().sendWords('say', params)).toBe(true)
+    const project = await w.person.project()
+    const { messages } = await (await w.host.fetch('/host/messages?project=' + project.id)).json()
+    expect(messages.find((m: { body: string }) => m.body === words)).not.toHaveProperty('answerItem')
   })
   define('Alpha has a question in the former mailbox and {word} successor container', async (w, already) => {
     await w.host.addModule(ALPHA, 'Alpha')
@@ -221,17 +225,15 @@ const replySteps = defineSteps<Kehikot>((define) => {
 })
 
 const resolutionSteps = defineSteps<Kehikot>((define) => {
-  define('another conversation answers it with a message', async (w) => {
+  define('another conversation suggests a name in a message', async (w) => {
     await w.agent.must('set_my_place', { project: w.host.project, epic: null })
     await w.agent.must('send_message', { body: 'Call it reader.', to: { session: { module: ALPHA, session: CONVERSATION } } })
   })
-  define('the question no longer needs me', async (w) => {
-    expect(needsMe(await w.person.inbox().item('Write the parser'))).toBe(false)
-  })
-  define('an agent reading the Inbox finds it going on, not needing me', async (w) => {
+  define('the question still needs me and the message reaches Alpha', async (w) => {
+    expect(needsMe(await w.person.inbox().item('Write the parser'))).toBe(true)
     const read = await w.agent.must('read_inbox', { project: w.host.project, scope: 'everywhere' })
-    expect(needingBlock(read)).not.toContain('Write the parser')
-    expect(read).toMatch(/Working \(1\):\n {2}.*Write the parser/)
+    expect(needingBlock(read)).toContain('Write the parser')
+    expect(await new Agent(w.host, KEY).must('read_messages', { unread: true })).toContain('Call it reader.')
   })
 
   define('a conversation of the agent module Alpha ends its turn asking me to decide "Push the branch?"', async (w) => {
@@ -261,4 +263,76 @@ const resolutionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps]
+const decisionSteps = defineSteps<Kehikot>((define) => {
+  const to = { module: ALPHA, session: CONVERSATION }
+  const decisions = ['First file', 'Second file'].map((label, index) => ({
+    id: CONVERSATION + ':decision:' + index, label, session: CONVERSATION, event: 'needs-decision',
+    state: 'attention' as const, since: 1000 + index, question: { text: 'Which name?', to },
+  }))
+  define('Alpha has two decisions for the same conversation', async w => {
+    await w.host.addModule(ALPHA, 'Alpha', { STANDIN_EVENTS: JSON.stringify(DECISION) })
+    await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
+    expect(await w.person.modules()).toContain(ALPHA)
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', decisions)
+  })
+  define('another conversation reports progress and Alpha works and finishes', async w => {
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+    await w.agent.must('send_message', { kind: 'report', body: 'Parser passed.', to: { session: to } })
+    for (const [index, state] of (['working', 'done'] as const).entries()) {
+      await w.person.inbox().moduleSays(ALPHA, 'Alpha', [...decisions,
+        { id: CONVERSATION, state, session: CONVERSATION, label: 'Other work', since: 2000 + index }])
+      for (const { label } of decisions) expect((await w.person.inbox().item(label)).dismissed).toBeNull()
+    }
+  })
+  const atPress = new WeakMap<Kehikot, Captured[]>()
+  async function landed(w: Kehikot) {
+    const { id: project } = await w.person.project()
+    const response = await w.host.fetch('/host/inbox/act', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+      body: JSON.stringify({ project, do: 'went', keys: atPress.get(w) }),
+    })
+    expect(await response.json()).toMatchObject({ ok: true, changed: 0 })
+  }
+  define('I open one decision in its conversation', async w => {
+    const { id } = await w.person.project()
+    const { open }: { open: Entry[] } = await (await w.host.fetch('/host/inbox?project=' + id)).json()
+    const asking = open.filter(one => one.named?.id === 'needs-decision')
+    expect(asking).toHaveLength(2)
+    expect(captured(open, asking[0]!).map(one => one.id)).toEqual([CONVERSATION])
+    // Even an older page that captured both cannot dismiss either on arrival.
+    atPress.set(w, asking.map(({ module, id, entered }) => ({ module, id, entered })))
+    await landed(w)
+  })
+  define('a delayed landing arrives for both decisions', landed)
+  define('both decisions still need me', async w => {
+    for (const { label } of decisions) expect(needsMe(await w.person.inbox().item(label))).toBe(true)
+  })
+  define('I answer the older decision and the host restarts', async w => {
+    const box = w.person.inbox()
+    const { module, id, entered } = await box.item('First file')
+    expect(await box.sendWords('answer', { module, item: id, entered, answer: 'Birch' })).toBe(true)
+    await w.host.restart()
+  })
+  define('only that decision has my answer and its message identifies it', async w => {
+    const first = await w.person.inbox().item('First file')
+    expect(first.answered?.entered).toBe(first.entered!)
+    expect(first.dismissed).toBe(first.entered!)
+    expect((await w.person.inbox().item('Second file')).dismissed).toBeNull()
+    const project = await w.person.project()
+    const { messages } = await (await w.host.fetch('/host/messages?project=' + project.id)).json()
+    expect(messages).toContainEqual(expect.objectContaining({ body: 'Birch', answerItem: { module: ALPHA, id: first.id } }))
+    expect(messages.filter((m: { answerItem?: unknown }) => m.answerItem)).toHaveLength(1)
+    expect(await new Agent(w.host, KEY).must('read_messages', { unread: true })).toContain('Birch')
+  })
+  define('I dismiss the other decision and the host restarts', async w => {
+    await w.person.inbox().dismiss('Second file')
+    await w.host.restart()
+  })
+  define('the other decision is put away without an answer', async w => {
+    const second = await w.person.inbox().item('Second file')
+    expect(second.dismissed).toBe(second.entered!)
+    expect(second.answered).toBeUndefined()
+  })
+})
+
+export const inboxSteps = [...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps]
