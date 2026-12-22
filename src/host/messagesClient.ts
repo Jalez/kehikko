@@ -10,6 +10,7 @@ import { OUTSIDE } from '../shared/outside.ts'
  */
 
 export interface MessagesRead {
+  delivery?: { id: number; open: boolean; summary: string; state: string }[]
   count: number
   messages: AgentMessage[]
   /** The modules the person muted in this project ("Messages to agents" off, `host/messagesUse.ts`). */
@@ -20,9 +21,11 @@ export async function fetchMessages(project: number, limit?: number): Promise<Me
   try {
     const response = await fetch(`/host/messages?project=${project}${limit === undefined ? '' : `&limit=${limit}`}`)
     if (!response.ok) return null
-    const got = (await response.json()) as { ok?: unknown; count?: unknown; messages?: unknown; muted?: unknown }
+    const got = (await response.json()) as { ok?: unknown; delivery?: MessagesRead['delivery']; count?: unknown; messages?: unknown; muted?: unknown }
     const muted = Array.isArray(got.muted) ? got.muted.filter((one): one is string => typeof one === 'string') : []
-    return got.ok === true && Array.isArray(got.messages) && typeof got.count === 'number' ? { count: got.count, messages: got.messages as AgentMessage[], muted } : null
+    return got.ok === true && Array.isArray(got.messages) && typeof got.count === 'number'
+      ? { count: got.count, delivery: got.delivery ?? [], messages: got.messages as AgentMessage[], muted }
+      : null
   } catch {
     return null
   }
@@ -34,7 +37,11 @@ export async function fetchMessages(project: number, limit?: number): Promise<Me
  */
 export async function postMute(project: number, module: string, muted: boolean): Promise<string[] | null> {
   try {
-    const response = await fetch('/host/messages/mute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, module, muted }) })
+    const response = await fetch('/host/messages/mute', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ project, module, muted }),
+    })
     if (!response.ok) return null
     const got = (await response.json()) as { ok?: unknown; muted?: unknown }
     if (got.ok !== true || !Array.isArray(got.muted)) return null

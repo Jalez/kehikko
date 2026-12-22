@@ -75,6 +75,17 @@ export function InboxCount({ view }: { view: InboxCountView }) {
     </Button>
   )
   return (
+    <>
+    {view.messages?.unanswered ? (
+      <Popover key={view.messages.project}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" className="h-6 px-1 text-[11px]">{view.messages.unanswered} awaiting reply</Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" aria-label="Agent questions" className="max-h-[70vh] overflow-y-auto">
+          <MessagesSection view={view.messages} />
+        </PopoverContent>
+      </Popover>
+    ) : null}
     <Popover open={view.open && !view.placedHere} onOpenChange={(open) => view.onOpenChange(view.placedHere ? false : open)}>
       <Hint label={look.label} align="end">
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -108,6 +119,7 @@ export function InboxCount({ view }: { view: InboxCountView }) {
         ) : null}
       </PopoverContent>
     </Popover>
+    </>
   )
 }
 

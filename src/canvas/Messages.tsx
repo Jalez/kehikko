@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { AgentMessage } from 'kehikot-module-protocol'
 
 import { Loading } from '@/components/ui/loading.tsx'
-import { clearMessages, fetchMessages, fromWords, onMessagesChanged, toWords } from '@/host/messagesClient.ts'
+import { type MessagesRead, clearMessages, fetchMessages, fromWords, onMessagesChanged, toWords } from '@/host/messagesClient.ts'
 import { muteWords, unmuteWords } from '@/host/messagesUse.ts'
 
 /**
@@ -18,6 +18,7 @@ import { muteWords, unmuteWords } from '@/host/messagesUse.ts'
  */
 
 export interface MessagesView {
+  unanswered?: number
   project: number
   /** A module's registered name, for "to every … session". */
   nameOf(module: string): string
@@ -41,6 +42,7 @@ function useMessages({ view }: MessagesSectionProps) {
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState<number | null>(null)
   const [rows, setRows] = useState<AgentMessage[] | null>(null)
+  const [delivery, setDelivery] = useState<NonNullable<MessagesRead['delivery']>>([])
   const [armed, setArmed] = useState(false)
   const [rev, setRev] = useState(0)
 
@@ -52,6 +54,7 @@ function useMessages({ view }: MessagesSectionProps) {
     void fetchMessages(view.project, open ? undefined : 0).then((got) => {
       if (cancelled || !got) return
       setCount(got.count)
+      setDelivery(got.delivery ?? [])
       if (open) setRows(got.messages)
     })
     return () => {
@@ -59,12 +62,12 @@ function useMessages({ view }: MessagesSectionProps) {
     }
   }, [view.project, open, rev])
 
-  return { open, setOpen, count, rows, armed, setArmed, setRev }
+  return { open, setOpen, count, rows, delivery, armed, setArmed, setRev }
 }
 
 export function MessagesSection(props: MessagesSectionProps) {
   const { view } = props
-  const { open, setOpen, count, rows, armed, setArmed, setRev } = useMessages(props)
+  const { open, setOpen, count, rows, delivery, armed, setArmed, setRev } = useMessages(props)
 
   if (!count && !rows?.length) return null
 
@@ -89,9 +92,23 @@ export function MessagesSection(props: MessagesSectionProps) {
           {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
           Messages between agents
           <span className="font-normal tabular-nums normal-case">{count ?? ''}</span>
-          {view.muted?.size ? <span className="font-normal normal-case" data-messages-muted="">· {view.muted.size} muted</span> : null}
+          {view.muted?.size ? (
+            <span className="font-normal normal-case" data-messages-muted="">
+              · {view.muted.size} muted
+            </span>
+          ) : null}
         </button>
       </h3>
+      <div className="max-h-56 overflow-y-auto">
+        {delivery
+          .filter((item) => item.open)
+          .map((item) => (
+            <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
+              <strong>Awaiting reply</strong> {item.summary}
+              <div className="text-muted-foreground">{item.state}</div>
+            </div>
+          ))}
+      </div>
       {open ? (
         <>
           <ul data-messages-list="">
@@ -103,9 +120,12 @@ export function MessagesSection(props: MessagesSectionProps) {
               rows.map((one) => (
                 <li data-reading="" key={one.id} className="border-border/40 border-b px-2 py-1 text-[11px] last:border-b-0" data-message={one.id}>
                   <div className="text-muted-foreground flex flex-wrap gap-x-1">
-                    <span className="text-foreground font-medium">{one.from.person ? `You, through ${one.from.name || one.from.module}` : one.from.name || one.from.module}</span>
+                    <span className="text-foreground font-medium">
+                      {one.from.person ? `You, through ${one.from.name || one.from.module}` : one.from.name || one.from.module}
+                    </span>
                     {one.from.person ? null : <span>({fromWords(one)})</span>}
                     {one.kind !== 'note' ? <span>· {one.kind}</span> : null}
+                    <span>{delivery.find((item) => item.id === one.id)?.state}</span>
                     {one.replyTo !== null ? <span>· answering #{one.replyTo}</span> : null}
                     <span>→ {toWords(one.to, view.nameOf)}</span>
                     {one.thread ? <span>· {one.thread}</span> : null}

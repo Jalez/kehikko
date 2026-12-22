@@ -547,6 +547,7 @@ export function useInboxWiring({
   }, [])
   /* Whether the open project has messages between agent sessions (protocol 2.41.0): the Inbox's
      control is then there to reach them, even with nothing else in it. */
+  const [unanswered,setUnanswered]=useState({project:0,count:0})
   const [, setMessageCount] = useState(0)
   /* "Messages to agents" off, per module in the open project (`host/messagesUse.ts`): read with the count. */
   const [messagesMuted, setMessagesMuted] = useState<ReadonlySet<string>>(() => new Set())
@@ -568,6 +569,8 @@ export function useInboxWiring({
       void fetchMessages(projectId, 0).then((got) => {
         if (cancelled || !got) return
         setMessageCount(got.count)
+        const count=got.delivery?.filter(item=>item.open).length??0
+        setUnanswered(was=>was.project===projectId && was.count===count?was:{project:projectId,count})
         setMessagesMuted((was) => (was.size === got.muted.length && got.muted.every((one) => was.has(one)) ? was : new Set(got.muted)))
       })
     read()
@@ -628,9 +631,9 @@ export function useInboxWiring({
       colour: inboxColour,
       onColour: setInboxColour,
       /* Messages between agent sessions in the open project (protocol 2.41.0): read-only, at the foot. */
-      messages: { project: projectId, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
+      messages: { project: projectId, unanswered: unanswered.project===projectId?unanswered.count:0, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
     }
-  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages])
+  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages, unanswered])
 
   /*
    * The person's Inbox, answered to a module's page that declares `inbox:person` (protocol

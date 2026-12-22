@@ -32,7 +32,7 @@ export { type MessageDeps, ORCHESTRATION_FROM, type MessageAsked, MESSAGE_ROUTE_
 
 export function messageDesk(given: MessageDeps) {
   /* A knock names a session also by each token the host holds for it (`knockNames.ts`). */
-  const deps: MessageDeps = { ...given, changed: (project, whom) => given.changed(project, byToken(given.db, whom)) }
+  const deps: MessageDeps = { ...given, changed: (project, whom,id) => given.changed(project, byToken(given.db, whom),id) }
   const { messages, db } = deps
   const mutes = new MessageMutes(db)
   /** A muted module's own message, declined: nothing kept, nothing woken. */
@@ -220,7 +220,7 @@ export function messageDesk(given: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       ))
-      if (sent.ok) deps.changed(project.id, whomFor(address.to))
+      if (sent.ok && !sent.repeated) deps.changed(project.id, whomFor(address.to),sent.id)
       return { ok: true, data: messageSendResult.parse(sent.ok ? { outcome: 'sent', id: sent.id, repeated: sent.repeated } : { outcome: 'declined', why: sent.why }) }
     }
     const asked = messageReadParams.safeParse(params ?? {})
@@ -409,7 +409,7 @@ export function messageDesk(given: MessageDeps) {
       if (!Number.isInteger(project) || project <= 0) return reply({ ok: false, error: 'project is a project’s number.' }, 400)
       const limit = Number(url.searchParams.get('limit') ?? LIMITS.MESSAGES_KEPT)
       const all = Number.isInteger(limit) && limit >= 0 ? messages.all(project, limit) : messages.all(project)
-      return reply({ ok: true, count: messages.count(project), messages: all, muted: mutes.muted(project) })
+      return reply({ ok: true, count: messages.count(project), messages: all, delivery:deps.deliveryStatus?.(project,limit===0), muted: mutes.muted(project) })
     }
     /* The person's "Messages to agents" switch, one module in one project. `PAGE_ONLY`. */
     if (at(MESSAGE_ROUTES.mute, request, url)) {

@@ -26,3 +26,8 @@ Feature: Follow a single child start
   @UC-SPACE-4
   Scenario: A nested parent receives many handoffs at once
     Then long child session names fit in separate durable wakes and paused acknowledgements stick
+
+  @UC-SPACE-4
+  Scenario: Two coordinators ask an idle parent while another worker waits for permission
+    Then direct questions survive provider absence with active, consumed and absent report watches
+    And uncertain dispatch, a stop or a pause prevents replay

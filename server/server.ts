@@ -146,6 +146,8 @@ import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { endedOf } from './messages/endedSessions.ts'
+import { questionDelivery } from './messages/questionDelivery.ts'
+import { byToken } from './messages/knockNames.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -1838,6 +1840,18 @@ const placeRoutes = placeDesk({
  */
 /* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
 const messageKeys = new MessageKeys(db)
+const delivery = questionDelivery({
+  store: orchestratorStore,
+  messages: agentMessages,
+  changed: project => wakes.messagesChanged(project),
+  eligible(project, parent, to, m) {
+    const row = orchestratorStore.get(parent)
+    if (!row || readStartsRule(db) === 'never' || orchestration.withheld(project, to.module, to.session) || orchestration.withheld(project, m.from.module, m.from.session!)) return false
+    const live = orchestration.conversationOf(row)
+    if (live?.module !== to.module || live.session !== to.session) return false
+    return !inbox.all(project).some(e => e.closed === null && e.module === to.module && e.session === to.session && e.state !== 'done')
+  },
+})
 const messageRoutes = messageDesk({
   keys: messageKeys,
   db,
@@ -1848,10 +1862,11 @@ const messageRoutes = messageDesk({
     const presence = lastPresences.get(module)
     return presence?.module?.name ?? presence?.name ?? null
   },
-  changed: (project, whom) => {
+  deliveryStatus: delivery.status,
+  changed: (project, whom, id) => {
     wakes.messagesChanged(project)
     /* The modules that deliver to sessions there are knocked on (protocol 2.95.0, `agent.delivery`): only for the sessions a message is for (2.162.0). */
-    knocker.knock(project, 'messages', whom)
+    knocker.knock(project, 'messages', whom, id)
   },
   hasProject: (project) => projectById(db, project) !== null,
   known: registeredNow,
@@ -2043,6 +2058,8 @@ setInterval(() => void because('notices: what ends by itself', () => noticeRoute
 
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
 const knocker = deliveryKnocker({
+  tracking: delivery,
+  aliases: to => byToken(db, [to]) ?? [to],
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
   issuersIn: (project) => {
     const uid = projectById(db, project)?.uid
@@ -2052,6 +2069,7 @@ const knocker = deliveryKnocker({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   saysNotices: (module) => noticeBoard.saysBoard(module),
 })
+for (const ticket of delivery.retries()) knocker.recover(ticket.project)
 
 /*
  * Who provides a service here (protocol 2.81.0): the modules answering at the
