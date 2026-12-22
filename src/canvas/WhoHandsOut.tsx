@@ -33,6 +33,33 @@ function What({ waiting }: { waiting: Waiting }) {
   )
 }
 
+/** Several conversations of one agent, each by its title, with one button. */
+function Which({ name, which, busy, choose }: { name: string; which: NonNullable<DelegateAsks['which']>; busy: boolean; choose(one: DelegateChat): void }) {
+  const moves = waitingSaid(which.waiting)
+  return (
+    <section className="space-y-2">
+      <p>{W.which(name, which.chats.length, which.agent)}</p>
+      {moves ? (
+        <>
+          <p className="text-muted-foreground text-xs">{W.move(moves, waits(which.waiting))}</p>
+          <What waiting={which.waiting} />
+        </>
+      ) : null}
+      <ul className="space-y-2">
+        {which.chats.map((one) => (
+          <li key={`${one.module}\n${one.session}`} className="space-y-1.5 rounded-md border p-2" data-who-chat>
+            <p className="font-medium">{one.title}</p>
+            <p className="text-muted-foreground text-xs">{W.role(one.agent, which.role)}{one.at === null ? '' : ` · ${W.active(agoWords(one.at, Date.now()))}`}</p>
+            <Button size="sm" variant="secondary" className="h-auto min-h-7 w-full whitespace-normal" disabled={busy} data-who-use onClick={() => choose(one)}>
+              {W.use}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function WhoHandsOut({ project, space, name, asks, onView, door = DOOR }: {
   project: number
   space: readonly string[]
@@ -68,7 +95,6 @@ export function WhoHandsOut({ project, space, name, asks, onView, door = DOOR }:
   }
   const { which, left, takeOver } = asks ?? {}
   const Icon = which || takeOver ? MessageCircleQuestion : Hourglass
-  const chatMoves = which ? waitingSaid(which.waiting) : null
   const leftSaid = left ? waitingSaid(left.waiting) : null
 
   return (
@@ -91,28 +117,7 @@ export function WhoHandsOut({ project, space, name, asks, onView, door = DOOR }:
             ))}
           </section>
         ) : null}
-        {which ? (
-          <section className="space-y-2">
-            <p>{W.which(name, which.chats.length, which.agent)}</p>
-            {chatMoves ? (
-              <>
-                <p className="text-muted-foreground text-xs">{W.move(chatMoves, waits(which.waiting))}</p>
-                <What waiting={which.waiting} />
-              </>
-            ) : null}
-            <ul className="space-y-2">
-              {which.chats.map((one) => (
-                <li key={`${one.module}\n${one.session}`} className="space-y-1.5 rounded-md border p-2" data-who-chat>
-                  <p className="font-medium">{one.title}</p>
-                  <p className="text-muted-foreground text-xs">{W.role(one.agent, which.role)}{one.at === null ? '' : ` · ${W.active(agoWords(one.at, Date.now()))}`}</p>
-                  <Button size="sm" variant="secondary" className="h-auto min-h-7 w-full whitespace-normal" disabled={busy} data-who-use onClick={() => void choose(one, which.owner, which.waiting, W.used(one.title))}>
-                    {W.use}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        {which ? <Which name={name} which={which} busy={busy} choose={(one) => void choose(one, which.owner, which.waiting, W.used(one.title))} /> : null}
         {left && leftSaid ? (
           <section className="space-y-2">
             <p>{W.left(leftSaid, waits(left.waiting), left.waiting.agent, left.returns)}</p>

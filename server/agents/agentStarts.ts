@@ -382,12 +382,6 @@ export class AgentStarts {
     this.db.query('update agent_starts set outcome = ?, why = ?, out_of_usage = ? where id = ?').run(why ? 'failed' : 'started', why ?? '', why ? 1 : null, id)
   }
 
-  /** Whether a conversation is only what a start that failed left behind: nobody works in it. */
-  leftBehind(project: number, one: { module: string; session: string }): boolean {
-    const rows = this.#since(project, this.clock() - START_LIMITS.countsMs).filter((row) => row.agent.module === one.module && [row.conversation, row.handle].some((id) => id?.slice(0, LIMITS.SHOW_ID) === one.session.slice(0, LIMITS.SHOW_ID)))
-    return rows.length > 0 && rows.at(-1)!.outcome === 'failed'
-  }
-
   /**
    * A start for a step had its space and worktree: it is filed in that space, points at the worktree's row, and
    * says where it works. Starting from here, as one for no step is. False: it is not making any more (a host that

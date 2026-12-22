@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite'
+import { LIMITS } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
+import { START_LIMITS } from '../../../src/shared/serviceCalls.ts'
 import type { AgentStarts } from '../agentStarts.ts'
 import { isRunEntry } from './runBlocked.ts'
 
@@ -40,6 +42,12 @@ export function markLimited(starts: Pick<AgentStarts, 'since' | 'limited' | 'now
     moved = true
   }
   return moved
+}
+
+/** Whether a conversation is only what a start that failed left behind: nobody works in it. */
+export function leftBehind(starts: Pick<AgentStarts, 'since' | 'now'>, project: number, one: { module: string; session: string }): boolean {
+  const same = (id: string | null) => id?.slice(0, LIMITS.SHOW_ID) === one.session.slice(0, LIMITS.SHOW_ID)
+  return starts.since(project, starts.now() - START_LIMITS.countsMs).filter((row) => row.agent.module === one.module && (same(row.conversation) || same(row.handle))).at(-1)?.outcome === 'failed'
 }
 
 /* The protocol's digest line of a failed start (`parentDigest`). */

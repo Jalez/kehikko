@@ -42,6 +42,7 @@ import { claimParent, chooseParent, queueConflict, MOVED, spaceOfHere, isParentS
 import { Delegating, type DelegatingDeps } from './delegating.ts'
 import { delegateAsks, Turns } from './delegateAsks.ts'
 import { watchBy } from './watchAct.ts'
+import { leftBehind } from './outOfUsage.ts'
 import { followRun } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -765,7 +766,7 @@ export class Orchestration {
   #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, queuedId?: number) {
     const brief = this.briefOf(project, row, who, ask.brief)
     const validate = (targetModule?: string) => {
-      const target = targetModule ? { space: ask.space, module: targetModule, agent: this.deps.nameOf(targetModule), leftBehind: (one: { module: string; session: string }) => this.deps.starts.leftBehind(project.id, one) } : undefined
+      const target = targetModule ? { space: ask.space, module: targetModule, agent: this.deps.nameOf(targetModule), leftBehind: (one: { module: string; session: string }) => leftBehind(this.deps.starts, project.id, one) } : undefined
       return this.#moved(row, who, target) ?? queueConflict(this.deps.store, row, ask, queuedId) ?? findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
     }
     const why = validate()
