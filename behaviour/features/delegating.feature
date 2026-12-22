@@ -14,6 +14,13 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     And the header of Auth asks me nothing
 
   @UC-AGENT-6
+  Scenario: Another agent alone in a space is told which agent hands out its work
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    When Beta alone has a conversation in Auth
+    Then Beta's conversation is told that Alpha hands out the work and has no conversation there
+
+  @UC-AGENT-6
   Scenario: The secondary takes over while the primary is out of usage, and hands it back
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Alpha is the primary agent and Beta is on the kehikko beside it

@@ -139,6 +139,14 @@ const turnSteps = defineSteps<Kehikot>((define) => {
     expect(text).toContain('make Beta the primary agent')
     expect(text).not.toMatch(NO_PARENT)
   })
+  define('Beta alone has a conversation in Auth', async (w) => void (await chat(w, BETA, 'beta-1', 'Sort out sign-in')))
+  define("Beta's conversation is told that Alpha hands out the work and has no conversation there", async (w) => {
+    const { text, failed } = await agentOf(w, 'beta-1').call('read_orchestration')
+    expect(failed).toBe(true)
+    expect(text).toContain('Alpha, the primary agent, hands out Auth’s work and has no conversation there')
+    expect(text).toContain('make Beta the primary agent')
+    expect(text).not.toMatch(NO_PARENT)
+  })
   define('the header of Auth asks me nothing', async (w) => expect(await asked(w)).toBeUndefined())
 
   define('Alpha says it is out of usage', (w) => limit(w, 'alpha-1', AUTH))

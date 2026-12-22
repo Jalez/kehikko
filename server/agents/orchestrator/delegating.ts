@@ -131,6 +131,10 @@ export class Delegating {
       const why = role.standIn === turn.module ? `${nameOf(role.primary)}, the primary agent, is out of usage, so ${does}, the secondary agent,` : `${does}, the ${turn.module === role.primary ? 'primary' : 'secondary'} agent,`
       return `Nothing was done: ${why} hands out ${name}’s work and gets its reports, and this is a ${mine} conversation. Ask ${does}’s conversation with send_message, or ask the person to make ${mine} the primary agent in its container’s menu.`
     }
+    if (role) {
+      const does = nameOf(role.primary)
+      return `Nothing was done: ${does}, the primary agent, hands out ${name}’s work and has no conversation there, and this is a ${mine} conversation. Ask the person to open ${does} in ${name}, or to make ${mine} the primary agent in its container’s menu.`
+    }
     const owner = row?.module ? `another ${nameOf(row.module)} conversation` : `one of several ${mine} conversations`
     return `Nothing was done: ${owner} hands out ${name}’s work. Ask the person which one should: “${WHICH_WORDS.open}” in ${name}’s header, or a primary agent for this kehikko.`
   }
