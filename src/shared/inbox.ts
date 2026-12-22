@@ -301,6 +301,42 @@ function withoutPlace(item: ActivityItem): ActivityItem {
   return rest
 }
 
+function reportedEntry(was: Entry | undefined, module: string, name: string, item: ActivityItem, options: ListOptions): Entry {
+  const { now } = options
+  const event = declaredEvent(options.events, item)
+  const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
+  const { entered, answered } = questionState(was, item, question, now, options.host)
+  const session = ownSession(item, module, options.host ?? false)
+  const origin = writtenBy(was, options.host)
+  /* An answer stays with the question it answered: a new question is asked afresh. */
+  const hostItem: ActivityItem & HostFields = item
+  return {
+    ...(options.host && hostItem.action ? { action: hostItem.action } : {}),
+    ...(options.host && hostItem.delivery ? { delivery: hostItem.delivery } : {}),
+    module,
+    name,
+    id: item.id,
+    state: item.state,
+    label: item.label,
+    ...(item.detail ? { detail: item.detail } : {}),
+    ...(item.place ? { place: item.place } : {}),
+    priority: item.priority ?? 'normal',
+    refs: item.refs ? [...item.refs] : [],
+    ...(item.group ? { group: item.group } : {}),
+    ...(event ? { named: { id: event.id, says: event.says } } : {}),
+    ...(question ? { question } : {}),
+    ...(answered ? { answered } : {}),
+    ...withSession(session),
+    entered,
+    opened: was?.opened ?? now,
+    closed: null,
+    how: null,
+    seen: was?.seen ?? null,
+    dismissed: was?.dismissed ?? null,
+    origin,
+  }
+}
+
 function entryChanged(was: Entry | undefined, next: Entry): boolean {
   return !was ||
     was.closed !== null ||
@@ -354,38 +390,8 @@ export function applyList(
     const item: ActivityItem = lost ? withoutPlace(listedItem) : listedItem
     listed.add(item.id)
     const was = byId.get(item.id)
-    const event = declaredEvent(options.events, item)
-    const question = heldQuestion(item, module, options.relays ?? false, options.host ?? false)
-    const { entered, answered } = questionState(was, item, question, now, options.host)
-    const session = ownSession(item, module, options.host ?? false)
-    const origin = writtenBy(was, options.host)
-    /* An answer stays with the question it answered: a new question is asked afresh. */
-    const hostItem: ActivityItem & HostFields = item
-    const next: Entry = {
-      ...(options.host && hostItem.action ? { action: hostItem.action } : {}),
-      ...(options.host && hostItem.delivery ? { delivery: hostItem.delivery } : {}),
-      module,
-      name,
-      id: item.id,
-      state: item.state,
-      label: item.label,
-      ...(item.detail ? { detail: item.detail } : {}),
-      ...(item.place ? { place: item.place } : {}),
-      priority: item.priority ?? 'normal',
-      refs: item.refs ? [...item.refs] : [],
-      ...(item.group ? { group: item.group } : {}),
-      ...(event ? { named: { id: event.id, says: event.says } } : {}),
-      ...(question ? { question } : {}),
-      ...(answered ? { answered } : {}),
-      ...withSession(session),
-      entered,
-      opened: was?.opened ?? now,
-      closed: null,
-      how: null,
-      seen: was?.seen ?? null,
-      dismissed: was?.dismissed ?? null,
-      origin,
-    }
+    const next = reportedEntry(was, module, name, item, options)
+    const { entered } = next
     if (handledDecision(was, next, item, out.puts)) continue
     const moved = !was || was.state !== next.state || was.entered !== next.entered
     const changed = moved || entryChanged(was, next)
