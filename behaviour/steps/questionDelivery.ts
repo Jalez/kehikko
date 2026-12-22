@@ -7,6 +7,30 @@ import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { parentReader, reportedTo } from '../../server/agents/orchestrator/subSpaceReports.ts'
 import { setObjectiveFollows } from '../../server/agents/orchestrator/runFollow.ts'
 
+function provider(mode: string, agent: string) {
+  let available = mode === 'uncertain'
+  const posts: string[][] = []
+  const timers: (() => void)[] = []
+  const setup = (tracking: ReturnType<typeof questionDelivery>) =>
+    deliveryKnocker({
+      tracking,
+      issuersIn: () => [agent],
+      pathOf: () => '/fixture',
+      originOf: async () => 'http://fixture.invalid',
+      deliverers: () =>
+        available
+          ? [{ module: agent, name: 'Alpha', placed: true, descriptor: { name: 'Alpha', program: 'Test', deliver: '/api/deliver', adopt: 'Use the token' } }]
+          : [],
+      setTimer: (run) => timers.push(run),
+      fetch: (async (_url: unknown, init: RequestInit) => {
+        posts.push(JSON.parse(String(init.body)).sessions)
+        if (mode === 'uncertain') throw Error('response lost')
+        return Response.json({ outcome: 'delivered', delivered: 1 })
+      }) as typeof fetch,
+    })
+  return { setup, posts, timers, enable: () => { available = true } }
+}
+
 export async function exerciseDelivery(mode: string) {
   let db = new Database(':memory:')
   db.exec('create table projects(id integer primary key); insert into projects values (1)')
@@ -21,27 +45,8 @@ export async function exerciseDelivery(mode: string) {
   let messages = new AgentMessages(db)
   const track = () => questionDelivery({ store, messages, eligible: (_project, _parent, to) => to.session !== sibling.session, changed: () => {} })
   let tracking = track()
-  let available = mode === 'uncertain'
-  const posts: string[][] = []
-  const timers: (() => void)[] = []
-  const setup = () =>
-    deliveryKnocker({
-      tracking,
-      issuersIn: () => [root.module],
-      pathOf: () => '/fixture',
-      originOf: async () => 'http://fixture.invalid',
-      deliverers: () =>
-        available
-          ? [{ module: root.module, name: 'Alpha', placed: true, descriptor: { name: 'Alpha', program: 'Test', deliver: '/api/deliver', adopt: 'Use the token' } }]
-          : [],
-      setTimer: (run) => timers.push(run),
-      fetch: (async (_url: unknown, init: RequestInit) => {
-        posts.push(JSON.parse(String(init.body)).sessions)
-        if (mode === 'uncertain') throw Error('response lost')
-        return Response.json({ outcome: 'delivered', delivered: 1 })
-      }) as typeof fetch,
-    })
-  let desk = setup()
+  const { setup, posts, timers, enable } = provider(mode, root.module)
+  let desk = setup(tracking)
   const send = (from: typeof coordinator, kind: 'question' | 'report') => {
     const sent = messages.send(1, from, kind, { session: root }, null, { kind })
     if (!sent.ok) throw Error(sent.why)
@@ -73,8 +78,8 @@ export async function exerciseDelivery(mode: string) {
     store = new ParentStore(db)
     messages = new AgentMessages(db)
     tracking = track()
-    desk = setup()
-    available = true
+    desk = setup(tracking)
+    enable()
     if (mode === 'stop') store.stop(parent.id)
     if (mode === 'pause') setObjectiveFollows(db, 1, [space], 'paused')
     if (mode === 'read') messages.read(1, parentReader(root, [], []), { since: 0, unread: false, limit: 10 })

@@ -62,15 +62,6 @@ function useMessages({ view }: MessagesSectionProps) {
     }
   }, [view.project, open, rev])
 
-  return { open, setOpen, count, rows, delivery, armed, setArmed, setRev }
-}
-
-export function MessagesSection(props: MessagesSectionProps) {
-  const { view } = props
-  const { open, setOpen, count, rows, delivery, armed, setArmed, setRev } = useMessages(props)
-
-  if (!count && !rows?.length) return null
-
   const clear = () => {
     if (!armed) {
       setArmed(true)
@@ -79,6 +70,15 @@ export function MessagesSection(props: MessagesSectionProps) {
     setArmed(false)
     void clearMessages(view.project).then(() => setRev((was) => was + 1))
   }
+
+  return { open, setOpen, count, rows, delivery, armed, setArmed, clear }
+}
+
+export function MessagesSection(props: MessagesSectionProps) {
+  const { view } = props
+  const { open, setOpen, count, rows, delivery, armed, setArmed, clear } = useMessages(props)
+
+  if (!count && !rows?.length) return null
 
   return (
     <section aria-label="messages between agents" data-messages="">
@@ -99,16 +99,7 @@ export function MessagesSection(props: MessagesSectionProps) {
           ) : null}
         </button>
       </h3>
-      <div className="max-h-56 overflow-y-auto">
-        {delivery
-          .filter((item) => item.open)
-          .map((item) => (
-            <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
-              <strong>Awaiting reply</strong> {item.summary}
-              <div className="text-muted-foreground">{item.state}</div>
-            </div>
-          ))}
-      </div>
+      <AwaitingReplies delivery={delivery} />
       {open ? (
         <>
           <ul data-messages-list="">
@@ -174,5 +165,20 @@ function MuteOffer({ name, muted, onMute }: { name: string; muted: boolean; onMu
         {muted ? `Muted · ${unmuteWords(name)}` : muteWords(name)}
       </button>
     </p>
+  )
+}
+
+function AwaitingReplies({ delivery }: { delivery: NonNullable<MessagesRead['delivery']> }) {
+  return (
+    <div className="max-h-56 overflow-y-auto">
+      {delivery
+        .filter((item) => item.open)
+        .map((item) => (
+          <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
+            <strong>Awaiting reply</strong> {item.summary}
+            <div className="text-muted-foreground">{item.state}</div>
+          </div>
+        ))}
+    </div>
   )
 }

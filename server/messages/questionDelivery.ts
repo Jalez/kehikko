@@ -23,6 +23,15 @@ type Dependencies = {
   now?: () => number
 }
 
+function reportWatch(store: ParentStore, parent: number, space: string[], now: () => number) {
+  const watches = store.watches(parent).filter((w) => w.when === 'report' && 'space' in w.about && inSubtree(w.about.space, space))
+  return watches.some((w) => !w.fired && w.ended === null && Date.parse(w.until) > now())
+    ? 'active'
+    : watches.some((w) => w.fired)
+      ? 'consumed'
+      : 'absent or expired'
+}
+
 // Keep evidence on the original row, with the same retention and no copy of the body.
 // Only an unavailable provider BEFORE fetch can leave a retryable ticket.
 export function questionDelivery(deps: Dependencies) {
@@ -50,12 +59,7 @@ export function questionDelivery(deps: Dependencies) {
       .all(project)
       .find((r) => r.module === to.module && r.session === to.session && r.space.length < space.length && inSubtree(r.space, space))
     if (!parent) return
-    const watches = store.watches(parent.id).filter((w) => w.when === 'report' && 'space' in w.about && inSubtree(w.about.space, space))
-    const watch = watches.some((w) => !w.fired && w.ended === null && Date.parse(w.until) > now())
-      ? 'active'
-      : watches.some((w) => w.fired)
-        ? 'consumed'
-        : 'absent or expired'
+    const watch = reportWatch(store, parent.id, space, now)
     const result = db
       .query("update agent_messages set dispatch='scheduled', receipt=? where project=? and id=? and dispatch is null")
       .run(JSON.stringify({ parent: parent.id, watch }), project, id)

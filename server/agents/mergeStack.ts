@@ -136,6 +136,13 @@ async function evidence(stack: Stack, step: Step, row: TrackerRow, io: Inputs, s
   return 'met'
 }
 
+function coordinatorFor(stack: Stack, io: Inputs, sessions: NonNullable<Batch['sessions']>) {
+  const coordinator = io.coordinator?.(stack.space)
+  const here = sessions.filter((s) => s.place && same(s.place.space ?? [], stack.space))
+  const eligible = io.coordinator ? here.filter(s => s.module === coordinator?.module) : here
+  return eligible.length === 1 && (!io.coordinator || eligible[0]!.session === coordinator?.session) ? eligible[0] : undefined
+}
+
 function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch: Batch) {
   const sessions = batch.sessions!
   // treeRows uses an exclusive lower bound. A start can share the control's millisecond.
@@ -149,10 +156,7 @@ function continuation(stack: Stack, step: Step, phase: string, io: Inputs, batch
   const child = sessions.find((s) => same(s.place?.space ?? [], step.space) && (s.facts?.working || s.facts?.waits))
   if (child?.facts?.waits) return wait('Resolve ' + child.facts.waits + ' in ' + step.space.join('/'))
   if (run?.active || child) return wait('Working in ' + step.space.join('/'))
-  const coordinator = io.coordinator?.(stack.space)
-  const here = sessions.filter((s) => s.place && same(s.place.space ?? [], stack.space))
-  const eligible = io.coordinator ? here.filter(s => s.module === coordinator?.module) : here
-  const to = eligible.length === 1 && (!io.coordinator || eligible[0]!.session === coordinator?.session) ? eligible[0] : undefined
+  const to = coordinatorFor(stack, io, sessions)
   if (!to) return wait('Open a coordinator in ' + (stack.space.join('/') || 'Root'))
   if (to.facts?.waits) return wait('Resolve coordinator ' + to.facts.waits)
   const report = run?.id ? io.report?.(to, step.space, Math.max(stack.since, run.since ?? 0), run) : undefined

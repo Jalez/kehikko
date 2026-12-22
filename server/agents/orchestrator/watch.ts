@@ -13,7 +13,6 @@ import {
   type OrchestrationStep,
   type OrchestratorBusiness,
   type OrchestratorWatch,
-  type RunWaits,
   type SpaceChain,
   type SpaceNode,
   type StepRunState,
@@ -97,7 +96,7 @@ import { spaceStore } from '../../base/spaceStore.ts'
  * `nextUpLine` once per place the chain reaches and after Start sub-spaces. The first look only notes it. Starts nothing.
  */
 
-import type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
+import { settled, RUN_WAITS_OF, type RunLook, type WatchedLink, type SpacesLook, type StepLook } from './watchLooks.ts'
 export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts'
 
 export interface WatchDeps extends SilentDeps {
@@ -179,11 +178,6 @@ export const SUB_SPACES_NOTE = '⟦Sub-spaces · note⟧'
 
 /** Kept once the first look at a parent noted where its chain stands: from then on a move is told. */
 const NEXT_UP_SEEDED = 'next-up-seeded'
-
-const terminalOutcome = (row: StartRow): boolean => row.outcome === 'failed'
-/** A row whose business is over: failed, its step done, or its change merged or closed. */
-const settled = (row: StartRow, look: RunLook | undefined): boolean => terminalOutcome(row) || look?.turn === 'done' || look?.change === 'merged' || look?.change === 'closed'
-const RUN_WAITS_OF: Record<NonNullable<RunLook['waits']>, RunWaits> = { permission: 'permission', answer: 'answer', decision: 'decision' }
 
 export class OrchestratorWatcher {
   readonly repeats = new RepeatTurns()

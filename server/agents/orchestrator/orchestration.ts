@@ -57,7 +57,7 @@ import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
 import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
-import { NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
+import { DELEGATE_SAYS, NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
@@ -150,18 +150,13 @@ export interface Answer {
 }
 
 /* The refusals' words (`NOT_PLACED`, `PARENT_SAYS`) are their own file; re-exported for those that read them here. */
-export { PARENT_SAYS }
+export { DELEGATE_SAYS, PARENT_SAYS }
 
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 
 export { isParentSpace, parentConversationOf, spaceOfHere } from './parentIdentity.ts'
 
 export { SUB_SPACE_DRIVEN }
-
-/** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
-export const DELEGATE_SAYS =
-  SUB_SPACE_DRIVEN
-  + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
 
 /** What a parent's conversation was last told of its chain is kept under this prefix (`next-up:<next path>`, `#done`, `#none`; `watch.ts`). */
 export const NEXT_UP_TOLD = 'next-up:'
