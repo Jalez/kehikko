@@ -24,4 +24,9 @@ Feature: Follow a single child start
   Scenario: Control delivery independently of other starts
     Given I follow one child start
     Then pause holds an objective handoff and cancel and stop prevent delivery
+
+  @UC-SPACE-4
+  Scenario: The parent is away when its child finishes
+    Given I follow one child start
+    Then a failed wake retries on return and a stored wake never repeats
 ```
