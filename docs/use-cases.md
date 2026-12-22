@@ -52,6 +52,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-AGENT-3** An agent gets the door's tools and skills, and only what it is granted.
 - **UC-AGENT-4** Each kehikko has its own primary agent: work started there and news to that place go to it.
 - **UC-AGENT-5** I can ask Root to open one project-wide primary agent preview and approve it myself, see exceptions and keep layouts, secondary choices and running sessions.
+- **UC-AGENT-6** A space's primary agent hands out its work and gets the reports, and the secondary does while the primary is out of usage.
 
 ## Work
 

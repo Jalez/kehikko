@@ -43,6 +43,7 @@ import { commonSteps } from './steps/common.ts'
 import { connectorSteps } from './steps/connector.ts'
 import { containersSteps } from './steps/containers.ts'
 import { crownSteps } from './steps/crown.ts'
+import { delegatingSteps } from './steps/delegating.ts'
 import { deleteSteps } from './steps/delete.ts'
 import { developmentSteps } from './steps/development.ts'
 import { familySteps } from './steps/family.ts'
@@ -113,6 +114,7 @@ const STEPS = [
   chainSteps,
   familySteps,
   subspacesSteps,
+  delegatingSteps,
   agentsSteps,
   inboxSteps,
   clearingSteps,

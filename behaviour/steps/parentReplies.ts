@@ -41,7 +41,7 @@ async function handedQuestions() {
   const old = { module: parent.module, session: parent.session }
   store.watch(row.id, 'watch1', { space: ['child'] }, 'report', 'Watch', new Date(Date.now() + 60000).toISOString(), 1)
   const grant = { project: 1, space: [], from: old, to: target, queued: [], watches: ['watch1'] }
-  expect(chooseParent(store, 1, [], [target, old], target, old, grant).ok).toBe(false)
+  expect(chooseParent(store, 1, [], [target, old], target, old, { ...grant, watches: [] }).ok).toBe(false)
   expect(chooseParent(store, 1, [], [target], target, old, grant).ok).toBe(true)
   store.seen(row.id, target.module, target.session, 'after')
   const restored = new ParentStore(db)
