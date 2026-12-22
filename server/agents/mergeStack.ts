@@ -1,7 +1,7 @@
 import type { SessionAt, TrackerRow } from 'kehikot-module-protocol'
 import type { StackControl } from '../../src/shared/mergeStack.ts'
 import { assess, observe, type Job, type Scope } from './objectiveEvidence.ts'
-import type { Batch, Inputs } from './objectives.ts'
+import type { Batch, Inputs } from './objectiveInputs.ts'
 
 type Step = {
   space: string[]
@@ -16,12 +16,6 @@ type Step = {
   start?: number
 }
 export type Stack = Scope & { state: 'active' | 'paused' | 'met'; since: number; steps: Step[]; criterion: 'reviewed-green' }
-export interface StackInputs {
-  run?(owner: string[], space: string[], since: number): { id?: number; queued?: boolean; active?: boolean; stopped?: boolean }
-  follow?(spaces: string[][], state: 'paused' | 'active' | 'stopped'): void
-  coordinator?(owner: string[]): { module: string; session: string } | null
-  report?(to: SessionAt, space: string[], since: number): number | undefined
-}
 const same = (a: readonly string[], b: readonly string[]) => JSON.stringify(a) === JSON.stringify(b)
 const key = (s: SessionAt) => JSON.stringify([s.module, s.session])
 export function controlStack(old: Stack | undefined, c: StackControl, io: Inputs): Stack | undefined {

@@ -73,7 +73,7 @@ function checklistEvaluator(deps: Dependencies, root: string): Inputs['evaluate'
   }
 }
 
-function stackInputs(deps: Dependencies, project: number): import('./mergeStack.ts').StackInputs {
+function stackInputs(deps: Dependencies, project: number): import('./objectiveInputs.ts').StackInputs {
   return {
     follow: (spaces, state) => deps.follows?.(deps.db, project, spaces, state),
     coordinator(space) {

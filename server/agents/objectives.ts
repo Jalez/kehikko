@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import {
   LIMITS,
-  type ChecklistEvaluation,
   type ObjectiveControlParams,
   type ObjectiveStatus,
   type TrackerRow,
@@ -10,31 +9,16 @@ import {
 import type { Decision } from './decisionAnswersStore.ts'
 
 import { assess, observe, type Item, type Job, type Goal, type Scope } from './objectiveEvidence.ts'
-import { reconcileStack, controlStack, type Stack, type StackInputs } from './mergeStack.ts'
+import { reconcileStack, controlStack, type Stack } from './mergeStack.ts'
 import type { StackControl, StackView } from '../../src/shared/mergeStack.ts'
+import type { Inputs, Batch } from './objectiveInputs.ts'
+export type { Inputs } from './objectiveInputs.ts'
 type Book = { stack?: Stack; goals: Goal[]; jobs: Record<string, Job> }
-export interface Inputs extends StackInputs {
-  ready(): Promise<void>
-  rows(): readonly TrackerRow[]
-  owners(): Map<string, string[]>
-  evaluate(goal: Goal, row: TrackerRow): Promise<ChecklistEvaluation | null>
-  sessions(): Promise<SessionAt[]>
-  capacity(owner: string[]): number
-  now(): number
-  started: number
-  refresh(refs: string[]): void
-  shown(to: SessionAt, id: number): boolean
-  send(to: SessionAt, owner: string[], body: string): number | null
-  notify(to: SessionAt): void
-  changed(): void
-}
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const under = (path: string[], root: string[]) => root.every((id, i) => path[i] === id)
 const sessionKey = (s: SessionAt) => JSON.stringify([s.module, s.session])
 const scopeOf = (goal: Goal, scope: Scope) => goal.module === scope.module && goal.kehikko === scope.kehikko && same(goal.space, scope.space)
 
-type Assignment = { job: Job; to: SessionAt; body: string }
-export type Batch = { assignments: Assignment[]; sessions?: SessionAt[]; wakes: SessionAt[] }
 const minute = 60_000
 
 function noteAttempt(job: Job, item: Item, row: TrackerRow, now: number) {

@@ -4,7 +4,7 @@ import { json } from '../base/routes.ts'
 import { projectById } from '../projects/projects.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
 import type { Objectives } from './objectives.ts'
-import type { Dependencies } from './objectiveWiring.ts'
+import type { Database } from 'bun:sqlite'
 
 const path = z.array(z.string().min(1).max(200)).max(32)
 const ask = z.object({
@@ -19,7 +19,7 @@ const ask = z.object({
     .optional(),
 })
 
-export function stackDesk(deps: Dependencies, objectives: Objectives) {
+export function stackDesk(deps: { db: Database; holders(): string[]; holder(module: string): unknown }, objectives: Objectives) {
   return async (request: Request) => {
     const body = ask.safeParse(await request.json().catch(() => null)).data
     const at = body && projectById(deps.db, body.project)

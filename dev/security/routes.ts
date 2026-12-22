@@ -24,7 +24,7 @@ const PAGE_ONLY_PATHS = [
   '/host/inbox/answer', '/host/inbox/batch/undo', '/host/inbox/clearing/undo', '/host/inbox/migrate', '/host/inbox/notice', '/host/inbox/report',
   '/host/inbox/retrack', '/host/inbox/say', '/host/inbox/undo', '/host/inbox/untrack', '/host/inbox/untrack-many', '/host/inbox/untracked', '/host/inbox/use',
   '/host/instance-view', '/host/kehikko-settings', '/host/kehikko-skills', '/host/kehikot/copy', '/host/layouts', '/host/log', '/host/logs/open',
-  '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt', '/host/mine/check', '/host/mine/install',
+  '/host/merge-stack', '/host/messages/clear', '/host/messages/mute', '/host/messages/say', '/host/mine/add', '/host/mine/adopt', '/host/mine/check', '/host/mine/install',
   '/host/mine/remove', '/host/module-addresses/check', '/host/module-settings', '/host/module-settings/file', '/host/module-settings/list',
   '/host/module-settings/set', '/host/notices/act', '/host/notices/reply', '/host/notices/use', '/host/notices/write', '/host/objective', '/host/onboarding',
   '/host/orchestrator/ask', '/host/orchestrator/cancel', '/host/orchestrator/settings', '/host/orchestrator/start', '/host/orchestrator/stop',
