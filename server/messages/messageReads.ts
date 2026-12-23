@@ -1,5 +1,28 @@
 import { LIMITS, type AgentMessage } from 'kehikot-module-protocol'
-import type { Row } from './messageRow.ts'
+
+/** A row of `agent_messages`: the columns a message is read from (`ROW`, `messageRow.ts`). */
+export type Row = {
+  id: number
+  at: number
+  from_module: string
+  from_name: string
+  from_session: string
+  from_place: string
+  to_json: string
+  thread: string | null
+  body: string
+  kind: string
+  choices: string
+  reply_to: number | null
+  person: number
+  once: number
+  copy_of: number | null
+  answers: string | null
+  answer_item: string | null
+  tell: number
+  for_module: string | null
+  for_session: string | null
+}
 
 /**
  * Each row read into a message once (`readMessage`), by its id, while the row is the same: a row is never changed

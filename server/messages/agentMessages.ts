@@ -17,7 +17,8 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
-import { ROW, toMessage, type Row } from './messageRow.ts'
+import type { Row } from './messageReads.ts'
+import { ROW, toMessage } from './messageRow.ts'
 import { newsBefore } from './updateNews.ts'
 
 /**

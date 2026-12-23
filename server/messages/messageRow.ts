@@ -1,28 +1,5 @@
 import { agentMessageSchema, type AgentMessage } from 'kehikot-module-protocol'
-import { readOnce } from './messageReads.ts'
-
-export type Row = {
-  id: number
-  at: number
-  from_module: string
-  from_name: string
-  from_session: string
-  from_place: string
-  to_json: string
-  thread: string | null
-  body: string
-  kind: string
-  choices: string
-  reply_to: number | null
-  person: number
-  once: number
-  copy_of: number | null
-  answers: string | null
-  answer_item: string | null
-  tell: number
-  for_module: string | null
-  for_session: string | null
-}
+import { readOnce, type Row } from './messageReads.ts'
 
 /**
  * The columns a message is read from. Never `select *`: what the table keeps beside them (how a question was dispatched,
