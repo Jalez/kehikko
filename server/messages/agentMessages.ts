@@ -17,7 +17,7 @@ import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
 import { MessageSeen } from './messageSeen.ts'
-import { toMessage, type Row } from './messageRow.ts'
+import { ROW, toMessage, type Row } from './messageRow.ts'
 import { newsBefore } from './updateNews.ts'
 
 /**
@@ -304,7 +304,7 @@ export class AgentMessages {
     const takes = this.takesNews(project, reader)
     const fresh = this.clock() - LIMITS.MESSAGES_UNREAD_MS
     const rows = this.db
-      .query<Row, [number, number]>('select * from agent_messages where project = ? and tell = 1 and copy_of is null and at >= ? order by id')
+      .query<Row, [number, number]>(`select ${ROW} from agent_messages where project = ? and tell = 1 and copy_of is null and at >= ? order by id`)
       .all(project, fresh)
     const byModule = new Map<string, Row[]>()
     for (const row of rows) {
@@ -398,7 +398,7 @@ export class AgentMessages {
    * says and however old the original is. Recorded first: never twice.
    */
   private introduce(project: number, reader: Reader): void {
-    const rows = this.db.query<Row, [number]>('select * from agent_messages where project = ? and once = 1 and copy_of is null order by id').all(project)
+    const rows = this.db.query<Row, [number]>(`select ${ROW} from agent_messages where project = ? and once = 1 and copy_of is null order by id`).all(project)
     const seen = new Set<string>()
     for (const row of rows) {
       if (seen.has(row.from_module)) continue
@@ -446,7 +446,7 @@ export class AgentMessages {
   /** `since`: only messages kept at or after it (ms), dropped in the query before any is read into a message. */
   private rows(project: number, after: number, reader: SessionKey, since = 0): AgentMessage[] {
     return this.db
-      .query<Row, [number, number, number]>('select * from agent_messages where project = ? and id > ? and at >= ? order by id')
+      .query<Row, [number, number, number]>(`select ${ROW} from agent_messages where project = ? and id > ? and at >= ? order by id`)
       .all(project, after, since)
       .flatMap((row) => {
         const message = visibleTo(row, reader) ? toMessage(row) : null
@@ -483,7 +483,7 @@ export class AgentMessages {
 
   /** One message of the project as the person's view lists it, or null. */
   one(project: number, id: number): AgentMessage | null {
-    const row = this.db.query<Row, [number, number]>('select * from agent_messages where project = ? and id = ?').get(project, id)
+    const row = this.db.query<Row, [number, number]>(`select ${ROW} from agent_messages where project = ? and id = ?`).get(project, id)
     return row ? toMessage(row) : null
   }
 
@@ -521,7 +521,7 @@ export class AgentMessages {
        message the project kept (546 rows, 2.4 ms) to hand it the last day's. */
     /* An update said before the session began is no news to it: it started on that version (`newsBefore`). */
     const before = newsBefore(this.db, project, reader)
-    return this.rows(project, cursor, reader, fresh).filter((one) => Date.parse(one.at) >= fresh && !isOwn(one, reader) && !seen.has(one.id) && !before(one) && isFor(one.to, reader) && this.mayHand(project, one, reader))
+    return this.rows(project, cursor, reader, fresh).filter((one) => !isOwn(one, reader) && !seen.has(one.id) && !before(one) && isFor(one.to, reader) && this.mayHand(project, one, reader))
   }
 
   /**
@@ -579,7 +579,7 @@ export class AgentMessages {
    */
   mine(project: number, module: string, ask: { since?: number; limit: number }): { messages: AgentMessage[]; more: number } {
     const all = this.db
-      .query<Row, [number, number]>('select * from agent_messages where project = ? and id > ? and copy_of is null order by id')
+      .query<Row, [number, number]>(`select ${ROW} from agent_messages where project = ? and id > ? and copy_of is null order by id`)
       .all(project, ask.since ?? 0)
       .flatMap((row) => toMessage(row) ?? [])
       .filter((one) => one.to.module === module || (one.from.module === module && one.from.session === null))
@@ -592,7 +592,7 @@ export class AgentMessages {
   all(project: number, limit: number = LIMITS.MESSAGES_KEPT): AgentMessage[] {
     /* An introduction's copies are one message to the person: the original. */
     return this.db
-      .query<Row, [number, number]>('select * from agent_messages where project = ? and copy_of is null order by id desc limit ?')
+      .query<Row, [number, number]>(`select ${ROW} from agent_messages where project = ? and copy_of is null order by id desc limit ?`)
       .all(project, Math.max(0, Math.min(limit, LIMITS.MESSAGES_KEPT)))
       .flatMap((row) => toMessage(row) ?? [])
   }

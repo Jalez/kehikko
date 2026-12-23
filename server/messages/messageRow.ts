@@ -24,6 +24,16 @@ export type Row = {
   for_session: string | null
 }
 
+/**
+ * The columns a message is read from. Never `select *`: what the table keeps beside them (how a question was dispatched,
+ * why it is held) changes, is no part of the message, and would be fetched and compared on every row of every ask.
+ */
+const COLUMNS = {
+  id: 1, at: 1, from_module: 1, from_name: 1, from_session: 1, from_place: 1, to_json: 1, thread: 1, body: 1, kind: 1, choices: 1,
+  reply_to: 1, person: 1, once: 1, copy_of: 1, answers: 1, answer_item: 1, tell: 1, for_module: 1, for_session: 1,
+} satisfies Record<keyof Row, 1>
+export const ROW = Object.keys(COLUMNS).join(', ')
+
 const parse = (text: string): unknown => {
   try {
     return JSON.parse(text)
