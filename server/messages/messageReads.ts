@@ -27,8 +27,8 @@ export type Row = {
 /**
  * Each row read into a message once (`readMessage`), by its id, while the row is the same: a row is never changed
  * after it is written (an `update` touches only what is no part of the message, which `ROW` does not read), and `read`
- * and `unread` walk every row a project keeps on every ask: `agentMessageSchema` per row was ~9% of the host's busy time on a person's machine. The row is
- * compared whole on a hit, so another database's row with the same id (tests, a second host) is read afresh.
+ * and `unread` walk every row a project keeps on every ask: `agentMessageSchema` per row was ~9% of the host's busy time
+ * on a person's machine. The row is compared whole on a hit, so another database's row with the same id (tests, a second host) is read afresh.
  * Bounded: the oldest go past `READ_KEPT`.
  */
 const READ = new Map<number, { row: Row; message: AgentMessage | null }>()

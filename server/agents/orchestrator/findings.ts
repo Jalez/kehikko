@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { OUTSIDE } from '../../../src/shared/outside.ts'
 import { briefOnDemand } from '../../../src/shared/worktreeOnDemand.ts'
 import { mayRead, sessionIdOf, type Reader } from '../../messages/agentMessages.ts'
-import { toMessage, type Row } from '../../messages/messageRow.ts'
+import type { Row } from '../../messages/messageReads.ts'
+import { ROW, toMessage } from '../../messages/messageRow.ts'
 import { fromAConversation, senderSpace } from './subSpaceReports.ts'
 import type { ParentRow, ParentStore, QueuedStart } from './store.ts'
 
@@ -23,7 +24,7 @@ const refuse = (why: string) => ({ failed: true, text: why + ' Nothing was start
 /** Ordinary session reports only. No cursor movement, introductions, news copies or outside mail. */
 function readable(deps: Source, project: number, reader: Reader, first: number) {
   const rows = deps.store.db.query<Row, [number, number]>(
-    "select * from agent_messages where project = ? and id >= ? and kind = 'report' and tell = 0 and once = 0 and copy_of is null",
+    `select ${ROW} from agent_messages where project = ? and id >= ? and kind = 'report' and tell = 0 and once = 0 and copy_of is null`,
   ).all(project, first)
   return rows.map(toMessage).filter((m): m is AgentMessage =>
     !!m && m.from.module !== OUTSIDE.module && !!senderSpace(m) && mayRead(m, reader) && fromAConversation(m, deps.held?.runsAgents ?? (() => true)))
