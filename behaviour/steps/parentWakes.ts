@@ -96,9 +96,20 @@ async function rootParent(w: Kehikot): Promise<{ project: number; parent: number
 const send = (w: Kehikot, session: string, kind: 'question' | 'report', body: string) =>
   agentOf(w, session).must('send_message', { to: { session: { module: ALPHA, session: ROOT } }, kind, body })
 
+async function found(w: Kehikot): Promise<boolean> {
+  const { presences } = (await (await w.host.fetch('/host/modules')).json()) as { presences: { id: string; condition: string }[] }
+  return presences.some((one) => one.id === ALPHA && one.condition === 'ready')
+}
+
 const setupSteps = defineSteps<Kehikot>((define) => {
   define('Root has a conversation that hands out its work, and Auth has two of its own', async (w) => {
     await w.host.addModule(ALPHA, 'Alpha', { STANDIN_AGENT: '1', STANDIN_NOTICES: '1', STANDIN_DELIVERS: '1', STANDIN_EVENTS: JSON.stringify(TURN_EVENTS) })
+    /* The host knocks only on a module it has found answering: until then a message has nobody to be handed to. */
+    const until = Date.now() + 30_000
+    while (!(await found(w))) {
+      if (Date.now() > until) throw new Error('the host never found Alpha')
+      await Bun.sleep(50)
+    }
     for (const [session, space] of [[ROOT, []], [FIRST, ['auth']], [SECOND, ['auth']]] as const) {
       await w.host.placeConversation(ALPHA, tokenOf(session), session, space)
       await says(w, session, { state: 'working' })
@@ -149,7 +160,7 @@ const deliverySteps = defineSteps<Kehikot>((define) => {
     expect((await typedWithin(w, QUIET_MS, 2)).filter((one) => one === QUESTION)).toEqual([QUESTION])
   })
   define("nothing is typed into Root's conversation", async (w) => {
-    /* Only after its knock came: a host that has just met the module knocks some seconds later. */
+    /* Only after its knock came: nothing typed before that says nothing. */
     const until = Date.now() + 20_000
     while (!(await w.host.knocks(ALPHA)).some((one) => one.sessions?.includes(ROOT))) {
       if (Date.now() > until) throw new Error('the host never knocked for the message')
