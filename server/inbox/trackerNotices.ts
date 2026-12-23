@@ -2,11 +2,13 @@ import type { Database } from 'bun:sqlite'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
 import { isDismissed, isSeen } from '../../src/shared/inbox.ts'
+import { REVIEW_AGAIN, againFacts, againSaid, reviewedBefore } from '../../src/shared/reviewAgain.ts'
 import {
   DEFAULT_NOTICES,
   EVENTS_MAX,
   TRACKER_NOTICES_BY,
   TRACKER_NOTICES_MODULE,
+  againLink,
   factsOf,
   authorOf,
   happenings,
@@ -91,6 +93,24 @@ export function writeNotices(db: Database, settings: NoticeSettings): void {
     KEY,
     JSON.stringify(settings),
   )
+}
+
+/**
+ * Why each change the person is asked to review again is asked, by its ref, as `read_tracker` says it on the change's
+ * line: the Inbox's own words, with the whole commits and the page of what changed.
+ */
+export function reviewsAgain(db: Database, project: number): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const { data } of db.query<{ data: string }, [number]>(`select data from tracker_seen where project = ? and data like '%"reviewed"%'`).all(project)) {
+    try {
+      const seen = JSON.parse(data) as Seen
+      const again = reviewedBefore(seen.facts)
+      if (again) out.set(seen.ref, `review again: ${againSaid(again)}. ${againFacts(again, seen.facts, 64)}. What changed: ${againLink(seen) ?? 'unknown'}`)
+    } catch {
+      /* A row that will not read says nothing. */
+    }
+  }
+  return out
 }
 
 export interface Landing {
@@ -190,7 +210,7 @@ export class TrackerNotices {
       for (const [id, row] of items) {
         const was = held.get(id)
         const me = landing.me.get(`${row.tracker}|${row.host}`) ?? null
-        const facts = factsOf(row, was?.facts)
+        const facts = factsOf(row, was?.facts, me)
         const space = landing.epics.get(row.ref)?.(was?.space)
         const epic = space?.[0]
         const relevant = settings.on && (hasRole(was, row) || (settings.scope === 'epics' && epic !== undefined))
@@ -356,7 +376,8 @@ export class TrackerNotices {
     try {
       const seen = JSON.parse(row.data) as Seen
       if (!seen.link) return null
-      return noticeItem(seen, this.settings())?.action === 'review' ? { ...seen.link, reviewRequested: true } : seen.link
+      if (noticeItem(seen, this.settings())?.action !== 'review') return seen.link
+      return { ...seen.link, url: againLink(seen) ?? seen.link.url, reviewRequested: true }
     } catch {
       return null
     }
@@ -375,7 +396,7 @@ export class TrackerNotices {
       const item = noticeItem(one, settings)
       return item ? [item] : []
     })
-    return { rev: this.inbox.report(project, TRACKER_NOTICES_MODULE, TRACKER_NOTICES_BY, items, { origin: 'host' }).rev }
+    return { rev: this.inbox.report(project, TRACKER_NOTICES_MODULE, TRACKER_NOTICES_BY, items, { origin: 'host', events: [REVIEW_AGAIN] }).rev }
   }
 
   #trim(project: number): void {

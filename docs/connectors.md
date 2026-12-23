@@ -74,7 +74,8 @@ worktree after every read. Since then:
 - **A ref GitHub said does not exist is remembered** (`goneAgain`): asked again when somebody names it alone, on
   Refresh all, and with the day's whole listing.
 - **A watch for CI asks with conditional REST requests** (`ciMoved.ts`) and spends a point only when the pull request,
-  its check suites or its statuses moved; a change with no CI after half an hour ends its watch.
+  its check suites or its statuses moved; a change with no CI after half an hour ends its watch. When its report is
+  about to be said, and only then, one REST request names the workflow runs on that commit: the rollup has no run's id.
 - **A merged branch's pull request is asked once per version of it** (`pullOnce.ts`), within the share.
 - **The share lasts the hour** (`githubPace.ts`): a quarter may go at once, the rest comes free evenly until the reset.
   A background read over that waits, is made when there is room, and is no error. The menu says it once, quietly, when

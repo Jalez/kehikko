@@ -3,6 +3,7 @@ import { LIMITS, doorSpaceOf, methodParams, spaceArgument, type TrackerReading, 
 import { READS_DEFAULT, readsOf, writtenReads } from '../../../src/shared/trackerReads.ts'
 import { rowReadSaid } from '../../../src/shared/trackerAge.ts'
 import { listingText, rolesOf, sourceName } from '../../../src/shared/trackerSources.ts'
+import { reviewsAgain } from '../../inbox/trackerNotices.ts'
 import type { Canvas } from '../../projects/canvases.ts'
 import { projectById } from '../../projects/projects.ts'
 import type { Edit } from '../../trackers/edit.ts'
@@ -222,16 +223,16 @@ async function readTrackerAt(
   const listing = door.trackers.describe ? await door.trackers.describe(project.path) : null
   const first = `${ownSpace ? `This conversation's space, ${ownSpace.said} (${ownSpace.ids.join('/')}): the refs it and every space under it hold. whole: true reads the whole project.\n` : ''}${refreshed}${away.length ? `${elsewhereSaid(away)}\n` : ''}`
   const fullAt = door.trackers.freshness ? door.trackers.freshness(project.path).fullAt : undefined
-  return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading, fullAt)}`, failed: false }
+  return { text: `${first}${listing ? `${listingText(listing, Date.now())}\n\n` : ''}${readingText(project.name, reading, fullAt, reviewsAgain(door.db, project.id))}`, failed: false }
 }
 
 /**
  * The reading as lines: its sources, its rows, and what is not in it. `fullAt`, when the host
  * says it, is when the project was last read whole: the reading is dated by it, and a row read
  * after it (one somebody refreshed) carries its own time, so a freshly read row is told from
- * the rest (`rowReadSaid`).
+ * the rest (`rowReadSaid`). `again`: why a change's review is asked of the person again, by ref.
  */
-export function readingText(project: string, reading: TrackerReading, fullAt?: string | null): string {
+export function readingText(project: string, reading: TrackerReading, fullAt?: string | null, again: ReadonlyMap<string, string> = new Map()): string {
   const sources = reading.sources
     .map((s) => `${s.tracker} ${s.host}/${s.repo}${s.default ? ' (default)' : ''}: ${s.error ? `FAILED — ${s.error}` : s.at ? `read ${s.at}` : 'never read'}`)
     .join('\n')
@@ -239,7 +240,7 @@ export function readingText(project: string, reading: TrackerReading, fullAt?: s
   return (
     `Tracker reading for ${project}, ${dated(reading.at, fullAt, fullAt ? reading.rows.filter((row) => rowReadSaid(row.readAt, fullAt)).length : 0)}`
     + `${reading.refreshing ? ' (a read is running now)' : ''}.\n${sources || 'No sources.'}\n\n`
-    + (shown.length ? shown.map((row) => `${trackerLine(row)}${fullAt === undefined ? '' : rowReadSaid(row.readAt, fullAt)}`).join('\n') : 'No rows.')
+    + (shown.length ? shown.map((row) => `${trackerLine(row)}${fullAt === undefined ? '' : rowReadSaid(row.readAt, fullAt)}${again.has(row.ref) ? `\n  ${again.get(row.ref)}` : ''}`).join('\n') : 'No rows.')
     + (reading.rows.length > shown.length ? `\n…and ${reading.rows.length - shown.length} more.` : '')
     + (reading.missing.length ? `\n\nNot in the reading: ${reading.missing.map((m) => `${m.ref} (${m.reason})`).join(', ')}.` : '')
   )

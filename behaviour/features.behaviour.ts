@@ -22,6 +22,7 @@ import { parseFeature, runFeatures, type GherkinWorld, type StepDefinition } fro
 import { featureFiles } from '../dev/behaviour.ts'
 import { idsIn } from '../dev/use-cases.ts'
 import { browserTest } from '../test/browser-gate.ts'
+import { ciWatchReportSteps, ciWatchSteps } from './steps/ciWatch.ts'
 import { handoffWorld, handoffSteps } from './steps/handoff.ts'
 import { followsWorld, followsSteps } from './steps/run-follow.ts'
 import { objectivesWorld, objectivesSteps } from './steps/objectives.ts'
@@ -70,6 +71,7 @@ import { securitySteps } from './steps/security.ts'
 import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
 import { subspacesSteps } from './steps/subspaces.ts'
+import { reviewAgainSteps } from './steps/reviewAgain.ts'
 import { trackerSteps } from './steps/tracker.ts'
 import { updateFeedSteps } from './steps/update-feed.ts'
 import { agentModuleSteps, onScreenSteps, privateModuleSteps, updateSteps } from './steps/updates.ts'
@@ -104,6 +106,8 @@ const BROWSER_WORLDS = new Set(['screens'])
 
 /* Each definition is written for its own world; a sentence runs only in the features of that world. */
 const STEPS = [
+  ciWatchSteps,
+  ciWatchReportSteps,
   handoffSteps,
   followsSteps,
   objectivesSteps,
@@ -128,6 +132,7 @@ const STEPS = [
   privateModuleSteps,
   updateFeedSteps,
   trackerSteps,
+  reviewAgainSteps,
   headerSignalSteps,
   shownSteps,
   screensSteps,

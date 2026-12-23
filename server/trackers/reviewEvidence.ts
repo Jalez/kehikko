@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
-import { LIMITS, type TrackerReviewer } from 'kehikot-module-protocol'
+import { LIMITS, type TrackerReviewer, type TrackerRow } from 'kehikot-module-protocol'
+
+import type { ReviewerAt } from '../../src/shared/reviewAgain.ts'
 import { instant, login, nodes, obj, str } from './common.ts'
 
 type Raw = Record<string, unknown>
@@ -74,6 +76,26 @@ export function reviewHistory(reviewers: TrackerReviewer[], feed: unknown, threa
     const lastReplyAt = newest.find(([who]) => who !== key)?.[1]
     return { ...one, activeAt, lastReplyAt, historyComplete: full }
   })
+}
+
+/**
+ * A GitHub row with the commit each reviewer's latest review was given on (`ReviewerAt`), which the protocol's row has
+ * no word for. `intact` only when the timeline read holds the review and no force push after it.
+ */
+export function reviewedHeads(row: TrackerRow | null, reviews: unknown, timeline: unknown): TrackerRow | null {
+  if (!row?.reviewers) return row
+  const given = new Map(nodes(reviews).map(obj).map((one) => [login(one.author).toLowerCase(), one]))
+  const events = nodes(timeline).map(obj)
+  const reviewers = row.reviewers.map((one): ReviewerAt => {
+    const review = given.get(one.login.toLowerCase())
+    const at = instant(review?.submittedAt)
+    const reviewedSha = sha(obj(review?.commit).oid)
+    if (!reviewedSha || !at || at !== one.reviewedAt) return one
+    const from = events.findIndex((event) => event.__typename === 'PullRequestReview' && instant(event.submittedAt) === at)
+    const intact = from >= 0 && !events.slice(from).some((event) => event.__typename === 'HeadRefForcePushedEvent')
+    return { ...one, reviewedSha, ...(intact ? { intact: true as const } : {}) }
+  })
+  return { ...row, reviewers }
 }
 
 /** Only branch names known before the query can be resolved in the same round trip. */
