@@ -385,6 +385,11 @@ export class Host {
     return read.data.calls.filter((one) => one.path.startsWith(`/m/${door}/mcp`))
   }
 
+  /** The host's knocks on a stand-in that hands messages to its conversations (`STANDIN_DELIVERS`), in order. */
+  async knocks(module: string): Promise<{ sessions?: string[] }[]> {
+    return (await (await fetch(`${this.origins_.get(module)}/standin/knocks`)).json()) as { sessions?: string[] }[]
+  }
+
   /** What a stand-in module's own server asks the host (`STANDIN_NOTICES`): its answer's data, or an error with why not. */
   async moduleAsks<T>(module: string, method: string, params: unknown): Promise<T> {
     const response = await fetch(`${this.origins_.get(module)}/standin/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params }) })

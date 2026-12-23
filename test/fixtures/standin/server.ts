@@ -10,7 +10,7 @@
  * because a page the host has not greeted is drawn hidden.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { AGENT_TASKS, MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
+import { AGENT_DELIVERY, AGENT_TASKS, MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
 import { askHost, callService, serverPassReply, settingsDoor } from 'kehikot-module-protocol/serve'
 
 const [id, name, portText, origins] = process.argv.slice(2)
@@ -71,6 +71,10 @@ const long = process.env.STANDIN_LONG ?? null
 /* `STANDIN_NOTICES=1`: this one's server tells conversations how what they asked for came out, and takes that back, as a
    work queue does: `POST /standin/ask { method, params }` is asked of the host (`behaviour/features/notices.feature`). */
 const notices = process.env.STANDIN_NOTICES === '1'
+/* `STANDIN_DELIVERS=1`: this one hands messages to its conversations (`agent.delivery`): the host's knocks are kept, read at
+   `GET /standin/knocks`, and what a conversation is then typed is the scenario's to ask (`behaviour/steps/parentWakes.ts`). */
+const delivers = process.env.STANDIN_DELIVERS === '1'
+const knocks: { sessions?: string[] }[] = []
 /* `STANDIN_SHOWS_PAGES=1`: this one shows web pages (`reacts: ['address']`), as a browser module does: an agent's
    `open_address` is handed to it (`behaviour/features/web.feature`). */
 const showsPages = process.env.STANDIN_SHOWS_PAGES === '1'
@@ -116,7 +120,14 @@ const manifest = manifestSchema.parse({
   partless: 'A stand-in for a test: it holds nothing of a part.',
   ...(shows ? { shows: ['agent-session'] } : {}),
   ...(events ? { events } : {}),
-  ...(tasks ? { services: { [AGENT_TASKS]: { name, program: name, start: '/api/standin/start', view: '/app?session={session}' } } } : {}),
+  ...(tasks || delivers
+    ? {
+        services: {
+          ...(tasks ? { [AGENT_TASKS]: { name, program: name, start: '/api/standin/start', view: '/app?session={session}' } } : {}),
+          ...(delivers ? { [AGENT_DELIVERY]: { name, program: name, deliver: '/api/standin/deliver', adopt: 'Type its place command in it.' } } : {}),
+        },
+      }
+    : {}),
   ...(revealOver ? { reveal: 'over' } : {}),
   ...(about ? { help: { summary: `${name} keeps a greeting for each project.`, sections: [{ title: 'What it shows', points: [`The greeting ${name} says first.`] }] } } : {}),
   declares: {
@@ -214,6 +225,12 @@ Bun.serve({
       return request.json().then((said: { token: string; place: typeof records extends Map<string, infer P> ? P : never }) => {
         records.set(said.token, said.place)
         return Response.json({ ok: true })
+      })
+    if (delivers && pathname === '/standin/knocks') return Response.json(knocks)
+    if (delivers && pathname === '/api/standin/deliver' && request.method === 'POST')
+      return request.json().then((said: { sessions?: string[] }) => {
+        knocks.push(said)
+        return Response.json({ outcome: 'none', delivered: 0 })
       })
     if (notices && pathname === '/standin/ask' && request.method === 'POST')
       return request.json().then(async (said: { method: 'messages.notify' | 'messages.withdraw'; params: never }) => Response.json(await askHost(said.method, said.params, { module: id, env: { ...process.env, KEHIKOT_ORIGINS: origins } })))

@@ -613,8 +613,10 @@ const stepStatus = new StepStatus({
   bind: (start) => serviceCalls.tokenOf(start),
   moved: (root, epic) => stepNews.moved(root, epic),
 })
+/** What held a question to a space's conversation may have moved: those nothing holds any more are knocked for, once each. Set with the knocker, below. */
+let questionsFreed = (_project: number): void => {}
 const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
-  follows: setObjectiveFollows,
+  follows: (db, project, spaces, state) => (setObjectiveFollows(db, project, spaces, state), queueMicrotask(() => questionsFreed(project))),
   holders:()=>[...lastPresences.keys()], starts:()=>agentStarts,
   refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
@@ -2047,6 +2049,7 @@ const knocker = deliveryKnocker({
   saysNotices: (module) => noticeBoard.saysBoard(module),
 })
 for (const ticket of delivery.retries()) knocker.recover(ticket.project)
+questionsFreed = (project) => delivery.lifted(project).forEach((to) => knocker.knock(project, 'messages', [to]))
 
 /*
  * Who provides a service here (protocol 2.81.0): the modules answering at the
@@ -2579,6 +2582,7 @@ const parentsNews = new ParentsNews(
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
   parentsNews.moved(project)
+  questionsFreed(project)
   watching?.watcher.soon(project, 'inbox')
   const root = projectById(db, project)?.path
   if (root) objectives.reported(root)
@@ -2586,7 +2590,7 @@ inbox.onTurned = (project) => {
   /* Told only where whose turn a step is moved: `recheck` works it out again, and `status` compares (PERFORMANCE). */
   if (root && hasStepRuns(db, project)) void stepStatus.recheck(root)
 }
-wakes.listen((news) => spaceNews(news, db, project => parentsNews.moved(project), spacesMoved,
+wakes.listen((news) => spaceNews(news, db, project => (parentsNews.moved(project), questionsFreed(project)), spacesMoved,
   objectives.reported, root => messagesNews.moved(root, null)))
 const spaceCheckoutRoutes = spaceCheckoutDesk({ checkouts: spaceCheckouts, patient })
 /* The module that keeps worktrees, asked as this host to remove one on the person's press (protocol 2.127.0). */

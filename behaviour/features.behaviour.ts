@@ -58,6 +58,7 @@ import { moduleExtrasSteps } from './steps/module-extras.ts'
 import { noticesSteps } from './steps/notices.ts'
 import { officialModulesSteps } from './steps/official-modules.ts'
 import { performanceSteps } from './steps/performance.ts'
+import { parentWakesSteps } from './steps/parentWakes.ts'
 import { pinnedSteps } from './steps/pinned.ts'
 import { findingSteps } from './steps/findings.ts'
 import { primarySteps } from './steps/primary.ts'
@@ -119,6 +120,7 @@ const STEPS = [
   familySteps,
   subspacesSteps,
   delegatingSteps,
+  parentWakesSteps,
   agentsSteps,
   inboxSteps,
   clearingSteps,

@@ -116,7 +116,7 @@ export function MessagesSection(props: MessagesSectionProps) {
                     </span>
                     {one.from.person ? null : <span>({fromWords(one)})</span>}
                     {one.kind !== 'note' ? <span>· {one.kind}</span> : null}
-                    <span>{delivery.find((item) => item.id === one.id)?.state}</span>
+                    <Standing item={delivery.find((item) => item.id === one.id)} />
                     {one.replyTo !== null ? <span>· answering #{one.replyTo}</span> : null}
                     <span>→ {toWords(one.to, view.nameOf)}</span>
                     {one.thread ? <span>· {one.thread}</span> : null}
@@ -168,6 +168,9 @@ function MuteOffer({ name, muted, onMute }: { name: string; muted: boolean; onMu
   )
 }
 
+/** Where a message to a space's conversation stands: held and why, delivered, seen or answered, with the details after it. */
+const Standing = ({ item }: { item?: NonNullable<MessagesRead['delivery']>[number] }) => (item ? <span>· {item.said} {item.state}</span> : null)
+
 function AwaitingReplies({ delivery }: { delivery: NonNullable<MessagesRead['delivery']> }) {
   return (
     <div className="max-h-56 overflow-y-auto">
@@ -176,6 +179,7 @@ function AwaitingReplies({ delivery }: { delivery: NonNullable<MessagesRead['del
         .map((item) => (
           <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
             <strong>Awaiting reply</strong> {item.summary}
+            <div>{item.said}</div>
             <div className="text-muted-foreground">{item.state}</div>
           </div>
         ))}

@@ -21,6 +21,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-SPACE-2** I go to a space (picker, crumbs, pins) and go back.
 - **UC-SPACE-3** I plan sub-spaces as a chain, and start and stop them.
 - **UC-SPACE-4** I follow one child run through its reports and final handoff, even across a restart.
+- **UC-SPACE-5** A sub-space's question wakes the idle conversation of the space above it once, or I read why it waits.
 - **UC-FINDING-1** I preview and pass selected review evidence to a new implementer, even when the start waits.
 
 ## Kehikko

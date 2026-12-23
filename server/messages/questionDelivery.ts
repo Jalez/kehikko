@@ -32,6 +32,8 @@ function reportWatch(store: ParentStore, parent: number, space: string[], now: (
       : 'absent or expired'
 }
 
+const HOLD = 'update agent_messages set hold_reason=?1 where project=?2 and id=?3 and hold_reason is not ?1'
+
 // Keep evidence on the original row, with the same retention and no copy of the body.
 // Only an unavailable provider BEFORE fetch can leave a retryable ticket.
 export function questionDelivery(deps: Dependencies) {
@@ -46,6 +48,7 @@ export function questionDelivery(deps: Dependencies) {
     [number, number, string, string, string, string]
   >(`select id from agent_messages where project=? and reply_to=? and from_module=? and from_session=? and person=0
     and json_extract(to_json,'$.session.module')=? and json_extract(to_json,'$.session.session')=? order by id limit 1`)
+  const hold = db.query(HOLD)
   function reply(project: number, m: AgentMessage, to: Session) {
     return answer.get(project, m.id, to.module, to.session, m.from.module, m.from.session ?? '')?.id
   }
@@ -89,8 +92,7 @@ export function questionDelivery(deps: Dependencies) {
     if (!row?.parent) return true
     const reason = blocked({ id: m.id, project, to, retry: false, preview }, m, row.parent)
     if (reason !== 'already returned or answered') {
-      const change = db.query('update agent_messages set hold_reason=? where project=? and id=? and hold_reason is not ?').run(reason, project, m.id, reason)
-      if (change.changes) changed(project)
+      if (hold.run(reason, project, m.id).changes) changed(project)
     }
     return !reason
   }
@@ -111,7 +113,7 @@ export function questionDelivery(deps: Dependencies) {
   function status(project: number, folded = false) {
     return describe(deps, reply, project, folded)
   }
-  return { canClaim, record, set, retries, allowed, status }
+  return { canClaim, record, set, retries, allowed, lifted: (project: number) => lifted(deps, reply, project), status }
 }
 export type QuestionDelivery = ReturnType<typeof questionDelivery>
 export type DeliveryTicket = Ticket
@@ -133,6 +135,57 @@ function heldReason({ store, eligible, now = Date.now, messages }: Dependencies,
   const result = eligible(t.project, parentId, t.to, m, t.preview === true)
   return typeof result === 'string' ? result : result ? null : 'held by session controls'
 }
+/**
+ * The conversations whose held questions nothing holds any more: each is knocked on once, as the reason is let go here.
+ * Asked when something that holds one moved (an Inbox turn, a parent's switch), never on a timer (#1169). A reason that
+ * became another one is kept as that one, so the person reads what holds it now.
+ */
+function lifted(deps: Dependencies, reply: Reply, project: number): Session[] {
+  const { messages, changed } = deps
+  const { db } = deps.store
+  const rows = db
+    .query<
+      { id: number; parent: number; reason: string },
+      [number]
+    >("select id, json_extract(receipt,'$.parent') parent, hold_reason reason from agent_messages where project=? and hold_reason is not null and kind='question'")
+    .all(project)
+  const out = new Map<string, Session>()
+  for (const { id, parent, reason } of rows) {
+    const m = messages.one(project, id)
+    const to = m?.to.session
+    if (!m || !to) continue
+    const now = heldReason(deps, reply, { id, project, to, retry: false }, m, parent)
+    if (now === reason) continue
+    db.query(HOLD).run(now === 'already returned or answered' ? null : now, project, id)
+    changed(project)
+    if (!now) out.set(to.module + '\n' + to.session, to)
+  }
+  return [...out.values()]
+}
+
+/** What holds a question, for the person: each with the way on. */
+const HELD_SAYS: Record<string, string> = {
+  'objective paused or stopped': 'the objective it is about is paused or stopped. Resume it.',
+  'parent changed': 'another conversation hands out that space’s work now. Choose the one it asked again in that space’s header, or have it asked there.',
+  'parent stopped or switched off': 'the space is stopped or switched off. Start it in its header.',
+  'running or delivery stopped': 'its run was stopped, or agents may not start work (Settings › Conversations).',
+  'parent unavailable': 'its conversation is not open in that space. Open it there.',
+  'parent waiting for the person': 'its conversation waits for you. Answer it, and this comes next.',
+  'parent working': 'its conversation is at work. It comes when that turn ends.',
+}
+
+/** Where a message stands, in one line for the person: held and why, on its way, delivered, seen, answered. */
+function standing(one: { answered: boolean; seen: boolean; claim?: string; held: string | null; question: boolean }): string {
+  const left = one.question ? ', not answered yet.' : '.'
+  if (one.answered) return 'Answered.'
+  if (one.seen) return 'Seen' + left
+  if (one.claim === 'submitted') return 'Delivered' + left
+  if (one.claim === 'exhausted') return 'Not delivered: its conversation refused it twice. Open that conversation and ask it to read its messages.'
+  if (one.claim === 'claimed' || one.claim === 'unknown') return 'Handed over, but it is not known whether it arrived. Look in that conversation.'
+  if (one.held) return 'Not delivered yet: ' + (HELD_SAYS[one.held] ?? one.held + '.')
+  return 'Recorded, not delivered yet.'
+}
+
 function describe({ store: { db }, messages }: Dependencies, reply: Reply, project: number, folded = false) {
   const rows = db
     .query<
@@ -160,14 +213,16 @@ function describe({ store: { db }, messages }: Dependencies, reply: Reply, proje
               : claim === 'rejected'
                 ? 'input rejected before write'
                 : null
+    const shown = messages.shown(project, to, m.id)
+    const said = standing({ answered: !!answered, seen: shown, claim, held: r.hold_reason, question: m.kind === 'question' })
     const state = [
       'Recorded',
       'report watch ' + r.watch + ' at receipt' + (m.kind === 'question' ? ' (questions bypass it)' : ''),
       ...(r.hold_reason && !submission && !answered ? ['held: ' + r.hold_reason] : []),
       submission ?? (r.dispatch === 'retry scheduled' ? 'provider unavailable, retry scheduled' : r.dispatch),
-      ...(claim && claim !== 'rejected' ? [] : [messages.shown(project, to, m.id) ? 'returned by host read or notes' : 'no host read recorded']),
+      ...(claim && claim !== 'rejected' ? [] : [shown ? 'returned by host read or notes' : 'no host read recorded']),
       answered ? 'answered by #' + answered : claim === 'submitted' ? 'turn start and seen unconfirmed' : 'delivery, turn start and seen unconfirmed',
     ].join(' · ')
-    return [{ id: m.id, open, summary: open ? summary : '', state }]
+    return [{ id: m.id, open, summary: open ? summary : '', said, state }]
   })
 }

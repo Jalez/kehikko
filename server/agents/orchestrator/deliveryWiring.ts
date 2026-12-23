@@ -1,3 +1,5 @@
+import { DECISION_EVENT, STALLED_EVENT } from 'kehikot-module-protocol'
+
 import type { ParentStore } from './store.ts'
 import type { Orchestration } from './orchestration.ts'
 import type { AgentMessages } from '../../messages/agentMessages.ts'
@@ -8,10 +10,22 @@ import { heldMessages } from '../../messages/heldMessages.ts'
 import { questionDelivery } from '../../messages/questionDelivery.ts'
 import { endedOf } from '../../messages/endedSessions.ts'
 import { readStartsRule } from '../../settings/startsRule.ts'
+import { isDismissed, type Entry } from '../../../src/shared/inbox.ts'
+
+/**
+ * Whether an open Inbox item of the conversation keeps it from a turn. A turn that stopped without a word is idle, and so
+ * is one whose own question the person put away; a permission prompt, a usage limit and an open question are not.
+ */
+function holds(entry: Entry, preview: boolean): boolean {
+  if (entry.state === 'done') return false
+  if (entry.state === 'working') return !preview
+  if (entry.named?.id === STALLED_EVENT) return entry.question !== undefined
+  return !(entry.named?.id === DECISION_EVENT && isDismissed(entry))
+}
 
 export function deliveryWiring(
   orchestratorStore: ParentStore,
-  orchestration: Pick<Orchestration, 'conversationOf' | 'withheld'>,
+  orchestration: Pick<Orchestration, 'conversationOf' | 'withheld'> & { delegating: Pick<Orchestration['delegating'], 'settle'> },
   agentMessages: AgentMessages,
   inbox: Pick<Inbox, 'all'>,
   changed: (project: number) => void,
@@ -41,11 +55,14 @@ export function deliveryWiring(
         orchestration.withheld(project, m.from.module, m.from.session!)
       )
         return 'running or delivery stopped'
-      const live = orchestration.conversationOf(row)
+      /* A question names its conversation, and that conversation asked for it with its own token: the parent's record says
+         whether it is the one, not whether the Inbox still shows its last turn. Seen, put away or no longer listed, an idle
+         conversation is still there (#1169). A report keeps to a live one: it is no reason for a turn of its own. */
+      const at = orchestration.delegating.settle(row)
+      if (at.module !== to.module || at.session !== to.session) return 'parent changed'
+      const live = m.kind === 'question' ? (at.token ? to : null) : orchestration.conversationOf(at)
       if (live?.module !== to.module || live.session !== to.session) return 'parent unavailable'
-      const blocked = inbox
-        .all(project)
-        .find((e) => e.closed === null && e.module === to.module && e.session === to.session && e.state !== 'done' && !(preview && e.state === 'working'))
+      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
       if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
       return true
     },
