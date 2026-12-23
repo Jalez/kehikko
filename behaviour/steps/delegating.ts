@@ -87,9 +87,11 @@ const toldOnce = async (w: Kehikot, session: string, marker: string): Promise<st
 
 /** The wakes the space's conversation gets of what the host holds now, looked at twice, without the minute the host waits for more news. */
 async function wakesOf(w: Kehikot): Promise<string[]> {
-  const held = new Database(join(w.host.root, 'frame.sqlite'), { readonly: true })
-  const db = Database.deserialize(held.serialize())
+  const copy = join(w.host.root, `wakes-${Date.now()}.sqlite`)
+  const held = new Database(join(w.host.root, 'frame.sqlite'))
+  held.query('vacuum into ?').run(copy)
   held.close()
+  const db = new Database(copy)
   const project = (await w.person.project()) as unknown as Project
   const starts = new AgentStarts(db)
   const said: string[] = []
