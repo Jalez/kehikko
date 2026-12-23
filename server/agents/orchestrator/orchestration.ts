@@ -38,7 +38,7 @@ import {
 } from '../../../src/shared/orchestrator.ts'
 import { keyOf as nodeKey, ROOT_SPACE_NAME } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { claimParent, chooseParent, queueConflict, MOVED, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
+import { claimParent, chooseParent, idleParentOf, queueConflict, MOVED, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
 import { Delegating, type DelegatingDeps } from './delegating.ts'
 import { delegateAsks, Turns } from './delegateAsks.ts'
 import { watchBy } from './watchAct.ts'
@@ -332,7 +332,7 @@ export class Orchestration {
   /** One parent of a space as `my_place` says it: its name and path, and its live conversation to report to, or the person. */
   #parentLine(project: Project, parentIds: readonly string[], label: string): string {
     const parentName = parentIds.length ? `${this.#said(project, parentIds)} (${parentIds.join('/')})` : `${ROOT_SPACE_NAME}, the root space`
-    const conversation = this.parentConversation(project.id, parentIds)
+    const conversation = this.parentConversation(project.id, parentIds) ?? this.#idleParent(project.id, parentIds)
     const live = conversation ? { ...conversation, name: this.deps.nameOf(conversation.module) } : undefined
     if (this.deps.store.find(project.id, parentIds)?.off) return `${label}: ${parentName}. The person switched off its running of its sub-spaces: work with the person directly.`
     if (live)
@@ -341,6 +341,9 @@ export class Orchestration {
       return `${label}: ${parentName}. ${this.#nobody(project.id, parentIds, parentName)} Work with the person directly until then.`
     return `${label}: ${parentName}. It has no live conversation now: work with the person directly.`
   }
+
+  /** A space's parent conversation whose last turn the person looked at or put away: still there to be asked (#1169). */
+  #idleParent = (project: number, space: readonly string[]) => idleParentOf(this.deps.store.find(project, space), (row) => this.delegating.chosen(row), () => this.#placed(project, space, 'attached'))
 
   /** Why no conversation of a space can be told anything now, in words. */
   #nobody(project: number, space: readonly string[], name: string): string {

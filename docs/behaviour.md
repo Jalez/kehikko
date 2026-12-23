@@ -37,6 +37,7 @@ date. Each feature has a page of its own:
 - [Keep my open changes ready for review](behaviour/objectives.md) — on every pull request
 - [Installing a module from the official list, and proposing one for it](behaviour/official-modules.md) — on every pull request
 - [Updating a module I have on screen](behaviour/on-screen-updates.md) — on every pull request
+- [A sub-space's question wakes the idle conversation of the space above it](behaviour/parent-wakes.md) — on every pull request
 - [Recording performance](behaviour/performance.md) — on every pull request
 - [A space's own kehikko, and pinned places drawn as spaces are](behaviour/pinned.md) — in a real browser
 - [Each kehikko has its own primary agent](behaviour/primary.md) — on every pull request

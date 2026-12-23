@@ -28,6 +28,10 @@ export function parentConversationOf(row: Pick<ParentRow, 'off' | 'module' | 'se
   return live.find((one) => sameChat(row, one)) ?? null
 }
 
+/** The same of a conversation the person looked at or put away, whose question still reaches it: `attached` counts those too. */
+export const idleParentOf = (row: ParentRow | null, chosen: (row: ParentRow) => boolean, attached: () => Address[]): Address | null =>
+  row?.token ? parentConversationOf(row, attached(), chosen(row)) : null
+
 /** A start whose conversation stopped being the one that hands out the space's work while it was on its way. */
 export const MOVED = 'Nothing was started: another conversation hands out this space’s work now, or the person has yet to say which. read_orchestration says who.'
 

@@ -10,7 +10,7 @@ import { OUTSIDE } from '../shared/outside.ts'
  */
 
 export interface MessagesRead {
-  delivery?: { id: number; open: boolean; summary: string; state: string }[]
+  delivery?: { id: number; open: boolean; summary: string; said: string; state: string }[]
   count: number
   messages: AgentMessage[]
   /** The modules the person muted in this project ("Messages to agents" off, `host/messagesUse.ts`). */

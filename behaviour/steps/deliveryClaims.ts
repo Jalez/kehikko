@@ -24,7 +24,7 @@ function fixture(db: Database) {
   const messages = new AgentMessages(db)
   const worker = { module: root.module, session: 'worker', state: 'attention', closed: null, question: { text: 'Permission?' } } as Entry
   const entries = [worker]
-  const { delivery, options } = deliveryWiring(store, { conversationOf: () => root, withheld: () => false }, messages, { all: () => entries }, () => {})
+  const { delivery, options } = deliveryWiring(store, { conversationOf: () => root, withheld: () => false, delegating: { settle: (row) => row } }, messages, { all: () => entries }, () => {})
   const desk = messageDesk({
     ...options,
     db,

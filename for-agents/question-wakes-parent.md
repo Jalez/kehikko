@@ -1,0 +1,2 @@
+- A question to your parent space's conversation wakes it once when it is idle, watch or no watch. It waits while that conversation works, waits for the person or its space is stopped. A report wakes it no more than its watches do: send what needs an answer with `kind: "question"`.
+- my_place names your parent's conversation also after the person looked at its last turn.
