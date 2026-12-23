@@ -87,11 +87,12 @@ const toldOnce = async (w: Kehikot, session: string, marker: string): Promise<st
 
 /** The wakes the space's conversation gets of what the host holds now, looked at twice, without the minute the host waits for more news. */
 async function wakesOf(w: Kehikot): Promise<string[]> {
-  const copy = join(w.host.root, `wakes-${Date.now()}.sqlite`)
   const held = new Database(join(w.host.root, 'frame.sqlite'))
-  held.query('vacuum into ?').run(copy)
+  const bytes = held.serialize()
   held.close()
-  const db = new Database(copy)
+  /* A copy in memory has no write-ahead log: its header says so (bytes 18 and 19), or it does not open. */
+  bytes[18] = bytes[19] = 1
+  const db = Database.deserialize(bytes)
   const project = (await w.person.project()) as unknown as Project
   const starts = new AgentStarts(db)
   const said: string[] = []
