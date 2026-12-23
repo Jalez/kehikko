@@ -1,0 +1,1 @@
+- A space's primary agent now hands out its work and gets the reports; the secondary does while the primary is out of usage. This replaces choosing a parent in Project settings. If a refusal says several conversations could, ask the person to press **Who hands out the work?** in the space's header.

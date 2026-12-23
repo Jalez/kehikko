@@ -112,11 +112,10 @@ export interface ParentLine {
   /** When the person pressed Stop; null when they did not, or pressed Resume. */
   stoppedAt: number | null
   /** Its live conversations, newest first: none, and its sub-spaces work with the person directly. */
-  queueIds?: number[]
-  heldQueue?: boolean
-  owner?: { module: string; session: string } | null
   live: LiveConversation[]
-  /** Its parent conversation (`parentConversationOf`: the one that claimed it, while live), whether or not its running is switched off; null for none. */
+  /** What its header asks about who hands out its work (`src/shared/delegating.ts`); absent for nothing. */
+  asks?: import('./delegating.ts').DelegateAsks
+  /** The conversation that hands out its work and gets the reports (`parentConversationOf`), whether or not its running is switched off; null for none. */
   conversation: LiveConversation | null
   /** Runs it started that may be at work, its queued starts, its open watches. Its acts are Inbox items (`parentActItem`). */
   atWork: number
@@ -302,7 +301,7 @@ export function nextUpOf(id: string): string[] | null {
 }
 
 /** Whether an item of this list is about a space (an act, a next up) and goes there when pressed; the others (the hour's cap) are about Settings. */
-export const parentItemInSpace = (id: string): boolean => parentActOf(id) !== null || nextUpOf(id) !== null
+export const parentItemInSpace = (id: string): boolean => parentActOf(id) !== null || nextUpOf(id) !== null || id.startsWith('out:')
 
 /**
  * A parent's next up (Jalez/kehikko#579), as an item of the host's own list: the first sub-space of its chain not done
@@ -342,15 +341,14 @@ export const PARENT_INBOX_BY = 'Kehikot'
 
 /** What Project settings › Sub-space runs and a space's own menu in the space picker say of parent spaces. */
 export const PARENT_WORDS = {
-  heading: 'Spaces that run their sub-spaces',
+  heading: 'Limits for work spaces start',
   lead:
-    'A space’s conversation reports to the conversation of the space above it and asks it about the work; that conversation may start work in its sub-spaces, link them and watch them, and works them through with you. The project itself is the top space: a conversation placed at the project runs its top-level spaces. When a space has no live conversation, its sub-spaces work with you directly. Kept on this computer only, so a pull never starts agents.',
+    'A space’s primary agent hands out its work and gets the reports; its secondary does while the primary is out of usage. You choose both in an agent container’s menu. These limits hold for every space of this project, on this computer only.',
   atWork: { label: 'At work at once', about: (min: number, max: number, d: number) => `Runs spaces started in their sub-spaces, counted for each space and everything under it. ${min} to ${max}; ${d} unless you change it.` },
   startsAnHour: { label: 'Starts an hour', about: (min: number, max: number, d: number) => `By spaces in their sub-spaces, counted the same way. ${min} to ${max}; ${d} unless you change it.` },
   depth: { label: 'How deep', about: (min: number, max: number, d: number) => `1: only the space’s own conversation starts. 2: what it started may start once more. ${min} to ${max}; ${d} unless you change it.` },
   answers: 'A space’s conversation may answer questions its sub-spaces meant for me',
   answersAbout: 'Off: those questions stay yours, and the space above is told that its sub-space waits for you. Questions about the work itself it may always answer.',
-  twice: 'Two conversations in one space may both act for it; the same start asked twice within ten minutes is made once.',
   never:
     'Never, whatever is set, for work a space started: it accepts no program’s permission request, merges nothing, publishes nothing, sends no email or message to people, spends nothing, changes none of your settings or its limits, deletes nothing, and acts in no other project. What its program does in its own shell is held by that program’s permission prompts, which only you answer; Kehikot cannot see it.',
   conversationsNever: 'Starts by agents are Never in Settings › Conversations, so no space starts anything.',

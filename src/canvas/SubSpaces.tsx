@@ -11,6 +11,7 @@ import { ROOT_SPACE_NAME } from '@/shared/spaces.ts'
 import { SAID_FOR_MS } from './HeaderMenus.tsx'
 import { IconButton } from './IconButton.tsx'
 import { PlanningControl } from './PlanningControl.tsx'
+import { WhoHandsOut } from './WhoHandsOut.tsx'
 
 /**
  * A space's sub-spaces in its header (protocol 2.128.0): ONE control whose state changes, always there, the same rule
@@ -71,6 +72,7 @@ export function useSubSpaces(
   const kehikko = open?.project === id ? (open.key ?? null) : null
   return <>
     <SubSpaces project={id} space={space} name={name} kehikko={kehikko} view={view} onView={setView} />
+    <WhoHandsOut key={`${id}:${space.join('/')}`} project={id} space={space} name={name} asks={view?.parents.find((one) => sameIds(one.ids, space))?.asks} onView={setView} />
     {project?.uid && kehikko && <MergeStack key={JSON.stringify([id,space,kehikko])} project={id} uid={project.uid} space={space} kehikko={kehikko} />}
   </>
 }

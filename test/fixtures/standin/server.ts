@@ -10,7 +10,7 @@
  * because a page the host has not greeted is drawn hidden.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
+import { AGENT_TASKS, MANIFEST_KIND, PROTOCOL, SETTINGS_PATH, WELL_KNOWN, manifestSchema, skillPath, type SettingField } from 'kehikot-module-protocol'
 import { askHost, callService, serverPassReply, settingsDoor } from 'kehikot-module-protocol/serve'
 
 const [id, name, portText, origins] = process.argv.slice(2)
@@ -61,6 +61,10 @@ const cover = process.env.STANDIN_COVER === '1'
 /* `STANDIN_AGENT=1`: this one says it runs agent sessions (`declares.agentSessions`), so the host counts it among a
    kehikko's agents and it can be the kehikko's primary agent (`behaviour/crown.behaviour.ts`). */
 const agentSessions = process.env.STANDIN_AGENT === '1'
+/* `STANDIN_TASKS=1`: this one starts agents for others (`agent.tasks`): each start is a new conversation of its own
+   (`<id>-run-<n>`), said at once and doing nothing (`behaviour/features/delegating.feature`). */
+const tasks = process.env.STANDIN_TASKS === '1'
+let runs = 0
 /* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
 const long = process.env.STANDIN_LONG ?? null
@@ -112,6 +116,7 @@ const manifest = manifestSchema.parse({
   partless: 'A stand-in for a test: it holds nothing of a part.',
   ...(shows ? { shows: ['agent-session'] } : {}),
   ...(events ? { events } : {}),
+  ...(tasks ? { services: { [AGENT_TASKS]: { name, program: name, start: '/api/standin/start', view: '/app?session={session}' } } } : {}),
   ...(revealOver ? { reveal: 'over' } : {}),
   ...(about ? { help: { summary: `${name} keeps a greeting for each project.`, sections: [{ title: 'What it shows', points: [`The greeting ${name} says first.`] }] } } : {}),
   declares: {
@@ -218,6 +223,7 @@ Bun.serve({
         return Response.json(said!.body, { status: said!.status })
       })
     if (SKILL && pathname === skillPath(SKILL)) return new Response(skillText, { headers: { 'content-type': 'text/markdown; charset=utf-8' } })
+    if (tasks && pathname === '/api/standin/start') return Response.json({ outcome: 'started', session: `${name.toLowerCase()}-run-${(runs += 1)}` })
     if (pathname === '/healthz') return new Response('ok')
     if (cover && pathname === '/api/served') return Response.json({ served: (served += 1), born })
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */

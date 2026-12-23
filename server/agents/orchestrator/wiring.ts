@@ -16,6 +16,7 @@ import type { QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import type { Orchestration } from './orchestration.ts'
 import { OrchestratorQuestions } from './questions.ts'
 import { blockedOf, withBlocked } from './runBlocked.ts'
+import { withLimited } from './outOfUsage.ts'
 import { toldParent } from './silentRuns.ts'
 import { heardOf } from './quietRuns.ts'
 import { readOnce } from './lookReads.ts'
@@ -275,7 +276,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     say: w.say,
     describeBlocked: (project, body) => {
       const row = (start: string) => w.starts.get(Number(start))
-      return withBlocked(body, (start) => {
+      return withBlocked(withLimited(body, (start) => row(start)?.outOfUsage), (start) => {
         const one = row(start)
         return one && one.project === project ? blockedOf(w.entries(project), one) : null
       })
@@ -286,7 +287,10 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     ...(w.chain ? { chain: w.chain } : {}),
     rule: w.rule,
     changed: w.changed,
-    also: (project) => spaces.look(project),
+    also: (project) => {
+      w.orchestration.turns(project)
+      return spaces.look(project)
+    },
     log: w.log,
   })
   return { watcher, spaces }

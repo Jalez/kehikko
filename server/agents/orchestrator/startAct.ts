@@ -1,4 +1,5 @@
 import { phaseOf, type StartRow } from '../agentStarts.ts'
+import { LIMITED_SAID } from './outOfUsage.ts'
 import type { LogRow } from './store.ts'
 
 /*
@@ -23,9 +24,11 @@ export const startPendingSaid = (agent: string): string =>
 /** What a start's act says now, from what became of its start. Any other act, and one whose start is gone, as logged. */
 export function startActNow<T extends Pick<LogRow, 'act' | 'target' | 'undo'>>(act: T, starts: { get(id: number): StartRow | null; now(): number }): T {
   const id = act.undo?.start
-  if (act.act !== 'start' || typeof id !== 'number' || !act.target.startsWith(STARTING)) return act
+  if (act.act !== 'start' || typeof id !== 'number') return act
   const row = starts.get(id)
-  if (!row) return act
+  /* A usage limit ended it, whatever its module said before (`outOfUsage.ts`). */
+  if (row?.outOfUsage) return { ...act, target: `${act.target.replace(/^(Started|Starting) /, '')} ${LIMITED_SAID[row.outOfUsage]}` }
+  if (!row || !act.target.startsWith(STARTING)) return act
   const what = act.target.slice(STARTING.length)
   const { phase, why } = phaseOf(row, starts.now())
   const said = (text: string) => ({ ...act, target: text })

@@ -44,8 +44,8 @@ const stateSaid = (state: StepRunState | undefined): string =>
   state === undefined ? 'not looked at yet' : state === 'waits' ? 'it waits for the person' : state === 'working' ? 'a turn of it runs' : `its state is ${state}`
 
 /** Why a run may be closed: what the parent's close says of it. */
-export type Closable = 'never-started' | 'finished' | 'unknown' | 'stalled'
-const CLOSABLE_SAID: Record<Closable, string> = { 'never-started': 'it never started', finished: 'it finished', unknown: 'its state is unknown', stalled: 'it stalled' }
+export type Closable = 'never-started' | 'out-of-usage' | 'finished' | 'unknown' | 'stalled'
+const CLOSABLE_SAID: Record<Closable, string> = { 'never-started': 'it never started', 'out-of-usage': 'it stopped when its agent ran out of usage', finished: 'it finished', unknown: 'its state is unknown', stalled: 'it stalled' }
 
 /**
  * Whether a run may be closed: it never started, its start failed, the watcher last read it finished or asleep, its
@@ -53,6 +53,7 @@ const CLOSABLE_SAID: Record<Closable, string> = { 'never-started': 'it never sta
  */
 export function runDone(row: StartRow, state: StepRunState | undefined, now: number, stalled = false): Closable | null {
   if (neverStarted(row, now)) return 'never-started'
+  if (row.outOfUsage) return 'out-of-usage'
   if (row.outcome === 'failed' || (state !== undefined && ENDED.has(state))) return 'finished'
   if (state === 'unknown') return 'unknown'
   if (stalled && state !== 'waits') return 'stalled'

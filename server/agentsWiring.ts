@@ -15,7 +15,7 @@ import { RESTING_MS } from './notices/sessions.ts'
 import { epicFile } from './base/hostData.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
-import { agentsOnIn, kehikkoAtIn } from './agents/kehikkoAgents.ts'
+import { agentsOnIn, kehikkoAtIn, rolesOn } from './agents/kehikkoAgents.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -25,6 +25,7 @@ import { cutOffByRestart, RunningSaid, type RestartDeps } from './agents/restart
 import { wakeForTask } from './agents/agentWake.ts'
 import { atWork } from './agents/atWork.ts'
 import { Orchestration } from './agents/orchestrator/orchestration.ts'
+import { outOfUsage } from './agents/orchestrator/outOfUsage.ts'
 import { Plannings, aliveIn } from './agents/orchestrator/planning.ts'
 import { orchestratorDesk } from './agents/orchestrator/routes.ts'
 import { SpaceRuns } from './agents/orchestrator/spaceRuns.ts'
@@ -211,10 +212,16 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       wakes.readsChanged(project, 'afters')
     },
   })
-  /** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`). */
+  /** Which agent does a task on a kehikko: the one service calls start (`taskAgentOn`); the secondary's while the primary is out of usage. */
+  const outSince = outOfUsage(db)
+  const agentsOn = agentsOnIn(db, agentModulesOfCanvas, (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id))
   const taskAgentDeps: TaskAgentDeps = {
     providers: (service, root) => servicesHere(service, root, null),
-    agentsOn: agentsOnIn(db, agentModulesOfCanvas, (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id)),
+    agentsOn: (project, kehikko) => {
+      const on = agentsOn(project, kehikko)
+      const { primary, secondary } = rolesOn(on)
+      return primary && secondary && outSince(primary) !== null && outSince(secondary) === null ? { ...on, primary: secondary } : on
+    },
     resting: restingAgents,
   }
   /* Several refs moved to a space, or no longer tracked, as one act with one Undo (protocol 2.172.0). */
@@ -313,6 +320,14 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     },
     starts: agentStarts,
     calls: serviceCalls,
+    /* Whose conversation hands out a space's work: the primary agent of its kehikko, or its secondary (`delegating.ts`). */
+    agents: (project, space) => {
+      const at = kehikkoAt(project, null, space)
+      if (!at) return null
+      const on = agentsOn(project, at.key)
+      return { kehikko: { id: at.id, name: at.name }, ...rolesOn(on), agents: on.agents }
+    },
+    out: outSince,
     projectById: (id) => projectById(db, id),
     rule: () => readStartsRule(db),
     /* Asked once per line of a view: the shared tree of this version, never a copy each time (`spaceTreeView`). */

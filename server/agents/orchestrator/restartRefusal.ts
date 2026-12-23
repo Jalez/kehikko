@@ -70,7 +70,7 @@ export function restartRefusal(deps: { starts: Pick<AgentStarts, 'treeRows'>; st
   const same = (row: StartRow) => row.title.trim() === ask.title.trim() || briefs.get(row.id) === key
   const last = deps.starts
     .treeRows(ask.project, ask.parent, deps.store.now() - WEEK)
-    .filter((row) => row.depth <= 1 && row.outcome !== 'failed' && sameSpace(row.space ?? row.place?.space ?? [], ask.space) && same(row))
+    .filter((row) => row.depth <= 1 && row.outcome !== 'failed' && !row.outOfUsage && sameSpace(row.space ?? row.place?.space ?? [], ask.space) && same(row))
     .at(-1)
   if (!last || last.stopped !== null) return null
   const session = runSession(last)

@@ -119,6 +119,10 @@ const ops = {
   shotOf: async (said) => {
     await locate(said).screenshot({ path: said.path, timeout: CEILING })
   },
+  /* What the desktop shell's own menu says to the page: a window event. */
+  tell: async ({ type, detail }) => {
+    await page.evaluate(([type, detail]) => window.dispatchEvent(new CustomEvent(type, { detail })), [type, detail])
+  },
   /* A mark on the page as it is now, that a reload would lose; and whether it is still there. */
   markPage: async () => {
     await page.evaluate(() => {

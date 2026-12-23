@@ -9,6 +9,7 @@ import { PARENT_SAYS } from './parentSays.ts'
 import { blockedOf, blockedSaid, BLOCKED_GO, BLOCKED_TODO } from './runBlocked.ts'
 import { QUIET_SAYS, RUN_QUIET_KEY } from './quietRuns.ts'
 import { runSession, stalledNow } from './restartRefusal.ts'
+import { LIMITED_SAID, READ_FIRST } from './outOfUsage.ts'
 import type { ParentRow, ParentStore } from './store.ts'
 
 /**
@@ -61,8 +62,8 @@ function runLine(store: ParentStore, entries: readonly Entry[], parent: number, 
   const space = one.space ?? one.place?.space ?? null
   const session = runSession(one)
   const to = session ? `; session ${one.agent.module} ${session}` : '; its session is not known yet'
-  const said = cut ? `; ${cutOffSaid(cut.since, cut.now)}` : heldOn(store, entries, parent, one)
-  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${said}`
+  const said = one.outOfUsage ? (one.outOfUsage === 'worked' ? `. ${READ_FIRST}` : '') : cut ? `; ${cutOffSaid(cut.since, cut.now)}` : heldOn(store, entries, parent, one)
+  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outOfUsage ? LIMITED_SAID[one.outOfUsage] : one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${said}`
 }
 
 export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
@@ -70,24 +71,25 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
   const { project, row } = ask
   const settings = store.settings(project.id)
   /* Every run it started, a restart of its module or of this host notwithstanding (#835): the record is kept, and says which a restart cut off. */
-  const runs = starts.startedBy(project.id, row.id).filter(run => run.asker?.module === row.module && run.asker?.session === row.session)
+  const runs = starts.startedBy(project.id, row.id)
   const cut = starts.cutOff(runs)
   const now = starts.now()
   const children = familyOnce(deps.tree(project.path), row.space)?.children ?? []
   const entries = deps.entries(project.id)
-  const queued = store.queued(row.id)
+  const queued = store.ownQueue(row)
+  const watches = store.ownWatches(row)
   return [
     `This conversation is the parent of ${ask.name}’s sub-spaces: ${children.map((one) => `${one.name || one.id} (${one.ids.join('/')}${one.also ? ', also under it' : ''})`).join(', ') || 'none yet; its plan’s steps become them'}. ${row.stoppedAt === null ? 'Running.' : PARENT_SAYS.stopped(ask.name)}`,
     ...stackLines(store.db, project.id, row.space),
     ...ask.held,
     `The person ${settings.answersForMe ? 'lets you answer' : 'does not let you answer'} questions your sub-spaces meant for them.`,
     ...(ask.never ? [PARENT_SAYS.never] : []),
-    `Runs you started (${runs.length}${cut.size ? `, ${cut.size} of them not seen at work since their module restarted` : ''}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
+    `Runs this space started (${runs.length}${cut.size ? `, ${cut.size} of them not seen at work since their module restarted` : ''}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
     ...runs.slice(-12).map((one) => runLine(store, entries, row.id, one, cut.has(one.id) ? { since: cut.get(one.id)!, now } : null)),
     `Queued (${queued.length} of ${ORCHESTRATION.QUEUED}); cancel_start with queued: <n> takes one out before it starts:`,
     ...queued.map((one) => `- queued ${one.id}: “${clip(one.start.title, 60)}” in ${one.start.space.join('/')}`),
-    `Open watches (${store.openWatches(row.id).length} of ${ORCHESTRATION.WATCHES}):`,
-    ...store.openWatches(row.id).map((one) => `- ${one.id}: ${ask.about(one.about)}, when ${one.when}, until ${one.until}`),
+    `Open watches (${watches.length} of ${ORCHESTRATION.WATCHES}):`,
+    ...watches.map((one) => `- ${one.id}: ${ask.about(one.about)}, when ${one.when}, until ${one.until}`),
     /* The same items the person's Inbox shows and read_inbox reads, then what the person took back, which left it. */
     `Your acts in the person’s Inbox (${PARENT_INBOX_MODULE}, newest first):`,
     ...ask.acts.slice(0, 10).map((one) => `- ${PARENT_INBOX_MODULE}/${one.id}: ${one.label}`),

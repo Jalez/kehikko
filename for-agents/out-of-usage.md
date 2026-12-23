@@ -1,0 +1,1 @@
+- A run ended by a usage limit says `did not start: out of usage` if it did nothing: start its task with the other agent. `stopped: out of usage` may have done work: read what it left (messages, branch, worktree) first. `close_run` takes both. Only the person moves your queue and watches.

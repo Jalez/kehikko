@@ -1,18 +1,12 @@
 import { prepareStart, findingRefusal } from './findings.ts'
 import { readerOf } from '../../messages/messageAddressing.ts'
-import { randomBytes } from 'node:crypto'
 import {
   AGENT_TASK_CALL_BRIEF_MAX,
   LIMITS,
   ORCHESTRATION,
-  findSpace,
   linkKey,
   sameSpace,
   strictlyBelowAny,
-  watchRefusal,
-  watchRemoveSchema,
-  watchSchema,
-  watchUntil,
   type OrchestratorWatch,
   type ActivityItem,
   type PlanSpaceEdge,
@@ -44,7 +38,11 @@ import {
 } from '../../../src/shared/orchestrator.ts'
 import { keyOf as nodeKey, ROOT_SPACE_NAME } from '../../../src/shared/spaces.ts'
 import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
-import { claimParent, chooseParent, heldQueue, queueConflict, queueFields, repair, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
+import { claimParent, chooseParent, queueConflict, MOVED, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
+import { Delegating, type DelegatingDeps } from './delegating.ts'
+import { delegateAsks, Turns } from './delegateAsks.ts'
+import { watchBy } from './watchAct.ts'
+import { leftBehind } from './outOfUsage.ts'
 import { followRun } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
@@ -81,8 +79,8 @@ import { cancelQueued, requeued } from './cancelStart.ts'
  * sub-spaces, or the root while the project has spaces), unless the person switched that space's running off. A place
  * the conversation named itself with `set_my_place`, or one Kehikot set by itself for a conversation that had none
  * (`settle` in `server/agents/placeRoutes.ts`, for a side job such as adoption), never makes one: such a conversation
- * gets no parent tools AND no parent wakes. The conversation a parent's news goes to is the first claimant or its explicitly selected
- * successor, while it is live there; never merely the newest conversation placed there. A run a parent started is of
+ * gets no parent tools AND no parent wakes. The conversation a parent's news goes to is the space's primary agent's, or its
+ * secondary's while the primary is out of usage (`delegating.ts`), while it is live there; never merely the newest placed there. A run a parent started is of
  * that parent's tree (`tree`), however deep, and the guard holds it to the "never" list
  * (`server/mcp/orchestratorGuard.ts`); placed by its token in a space with sub-spaces, it is that space's parent too.
  *
@@ -110,7 +108,7 @@ import { cancelQueued, requeued } from './cancelStart.ts'
  * back on the item (`inbox.undo`). Taken back, it leaves the Inbox at once. `read_orchestration` reads the same items.
  */
 
-export interface OrchestrationDeps {
+export interface OrchestrationDeps extends Pick<DelegatingDeps, 'agents' | 'out'> {
   store: ParentStore
   /** Take back put a space's kehikko back: the pages read each space's kehikko again. */ swapped?(): void
   starts: AgentStarts
@@ -166,7 +164,12 @@ export class Orchestration {
   /** The watcher's own lines of each project's list (the hour's cap), said with the acts. */
   readonly #lines = new Map<number, ActivityItem[]>()
 
+  readonly delegating: Delegating
+  readonly #turns: Turns
+
   constructor(private readonly deps: OrchestrationDeps) {
+    this.delegating = new Delegating({ store: deps.store, nameOf: deps.nameOf, agents: deps.agents, out: deps.out, attached: (project, space) => this.#placed(project, space, 'attached') })
+    this.#turns = new Turns({ ...deps, delegating: this.delegating, said: (project, ids) => this.#said(project, ids) })
     if (deps.inbox) deps.store.onLog = (parent) => {
       const row = deps.store.get(parent)
       if (row) this.sayInbox(row.project)
@@ -190,7 +193,14 @@ export class Orchestration {
     const project = this.deps.projectById(projectId)
     if (!project || !this.deps.inbox) return
     const acts = this.deps.store.all(projectId).flatMap((row) => this.#acts(project, row))
-    this.deps.inbox(projectId, [...acts, ...(this.#lines.get(projectId) ?? [])])
+    this.deps.inbox(projectId, [...this.#turns.items(project), ...acts, ...(this.#lines.get(projectId) ?? [])])
+  }
+
+  /** Who hands out each space's work, looked at again (`Turns`): before every look of the watcher. */
+  turns(project: Project): void {
+    if (!this.#turns.look(project)) return
+    this.sayInbox(project.id)
+    this.deps.changed(project.id)
   }
 
   /** The watcher's lines (`watch.ts`, the hour's cap), said with the acts. */
@@ -220,11 +230,12 @@ export class Orchestration {
 
   /** Where a door call stands: the conversation of a parent space, a run of a parent's tree, or neither. */
   who(here: Here | null | undefined): Caller {
-    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here)
+    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here, this.delegating)
     if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { role: 'none' }
     const project = here.project.id
     const started = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
     if (started?.parent != null) {
+      if (!started.worked) this.deps.starts.worked(started.id)
       const parent = this.deps.store.get(started.parent)
       return { role: 'tree', project, parent: started.parent, depth: started.depth, held: !parent || parent.stoppedAt !== null || started.stopped !== null }
     }
@@ -251,7 +262,11 @@ export class Orchestration {
 
   /** The live conversations placed in a space (`[]`: at the project with no space), newest first, by the Inbox's open entries of their own. */
   liveIn(project: number, space: readonly string[]): { module: string; session: string }[] {
-    const index = this.#batched?.project === project ? this.#batched.index : this.#liveIndex(project)
+    return this.#placed(project, space, 'live')
+  }
+
+  #placed(project: number, space: readonly string[], which: 'live' | 'attached'): { module: string; session: string }[] {
+    const index = this.#batched?.project === project ? this.#batched[which] : this.#index(project, which)
     return (index.get(nodeKey([...space])) ?? []).map((one) => ({ ...one }))
   }
 
@@ -260,13 +275,13 @@ export class Orchestration {
    * (`relocate`): lines × entries walks of a tree of hundreds of spaces, 7–20 % of a core on a 400-space project (#611).
    * Inside `batch` the entries are placed once, into an index by space, and every line reads it.
    */
-  #batched: { project: number; index: Map<string, { module: string; session: string }[]> } | null = null
+  #batched: ({ project: number } & Record<'live' | 'attached', Map<string, { module: string; session: string }[]>>) | null = null
 
   /** `work` with the project's live conversations placed once for every `liveIn` it makes (a view, a look). Nests. */
   batch<T>(project: number, work: () => T): T {
     if (this.#batched?.project === project) return work()
     const was = this.#batched
-    this.#batched = { project, index: this.#liveIndex(project) }
+    this.#batched = { project, live: this.#index(project, 'live'), attached: this.#index(project, 'attached') }
     try {
       return work()
     } finally {
@@ -274,15 +289,16 @@ export class Orchestration {
     }
   }
 
-  /** Every live conversation by the key of the one space it is placed in (Root's key: placed in no space), newest first, once each (`liveIndexOf`). */
-  #liveIndex(project: number): Map<string, { module: string; session: string }[]> {
+  /** Every live conversation, or every attached one looked at or not, by the key of the one space it is placed in (`liveIndexOf`). */
+  #index(project: number, which: 'live' | 'attached'): Map<string, { module: string; session: string }[]> {
     const root = this.deps.projectById(project)?.path
-    return liveIndexOf(this.deps.entries(project), root ? this.deps.tree(root) : undefined)
+    return liveIndexOf(this.deps.entries(project), root ? this.deps.tree(root) : undefined, which)
   }
 
   /** The conversation a parent's news goes to, by THE rule (`parentConversationOf`); null for none. */
-  conversationOf(row: ParentRow): { module: string; session: string } | null {
-    return row.token ? parentConversationOf(row, this.liveIn(row.project, row.space)) : null
+  conversationOf(had: ParentRow): { module: string; session: string } | null {
+    const row = had.off ? had : this.delegating.settle(had)
+    return row.token ? parentConversationOf(row, this.liveIn(row.project, row.space), this.delegating.chosen(row)) : null
   }
 
   /** A space's parent conversation by its path (`conversationOf`); null when it has none, or no row yet. */
@@ -322,8 +338,16 @@ export class Orchestration {
     if (live)
       return `${label}: ${parentName}. Its conversation is ${live.name} ${live.session} (module ${live.module}): report to it with send_message when you are done or blocked, and ask it about the work. It works out with the person what only they decide.`
     if (this.deps.store.find(project.id, parentIds)?.module || this.liveIn(project.id, parentIds).length > 1)
-      return `${label}: ${parentName}. No verified parent. Ask the person to repair it before sending reports. ${repair}`
+      return `${label}: ${parentName}. ${this.#nobody(project.id, parentIds, parentName)} Work with the person directly until then.`
     return `${label}: ${parentName}. It has no live conversation now: work with the person directly.`
+  }
+
+  /** Why no conversation of a space can be told anything now, in words. */
+  #nobody(project: number, space: readonly string[], name: string): string {
+    const row = this.deps.store.find(project, space)
+    const several = row && this.delegating.several(row)
+    if (several) return `It has ${several.chats.length} ${this.deps.nameOf(several.module)} conversations, and the person has not said which hands out its work: they choose in ${name}’s header.`
+    return row?.module ? `Its ${this.deps.nameOf(row.module)} conversation is not live now.` : 'It has several conversations, and none handed out its work yet.'
   }
 
   /**
@@ -413,7 +437,9 @@ export class Orchestration {
   }
 
   #line(project: Project, ids: string[], names: string[], shape: ParentLine['shape'], rows: ReadonlyMap<string, ParentRow>): ParentLine {
-    const row = rows.get(ids.join('/')) ?? null
+    const had = rows.get(ids.join('/')) ?? null
+    const row = had?.module && !had.off ? this.delegating.settle(had) : had
+    const asks = row && !row.off ? delegateAsks({ store: this.deps.store, delegating: this.delegating, entries: this.deps.entries, nameOf: this.deps.nameOf, about: (one) => this.#aboutSaid(project, one) }, row) : null
     return {
       id: row?.id ?? null,
       ids,
@@ -421,18 +447,18 @@ export class Orchestration {
       shape,
       off: row?.off ?? false,
       stoppedAt: row?.stoppedAt ?? null,
-      owner: row?.module && row.session ? { module: row.module, session: row.session } : null,
+      ...(asks ? { asks } : {}),
       live: this.#live(project.id, ids),
       conversation: this.#parentOf(project.id, row),
       atWork: row ? this.#atWork(project.id, row.id) : 0,
-      ...queueFields(this.deps.store, row),
+      queued: row ? this.deps.store.queued(row.id).length : 0,
       watches: row ? this.deps.store.openWatches(row.id).map((one) => ({ id: one.id, about: this.#aboutSaid(project, one.about), when: one.when, why: one.why, until: one.until, log: one.log })) : [],
     }
   }
 
   /** A space's parent conversation for the page, by THE rule, whatever its switch says (Start switches it on). */
   #parentOf(project: number, row: ParentRow | null): LiveConversation | null {
-    const one = row?.token ? parentConversationOf({ ...row, off: false }, this.liveIn(project, row.space)) : null
+    const one = row?.token ? parentConversationOf({ ...row, off: false }, this.liveIn(project, row.space), this.delegating.chosen(row)) : null
     return one ? { ...one, name: this.deps.nameOf(one.module) } : null
   }
 
@@ -564,7 +590,7 @@ export class Orchestration {
     const at = this.#parentAt(project, raw)
     if (!at.ok) return at
     const store = this.deps.store
-    const result = store.db.transaction(() => chooseParent(store, project.id, at.ids, this.liveIn(project.id, at.ids), next, expected, transfer))()
+    const result = store.db.transaction(() => chooseParent(store, project.id, at.ids, this.#placed(project.id, at.ids, 'attached'), next, expected, transfer))()
     if (result.ok) this.deps.changed(project.id)
     return result
   }
@@ -614,7 +640,7 @@ export class Orchestration {
       const told = this.deps.say(project.id, to, line(to.module))
       return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)), ids, name, to: { module: to.module, session: to.session }, message: told.id } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
     }
-    if (this.liveIn(project.id, ids).length || this.deps.store.find(project.id, ids)?.module) return { ok: false, why: repair }
+    if (this.liveIn(project.id, ids).length || this.deps.store.find(project.id, ids)?.module) return { ok: false, why: `${this.#nobody(project.id, ids, name)} Nothing was asked.` }
     if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
     const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
     return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name), ids, name, started: got.agent.module } : got
@@ -676,16 +702,15 @@ export class Orchestration {
    * that is a parent, not switched off, (unless only reading) not stopped.
    */
   #asParent(here: Here | null | undefined, tool: string, reading = false): { ok: true; project: Project; row: ParentRow; space: string[]; name: string; seen: Seen } | { ok: false; why: string } {
-    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here)
+    const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here, this.delegating)
     if (!claimed.ok) {
       if (!here || claimed.why === 'placed') return { ok: false, why: PARENT_SAYS.named(tool) }
-      if (claimed.why === 'owner') return { ok: false, why: repair }
       const name = this.#said(here.project, claimed.space ?? [])
+      if (claimed.why === 'owner') return { ok: false, why: this.delegating.refusal(here.project.id, claimed.space ?? [], name, here.module!) }
       return { ok: false, why: claimed.why === 'off' ? PARENT_SAYS.off(name) : PARENT_SAYS.noSubSpaces(tool, name) }
     }
     const { project, row, space, seen } = claimed
     const name = this.#said(project, space)
-    if (heldQueue(this.deps.store, row)) return { ok: false, why: 'Unverified queued work. ' + repair }
     if (!reading && row.stoppedAt !== null) return { ok: false, why: PARENT_SAYS.stopped(name) }
     return { ok: true, project, row, space, name, seen }
   }
@@ -742,26 +767,34 @@ export class Orchestration {
   #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, queuedId?: number) {
     const brief = this.briefOf(project, row, who, ask.brief)
     const validate = (targetModule?: string) => {
-      return startConflict(this.deps.store.get(row.id), who, this.liveIn.bind(this), ask.space, targetModule) ?? queueConflict(this.deps.store, row, ask, queuedId) ?? findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
+      const target = targetModule ? { space: ask.space, module: targetModule, agent: this.deps.nameOf(targetModule), leftBehind: (one: { module: string; session: string }) => leftBehind(this.deps.starts, project.id, one) } : undefined
+      return this.#moved(row, who, target) ?? queueConflict(this.deps.store, row, ask, queuedId) ?? findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
     }
     const why = validate()
     if (why) return { outcome: 'declined' as const, why }
     return this.deps.calls.parent({ project: project.id, parent: row.id, who, space: ask.space, ...(ask.step ? { step: ask.step } : {}), title: ask.title, brief, validate })
   }
 
+  #moved(row: ParentRow, who: Seen, target?: Parameters<typeof startConflict>[4]) {
+    const current = this.deps.store.get(row.id)
+    return startConflict(current, who, this.liveIn.bind(this), current !== null && this.delegating.chosen(current), target)
+  }
+
   async #start(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, names: readonly string[], queuedId?: number): Promise<Answer> {
     const where = names.join(' › ')
     const held = this.#held(project, row, ask.space, where) // one start at a time per space, whichever parent asks (#675)
     if (held) return { text: held, failed: true }
+    const out = this.delegating.nobody(project.id, ask.space)
+    if (out) return { text: out, failed: true }
     const got = await this.#dispatch(project, row, who, ask)
     if (got.outcome === 'started') {
       const said = startActSaid(got.row, clip(ask.title, 80), where, got.row.agent.name)
       this.deps.store.log(row.id, 'start', said, { start: got.row.id, brief: briefKey(ask.brief) })
       this.deps.changed(project.id)
-      return { text: [`${said}: start ${got.row.id}.`, got.row.outcome === 'started' ? '' : startPendingSaid(got.row.agent.name), got.row.works].filter(Boolean).join(' '), failed: false }
+      return { text: [`${said}: start ${got.row.id}.`, got.row.outcome === 'started' ? '' : startPendingSaid(got.row.agent.name), this.delegating.ran(project.id, ask.space, got.row.agent.module), got.row.works].filter(Boolean).join(' '), failed: false }
     }
     if (got.outcome === 'limit' && queuedId === undefined) {
-      if (startConflict(this.deps.store.get(row.id), who, this.liveIn.bind(this), ask.space)) return { failed: true, text: repair }
+      if (this.#moved(row, who)) return { failed: true, text: MOVED }
       const log = this.deps.store.log(row.id, 'start', `Queued a start in ${where}`, null)
       const id = this.deps.store.enqueue(row.id, { ...ask, owner: { project: project.id, module: who.module, session: sessionIdOf(who.conversation, who.token) } }, log)
       if (id === null) {
@@ -770,7 +803,7 @@ export class Orchestration {
       }
       this.deps.store.relog(log, `Queued a start in ${where}`, { queued: id })
       this.deps.changed(project.id)
-      return { text: `${got.why} It waits in your queue (${this.deps.store.queued(row.id).length} of ${ORCHESTRATION.QUEUED}) and starts when a limit frees.`, failed: false }
+      return { text: `${got.why} It waits in your queue (${this.deps.store.ownQueue(row).length} of ${ORCHESTRATION.QUEUED}) and starts when a limit frees.`, failed: false }
     }
     this.deps.changed(project.id)
     return { text: got.why, failed: true }
@@ -779,17 +812,19 @@ export class Orchestration {
   /** Start what waits in a parent's queue while its limits let it: oldest first, stopping at the first that still waits. */
   async drain(project: Project, parent: number): Promise<number> {
     if (this.#draining.has(parent)) return 0
-    const row = this.deps.store.get(parent)
+    const had = this.deps.store.get(parent)
+    const row = had && !had.off ? this.delegating.settle(had) : had
     if (!row || row.project !== project.id || row.off || row.stoppedAt !== null || !row.module || !row.session || !row.token || this.deps.rule() === 'never') return 0
     const who: Seen = { module: row.module, conversation: row.session, token: row.token }
     this.#draining.add(parent)
     let started = 0
     try {
-      for (const one of this.deps.store.queued(parent)) {
+      for (const one of this.deps.store.ownQueue(row)) {
         if (!this.conversationOf(row) || this.deps.store.get(parent)?.token !== who.token) break
         if (this.#held(project, row, one.start.space, '')) break // held by another parent's run: it waits, as for a limit (#675)
+        if (this.delegating.nobody(project.id, one.start.space)) break // nobody can do it until a limit resets: it waits (#1175)
         const got = await this.#dispatch(project, row, who, one.start, one.id)
-        if (got.outcome === 'limit' || (got.outcome === 'declined' && got.why === repair)) break
+        if (got.outcome === 'limit' || (got.outcome === 'declined' && got.why === MOVED)) break
         if (this.deps.store.dequeue(parent, one.id)) this.deps.changed(project.id) // left the queue, started or refused: news (`spaces.runs`, 2.161.0)
         if (one.log !== null) {
           this.deps.store.relog(
@@ -809,37 +844,7 @@ export class Orchestration {
   watch(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
     const me = this.#asParent(here, 'watch')
     if (!me.ok) return { text: me.why, failed: true }
-    const { project, row } = me
-    const { store } = this.deps
-    if (args.remove !== undefined) {
-      const read = watchRemoveSchema.safeParse(args)
-      if (!read.success) return { text: 'remove names one of your open watches by its id, and nothing else.', failed: true }
-      return store.endWatch(row.id, read.data.remove) ? { text: `Watch ${read.data.remove} was removed.`, failed: false } : { text: `No open watch ${read.data.remove} is yours.`, failed: true }
-    }
-    const read = watchSchema.safeParse(args)
-    if (!read.success) {
-      const issue = read.error.issues[0]
-      return { text: `A watch names one space or step (about), one condition (when: done, unblocked, needs-someone, merged or report), and why in one line: ${issue?.path.join('.') || 'it'} — ${issue?.message ?? 'malformed'}. Nothing was watched.`, failed: true }
-    }
-    const ask = read.data
-    if ('space' in ask.about) {
-      const found = findSpace(this.deps.tree(project.path), { ids: ask.about.space })
-      if (!found.ok) return { text: `${found.why} Nothing was watched.`, failed: true }
-      if (!strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), me.space, ask.about.space)) return { text: `${PARENT_SAYS.notUnder(found.path.map((one) => one.name).join(' › '), me.name)} Nothing was watched.`, failed: true }
-    } else if (!(me.space.length === 0 || (me.space.length === 1 && me.space[0] === ask.about.step.epic))) {
-      return { text: `${PARENT_SAYS.notUnder(`step ${ask.about.step.id} of ${ask.about.step.epic}`, me.name)} Nothing was watched.`, failed: true }
-    }
-    const now = store.now()
-    const open: OrchestratorWatch[] = store.openWatches(row.id).map((one) => ({ id: one.id, about: one.about, when: one.when, until: one.until, fired: one.fired }))
-    const refused = watchRefusal(open, ask, now)
-    if (refused) return { text: refused, failed: true }
-    const id = `w${randomBytes(6).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x')}`
-    const until = watchUntil(ask, now)
-    const about = this.#aboutSaid(project, ask.about)
-    const log = store.log(row.id, 'watch', `Watching ${about}: ${ask.when}`, { watch: id })
-    store.watch(row.id, id, ask.about, ask.when, ask.why, until, log)
-    this.deps.changed(project.id)
-    return { text: `Watch ${id} is open until ${until}: ${about}, when ${ask.when}. It fires once, then ends. The person sees it in their Inbox and may take it back.`, failed: false }
+    return watchBy({ store: this.deps.store, tree: this.deps.tree(me.project.path), about: (one) => this.#aboutSaid(me.project, one), changed: () => this.deps.changed(me.project.id) }, me, args)
   }
 
   /** Its sub-spaces and open business, in words (`orchestrationRead.ts`): each run with its session and what holds it. */

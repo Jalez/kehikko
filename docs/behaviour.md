@@ -17,6 +17,8 @@ date. Each feature has a page of its own:
 - [My app’s errors reach the space I chose](behaviour/connector.md) — on every pull request
 - [Arranging containers](behaviour/containers.md) — on every pull request
 - [The primary agent wears a crown](behaviour/crown.md) — in a real browser
+- [Who hands out a space's work is asked in its header, and the settings hold limits only](behaviour/delegating-page.md) — in a real browser
+- [A space's primary agent hands out its work, and its secondary takes over at a usage limit](behaviour/delegating.md) — on every pull request
 - [Deleting a space can be undone](behaviour/delete.md) — on every pull request
 - [Running a module from my own folder](behaviour/development.md) — on every pull request
 - [A space knows its parent and its sub-spaces](behaviour/family.md) — on every pull request

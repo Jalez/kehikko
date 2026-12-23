@@ -79,7 +79,29 @@ export function ensureParents(db: Database): void {
   `)
   if (!db.query("select 1 from pragma_table_info('parent_log') where name = 'owner'").get())
     db.exec('alter table parent_log add column owner text')
+  ensureDelegates(db)
   migrateOrchestrator(db)
+}
+
+/** Which conversations hand out a space's work in turn, and what is whose (#1175). */
+function ensureDelegates(db: Database): void {
+  db.exec(`
+    -- The conversations that acted in a space with their place token: what a hand-over between its primary and
+    -- secondary agent returns to. chosen: the person's pick among several of one agent.
+    create table if not exists parent_delegates (
+      parent  integer not null references space_parents(id) on delete cascade,
+      module  text    not null,
+      session text    not null,
+      token   text,
+      chosen  integer not null default 0,
+      primary key (parent, module, session)
+    );
+  `)
+  /* Whose watch it is: it stays with that conversation when another hands out the space's work. */
+  if (!db.query("select 1 from pragma_table_info('parent_watches') where name = 'owner'").get()) {
+    db.exec(`alter table parent_watches add column owner text;
+      update parent_watches set owner = (select json_array(module, session) from space_parents where id = parent and module is not null)`)
+  }
 }
 
 /** The chosen orchestrator of protocol 2.122.0, dropped quietly: its numbers carried over, every table of it gone. */

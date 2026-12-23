@@ -80,7 +80,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
   project: { title: 'Base branch', icon: FolderGit2 },
-  /* "Spaces that run their sub-spaces", short enough for the nav's 208 pixels (#700). */
+  /* The limits for work spaces start, short enough for the nav's 208 pixels (#700). */
   runs: { title: 'Sub-space runs', icon: Network },
   trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
 }

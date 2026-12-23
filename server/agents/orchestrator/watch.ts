@@ -372,14 +372,14 @@ export class OrchestratorWatcher {
     const self = this.#parentConversation(row, now)
 
     /* The queue, drained while its limits let it. */
-    const queuedBefore = store.queued(row.id).length
+    const queuedBefore = store.ownQueue(row).length
     const drained = queuedBefore ? await this.deps.orchestration.drain(project, row.id) : 0
 
     const rows = this.deps.starts.treeRows(project.id, row.id, now - WEEK)
     const looks = rows.length ? await this.deps.runs(project, rows, reads) : new Map<number, RunLook>()
     const { events, add, mine, children } = this.#runEvents(project, row, self, tree, rows, looks, now)
 
-    const watches = store.openWatches(row.id)
+    const watches = store.ownWatches(row)
     await this.#watchEvents(project, row, self, watches, rows, looks, tree, add)
 
     const { freed, takenBack, acts } = this.#roleEvents(project, row, drained, queuedBefore, add)
@@ -410,7 +410,7 @@ export class OrchestratorWatcher {
     if (self || !row.module) store.tell(row.id, quiet)
 
     const pending = self ? pendingFollows(store.db, row.id, self) : []
-    const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.queued(row.id).length)
+    const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.ownQueue(row).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
     if (!self && row.module) return looked
@@ -581,8 +581,11 @@ export class OrchestratorWatcher {
       add({ ...base, kind: 'start-failed', key: `start-failed:${row.id}` }, fact)
       return
     }
+    /* It worked and its agent ran out of usage: said once so (`withLimited`; a stall, since no report of its own says it), and again should it go on and stop again. */
+    if (row.outOfUsage) return add({ ...base, kind: 'run-stalled', key: `run-limited:${row.id}` }, fact)
     if (!look) return
     if (look.state === 'working' || look.state === 'starting') {
+      untell.push(`run-limited:${row.id}`)
       untell.push(...(['permission', 'answer', 'decision'] as const).map((waits) => `run-waits:${row.id}:${waits}`))
     }
     if (look.state === 'working' || look.state === 'starting' || look.state === 'waits') untell.push(`${ENDED_KEY}${row.id}`) // in another turn: its end may be said
@@ -685,7 +688,7 @@ export class OrchestratorWatcher {
       wake: n,
       facts,
       budget: { atWork: budget.counted.length, atWorkLimit: settings.atWork, startsLeft: Math.max(0, settings.startsAnHour - budget.hour), startsLimit: settings.startsAnHour },
-      open: { watches: store.openWatches(row.id).length, queued: store.queued(row.id).length },
+      open: { watches: store.ownWatches(row).length, queued: store.ownQueue(row).length },
     })
     const current = store.get(row.id)
     if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null

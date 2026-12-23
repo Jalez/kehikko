@@ -66,7 +66,18 @@ export interface WatchRow {
   ended: number | null
   log: number | null
   at: number
+  /** The conversation that asked for it. */
+  owner?: { module: string; session: string } | null
 }
+
+export interface Delegate {
+  module: string
+  session: string
+  token: string | null
+  chosen: boolean
+}
+
+const sameAddress = (a: { module: string; session: string }, b: { module: string | null; session: string | null }): boolean => a.module === b.module && a.session === b.session
 
 /** A start that waits for a limit, as `start_in_space` asked it. */
 export interface QueuedStart {
@@ -97,6 +108,11 @@ const json = <T>(text: string | null): T | null => {
   } catch {
     return null
   }
+}
+
+const addressOf = (text: string | null): { module: string; session: string } | null => {
+  const read = json<string[]>(text)
+  return read?.[0] && read[1] ? { module: read[0], session: read[1] } : null
 }
 
 const readRow = (row: Raw): ParentRow => ({
@@ -184,6 +200,7 @@ export class ParentStore {
       this.db
         .query('update space_parents set token = null where id <> ? and project = (select project from space_parents where id = ?) and ((module = ? and session = ?) or token = ?)')
         .run(id, id, module, session, token)
+      this.known(id, module, session, token)
       this.db.query('update space_parents set module = ?, session = ?, token = ? where id = ? and (module is not ? or session is not ? or token is not ?)').run(module, session, token, id, module, session, token)
     })
     run()
@@ -194,7 +211,24 @@ export class ParentStore {
    * parent, so every row that still names that token lets it go, in every project. How many did.
    */
   release(token: string): number {
+    this.db.query('update parent_delegates set token = null where token = ?').run(token)
     return this.db.query('update space_parents set token = null where token = ?').run(token).changes
+  }
+
+  /** A conversation seen in a space by its token, whether or not it hands out the space's work now; it leaves every other space's list. */
+  known(id: number, module: string, session: string, token: string | null): void {
+    this.db.query('delete from parent_delegates where parent <> ? and parent in (select id from space_parents where project = (select project from space_parents where id = ?)) and ((module = ? and session = ?) or token = ?)').run(id, id, module, session, token)
+    this.db.query('insert into parent_delegates (parent, module, session, token) values (?, ?, ?, ?) on conflict do update set token = coalesce(excluded.token, token) where token is not excluded.token').run(id, module, session, token)
+  }
+
+  /** The conversations known in a space, and the person's pick among several of one agent (`pick`). */
+  delegates(id: number): Delegate[] {
+    return this.db.query<Omit<Delegate, 'chosen'> & { chosen: number }, [number]>('select module, session, token, chosen from parent_delegates where parent = ?').all(id).map((one) => ({ ...one, chosen: one.chosen === 1 }))
+  }
+
+  pick(id: number, module: string, session: string): void {
+    this.known(id, module, session, null)
+    this.db.query('update parent_delegates set chosen = (session = ?) where parent = ? and module = ?').run(session, id, module)
   }
 
   stop(id: number): void {
@@ -273,9 +307,9 @@ export class ParentStore {
 
   watches(parent: number): WatchRow[] {
     return this.db
-      .query<{ id: string; parent: number; about: string; condition: string; why: string; until: string; fired: number; ended: number | null; log: number | null; at: number }, [number]>('select * from parent_watches where parent = ? order by at')
+      .query<{ id: string; parent: number; about: string; condition: string; why: string; until: string; fired: number; ended: number | null; log: number | null; at: number; owner: string | null }, [number]>('select * from parent_watches where parent = ? order by at')
       .all(parent)
-      .map((row) => ({ id: row.id, parent: row.parent, about: json<WatchAbout>(row.about)!, when: row.condition as WatchWhen, why: row.why, until: row.until, fired: row.fired === 1, ended: row.ended, log: row.log, at: row.at }))
+      .map((row) => ({ id: row.id, parent: row.parent, about: json<WatchAbout>(row.about)!, when: row.condition as WatchWhen, why: row.why, until: row.until, fired: row.fired === 1, ended: row.ended, log: row.log, at: row.at, owner: addressOf(row.owner) }))
       .filter((row) => row.about !== null)
   }
 
@@ -285,8 +319,21 @@ export class ParentStore {
     return this.watches(parent).filter((one) => !one.fired && one.ended === null && Date.parse(one.until) > now)
   }
 
+  /** Those of the conversation that hands out the space's work now: another's stay its own until the person moves them. */
+  ownWatches(row: Pick<ParentRow, 'id' | 'module' | 'session'>): WatchRow[] {
+    return this.openWatches(row.id).filter((one) => !one.owner || sameAddress(one.owner, row))
+  }
+
+  ownQueue(row: Pick<ParentRow, 'id' | 'module' | 'session'>) {
+    return this.queued(row.id).filter((one) => one.start.owner && sameAddress(one.start.owner, row))
+  }
+
+  giveWatch(id: string, to: { module: string; session: string }): void {
+    this.db.query('update parent_watches set owner = json_array(?, ?) where id = ?').run(to.module, to.session, id)
+  }
+
   watch(parent: number, id: string, about: WatchAbout, when: WatchWhen, why: string, until: string, log: number): void {
-    this.db.query('insert into parent_watches (id, parent, about, condition, why, until, log, at) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, parent, JSON.stringify(about), when, why, until, log, this.clock())
+    this.db.query('insert into parent_watches (id, parent, about, condition, why, until, log, at, owner) select ?, id, ?, ?, ?, ?, ?, ?, case when module is null then null else json_array(module, session) end from space_parents where id = ?').run(id, JSON.stringify(about), when, why, until, log, this.clock(), parent)
   }
 
   /** A watch ended: removed by it, taken back, or every one at Stop. True when one was open. */
@@ -318,7 +365,8 @@ export class ParentStore {
   /** A start put in the queue, or null when it is full (`ORCHESTRATION.QUEUED`). */
   enqueue(parent: number, start: QueuedStart, log: number): number | null {
     return this.db.transaction(() => {
-      if (this.queued(parent).length >= ORCHESTRATION.QUEUED) return null
+      /* Full is of the asking conversation's own: another's that waits here takes none of its room. */
+      if (this.queued(parent).filter((one) => !start.owner || (one.start.owner && sameAddress(one.start.owner, start.owner))).length >= ORCHESTRATION.QUEUED) return null
       const { lastInsertRowid } = this.db.query("insert into parent_events (parent, kind, body, at) values (?, 'queued', ?, ?)").run(parent, JSON.stringify({ ...start, log }), this.clock())
       return Number(lastInsertRowid)
     })()
