@@ -4,6 +4,8 @@
  * agent, and conversations by their titles.
  */
 
+import { WHO_ASKS } from './spaces.ts'
+
 type Address = { module: string; session: string }
 
 /** A conversation as the person knows it. */
@@ -44,7 +46,7 @@ export function waitingSaid(waiting: Pick<Waiting, 'queued' | 'watches'>): strin
 export const waits = (waiting: Pick<Waiting, 'queued' | 'watches'>): number => waiting.queued.length + waiting.watches.length
 
 export const WHICH_WORDS = {
-  open: 'Who hands out the work?',
+  open: WHO_ASKS,
   which: (space: string, n: number, agent: string) => `${space} has ${n} ${agent} conversations. Which one hands out its work and gets the reports?`,
   role: (agent: string, role: 'primary' | 'secondary') => `${agent}, ${role} agent`,
   use: 'Use this one',

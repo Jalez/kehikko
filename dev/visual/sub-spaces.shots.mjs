@@ -107,7 +107,7 @@ try {
         if (row.scrolls || row.right > width) failures.push(`${name}: ${JSON.stringify(row)}`)
         await trigger.click()
         const panel = page.locator('[data-who-panel]')
-        await panel.waitFor({ state: 'visible', timeout: 5000 })
+        await panel.locator("section").first().waitFor({ state: 'visible', timeout: 5000 })
         await page.waitForTimeout(250)
         const box = await panel.boundingBox()
         const across = await panel.evaluate((one) => one.scrollWidth > one.clientWidth)

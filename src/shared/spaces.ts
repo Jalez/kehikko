@@ -190,6 +190,9 @@ export function foundRows(tree: readonly SpaceNode[], filter: string): LevelRow[
 /** What the root space is called, everywhere: the page, the pins, Go back and what agents are told. Not the project's name. */
 export const ROOT_SPACE_NAME = 'Root'
 
+/** The question in a space's header about who hands out its work (`src/canvas/WhoHandsOut.tsx`). Here, not with its other words: those are loaded with its panel. */
+export const WHO_ASKS = 'Who hands out the work?'
+
 /** One step of the way down to the space the list shows: its path (empty for the root) and its name. */
 export interface Crumb {
   ids: string[]
