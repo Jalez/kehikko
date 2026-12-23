@@ -581,8 +581,11 @@ export class OrchestratorWatcher {
       add({ ...base, kind: 'start-failed', key: `start-failed:${row.id}` }, fact)
       return
     }
+    /* It worked and its agent ran out of usage: said once so (`withLimited`; a stall, since no report of its own says it), and again should it go on and stop again. */
+    if (row.outOfUsage) return add({ ...base, kind: 'run-stalled', key: `run-limited:${row.id}` }, fact)
     if (!look) return
     if (look.state === 'working' || look.state === 'starting') {
+      untell.push(`run-limited:${row.id}`)
       untell.push(...(['permission', 'answer', 'decision'] as const).map((waits) => `run-waits:${row.id}:${waits}`))
     }
     if (look.state === 'working' || look.state === 'starting' || look.state === 'waits') untell.push(`${ENDED_KEY}${row.id}`) // in another turn: its end may be said

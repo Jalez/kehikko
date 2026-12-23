@@ -118,7 +118,7 @@ export function ensureAgentStarts(db: Database): void {
    * The tree (protocol 2.122.0): which, how deep, and when the person stopped it. Absent from an older file. `tree` was
    * the chosen orchestrator's project and is no longer read; `parent` (protocol 2.128.0) is the parent space's row.
    */
-  for (const column of ['tree', 'depth', 'stopped', 'parent', 'out_of_usage']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
+  for (const column of ['tree', 'depth', 'stopped', 'parent', 'out_of_usage', 'worked']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
   /* What its module said to the person's Stop, in words (host slice H3). Absent from an older file; an older host ignores it. */
   if (!columns.some((one) => one.name === 'stop_said')) db.exec('alter table agent_starts add column stop_said text')
   /* A start that only reads, and the draft it prepares (protocol 2.126.0). Absent from an older file; an older host ignores them. */
@@ -216,7 +216,7 @@ export class AgentStarts {
     /* One its parent closed is over: the same work may start again, with another agent too (#1175). */
     const closed = closedRuns(this.db)
     const row = this.db
-      .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' order by id desc")
+      .query<Row, [number, string, number]>("select * from agent_starts where project = ? and same = ? and at > ? and outcome <> 'failed' and out_of_usage is null order by id desc")
       .all(project, sameKey(title, brief, step, prepared), now - START_LIMITS.sameMs)
       .find((one) => !closed.has(one.id))
     return row ? read(row) : null
@@ -313,7 +313,7 @@ export class AgentStarts {
   }
 
   /** The starts parents made since then under `top` that ran (a queued one makes no row; one that failed with nothing started is none, #697): a parent's hourly limit. */
-  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && !row.outOfUsage && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
+  parentStartsSince = (project: number, top: readonly string[], since: number): StartRow[] => this.#since(project, since).filter((row) => row.asker !== null && row.parent !== null && row.outOfUsage !== 'nothing' && !(row.outcome === 'failed' && row.handle === null) && spaceWithin(top, startSpace(row)))
 
   /** The rows of one parent's tree since then, oldest first. */
   treeRows(project: number, parent: number, since: number): StartRow[] {
@@ -377,10 +377,13 @@ export class AgentStarts {
     this.db.query('update agent_starts set outcome = ?, why = ?, maker = null where id = ?').run(outcome, why, id)
   }
 
-  /** Its agent's usage limit ended it (why), or it works after all (null). `orchestrator/outOfUsage.ts`. */
-  limited(id: number, why: string | null): void {
-    this.db.query('update agent_starts set outcome = ?, why = ?, out_of_usage = ? where id = ?').run(why ? 'failed' : 'started', why ?? '', why ? 1 : null, id)
+  /** Its agent's usage limit ended it, before it did anything or after; or it works after all (null). `orchestrator/outOfUsage.ts`. */
+  limited(id: number, how: StartRow['outOfUsage'] | null, why = ''): void {
+    this.db.query('update agent_starts set outcome = ?, why = ?, out_of_usage = ? where id = ?').run(how === 'nothing' ? 'failed' : 'started', why, how ? (how === 'nothing' ? 1 : 2) : null, id)
   }
+
+  /** It did something: its module said it works, or it called a tool. Kept, since what said so may be gone later. */
+  worked = (id: number): unknown => this.db.query('update agent_starts set worked = 1 where id = ? and worked is null').run(id)
 
   /**
    * A start for a step had its space and worktree: it is filed in that space, points at the worktree's row, and

@@ -235,6 +235,7 @@ export class Orchestration {
     const project = here.project.id
     const started = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
     if (started?.parent != null) {
+      if (!started.worked) this.deps.starts.worked(started.id)
       const parent = this.deps.store.get(started.parent)
       return { role: 'tree', project, parent: started.parent, depth: started.depth, held: !parent || parent.stoppedAt !== null || started.stopped !== null }
     }

@@ -1,5 +1,5 @@
 import { phaseOf, type StartRow } from '../agentStarts.ts'
-import { NOT_STARTED } from './outOfUsage.ts'
+import { LIMITED_SAID } from './outOfUsage.ts'
 import type { LogRow } from './store.ts'
 
 /*
@@ -27,7 +27,7 @@ export function startActNow<T extends Pick<LogRow, 'act' | 'target' | 'undo'>>(a
   if (act.act !== 'start' || typeof id !== 'number') return act
   const row = starts.get(id)
   /* A usage limit ended it, whatever its module said before (`outOfUsage.ts`). */
-  if (row?.outOfUsage) return { ...act, target: `${act.target.replace(/^(Started|Starting) /, '')} ${NOT_STARTED}` }
+  if (row?.outOfUsage) return { ...act, target: `${act.target.replace(/^(Started|Starting) /, '')} ${LIMITED_SAID[row.outOfUsage]}` }
   if (!row || !act.target.startsWith(STARTING)) return act
   const what = act.target.slice(STARTING.length)
   const { phase, why } = phaseOf(row, starts.now())

@@ -36,7 +36,7 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     And both conversations are told once that it was handed back
 
   @UC-AGENT-6
-  Scenario: A run that ends on a usage limit did not start, and the other agent can do the same task
+  Scenario: A run that meets a usage limit before it does anything did not start, and the other agent can do the same task
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Alpha is the primary agent and Beta is on the kehikko beside it
     And Beta is the secondary agent
@@ -46,6 +46,20 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     Then the space's work says it did not start because Alpha is out of usage, and it is not at work
     And my Inbox says “Fix sign-in” did not start: out of usage
     And Beta can start “Fix sign-in” in Login, and close the run that did not start
+
+  @UC-AGENT-6
+  Scenario: A run that worked before it met a usage limit stopped, and what it left is read before its task goes on
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And that run has worked
+    When that run ends on Alpha's usage limit
+    Then the space's work says it stopped because Alpha is out of usage, and to read what it left first
+    And my Inbox says “Fix sign-in” stopped: out of usage
+    And Beta's conversation is told that it stopped, and to read what it left before going on
+    And Beta can start “Fix sign-in” in Login, and close the run that stopped
 
   @UC-AGENT-6
   Scenario: With no secondary I am asked one question, and my answer lets that agent take over

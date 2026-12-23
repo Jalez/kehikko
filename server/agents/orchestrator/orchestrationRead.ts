@@ -9,7 +9,7 @@ import { PARENT_SAYS } from './parentSays.ts'
 import { blockedOf, blockedSaid, BLOCKED_GO, BLOCKED_TODO } from './runBlocked.ts'
 import { QUIET_SAYS, RUN_QUIET_KEY } from './quietRuns.ts'
 import { runSession, stalledNow } from './restartRefusal.ts'
-import { NOT_STARTED } from './outOfUsage.ts'
+import { LIMITED_SAID, READ_FIRST } from './outOfUsage.ts'
 import type { ParentRow, ParentStore } from './store.ts'
 
 /**
@@ -62,8 +62,8 @@ function runLine(store: ParentStore, entries: readonly Entry[], parent: number, 
   const space = one.space ?? one.place?.space ?? null
   const session = runSession(one)
   const to = session ? `; session ${one.agent.module} ${session}` : '; its session is not known yet'
-  const said = cut ? `; ${cutOffSaid(cut.since, cut.now)}` : heldOn(store, entries, parent, one)
-  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outOfUsage ? NOT_STARTED : one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${said}`
+  const said = one.outOfUsage ? (one.outOfUsage === 'worked' ? `. ${READ_FIRST}` : '') : cut ? `; ${cutOffSaid(cut.since, cut.now)}` : heldOn(store, entries, parent, one)
+  return `- start ${one.id}: “${clip(one.title, 60)}” with ${one.agent.name}, ${one.outOfUsage ? LIMITED_SAID[one.outOfUsage] : one.outcome}${space ? ` in ${space.join('/')}` : ''}, depth ${one.depth}${to}${said}`
 }
 
 export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {

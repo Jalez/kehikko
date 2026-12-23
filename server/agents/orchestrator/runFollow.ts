@@ -119,7 +119,7 @@ function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: 
     }
     return
   }
-  if (failed || look?.state === 'finished') {
+  if (failed || run.outOfUsage || look?.state === 'finished') {
     f.ended = true
     add(failed ? 'failed' : f.report ? 'finished' : 'silent', { report: f.report })
     return

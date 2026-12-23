@@ -3,9 +3,17 @@
  * while the primary is out of usage. A real host, the two agents stand-in modules that start agents (`STANDIN_TASKS`)
  * and declare the event a module says its limit with.
  */
+import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
+import { join } from 'node:path'
+import type { SpaceNode } from 'kehikot-module-protocol'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { AgentStarts } from '../../server/agents/agentStarts.ts'
+import { withLimited } from '../../server/agents/orchestrator/outOfUsage.ts'
+import { ParentStore } from '../../server/agents/orchestrator/store.ts'
+import { OrchestratorWatcher } from '../../server/agents/orchestrator/watch.ts'
+import type { Project } from '../../server/projects/projects.ts'
 import { WHICH_WORDS, type DelegateAsks } from '../../src/shared/delegating.ts'
 import { OPEN_EVENT } from '../../src/shared/agentSettings.ts'
 import type { ParentLine } from '../../src/shared/orchestrator.ts'
@@ -75,6 +83,35 @@ const toldOnce = async (w: Kehikot, session: string, marker: string): Promise<st
   const all = await told(w, session, marker)
   expect(all).toHaveLength(1)
   return all[0]!
+}
+
+/** The wakes the space's conversation gets of what the host holds now, looked at twice, without the minute the host waits for more news. */
+async function wakesOf(w: Kehikot): Promise<string[]> {
+  const held = new Database(join(w.host.root, 'frame.sqlite'), { readonly: true })
+  const db = Database.deserialize(held.serialize())
+  held.close()
+  const project = (await w.person.project()) as unknown as Project
+  const starts = new AgentStarts(db)
+  const said: string[] = []
+  const watcher = new OrchestratorWatcher({
+    store: new ParentStore(db), starts, quietMs: 0, rule: () => 'limits', projectById: () => project,
+    orchestration: { liveIn: () => [], conversationOf: (row) => (row.module && row.session ? { module: row.module, session: row.session } : null), of: () => null, drain: async () => 0 },
+    tree: () => [{ id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }] }] as unknown as SpaceNode[],
+    entries: () => [], nameOf: (id) => NAME[id] ?? id, runs: async (_project, rows) => new Map(rows.map((row) => [row.id, { state: 'finished' as const }])),
+    spaces: async () => ({ state: new Map(), blockers: new Map() }), step: async () => null, links: () => [], reported: () => null,
+    describeBlocked: (_project, body) => withLimited(body, (start) => starts.get(Number(start))?.outOfUsage),
+    say: (_project, to, body) => {
+      expect(to).toEqual({ module: BETA, session: 'beta-1' })
+      said.push(body)
+      return { ok: true, id: said.length }
+    },
+    moduleUp: () => true, wakeModule: async () => true, inbox: () => {}, changed: () => {},
+  })
+  await watcher.look(project.id)
+  await watcher.look(project.id)
+  watcher.close()
+  db.close()
+  return said
 }
 
 const turnLines = (items: InboxItem[]): InboxItem[] => items.filter((one) => one.module === 'kehikko.orchestrator' && one.id.startsWith('out:'))
@@ -193,6 +230,8 @@ const runSteps = defineSteps<Kehikot>((define) => {
   define('Alpha started “Fix sign-in” in Login', async (w) => {
     const said = await agentOf(w, 'alpha-1').must('start_in_space', { space: ['auth', 'login'], title: 'Fix sign-in', brief: 'Sign-in fails twice.' })
     w.kept.set('start', Number(/start (\d+)/.exec(said)![1]))
+  })
+  define('that run has worked', async (w) => {
     listOf(w, ALPHA).set('run', { id: 'run', state: 'working', label: 'Fix sign-in', session: 'alpha-run-1', place: LOGIN })
     await tell(w, ALPHA)
   })
@@ -207,6 +246,27 @@ const runSteps = defineSteps<Kehikot>((define) => {
   define('my Inbox says “Fix sign-in” did not start: out of usage', async (w) => {
     const labels = (await w.person.inbox().items()).map((one) => one.label)
     expect(labels).toContain('“Fix sign-in” in Auth › Login with Alpha did not start: out of usage')
+  })
+  define("the space's work says it stopped because Alpha is out of usage, and to read what it left first", async (w) => {
+    await eventually('the run is not at work', async () => (await auth(w)).atWork === 0)
+    const said = await agentOf(w, 'beta-1').must('read_orchestration')
+    expect(said).toContain(`start ${w.kept.get('start')}: “Fix sign-in” with Alpha, stopped: out of usage`)
+    expect(said).toContain('read what it left (its messages, branch and worktree) before going on with another agent')
+    expect(said).not.toContain('did not start')
+  })
+  define('my Inbox says “Fix sign-in” stopped: out of usage', async (w) => {
+    const labels = (await w.person.inbox().items()).map((one) => one.label)
+    expect(labels).toContain('“Fix sign-in” in Auth › Login with Alpha stopped: out of usage')
+  })
+  define("Beta's conversation is told that it stopped, and to read what it left before going on", async (w) => {
+    const [said, ...more] = await wakesOf(w)
+    expect(more).toEqual([])
+    expect(said).toContain('stopped: out of usage. It may have done work: read what it left (its messages, branch and worktree) before going on with another agent.')
+    expect(said).not.toContain('stalled')
+  })
+  define('Beta can start “Fix sign-in” in Login, and close the run that stopped', async (w) => {
+    expect(await agentOf(w, 'beta-1').must('start_in_space', { space: ['auth', 'login'], title: 'Fix sign-in', brief: 'Sign-in fails twice.' })).toContain('with Beta')
+    expect(await agentOf(w, 'beta-1').must('close_run', { start: w.kept.get('start') })).toContain('it stopped when its agent ran out of usage')
   })
   define('Beta can start “Fix sign-in” in Login, and close the run that did not start', async (w) => {
     expect(await agentOf(w, 'beta-1').must('start_in_space', { space: ['auth', 'login'], title: 'Fix sign-in', brief: 'Sign-in fails twice.' })).toContain('with Beta')

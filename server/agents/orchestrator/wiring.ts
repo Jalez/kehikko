@@ -276,7 +276,7 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     say: w.say,
     describeBlocked: (project, body) => {
       const row = (start: string) => w.starts.get(Number(start))
-      return withBlocked(withLimited(body, (start) => row(start)?.outOfUsage === true), (start) => {
+      return withBlocked(withLimited(body, (start) => row(start)?.outOfUsage), (start) => {
         const one = row(start)
         return one && one.project === project ? blockedOf(w.entries(project), one) : null
       })

@@ -145,7 +145,7 @@ export class Turns {
   look(project: Project): boolean {
     const { store, delegating, starts, entries } = this.deps
     if (!this.deps.out) return false
-    const moved = markLimited(starts, project.id, entries(project.id))
+    const moved = markLimited(store.db, starts, project.id, entries(project.id))
     for (const had of store.all(project.id)) {
       if (!had.module || had.off || had.stoppedAt !== null) continue
       const row = delegating.settle(had)
