@@ -20,3 +20,8 @@ Feature: A space's own worktree
     And an agent conversation at Root
     When it asks for its worktree
     Then it is told Root works in the project folder, and no worktree is made
+
+  @UC-WT-1
+  Scenario: A merged worktree stays while an external conversation still uses it
+    Given the project is a git repository
+    Then automatic cleanup waits for external sessions and processes before reporting removal

@@ -14,7 +14,7 @@ import { deletePreviewSaid } from '../src/shared/spaceLifecycle.ts'
 import { setSpaceChanges } from './projects/spaceChanges.ts'
 import { repositoryOf, SpaceCheckouts, spaceCheckoutDesk } from './projects/spaceCheckout.ts'
 import { askKeeper, checkoutCareDesk, FINISH_SESSIONS_MS, FinishedSpaces, readCare } from './projects/checkoutCare.ts'
-import { MergedWorktrees } from './projects/clearMerged.ts'
+import { MergedWorktrees, reportRemovals } from './projects/clearMerged.ts'
 import { clearingWith } from './projects/pullOnce.ts'
 import { probeStore } from './trackers/keptProbes.ts'
 import { SpacePlanKeys } from './projects/spacePlanKeys.ts'
@@ -2628,7 +2628,10 @@ const mergedWorktrees = new MergedWorktrees({
   projectById: (id) => projectById(db, id),
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
   clearing: judging.onRead,
-  removed: (project) => checkoutCare.sweepProject(project),
+  removed: reportRemovals(project => checkoutCare.sweepProject(project), (project, message) => {
+    const out = inbox.notice(project.id, HOST_BY.module, HOST_BY.name, { epic: '', message, level: 'attention', refs: [] }, undefined, 'normal', 'host')
+    wakes.inboxChanged(project.id, out.rev)
+  }),
   log: (line) => console.log(line),
 })
 mergedOnRead = (project) => void mergedWorktrees.clear(project).catch(() => {})
