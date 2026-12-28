@@ -18,6 +18,9 @@ Feature: Agents and modules
     Then Alpha sees how to reply to that exact question
     And a malformed reply is refused even with a destination
     And the sender sees only the explicit answer linked to the question
+    And Alpha sees no reply example for the answered question
+    When the outside conversation asks four more questions
+    Then Alpha sees one reply example and a short list of unanswered question IDs
 
   @UC-AGENT-1
   Scenario: A replacement connection proves its own identity before running sub-spaces

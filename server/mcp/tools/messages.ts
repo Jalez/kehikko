@@ -1,4 +1,4 @@
-import { messageReadResult } from 'kehikot-module-protocol'
+import { type AgentMessage, messageReadResult } from 'kehikot-module-protocol'
 import type { DoorMessageDeps } from '../../messages/doorMessages.ts'
 import type { MessageAsked } from '../../messages/messageRoutes.ts'
 import { answerDoorMessage, doorMessageTools } from '../../messages/doorMessages.ts'
@@ -10,11 +10,14 @@ function withQuestionHints(deps: DoorMessageDeps, hints: string[], project?: str
   function collect(answer: MessageAsked) {
     if (!answer.ok) return
     const { messages, you } = messageReadResult.parse(answer.data)
-    for (const { id, kind, from } of messages) {
-      if (kind !== 'question' || (from.module === you?.module && from.session === you.session)) continue
-      const args = { replyTo: id, body: 'Your answer', project }
-      hints.push(`To answer question #${id}, use send_message(${JSON.stringify(args)}). Omit "to" to reply to the sender alone. A new note without replyTo leaves the question open.`)
-    }
+    const self = (from: AgentMessage['from']) => from.module === you?.module && from.session === you.session
+    const answered = new Set(messages.filter((m) => self(m.from)).map((m) => m.replyTo))
+    const pending = messages.filter((m) => m.kind === 'question' && !self(m.from) && !answered.has(m.id))
+    const first = pending[0]
+    if (!first) return
+    const ids = pending.slice(0, 3).map((m) => '#' + m.id).join(', ') + (pending.length > 3 ? ', …' : '')
+    const args = { replyTo: first.id, body: 'Your answer', project }
+    hints.push(`Questions without your reply in this read (${ids}): send_message(${JSON.stringify(args)}). Use the exact question ID and omit "to" to reply to its sender alone.`)
   }
   return {
     ...deps,

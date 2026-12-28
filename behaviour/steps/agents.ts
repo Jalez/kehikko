@@ -44,7 +44,7 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
     await w.agent.must('set_my_place', { project: w.host.project, epic: null })
     await w.agent.must('send_message', { kind: 'question', body: 'Proceed?', to: { session: { module: 'kehikot.alpha', session: 'conversation-1' } } })
     const own = await w.agent.must('read_messages')
-    expect(own).not.toContain('To answer question #1')
+    expect(own).not.toContain('send_message({"replyTo"')
     const address = own.match(/This conversation’s address: (\{.*?\})/)
     w.kept.set('senderAddress', JSON.parse(address![1]!))
   })
@@ -68,6 +68,25 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
     expect(mail).not.toContain('Invalid')
     expect(mail).toMatch(/answering #1.*"Proceed"/)
     expect(mail.match(/answering #1/g)).toHaveLength(1)
+  })
+
+  define('Alpha sees no reply example for the answered question', async (w) => {
+    const alpha = w.kept.get('alphaReply') as Agent
+    const mail = await alpha.must('read_messages', { unread: false })
+    expect(mail).toContain('Proceed?')
+    expect(mail).not.toContain('send_message({"replyTo"')
+  })
+  define('the outside conversation asks four more questions', async (w) => {
+    for (let i = 1; i <= 4; i++) {
+      await w.agent.must('send_message', { kind: 'question', body: `Continue ${i}?`, to: { session: { module: 'kehikot.alpha', session: 'conversation-1' } } })
+    }
+  })
+  define('Alpha sees one reply example and a short list of unanswered question IDs', async (w) => {
+    const alpha = w.kept.get('alphaReply') as Agent
+    const mail = await alpha.must('read_messages', { unread: false })
+    expect(mail).toContain('Continue 4?')
+    expect(mail.match(/send_message\(\{"replyTo"/g)).toHaveLength(1)
+    expect(mail).toContain('(#4, #5, #6, …): send_message({"replyTo":4,"body":"Your answer"})')
   })
 
   define('a module installed a moment ago, that shows who calls whom', async (w) => {
