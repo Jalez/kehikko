@@ -1,4 +1,4 @@
-import { mergedWorktrees, type CheckoutFacts } from '../../src/shared/checkouts.ts'
+import { plain, mergedWorktrees, type CheckoutFacts } from '../../src/shared/checkouts.ts'
 import { clearWorktrees, type ClearDeps, type Cleared } from './finishWorktrees.ts'
 import type { Project } from './projects.ts'
 
@@ -18,6 +18,15 @@ export interface MergedDeps {
   removed(project: Project, folders: string[]): void
   now?: () => number
   log?: (line: string) => void
+}
+
+export function reportRemovals(sweep: (project: Project) => void, tell: (project: Project, message: string) => void): MergedDeps['removed'] {
+  return (project, folders) => {
+    sweep(project)
+    for (const folder of folders) {
+      tell(project, `Removed worktree ${plain(folder, 1000)} because its pull request merged and the folder was clean and idle.`)
+    }
+  }
 }
 
 export class MergedWorktrees {

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readdir, readFile, realpath } from 'node:fs/promises'
-import { claudeSettingsFile } from '../settings/agentSettings.ts'
+import { claudeSettingsFile } from '../base/claudeSettings.ts'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
