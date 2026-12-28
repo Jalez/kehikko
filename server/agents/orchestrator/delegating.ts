@@ -1,5 +1,3 @@
-import { LIMITS } from 'kehikot-module-protocol'
-
 import { WHICH_WORDS } from '../../../src/shared/delegating.ts'
 import type { Delegate, ParentRow, ParentStore } from './store.ts'
 
@@ -44,9 +42,8 @@ export interface DelegatingDeps {
   out?(module: string): number | null
 }
 
-const short = (session: string): string => session.slice(0, LIMITS.SHOW_ID)
 export const sameChat = (a: { module: string | null; session: string | null } | null | undefined, b: Address | null | undefined): boolean =>
-  !!a?.module && !!a.session && !!b && a.module === b.module && short(a.session) === short(b.session)
+  !!a?.module && !!a.session && !!b && a.module === b.module && a.session === b.session
 
 export class Delegating {
   constructor(private readonly deps: DelegatingDeps) {}
@@ -95,6 +92,8 @@ export class Delegating {
     const turn = this.#turn(row.project, row.space, me)
     const next = turn && this.#picked(row, turn.chats)?.known
     if (!next || (sameChat(row, next) && row.token)) return row
+    // A provider reconnecting with a different session does not replace the recorded parent.
+    if (row.module === next.module && row.session && !sameChat(row, next)) return row
     this.deps.store.seen(row.id, next.module, next.session, next.token)
     return this.deps.store.get(row.id)!
   }

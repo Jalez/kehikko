@@ -53,6 +53,7 @@ export function claimParent(store: ParentStore, tree: (path: string) => readonly
   let had = store.find(project, space)
   if (had?.off) return { ok: false, why: 'off', space }
   const me = { module: here.module, session: sessionIdOf(here.conversation, here.token) }
+  if (me.session !== here.conversation) return { ok: false, why: 'owner', space }
   /* The primary agent's conversation, or its stand-in's: known by its own token from here on, whoever's turn it is. */
   const role = delegating.role(project, space)
   if (role) {
@@ -105,10 +106,17 @@ export function queueConflict(store: ParentStore, row: ParentRow, ask: QueuedSta
 }
 
 /** Why a start may not go on: its conversation is no longer the space's, or the agent it goes to already works there. */
-export function startConflict(current: ParentRow | null, who: Seen, liveIn: LiveIn, chosen: boolean, target?: { space: string[]; module: string; agent: string; leftBehind(one: Address): boolean }) {
+export function startConflict(current: ParentRow | null, who: Seen, liveIn: LiveIn, chosen: boolean, target?: { recorded?: ParentRow | null; space: string[]; module: string; agent: string; leftBehind(one: Address): boolean }) {
   if (!current || current.off || current.stoppedAt !== null || current.token !== who.token || current.module !== who.module ||
-    current.session !== sessionIdOf(who.conversation, who.token) ||
+    current.session !== who.conversation ||
     (!chosen && liveIn(current.project, current.space).some(one => one.module === who.module && !sameChat(current, one)))) return MOVED
-  if (target && liveIn(current.project, target.space).some(one => one.module === target.module && !target.leftBehind(one)))
-    return `Nothing was started: ${target.agent} already has a conversation in that space. Go on there with send_message.`
+  if (!target) return
+  const attached = liveIn(current.project, target.space).filter(one => one.module === target.module && !target.leftBehind(one))
+  const owner = target.recorded
+  if (owner?.module === target.module && owner.session) {
+    if (owner.token && !owner.off && owner.stoppedAt === null && attached.some(one => sameChat(owner, one)))
+      return `Nothing was started: use send_message to resume the recorded conversation (module ${owner.module}, session ${owner.session}).`
+    return 'Nothing was started: resume the recorded parent conversation in that space or ask the person to choose its replacement in the space’s header.'
+  }
+  if (attached.length) return `Nothing was started: ${target.agent} already has a conversation in that space. Confirm the original session before using send_message.`
 }

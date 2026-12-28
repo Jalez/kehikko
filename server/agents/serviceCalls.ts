@@ -573,31 +573,30 @@ export class ServiceCalls {
   }
 
   /**
-   * Which of the conversations started in a project are at work, each asked of its module now; one nothing
-   * says it of is taken to be. The newest are asked first, so many at once, and no more once there is no
-   * room for another: the ones left count as at work, which changes nothing then.
+   * Ask newest first, in batches. Unknown answers reserve capacity without confirming a turn.
+   * Stop once the limit is reached. The transaction also reserves starts made during these checks.
    */
-  async #atWork(project: number, root: string, tree: TreeAt = null, limits?: TreeLimits): Promise<ReadonlyMap<number, boolean>> {
+  async #atWork(project: number, root: string, tree: TreeAt = null, limits?: TreeLimits): Promise<ReadonlyMap<number, AtWork>> {
     const rows = (tree && limits ? this.deps.starts.underParents(project, limits.top) : this.deps.starts.maybeAtWork(project, null)).reverse()
     const most = limits?.running ?? this.deps.starts.most().running
-    const working = async (row: StartRow, token: string) => (await this.deps.atWork({ module: row.agent.module, token, project: root })) !== 'no'
-    const ask = async (row: StartRow): Promise<[number, boolean]> => {
+    const working = (row: StartRow, token: string) => this.deps.atWork({ module: row.agent.module, token, project: root })
+    const ask = async (row: StartRow): Promise<[number, AtWork]> => {
       /* Said to work and quiet for too long (#965): no load, whatever its module says. */
-      if (this.deps.stalled?.(project, row.id)) return [row.id, false]
+      if (this.deps.stalled?.(project, row.id)) return [row.id, 'no']
       const { phase } = phaseOf(row, this.deps.starts.now())
-      if (phase === 'starting') return [row.id, true]
+      if (phase === 'starting') return [row.id, 'unknown']
       const token = row.token ?? (await this.#find(row))
       /* Its module said it failed, and it may run on all the same: as whichever it may be does. None: it is not there. */
       if (phase === 'failed' && token === null) {
         const maybe = await Promise.all(this.#tokens(row, true).map((one) => working(row, one)))
-        return [row.id, maybe.includes(true)]
+        return [row.id, maybe.includes('yes') ? 'yes' : maybe.includes('unknown') ? 'unknown' : 'no']
       }
       /* Never said to have started, and found nowhere: it holds its place for an hour, not for the day. */
-      if (token === null && phase === 'unknown') return [row.id, this.deps.starts.now() - row.at <= START_LIMITS.hourMs]
-      return [row.id, token === null || (await working(row, token))]
+      if (token === null && phase === 'unknown') return [row.id, this.deps.starts.now() - row.at <= START_LIMITS.hourMs ? 'unknown' : 'no']
+      return [row.id, token === null ? 'unknown' : await working(row, token)]
     }
-    const found = new Map<number, boolean>()
-    const full = () => [...found.values()].filter(Boolean).length >= most
+    const found = new Map<number, AtWork>()
+    const full = () => [...found.values()].filter((state) => state !== 'no').length >= most
     for (let from = 0; from < rows.length && !full(); from += ASKED_AT_ONCE) {
       for (const [id, working] of await Promise.all(rows.slice(from, from + ASKED_AT_ONCE).map(ask))) found.set(id, working)
     }
@@ -667,12 +666,13 @@ export class ServiceCalls {
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
     if (!picked?.agent || !picked.placed) return declined(startAgentRefusal(picked, at, ask.space) ?? START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
+    if (!place.success) return declined('Nothing was started: the exact sub-space could not be verified. Check its placement before retrying.')
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
     const limits = this.#limitsOf(tree)
     const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
+      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.data, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,
       limits,
       () => ask.validate?.(picked.agent!.module),

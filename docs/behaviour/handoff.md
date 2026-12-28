@@ -19,4 +19,12 @@ Feature: Keep one review handoff through coordinator restarts
     When Root previews an excerpt and queues the repair at capacity
     Then after restart the replacement receives exactly the preview without access to the report
     And another restart repeats no wake, assignment or start
+
+  @UC-AGENT-6
+  Scenario: A reserved review slot survives restart without implying a working turn
+    Given Root follows the current review under a two-step objective
+    When the host restarts before it hears from the reviewer
+    Then the review reserves a slot without claiming work in the read and wake
+    And starting, idle, finished, permission and timed out turns are distinguished
+    And a long tool call counts until the quiet limit releases it
 ```

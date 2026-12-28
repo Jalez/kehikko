@@ -545,7 +545,7 @@ export function useInboxWiring({
       off()
     }
   }, [])
-  const {messagesMuted,muteMessages,unanswered}=useMessageSummary(projectId)
+  const { messagesMuted, muteMessages } = useMessageSummary(projectId)
 
   /* "Use inbox" off, named for the panel: the way back is where the muting is said. */
   const mutedModules = useMemo(
@@ -596,10 +596,10 @@ export function useInboxWiring({
       items: topItems([...inbox.open, ...inbox.others.flatMap((one) => one.entries)], undefined, Date.now()),
       colour: inboxColour,
       onColour: setInboxColour,
-      /* Messages between agent sessions in the open project (protocol 2.41.0): read-only, at the foot. */
-      messages: { project: projectId, unanswered, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
+      /* Messages between agent sessions in the open project (protocol 2.41.0): separate from personal attention. */
+      messages: { project: projectId, nameOf: moduleName, muted: messagesMuted, onMute: muteMessages },
     }
-  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages, unanswered])
+  }, [projectId, inbox.open, inbox.others, inboxColour, setInboxColour, inboxModule, inboxPlacedHere, focusInbox, inboxOpen, open, installing, moduleName, messagesMuted, muteMessages])
 
   /*
    * The person's Inbox, answered to a module's page that declares `inbox:person` (protocol

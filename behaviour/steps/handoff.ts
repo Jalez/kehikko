@@ -1,3 +1,4 @@
+import { budgetSteps } from '../handoff/budget.ts'
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { deliveredFollows, pendingFollows, reconcileFollows } from '../../server/agents/orchestrator/runFollow.ts'
@@ -133,4 +134,4 @@ const repairSteps = defineSteps<Handoff>(define => {
 })
 
 export const handoffWorld = async () => new Handoff()
-export const handoffSteps = [...reviewSteps, ...repairSteps]
+export const handoffSteps = [...budgetSteps, ...reviewSteps, ...repairSteps]

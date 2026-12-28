@@ -635,13 +635,13 @@ export class Orchestration {
     }
     const name = this.#said(project, ids)
     const line = (module: string) => SUB_SPACES_WORDS.asked(kind as SubSpacesAsk, name, this.deps.skillPrefixOf?.(module) ?? null)
-    const to = this.spokesOf(project.id, ids)
+    const to = this.spokesOf(project.id, ids) ?? this.#idleParent(project.id, ids)
     if (to) {
       if (!this.deps.say) return { ok: false, why: SUB_SPACES_WORDS.noTeller }
       const told = this.deps.say(project.id, to, line(to.module))
       return told.ok ? { ok: true, said: SUB_SPACES_WORDS.askedSaid(this.deps.nameOf(to.module)), ids, name, to: { module: to.module, session: to.session }, message: told.id } : { ok: false, why: SUB_SPACES_WORDS.notTold(name, told.why) }
     }
-    if (this.liveIn(project.id, ids).length || this.deps.store.find(project.id, ids)?.module) return { ok: false, why: `${this.#nobody(project.id, ids, name)} Nothing was asked.` }
+    if (this.#placed(project.id, ids, 'attached').length || this.deps.store.find(project.id, ids)?.module || this.deps.starts.unresolved(project.id, ids)) return { ok: false, why: `${this.#nobody(project.id, ids, name)} Nothing was asked.` }
     if (!this.deps.startIn) return { ok: false, why: SUB_SPACES_WORDS.noStarter }
     const got = await this.deps.startIn({ project: project.id, kehikko: typeof kehikko === 'string' && kehikko ? kehikko : null, space: ids, title: clip(SUB_SPACES_WORDS.askTitle(kind, name), LIMITS.TITLE), brief: (agent) => line(agent.module) })
     return got.ok ? { ok: true, said: SUB_SPACES_WORDS.startedSaid(got.agent.name), ids, name, started: got.agent.module } : got
@@ -768,7 +768,7 @@ export class Orchestration {
   #dispatch(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, queuedId?: number) {
     const brief = this.briefOf(project, row, who, ask.brief)
     const validate = (targetModule?: string) => {
-      const target = targetModule ? { space: ask.space, module: targetModule, agent: this.deps.nameOf(targetModule), leftBehind: (one: { module: string; session: string }) => leftBehind(this.deps.starts, project.id, one) } : undefined
+      const target = targetModule ? { space: ask.space, recorded: this.deps.store.find(project.id, ask.space), module: targetModule, agent: this.deps.nameOf(targetModule), leftBehind: (one: { module: string; session: string }) => leftBehind(this.deps.starts, project.id, one) } : undefined
       return this.#moved(row, who, target) ?? queueConflict(this.deps.store, row, ask, queuedId) ?? findingRefusal(this.deps, row, ask, brief, who, queuedId, () => strictlyBelowAny(rootedOnce(this.deps.tree(project.path)), row.space, ask.space))
     }
     const why = validate()
@@ -778,7 +778,7 @@ export class Orchestration {
 
   #moved(row: ParentRow, who: Seen, target?: Parameters<typeof startConflict>[4]) {
     const current = this.deps.store.get(row.id)
-    return startConflict(current, who, this.liveIn.bind(this), current !== null && this.delegating.chosen(current), target)
+    return startConflict(current, who, (project, space) => this.#placed(project, space, 'attached'), current !== null && this.delegating.chosen(current), target)
   }
 
   async #start(project: Project, row: ParentRow, who: Seen, ask: QueuedStart, names: readonly string[], queuedId?: number): Promise<Answer> {

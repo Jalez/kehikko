@@ -110,7 +110,12 @@ export class OrchestratorQuestions {
       if (!first.ok || !session) continue
       /* Asked only of what passes everything else: what the conversation waits for, from its own module, now. */
       const waits = await this.deps.waits(project, entry.module, session).catch((): QuestionWaits => null)
-      if (!questionForParent(entry, { answersForMe: true, self, waits, held: false }).ok) continue
+      // The Inbox and the chosen parent may both have changed during the provider call.
+      const current = this.deps.entries(project.id).find(one => keyOf(one) === key)
+      if (!current || current.session !== entry.session || !inChildOf(current, row.space) ||
+          current.question?.text !== entry.question?.text || !this.store.settings(project.id).answersForMe ||
+          !questionForParent(current, { answersForMe: true, self, waits, held: this.deps.held(project.id, entry.module, session) }).ok) continue
+      if (this.#handed(row.id).some(one => one.key === key)) continue
       if (this.deps.current && !this.deps.current(row, self)) break
       const from = digestName(entry.name || this.nameOf(entry.module), entry.module)
       const where = whereOf(tree, entry)
@@ -128,22 +133,24 @@ export class OrchestratorQuestions {
   /**
    * What the parent answered: each question handed over that it replied to, as itself, to the asking conversation,
    * while the switch is on. The entry is marked answered by its space (named `spaceName`), the act logged (no Take
-   * back), and the question let go. A question not answered within a week is let go too.
+   * back), and the question let go. After a week stop asking, retaining the recipient fence while the same question remains open.
    */
   answers(project: Project, row: ParentRow, self: { module: string; session: string } | null, spaceName: string): number {
     let answered = 0
     for (const event of this.store.events(row.id, 'question')) {
       const one = handedOf(event.body)
-      if (!one || this.store.now() - event.at > HANDED_KEEP_MS) {
+      const current = one && this.deps.entries(project.id).find(entry => keyOf(entry) === one.key)
+      if (!one || !current) {
         this.store.dropEvent(row.id, event.id)
         continue
       }
+      if (this.store.now() - event.at > HANDED_KEEP_MS) continue
       if (!self || row.off || row.stoppedAt !== null || !this.store.settings(project.id).answersForMe) continue
       if (one.recipient !== JSON.stringify([project.id, self.module, self.session])) continue
       if (this.deps.current && !this.deps.current(row, self)) continue
       // The module may reuse a question's line for a program prompt while a reply is in flight.
-      const current = this.deps.entries(project.id).find(entry => keyOf(entry) === one.key)
-      if (!current || !needsPerson(current) || isPermissionPrompt(current) || current.session?.slice(0, LIMITS.SHOW_ID) !== one.session) {
+      if (this.deps.held(project.id, one.module, one.session)) continue
+      if (!inChildOf(current, row.space) || !needsPerson(current) || isPermissionPrompt(current) || current.session?.slice(0, LIMITS.SHOW_ID) !== one.session) {
         this.store.dropEvent(row.id, event.id)
         continue
       }
@@ -160,7 +167,9 @@ export class OrchestratorQuestions {
   #handed(parent: number): Handed[] {
     return this.store.events(parent, 'question').flatMap((event) => {
       const one = handedOf(event.body)
-      return one ? [one] : []
+      if (!one) return []
+      // Never hand the same private question to a successor after the answer window expires.
+      return this.store.now() - event.at > HANDED_KEEP_MS ? [{ ...one, recipient: null }] : [one]
     })
   }
 }

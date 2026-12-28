@@ -76,6 +76,7 @@ export interface MessageDeps {
    */
   changed(project: number, whom?: readonly Whom[], id?: number): void
   claims?: ReturnType<typeof import('./deliveryClaims.ts').deliveryClaims>
+  questionStatus?(project: number, id: number): { open: boolean; said: string } | undefined
   deliveryStatus?(project: number, folded: boolean): unknown
   /** Whether a project with this id is held here (2.50.0: a page names one by id). */
   hasProject?(project: number): boolean

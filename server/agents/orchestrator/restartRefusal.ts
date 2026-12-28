@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { LIMITS, ORCHESTRATION, sameSpace } from 'kehikot-module-protocol'
+import { ORCHESTRATION, sameSpace } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import type { AgentStarts, StartRow } from '../agentStarts.ts'
-import { blockedOf, blockedSaid, BLOCKED_TODO } from './runBlocked.ts'
+import { isRunEntry, blockedOf, blockedSaid, BLOCKED_TODO } from './runBlocked.ts'
 import { QUIET_SAYS, RUN_QUIET_KEY } from './quietRuns.ts'
 import type { ParentStore } from './store.ts'
 
@@ -29,8 +29,7 @@ export function runSession(row: Pick<StartRow, 'conversation' | 'token'>): strin
 
 /** Whether the run's own Inbox entry says it works or finished: then it is not stalled, whatever was told. */
 function movedOn(entries: readonly Entry[], row: StartRow): boolean {
-  const ids = [row.conversation, row.handle].filter((id): id is string => id !== null).map((id) => id.slice(0, LIMITS.SHOW_ID))
-  return entries.some((entry) => isLive(entry) && entry.module === row.agent.module && !!entry.session && ids.includes(entry.session.slice(0, LIMITS.SHOW_ID)) && (entry.state === 'working' || entry.state === 'done'))
+  return entries.some((entry) => isLive(entry) && isRunEntry(entry, row) && (entry.state === 'working' || entry.state === 'done'))
 }
 
 /**

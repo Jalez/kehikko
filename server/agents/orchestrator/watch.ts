@@ -5,7 +5,6 @@ import {
   ORCHESTRATION,
   linkKey,
   nextUpLine,
-  parentDigest,
   spaceWithin,
   wakePace,
   type ActivityItem,
@@ -29,7 +28,7 @@ import type { AgentStarts, StartRow } from '../agentStarts.ts'
 import { NEXT_UP_TOLD, type Orchestration } from './orchestration.ts'
 import type { OrchestratorQuestions } from './questions.ts'
 import type { ParentRow, ParentStore, WatchRow } from './store.ts'
-import { budgetOf } from './budget.ts'
+import { budgetDigest, budgetOf } from './budget.ts'
 import { RunStalls, quietStalled } from './quietRuns.ts'
 import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
@@ -685,12 +684,11 @@ export class OrchestratorWatcher {
     const top = this.deps.orchestration.of(row.id)?.top ?? row.space
     /* The same count `read_orchestration` says, of what the limit governs (`budget.ts`, #689): from held state only. */
     const budget = budgetOf(this.deps.starts, { project: project.id, parent: row.id, top, now }, (start) => this.runState(project.id, start), (start) => this.stalled(project.id, start))
-    const body = parentDigest({
+    const body = budgetDigest(budget, {
       wake: n,
       facts,
-      budget: { atWork: budget.counted.length, atWorkLimit: settings.atWork, startsLeft: Math.max(0, settings.startsAnHour - budget.hour), startsLimit: settings.startsAnHour },
       open: { watches: store.ownWatches(row).length, queued: store.ownQueue(row).length },
-    })
+    }, settings)
     const current = store.get(row.id)
     if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null
     if (!this.deps.orchestration.conversationOf(current)) return null

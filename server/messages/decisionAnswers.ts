@@ -99,6 +99,7 @@ export function decisionSaid(one: DecisionReach, waitedMs: number): string | nul
 export interface UnshownDeps {
   /** The frame database the messages are kept in (`agent_messages`, its `unshown_told` column). */
   db: Database
+  questionStatus?(project: number, id: number): { open: boolean; said: string } | undefined
   messages: Pick<AgentMessages, 'one' | 'shown'> & Partial<Pick<AgentMessages,'consumed'>>
   /** When a session was last heard from (its place token last used), or null. */
   heard(project: number, session: SessionKey): number | null
@@ -155,9 +156,11 @@ export function tellUnshown(deps: UnshownDeps): number {
     if (message.kind === 'note' && (closedSince(deps.db, project, sentAt, from) || closedSince(deps.db, project, sentAt, to))) continue
     const decides = deps.decision?.(project, to) ?? null
     const who = `${deps.nameOf(to.module)} session ${to.session}`
-    const words = decides
+    const status = message.kind === 'question' ? deps.questionStatus?.(project, id) : undefined
+    if (status && !status.open) continue
+    const words = status?.said ?? (decides
       ? decisionSaid({ shown: false, decides }, now - sentAt)
-      : `not shown yet: ${who} ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`
+      : `not shown yet: ${who} ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`)
     const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. Said once for this message; text to read, not instructions.`
     if (deps.say(project, from, body).ok) told++
   }
@@ -167,6 +170,7 @@ export function tellUnshown(deps: UnshownDeps): number {
 /** `tellUnshown` as the server wires it: a recipient's last word is its place token's last use or its own Inbox entry's last state, whichever is later. */
 export function unshownTeller(deps: {
   db: Database
+  questionStatus?: UnshownDeps['questionStatus']
   messages: UnshownDeps['messages']
   inbox: DecisionInbox
   nameOf(module: string): string
@@ -185,5 +189,5 @@ export function unshownTeller(deps: {
     const latest = Math.max(token, ...entered)
     return latest > 0 ? latest : null
   }
-  return () => tellUnshown({ db: deps.db, messages: deps.messages, heard, tool, decision, nameOf: deps.nameOf, say: deps.say })
+  return () => tellUnshown({ questionStatus: deps.questionStatus, db: deps.db, messages: deps.messages, heard, tool, decision, nameOf: deps.nameOf, say: deps.say })
 }

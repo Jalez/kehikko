@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Inbox as InboxIcon } from 'lucide-react'
+import { Inbox as InboxIcon, MessagesSquare } from 'lucide-react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { Checkbox } from '@/components/ui/checkbox.tsx'
@@ -39,7 +39,7 @@ export interface InboxCountView {
   items: readonly { key: string; text: string }[]
   colour: boolean
   onColour(on: boolean): void
-  /** Messages between agent sessions in the open project, folded at the foot. */
+  /** Messages between agent sessions in the open project. */
   messages?: MessagesView
 }
 
@@ -76,12 +76,17 @@ export function InboxCount({ view }: { view: InboxCountView }) {
   )
   return (
     <>
-    {view.messages?.unanswered ? (
+    {view.messages ? (
       <Popover key={view.messages.project}>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" className="h-6 px-1 text-[11px]">{view.messages.unanswered} awaiting reply</Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" aria-label="Agent questions" className="max-h-[70vh] overflow-y-auto">
+        <Hint label="Agent messages" align="end">
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="Agent messages" className="text-muted-foreground h-6 shrink-0 gap-1 px-1.5 text-[11px]">
+              <MessagesSquare aria-hidden className="size-3.5" />
+              <span className="hidden xl:inline">Agent messages</span>
+            </Button>
+          </PopoverTrigger>
+        </Hint>
+        <PopoverContent align="end" aria-label="Agent messages" className="max-h-[70vh] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto p-2 text-xs">
           <MessagesSection view={view.messages} />
         </PopoverContent>
       </Popover>
@@ -112,11 +117,6 @@ export function InboxCount({ view }: { view: InboxCountView }) {
           <Checkbox id={box} checked={view.colour} onCheckedChange={(on) => view.onColour(on === true)} data-inbox-colour="" />
           <span>{COLOUR_WORDS}</span>
         </label>
-        {view.messages ? (
-          <div className="mt-1 border-t pt-1">
-            <MessagesSection view={view.messages} />
-          </div>
-        ) : null}
       </PopoverContent>
     </Popover>
     </>

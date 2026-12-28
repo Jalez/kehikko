@@ -18,7 +18,7 @@ Follow notifications share the parent's quiet period and hourly wake limit. Ordi
 
 A direct question uses ordinary message delivery. A report watch covers the whole subtree, so progress from a second session can consume it. A question leaves it alone. When the report is addressed to the parent the watch relies on message delivery and adds no second digest. This routing decision proves neither dispatch nor a turn.
 
-For new direct questions to the recorded parent, open **awaiting reply** beside the Inbox. The question stays there until that recipient explicitly replies to its message number and original sender, or the message leaves history. The expanded list also shows report evidence. A batch result describes the provider call. A host read can precede input. Neither proves a turn, acknowledgement or a decision. A separate message without a reply link cannot close the question.
+For new direct questions to the recorded parent, open **Agent messages** beside the Inbox and look under **Waiting for agents** for the count and questions. The question stays there until that recipient explicitly replies to its message number and original sender, or the message leaves history. The expanded list also shows report evidence. A batch result describes the provider call. A host read can precede input. Neither proves a turn, acknowledgement or a decision. A separate message without a reply link cannot close the question.
 
 If the host cannot reach a provider before dispatch, it schedules one targeted check after five seconds, or folds it into the next knock. The retry expires after one minute and rechecks the parent, controls and read state. A lost response leaves dispatch uncertain. The host never resends a message body or starts a session to recover a knock.
 

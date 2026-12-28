@@ -9,6 +9,7 @@ import { knownIn, type KnownSession } from './addresses.ts'
 export interface ReachDeps {
   db: Database
   messages: Pick<AgentMessages, 'one' | 'shown'> & Partial<Pick<AgentMessages,'claimState'>>
+  questionStatus?(project: number, id: number): { open: boolean; said: string } | undefined
   working?(project: number, session: SessionKey): boolean | null
   /** The question a session waits on the person for (`needs-decision`), as the Inbox holds it; null for none (#694). */
   decision?(project: number, session: SessionKey): string | null
@@ -19,6 +20,7 @@ export interface Reach {
   project: Project
   /** When the message was sent (ISO 8601). */
   at: string
+  questionStatus?: string
   /**
    * Each session of the project it is for that was heard from lately: handed it yet, whether it is in a turn now, and,
    * for a message to it alone, the question it waits on the person for (#694).
@@ -51,5 +53,7 @@ export function reachOf(deps: ReachDeps, project: Project, id: number, sender: S
       heard: one.heard,
       tool: toolSeen(deps.db, one.token),
     }))
-  return { project, at: message.at, sessions }
+  const questionStatus = message.kind === 'question' && sender && sender.module === message.from.module && sender.session === message.from.session
+    ? deps.questionStatus?.(project.id, id)?.said : undefined
+  return { project, at: message.at, sessions, ...(questionStatus ? { questionStatus } : {}) }
 }

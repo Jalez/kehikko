@@ -1,11 +1,13 @@
+import { ensureAgentStarts } from './startSchema.ts'
 import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
-import { LIMITS, spaceWithin, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
+import { LIMITS, sameSpace, spaceWithin, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
 import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
 import { reportSaid } from './agentSession.ts'
 import { closedRuns } from './runCloses.ts'
+import type { AtWork } from './atWork.ts'
 import { neverStarted, phaseOf } from './startPhase.ts'
 import { type StartRow, type Row, read } from './startRows.ts'
 
@@ -73,58 +75,7 @@ const KEPT = 20_000
 /** How soon after a start its module issues the new conversation's place token, at the latest. */
 const RIGHT_AFTER_MS = 120_000
 
-export function ensureAgentStarts(db: Database): void {
-  db.exec(`
-    -- What an agent module was had start for a module that asked (agentStarts.ts).
-    create table if not exists agent_starts (
-      id            integer primary key autoincrement,
-      project       integer not null references projects(id) on delete cascade,
-      module        text    not null,
-      asker_module  text,
-      asker_session text,
-      agent         text    not null,
-      agent_name    text    not null,
-      title         text    not null,
-      same          text    not null,
-      place         text,
-      folder        text    not null,
-      handle        text,
-      conversation  text,
-      token         text,
-      outcome       text    not null,
-      why           text    not null default '',
-      at            integer not null
-    );
-    create index if not exists agent_starts_project on agent_starts (project, at);
-    create index if not exists agent_starts_agent on agent_starts (agent, handle);
-    -- Every token (as it is) and id (after its module's) one was seen with.
-    create table if not exists agent_start_names (
-      name  text primary key,
-      start integer not null references agent_starts(id) on delete cascade
-    );
-    create index if not exists agent_start_names_start on agent_start_names (start);
-  `)
-  /* The newest place token when it was started, and when its module last said what became of it: absent from an older file. */
-  const columns = db.query<{ name: string }, []>('pragma table_info(agent_starts)').all()
-  for (const column of ['tokens_at', 'tokens_said']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
-  /*
-   * A start for a step (stepFolders.ts): the step, its space, the space_checkouts row of that space's worktree, where it
-   * works in words, and the process making them while it does. Absent from an older file; an older host ignores them.
-   */
-  for (const [column, type] of [['step', 'text'], ['space', 'text'], ['checkout', 'integer'], ['works', 'text'], ['maker', 'integer']] as const) {
-    if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} ${type}`)
-  }
-  /*
-   * The tree (protocol 2.122.0): which, how deep, and when the person stopped it. Absent from an older file. `tree` was
-   * the chosen orchestrator's project and is no longer read; `parent` (protocol 2.128.0) is the parent space's row.
-   */
-  for (const column of ['tree', 'depth', 'stopped', 'parent', 'out_of_usage', 'worked']) if (!columns.some((one) => one.name === column)) db.exec(`alter table agent_starts add column ${column} integer`)
-  /* What its module said to the person's Stop, in words (host slice H3). Absent from an older file; an older host ignores it. */
-  if (!columns.some((one) => one.name === 'stop_said')) db.exec('alter table agent_starts add column stop_said text')
-  /* A start that only reads, and the draft it prepares (protocol 2.126.0). Absent from an older file; an older host ignores them. */
-  if (!columns.some((one) => one.name === 'prepare')) db.exec('alter table agent_starts add column prepare integer')
-  if (!columns.some((one) => one.name === 'draft')) db.exec('alter table agent_starts add column draft text')
-}
+export { ensureAgentStarts }
 
 /** The newest place token's number: tokens are numbered as they are issued, whatever the clock says. */
 const NEWEST_TOKEN = '(select coalesce(max(rowid), 0) from door_tokens)'
@@ -210,6 +161,20 @@ export class AgentStarts {
     return this.db.query<Row, [number, number]>('select * from agent_starts where project = ? and at > ? order by id').all(project, at).map(read)
   }
 
+  /** A restart can clear the live list and the budget without releasing the conversation.
+   * Check inside the same transaction as insertion, even before a handle arrives. */
+  unresolved(project: number, space: readonly string[]): StartRow | undefined {
+    const closed = closedRuns(this.db)
+    const rows = this.db.query<Row, [number]>(`select * from agent_starts
+      where project = ? and parent is not null and stopped is null and out_of_usage is null
+      and (outcome <> 'failed' or handle is not null or conversation is not null)
+      order by id desc`).iterate(project)
+    for (const raw of rows) {
+      const row = read(raw)
+      if (!closed.has(row.id) && sameSpace(startSpace(row), space)) return row
+    }
+  }
+
   /** The same start, made lately and neither failed nor given up on: the one a second press is about. */
   same(project: number, title: string, brief: string, step?: TaskStep | null, prepared?: string | null): StartRow | null {
     const now = this.clock()
@@ -265,14 +230,12 @@ export class AgentStarts {
   }
 
   /**
-   * A conversation's start, held to the limits in one step with the row that counts against them, so
-   * that two at once cannot both be the last. The numbers are the person's, read here: one made smaller a
-   * moment ago holds, and ends none that is at work. `atWork` is what was asked a moment ago of the ones that
-   * may be at work: one not in it (made since) counts as one that is.
+   * Check current limits and insert atomically so concurrent starts cannot take the same slot.
+   * Unknown answers and new starts since the probe reserve capacity. Lowering a limit stops no run.
    */
   byConversation(
     ask: StartAsk & { asker: { module: string; session: string } },
-    atWork: ReadonlyMap<number, boolean>,
+    atWork: ReadonlyMap<number, AtWork>,
     /* A start a parent made is held to the person's limits for parents, counted under the topmost running parent. */
     limits?: TreeLimits,
     validate?: () => string | undefined,
@@ -280,6 +243,10 @@ export class AgentStarts {
     return this.db.transaction((): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused => {
       const stale = validate?.()
       if (stale) return { ok: false, why: stale }
+      if (ask.parent && ask.place?.space?.length) {
+        const previous = this.unresolved(ask.project, ask.place.space)
+        if (previous) return { ok: false, why: `Nothing was started: start ${previous.id} is still recorded in this space. Check read_orchestration and resume the original conversation. If it cannot resume, confirm it stopped before its parent uses close_run and explicitly starts new work.` }
+      }
       if (this.same(ask.project, ask.title, ask.brief, ask.step, ask.prepared)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
       const parented = (ask.parent?.id ?? null) !== null && limits !== undefined
@@ -287,8 +254,9 @@ export class AgentStarts {
       const n = parented ? this.parentStartsSince(ask.project, limits!.top, now - START_LIMITS.hourMs).length
         : this.db.query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null').get(ask.project, now - START_LIMITS.hourMs)!.n
       if (n >= most.hour) return { ok: false, limit: 'hour', why: parented ? ORCHESTRATOR_START_SAYS.hour(most.hour) : START_SAYS.hour(most.hour) }
-      const running = (parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
-      if (running.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
+      const candidates = parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)
+      const held = candidates.filter(row => (atWork.get(row.id) ?? (row.outcome === 'failed' ? 'no' : 'unknown')) !== 'no')
+      if (held.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
       return { ok: true, row: this.#insert(ask) }
     })()
   }

@@ -1,4 +1,4 @@
-import { LIMITS, type SpaceNode } from 'kehikot-module-protocol'
+import type { SpaceNode } from 'kehikot-module-protocol'
 
 import { isLive, type Entry } from '../../../src/shared/inbox.ts'
 import { keyOf as nodeKey, spaceOfPlace } from '../../../src/shared/spaces.ts'
@@ -15,7 +15,7 @@ export function liveIndexOf(entries: readonly Entry[], tree: readonly SpaceNode[
   const live = [...entries].filter((entry) => (which === 'live' ? isLive(entry) : entry.closed === null) && entry.place && entry.session).sort((a, b) => b.opened - a.opened)
   for (const entry of live) {
     const key = nodeKey(spaceOfPlace(entry.place, tree) ?? [])
-    const one = { module: entry.module, session: entry.session!.slice(0, LIMITS.SHOW_ID) }
+    const one = { module: entry.module, session: entry.session! }
     const at = `${key}\n${one.module}\n${one.session}`
     if (seen.has(at)) continue
     seen.add(at)

@@ -1865,7 +1865,7 @@ const messageRoutes = messageDesk({
   granted: (module) => personGrants.granted(module),
   projectIdAt: (root) => listProjects(db).find((one) => one.path === root)?.id ?? null,
 })
-const tellUnshownNow = unshownTeller({ db, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
+const tellUnshownNow = unshownTeller({ db, questionStatus: delivery.questionStatus, messages: agentMessages, inbox, nameOf: spokenName, say: (project, to, body) => messageRoutes.hostSay(project, to, body) })
 /* kehikot-polling: allow a message to one session still unshown after UNSHOWN_TELL_MS: its sender hears it once (#965, `decisionAnswers.ts`). Nothing pushes "no tool call happened", so it is looked for on the minute: one indexed query. */
 setInterval(() => void because('messages: the unshown told to their senders', async () => tellUnshownNow()).catch(() => undefined), 60_000).unref?.()
 /* Telling spaces of a reorganization of the tree: held for the conversation making it until it says it is complete or its turn ends; the page's own edits at once. `orchestrator/reorganize.ts`. */
@@ -2029,6 +2029,7 @@ setInterval(() => void because('notices: what ends by itself', () => noticeRoute
 /* The knock on each delivering module after a message is kept (protocol 2.95.0). `doorMessages.ts`. */
 const knocker = deliveryKnocker({
   tracking: delivery,
+  ledger: delivery,
   aliases: (to) => byToken(db, [to]) ?? [to],
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
   issuersIn: (project) => {
@@ -2039,8 +2040,9 @@ const knocker = deliveryKnocker({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   saysNotices: (module) => noticeBoard.saysBoard(module),
 })
+knocker.checkQuestions?.()
 for (const ticket of delivery.retries()) knocker.recover(ticket.project)
-questionsFreed = (project) => delivery.lifted(project).forEach((to) => knocker.knock(project, 'messages', [to]))
+questionsFreed = (project) => delivery.lifted(project).forEach((to) => knocker.wakeSession(project, to))
 
 /*
  * Who provides a service here (protocol 2.81.0): the modules answering at the
@@ -2572,6 +2574,7 @@ const parentsNews = new ParentsNews(
 /* A turn of the Inbox, more than an agent's words: the parents' view, the spaces' map and, where a conversation was started for a
    step (whose facts the turn is read from), the steps' turns (protocol 2.119.0) are read from it. */
 inbox.onTurned = (project) => {
+  knocker.checkQuestions?.(project)
   parentsNews.moved(project)
   questionsFreed(project)
   watching?.watcher.soon(project, 'inbox')
