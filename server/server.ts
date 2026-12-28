@@ -147,6 +147,7 @@ import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-prot
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { byToken } from './messages/knockNames.ts'
 import { MessageSeen } from './messages/messageSeen.ts'
+import { messagesForWatch } from './messages/messagesForWatch.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -1894,18 +1895,6 @@ inbox.onTurnEnded = (project, module, session) => {
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 const connect = connectWiring({ db, inbox, wakes, orchestration, nameOf: spokenName, tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
-/* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
-   no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
-   does not change after it is sent. Shared: never change what this returns. */
-const watchMessages = new Map<number, { said: string; all: ReturnType<AgentMessages['all']> }>()
-function watchedMessages(project: number): ReturnType<AgentMessages['all']> {
-  const said = `${agentMessages.newestId(project)}:${agentMessages.count(project)}`
-  const had = watchMessages.get(project)
-  if (had && had.said === said) return had.all
-  const all = agentMessages.all(project)
-  watchMessages.set(project, { said, all })
-  return all
-}
 watching = orchestratorWatching({
   db,
   store: orchestratorStore,
@@ -1914,7 +1903,7 @@ watching = orchestratorWatching({
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => factsCache.facts(one, ms),
-  messages: (project) => watchedMessages(project),
+  messages: messagesForWatch(agentMessages),
   entries: (project) => inbox.open(project),
   runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,

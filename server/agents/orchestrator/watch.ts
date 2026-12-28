@@ -1,3 +1,4 @@
+import { parentConversation, readyFollows } from './watchDelivery.ts'
 import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
@@ -372,7 +373,7 @@ export class OrchestratorWatcher {
   async #lookParent(project: Project, row: ParentRow, tree: readonly SpaceNode[], reads?: Map<string, Promise<unknown>>): Promise<Looked> {
     const { store } = this.deps
     const now = this.#now()
-    const self = this.#parentConversation(row, now)
+    const self = parentConversation(this.deps, row, now - 2 * WEEK)
 
     /* The queue, drained while its limits let it. */
     const queuedBefore = store.ownQueue(row).length
@@ -408,7 +409,7 @@ export class OrchestratorWatcher {
       children,
     }
 
-    const { pending, transient } = this.#readyFollows(row, self, events, now)
+    const { pending, transient } = readyFollows(this.deps, this.#fold, row, self, events, now)
     const { said, facts, wakeKeys, quiet, firing, wakes, overflow } = judged(events.filter(e => !transient.has(e.event.key)), business, watches, (fact) => fact.waits !== 'permission' && this.#fold.saidLately(row.id, fact, now))
     // An unresolved owner may resume. Do not consume its watches during repair.
     if (self || !row.module) store.tell(row.id, quiet)
@@ -447,33 +448,6 @@ export class OrchestratorWatcher {
 
     this.#stackedNotes(project, row, rows, looks, tree)
     return looked
-  }
-
-  #readyFollows(row: ParentRow, self: Looked['to'], events: readonly { event: OrchestrationEvent; fact: DigestFact }[], now: number) {
-    const held: string[] = []
-    const allPending = self ? pendingFollows(this.deps.store.db, row.id, self, e => {
-      if (e.report && this.deps.inTransit?.(row.project, self, e.report)) held.push(`follow:${e.start}:${e.event}`)
-    }) : []
-    const transient = this.#fold.transient(row.id, [
-      ...events.filter(e => e.fact.waits === 'permission').map(e => e.event.key),
-      ...allPending.filter(e => e.waits === 'permission').map(e => `follow:${e.start}:${e.event}`),
-    ], now)
-    for (const key of held) transient.add(key)
-    const pending = allPending.filter(e => !transient.has(`follow:${e.start}:${e.event}`))
-    return { pending, transient }
-  }
-
-  #parentConversation(row: ParentRow, now: number) {
-    const { store } = this.deps
-    store.forgetTold(row.id, now - 2 * WEEK)
-    const self = this.deps.orchestration.conversationOf(row)
-
-    /* A conversation new to it hears again what its sub-spaces still wait for. */
-    if (self && !store.told(row.id, `conversation:${self.module}:${self.session}`)) {
-      store.untell(row.id, store.toldKeys(row.id, 'child-waits:'))
-      store.tell(row.id, [`conversation:${self.module}:${self.session}`])
-    }
-    return self
   }
 
   #runEvents(
