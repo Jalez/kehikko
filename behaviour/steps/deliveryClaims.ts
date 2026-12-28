@@ -46,9 +46,10 @@ function fixture(db: Database) {
 }
 export async function testClaims() {
   let db = new Database(':memory:')
-  db.exec('create table settings(key text primary key,value text); create table projects(id integer primary key); insert into projects values (1)')
+  db.exec("create table settings(key text primary key,value text); create table projects(id integer primary key, uid text); insert into projects values (1, 'fixture')")
   ensureDoorPlaces(db)
   issue(db, token, root.module, project.uid!)
+  db.query('update door_tokens set session=? where token=?').run(root.session, token)
   let f = fixture(db)
   const ask = (delivery: DeliveryRequest, module = root.module) => f.desk.serverAnswer(module, 'messages.read', { token, unread: false, delivery })
   for (const n of [1, 9]) {

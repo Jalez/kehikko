@@ -46,6 +46,13 @@ export function deliveryWiring(
     store: orchestratorStore,
     messages: agentMessages,
     changed: refresh,
+    recipient(project, parent, to) {
+      const token = orchestratorStore.get(parent)?.token
+      if (!token || !db.query(`select 1 from door_tokens t join projects p on p.uid=t.project_uid
+        where p.id=? and t.token=? and t.module=? and t.session=?`).get(project, token, to.module, to.session)) return 'unavailable'
+      if (inbox.all(project).some(e => e.closed === null && e.module === to.module && e.session === to.session &&
+          e.named?.id === STALLED_EVENT && e.state !== 'done')) return 'stalled'
+    },
     eligible(project, parent, to, m, preview) {
       const row = orchestratorStore.get(parent)
       if (
@@ -72,6 +79,7 @@ export function deliveryWiring(
     delivery,
     options: {
       messages: heldDesk,
+      questionStatus: delivery.questionStatus,
       deliveryStatus: delivery.status,
       claims: deliveryClaims({
         db,

@@ -1,0 +1,1 @@
+- When you read back a question you sent to a parent conversation with `read_messages`, its status says when the original recipient is unavailable or a wake has no receipt. Check that conversation before asking again. Only an answer from that recipient linked with `replyTo` closes the question.

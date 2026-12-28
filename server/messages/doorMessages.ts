@@ -1,3 +1,4 @@
+import { questionWake, wakeNames, type WakeLedger } from './questionWake.ts'
 import type { DeliveryTicket, QuestionDelivery } from './questionDelivery.ts'
 import { keyUsedSaid, type MessageKeys } from './messageKeys.ts'
 import {
@@ -244,6 +245,8 @@ function deliveryLines(read: MessageReadResult, project: Project, me: SessionKey
   const lines = own.flatMap((one) => {
     const reach = deps.reach!(project, one.id, me)
     if (!reach) return []
+    if (reach.questionStatus) return [`- #${one.id}: ${reach.questionStatus}`]
+    if (!reach.sessions.length && one.kind === 'question' && one.to.session) return [`- #${one.id}: Original recipient unavailable. Check the original conversation.`]
     if (!reach.sessions.length) return [`- #${one.id}: nobody it is for was heard from lately; nobody has it yet.`]
     const shown = reach.sessions.filter((s) => s.shown).length
     return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map((s) => sessionSaid(s, waitedOf(reach, Date.now()))).join('; ')}`]
@@ -299,6 +302,7 @@ async function answerOutside(
 
 export interface KnockerDeps {
   tracking?: QuestionDelivery
+  ledger?: WakeLedger
   aliases?(to: Whom): readonly Whom[]
 
   /** The modules providing `agent.delivery` that are in use here. */
@@ -332,6 +336,8 @@ export const KNOCK_EVERY_MS = 1000
 export function deliveryKnocker(deps: KnockerDeps) {
   const now = deps.now ?? Date.now
   const setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
+  const wakeSession = targetedWake.bind(null, deps)
+  const checkQuestions = deps.ledger ? questionWake(deps.ledger, wakeSession, now, setTimer) : undefined
   const last = new Map<number, number>()
   const held = new Set<number>()
   /* What the next knock is about: messages (for whom, `knockWhom.ts`), the notice board, or both. */
@@ -369,6 +375,7 @@ export function deliveryKnocker(deps: KnockerDeps) {
         if (recovery) tracking?.set(t, 'provider still unavailable')
       } else if (tracking?.set(t, 'retry scheduled')) recover(project)
     }
+    if (knocked && (tickets.length || retries.length)) checkQuestions?.(project)
     return knocked
   }
 
@@ -401,16 +408,27 @@ export function deliveryKnocker(deps: KnockerDeps) {
         if (about.has(project)) void send(project)
       }, KNOCK_EVERY_MS - since)
     },
+    wakeSession,
+    checkQuestions,
     /** For tests: knock at once and say on how many modules. */
     send,
   }
+}
+
+function targetedWake(deps: KnockerDeps, project: number, to: DeliveryTicket['to']) {
+  if (!to.session) return
+  const path = deps.pathOf(project)
+  if (!path) return
+  // Keep this separate from ordinary batches, which may widen to all sessions.
+  const whom = wakeNames(to, deps.aliases?.(to) ?? [], LIMITS.SESSION_MODULES)
+  void dispatch(deps, project, path, { messages: true, notices: false, whom, single: true }, new Set())
 }
 
 async function dispatch(
   deps: KnockerDeps,
   project: number,
   path: string,
-  news: { messages: boolean; notices: boolean; whom: Gathered },
+  news: { messages: boolean; notices: boolean; whom: Gathered; single?: boolean },
   pending: Set<DeliveryTicket>,
 ) {
   const { tracking } = deps
@@ -443,6 +461,7 @@ async function dispatch(
     } catch (error) {
       deps.log?.(`delivery knock on ${provider.module} failed: ${error instanceof Error ? error.message : String(error)}`)
     }
+    if (news.single) break
   }
   return knocked
 }
