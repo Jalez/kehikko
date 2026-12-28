@@ -19,6 +19,15 @@ Feature: Agents and modules
     And it can read the message back
 
   @UC-AGENT-1
+  Scenario: A replacement connection proves its own identity before running sub-spaces
+    Given the project has a space Auth, and the agent module Alpha
+    And Alpha starts a conversation at Root, and one in Auth
+    When the Root conversation reconnects without its key and names Root
+    Then it sees its connection’s limits and how to recover its place
+    When it presents its own key on the replacement connection
+    Then it can read orchestration while another connection still cannot
+
+  @UC-AGENT-1
   Scenario: Kehikot knows which conversation used a module’s tools
     Given a conversation that the agent module Alpha placed in the project
     And a module installed a moment ago, that shows who calls whom

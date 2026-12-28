@@ -12,9 +12,9 @@ export const REVIEW_AGAIN: InboxEvent = { id: 'review-again', says: 'Needs your 
 
 /**
  * A reviewer with the commit their latest review was given on, where the tracker says (GitHub), and `intact` when that
- * commit is known to be on the change still: no force push after it. This host's own fields: lost when a reading is stored.
+ * commit is known to be on the change still: no force push after it. Only `intact` is host-local.
  */
-export type ReviewerAt = TrackerReviewer & { reviewedSha?: string; intact?: true }
+export type ReviewerAt = TrackerReviewer & { intact?: true }
 
 /** The person's latest review of a change, kept between readings. */
 export interface Reviewed {
@@ -40,6 +40,11 @@ export interface ReviewFacts {
 
 const later = (a: string | undefined, b: string | undefined): boolean => Date.parse(a ?? '') > Date.parse(b ?? '')
 
+/** GitLab gives push times but no review commit. Never infer one from GitHub commit dates. */
+export function observedHead(row: TrackerRow, at: string) {
+  return row.tracker === 'gitlab' && row.lastPushAt && Date.parse(row.lastPushAt) <= Date.parse(at) ? row.headSha : undefined
+}
+
 /**
  * The person's latest review, from the row just read and what was kept of it. The commit is the tracker's own word
  * where it gives one; else GitLab's head as read after the review with no push since, whose push times are its own
@@ -53,8 +58,7 @@ export function reviewedBy(row: TrackerRow, me: string | null, was?: Reviewed): 
   if (!at) return was
   const kept = was?.at === at ? was : undefined
   const verdict = mine.state === 'requested' ? kept?.verdict : mine.state
-  const held = row.tracker === 'gitlab' && row.lastPushAt && !later(row.lastPushAt, at) ? row.headSha : undefined
-  const sha = mine.reviewedSha ?? kept?.sha ?? held
+  const sha = mine.reviewedSha ?? kept?.sha ?? observedHead(row, at)
   return { at, ...(verdict ? { verdict } : {}), ...(sha ? { sha } : {}), ...(mine.intact ? { intact: true } : {}) }
 }
 

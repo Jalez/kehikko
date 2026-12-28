@@ -1,6 +1,6 @@
 /** `features/tracker.feature`: a review I gave comes back because the change was pushed to. Read by the host's own reader, told by its own Inbox and door. */
 import { expect } from 'bun:test'
-import type { TrackerRow } from 'kehikot-module-protocol'
+import { trackerRowSchema, type TrackerRow } from 'kehikot-module-protocol'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import { Inbox } from '../../server/inbox/inbox.ts'
@@ -112,6 +112,9 @@ class ReReview {
   row(): TrackerRow {
     return this.trackers.rowsHeld(this.world.folder).find((one) => one.number === CHANGE)!
   }
+  reviewer() {
+    return trackerRowSchema.parse(JSON.parse(JSON.stringify(this.row()))).reviewers!.find(one => one.login === 'alice')!
+  }
   approve() {
     this.review = { sha: this.head.sha, at: this.clock + MIN }
   }
@@ -154,15 +157,18 @@ export const reviewAgainSteps = defineSteps<Tracked>((define) => {
     changes.set(w, one)
     one.hold()
     await one.read()
+    expect(one.reviewer()).not.toHaveProperty('reviewedSha')
   })
   define('I approve it and the app reads that', async (w) => {
     of(w).approve()
     await of(w).read()
+    expect(of(w).reviewer().reviewedSha).toBe(REVIEWED)
     expect(of(w).row().myRoles).toContain('reviewer-done')
   })
   define('a newer commit is pushed and its CI is canceled', async (w) => {
     of(w).push()
     await of(w).read()
+    expect(of(w).reviewer().reviewedSha).toBe(REVIEWED)
   })
   define('the push replaced the commit I reviewed', async (w) => {
     of(w).push(true)
@@ -172,6 +178,7 @@ export const reviewAgainSteps = defineSteps<Tracked>((define) => {
     of(w).approve()
     of(w).push()
     await of(w).read()
+    expect(of(w).reviewer()).not.toHaveProperty('reviewedSha')
   })
 
   define('the card says there are new commits since I approved, not that a question waits', (w) => {

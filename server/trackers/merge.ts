@@ -1,5 +1,6 @@
 import { LIMITS, readTrackerRef, type TrackerRefreshResult, type TrackerRow } from 'kehikot-module-protocol'
 import type { BoardsRead, HeldBoard } from './common.ts'
+import { reviewCommits } from './reviewEvidence.ts'
 import { BRANCH_PAGES } from './gitlab.ts'
 import { identity, rowIdentity } from './identity.ts'
 import { detailCurrent } from './itemDetail.ts'
@@ -72,7 +73,9 @@ export function mergeRows(
     if (at.listedNow.has(key) && !at.wanted.has(rowIdentity(row))) continue
     byId.set(rowIdentity(row), row)
   }
-  for (const fromRead of fresh) {
+  const previous = new Map(held.map(row => [rowIdentity(row), row]))
+  for (const read of fresh) {
+    const fromRead = reviewCommits(read, previous.get(rowIdentity(read)))
     const was = byId.get(rowIdentity(fromRead))
     /* Read, but not everything of it (a deeper query timed out): what it says wins, what it did not say stays. */
     const row = was && at.thin.has(rowIdentity(fromRead)) ? {

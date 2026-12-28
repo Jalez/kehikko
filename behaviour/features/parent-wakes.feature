@@ -3,6 +3,14 @@ Feature: A sub-space's question wakes the idle conversation of the space above i
   A sub-space asks the space above it when it needs a decision. That conversation gets one turn for the question, whether or not it watches the sub-space and whether or not I looked at what it said last. Reports do not wake it more than its watches do. When nothing wakes it, I read why beside the question.
 
   @UC-SPACE-5
+  Scenario: A report already previewed for Root gives another conversation no access
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Root has a conversation that hands out its work, and Auth has two of its own
+    When a conversation in Auth reports progress to it
+    And Alpha has taken the report for Root
+    Then a replacement connection with the other Auth key cannot read Root’s report or run Root
+
+  @UC-SPACE-5
   Scenario Outline: An idle conversation gets one turn for a question, whatever its watch
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Root has a conversation that hands out its work, and Auth has two of its own

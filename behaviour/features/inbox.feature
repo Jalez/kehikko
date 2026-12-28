@@ -51,6 +51,26 @@ Feature: The Inbox remembers what I did with it
     Then the other decision is put away without an answer
 
   @UC-INBOX-1
+  Scenario: A conversation keeps asking while it writes its closing reply
+    Given Alpha reports a single decision for its conversation
+    When the same turn makes another model call
+    Then the single decision still needs me
+    When the turn finishes four seconds after asking
+    Then the single decision still needs me
+    When the host restarts and Alpha repeats both updates
+    Then the single decision still needs me
+    When Alpha goes silent
+    Then the single decision still needs me
+    When Alpha withdraws the decision after I type my answer
+    Then an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1
+  Scenario: A conversation finishes without reporting the intervening model call
+    Given Alpha reports a single decision for its conversation
+    When the turn finishes four seconds after asking
+    Then the single decision still needs me
+
+  @UC-INBOX-1
   Scenario: A decision its conversation went past leaves Needs you
     Given a conversation of the agent module Alpha ends its turn asking me to decide "Push the branch?"
     When that conversation later says it finished
@@ -142,3 +162,16 @@ Feature: The Inbox remembers what I did with it
     Then no completion notice appears for the decision
     When Alpha omits both questions and replays them after a restart
     Then only the second decision returns
+
+  @UC-INBOX-1
+  Scenario: Only a fresh answer resolves a replacement decision
+    Given Alpha reports a single decision for its conversation
+    When Alpha replaces its single decision before my answer arrives
+    And I answer the replacement decision
+    Then an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1
+  Scenario: A dismissed single decision stays dismissed
+    Given Alpha reports a single decision for its conversation
+    When I dismiss the single decision and Alpha repeats it
+    Then an agent reading the Inbox finds nothing needing me

@@ -8,19 +8,10 @@ import type { Inbox } from './inbox.ts'
 /**
  * A legacy turn-scoped question answered by its going on (Jalez/kehikko#746).
  *
- * An agent that ends a turn with `tell_finished needs-decision` leaves an `attention` item with the
- * module's `needs-decision` event, filed for its conversation (`session`). The module keeps reporting
- * it until it hears the answer, and some cannot hear one that came another way (a message relayed by a
- * parent conversation). But a conversation that starts a NEW turn after asking got its answer: the
- * person — or someone for them — wrote to it, and it is working on it. Its question no longer waits on
- * the person.
- *
- * So after a module's list is applied, each open, not put away, `needs-decision` entry whose conversation
- * has a `working` or `done` entry of the same module that entered that state AFTER the question was asked is put
- * away (`Inbox.clearFor`: `dismissed = entered`, and an `inbox_moves` act `CLEARING_ACTS.wentOn`). That
- * is the record's own dismissal: it stays put away while the module reports the same question, Earlier
- * says why, and a NEW question (a new `since`) comes back as any dismissed item does. Nothing here
- * closes the module's other items, nor a question whose conversation is still on the turn that asked it.
+ * Older turn-scoped events use later activity as a proxy for an answer relayed
+ * another way. A session's single decision slot stays listed until the module
+ * withdraws it. Even a later finish can belong to the turn that asked (#1191).
+ * Unlike independent questions, the slot can be reused for a new question.
  */
 
 /** The conversation an entry is of: its own `session`, else its id (a module's row for a conversation carries the conversation's id). */
@@ -37,6 +28,7 @@ export function answeredByTurn(entries: readonly Entry[], module: string): Entry
       one.state === 'attention' &&
       one.named?.id === DECISION_EVENT &&
       one.session !== undefined &&
+      one.id !== one.session + ':decision' &&
       !pendingDecision(one) && !isDismissed(one) &&
       later.some((turn) => turn.id !== one.id && conversationOf(turn) === one.session && turn.entered > one.entered),
   )
