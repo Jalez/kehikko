@@ -83,7 +83,7 @@ export function MessagesSection(props: MessagesSectionProps) {
 
   if (count === null) return <Loading label="Reading agent messages…" />
   if (count < 0) return <p>Could not read agent messages. Reopen to try again.</p>
-  if (!count && !delivery.some((item) => item.open)) return <p>No agent messages in this project.</p>
+  if (!count && !delivery.some((item) => item.open || item.unavailable)) return <p>No agent messages in this project.</p>
 
   return (
     <section aria-label="messages between agents" data-messages="">
@@ -104,7 +104,8 @@ export function MessagesSection(props: MessagesSectionProps) {
           ) : null}
         </button>
       </h3>
-      <AwaitingReplies delivery={delivery} />
+      <QuestionGroup label="Waiting for agents" items={delivery.filter((item) => item.open && !item.unavailable)} />
+      <QuestionGroup label="Recipient unavailable" items={delivery.filter((item) => item.unavailable)} />
       {open ? (
         <>
           <ul data-messages-list="">
@@ -176,13 +177,12 @@ function MuteOffer({ name, muted, onMute }: { name: string; muted: boolean; onMu
 /** Where a message to a space's conversation stands: held and why, delivered, seen or answered, with the details after it. */
 const Standing = ({ item }: { item?: NonNullable<MessagesRead['delivery']>[number] }) => (item ? <span>· {item.said} {item.state}</span> : null)
 
-function AwaitingReplies({ delivery }: { delivery: NonNullable<MessagesRead['delivery']> }) {
-  const waiting = delivery.filter((item) => item.open)
-  if (!waiting.length) return null
+function QuestionGroup({ label, items }: { label: string; items: NonNullable<MessagesRead['delivery']> }) {
+  if (!items.length) return null
   return (
     <div className="max-h-56 overflow-y-auto">
-      <strong className="px-2">Waiting for agents ({waiting.length})</strong>
-      {waiting.map((item) => (
+      <strong className="px-2">{label} ({items.length})</strong>
+      {items.map((item) => (
         <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
           {item.summary}
           <div>{item.said}</div>

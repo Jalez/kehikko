@@ -20,7 +20,7 @@ of Needs you, Next, personal counts and alerts. Agent questions and reports
 addressed to a parent stay in its messages. Open **Agent messages** beside the
 Inbox to see the current project's history and delivery states, even when the
 Inbox is on the canvas. Only this menu shows **Waiting for agents** and the
-number of open agent questions. A question for the person remains
+number of pending questions. Questions marked **Recipient unavailable** appear separately. A question for the person remains
 theirs while a parent may help answer it. Permission prompts and the retired
 module uninstall choice still need the person.
 

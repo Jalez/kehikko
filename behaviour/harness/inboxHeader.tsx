@@ -11,11 +11,12 @@ const host = document.body.appendChild(document.createElement('div'))
 const root = createRoot(host)
 const delivery = [
   { id: 1, open: true, summary: 'Which suite?', said: 'Delivered', state: 'Seen' },
+  { id: 3, open: true, unavailable: true, summary: 'Which file?', said: 'Held', state: 'Offline' },
   { id: 2, open: false, summary: 'Earlier', said: 'Delivered', state: 'Answered' },
 ]
 globalThis.fetch = Object.assign(async (url: RequestInfo | URL) => {
   const first = new URL(String(url), 'http://localhost').searchParams.get('project') === '1'
-  return Response.json({ ok: true, count: first ? 2 : 0, messages: [], delivery: first ? delivery : [] })
+  return Response.json({ ok: true, count: first ? 3 : 0, messages: [], delivery: first ? delivery : [] })
 }, globalThis.fetch)
 
 let focused = false
@@ -42,6 +43,7 @@ async function shows(words: string) {
 draw(1, 0, true).click()
 await shows('Waiting for agents (1)')
 await shows('Which suite?DeliveredSeen')
+await shows('Recipient unavailable (1)Which file?HeldOffline')
 draw(1, 1, false)
 await shows('Waiting for agents (1)')
 const next = draw(2, 1, true)
