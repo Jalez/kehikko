@@ -1179,6 +1179,8 @@ html[data-tour-corners] [data-tour-example] > .react-resizable-handle-se::after 
 }
 
 /* WebKit composites the shell's live pages behind the canvas. */
+/* Clear the first-paint colour from index.html behind the clipped canvas too. */
+html:has(> body[data-native]),
 body[data-native], [data-frame] > iframe[data-native] {
   background-color: transparent;
 }
