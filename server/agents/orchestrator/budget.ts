@@ -1,5 +1,6 @@
-import type { StepRunState } from 'kehikot-module-protocol'
+import { parentDigest, type StepRunState } from 'kehikot-module-protocol'
 
+import { phaseOf } from '../startPhase.ts'
 import { startSpace, type AgentStarts, type StartRow } from '../agentStarts.ts'
 
 /**
@@ -39,6 +40,9 @@ export const mayBeAtWork = (row: StartRow, state: StepRunState | undefined): boo
 export interface Budget {
   /** Runs spaces started under the top that may be at work: what the limit counts. */
   counted: StartRow[]
+  working: StartRow[]
+  starting: StartRow[]
+  unknown: StartRow[]
   /** Runs spaces started under the top that wait for the person: not counted. */
   waiting: StartRow[]
   /** Of the counted, how many this parent's own tree started. */
@@ -55,13 +59,35 @@ export function budgetOf(
   stalled: (start: number) => boolean = () => false,
 ): Budget {
   const rows = starts.underParents(ask.project, ask.top).map((row) => ({ row, state: stateOf(row.id) }))
-  const counted = rows.filter((one) => mayBeAtWork(one.row, one.state) && !stalled(one.row.id)).map((one) => one.row)
+  const held = rows.filter((one) => mayBeAtWork(one.row, one.state) && !stalled(one.row.id))
+  const counted = held.map(({ row }) => row)
+  const working: StartRow[] = []
+  const starting: StartRow[] = []
+  const unknown: StartRow[] = []
+  for (const { row, state } of held) {
+    if (state === 'working') working.push(row)
+    else if ((state ?? phaseOf(row, ask.now).phase) === 'starting') starting.push(row)
+    else unknown.push(row)
+  }
   return {
-    counted,
+    counted, working, starting, unknown,
     waiting: rows.filter((one) => one.state === 'waits').map((one) => one.row),
     mine: counted.filter((row) => row.parent === ask.parent).length,
     hour: starts.parentStartsSince(ask.project, ask.top, ask.now - 3_600_000).length,
   }
+}
+
+function reservations(budget: Budget): string {
+  return `${budget.starting.length} starting, ${budget.unknown.length} unknown. Starting and unknown runs reserve slots.`
+}
+
+/** Keep the protocol wake marker and closing instructions intact. */
+export function budgetDigest(budget: Budget, input: Omit<Parameters<typeof parentDigest>[0], 'budget'>, limits: { atWork: number; startsAnHour: number }): string {
+  const digest = parentDigest({ ...input, budget: {
+    atWork: budget.working.length, atWorkLimit: limits.atWork,
+    startsLeft: Math.max(0, limits.startsAnHour - budget.hour), startsLimit: limits.startsAnHour,
+  } })
+  return budget.counted.length === budget.working.length ? digest : digest.replace('\n', ` ${reservations(budget)}\n`)
 }
 
 /** The budget's lines of `read_orchestration`: what is counted, of which limit, how many are this space's, the runs themselves, and what a start over it does. */
@@ -70,9 +96,9 @@ export function budgetLines(budget: Budget, limits: { atWork: number; startsAnHo
   const n = counted.length
   const state =
     n > limits.atWork
-      ? ` More than the limit: the person lowered it while these ran; none is stopped, and new starts wait in your queue until enough finish.`
+      ? ` Over the limit. New starts wait in your queue until enough slots open.`
       : n === limits.atWork
-        ? ' The limit is reached: a new start waits in your queue until one finishes.'
+        ? ' The limit is reached: a new start waits in your queue until a slot opens.'
         : ''
   const run = (row: StartRow) => {
     const space = startSpace(row)
@@ -80,10 +106,12 @@ export function budgetLines(budget: Budget, limits: { atWork: number; startsAnHo
     return `- start ${row.id} in ${space.length ? `${said(space)} (${space.join('/')})` : topName}: ${row.agent.name} ${who ?? '(not started yet)'}, started ${sinceSaid(now - row.at)} ago`
   }
   return [
-    `Budget, counted under ${topName}: ${n} at work of a limit of ${limits.atWork} (${mine} started by this space). `
-    + `The limit counts runs started by spaces under ${topName} while a turn of theirs runs: not conversations the person started, not runs whose turn ended, not runs waiting for the person.${state} `
+    `Budget, counted under ${topName}: ${budget.working.length} at work. ${reservations(budget)} ${n} of ${limits.atWork} slots used (${mine} started by this space). `
+    + `The limit counts runs started by spaces under ${topName} while working, starting or unconfirmed: not conversations the person started, not runs whose turn ended, not runs waiting for the person.${state} `
     + `${Math.max(0, limits.startsAnHour - hour)} of ${limits.startsAnHour} starts left this hour (only starts that ran count); what you start may start ${limits.depth} deep.`,
-    ...(n ? [`Counted against the limit (${n}):`, ...counted.slice(-12).map(run)] : []),
+    ...(budget.working.length ? ['At work:', ...budget.working.slice(-12).map(run)] : []),
+    ...(budget.starting.length ? ['Starting:', ...budget.starting.slice(-12).map(run)] : []),
+    ...(budget.unknown.length ? ['Unknown:', ...budget.unknown.slice(-12).map(run)] : []),
     ...(waiting.length ? [`Waiting for the person, not counted (${waiting.length}):`, ...waiting.slice(-12).map(run)] : []),
   ]
 }

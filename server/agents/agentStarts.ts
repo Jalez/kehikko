@@ -7,6 +7,7 @@ import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type Star
 import { readStartsMost } from '../settings/startsRule.ts'
 import { reportSaid } from './agentSession.ts'
 import { closedRuns } from './runCloses.ts'
+import type { AtWork } from './atWork.ts'
 import { neverStarted, phaseOf } from './startPhase.ts'
 import { type StartRow, type Row, read } from './startRows.ts'
 
@@ -229,14 +230,12 @@ export class AgentStarts {
   }
 
   /**
-   * A conversation's start, held to the limits in one step with the row that counts against them, so
-   * that two at once cannot both be the last. The numbers are the person's, read here: one made smaller a
-   * moment ago holds, and ends none that is at work. `atWork` is what was asked a moment ago of the ones that
-   * may be at work: one not in it (made since) counts as one that is.
+   * Check current limits and insert atomically so concurrent starts cannot take the same slot.
+   * Unknown answers and new starts since the probe reserve capacity. Lowering a limit stops no run.
    */
   byConversation(
     ask: StartAsk & { asker: { module: string; session: string } },
-    atWork: ReadonlyMap<number, boolean>,
+    atWork: ReadonlyMap<number, AtWork>,
     /* A start a parent made is held to the person's limits for parents, counted under the topmost running parent. */
     limits?: TreeLimits,
     validate?: () => string | undefined,
@@ -255,8 +254,9 @@ export class AgentStarts {
       const n = parented ? this.parentStartsSince(ask.project, limits!.top, now - START_LIMITS.hourMs).length
         : this.db.query<{ n: number }, [number, number]>('select count(*) as n from agent_starts where project = ? and at > ? and asker_session is not null and parent is null').get(ask.project, now - START_LIMITS.hourMs)!.n
       if (n >= most.hour) return { ok: false, limit: 'hour', why: parented ? ORCHESTRATOR_START_SAYS.hour(most.hour) : START_SAYS.hour(most.hour) }
-      const running = (parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)).filter((row) => atWork.get(row.id) ?? row.outcome !== 'failed')
-      if (running.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
+      const candidates = parented ? this.underParents(ask.project, limits!.top) : this.maybeAtWork(ask.project, null)
+      const held = candidates.filter(row => (atWork.get(row.id) ?? (row.outcome === 'failed' ? 'no' : 'unknown')) !== 'no')
+      if (held.length >= most.running) return { ok: false, limit: 'running', why: parented ? ORCHESTRATOR_START_SAYS.running(most.running) : START_SAYS.running(most.running) }
       return { ok: true, row: this.#insert(ask) }
     })()
   }

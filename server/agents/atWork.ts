@@ -4,8 +4,8 @@ import { PLACE_PARAM, RECORDED_PLACE_PATH } from '../messages/doorPlaces.ts'
 
 /**
  * Whether a conversation is at work now, asked of the module that runs it (`facts` beside the recorded
- * place, protocol 2.114.0) at its registered address, by its place token: a turn of it runs, or its
- * process does and the module says no more. Never stored. A module that does not answer, or does not say,
+ * place, protocol 2.114.0) at its registered address, by its place token: a turn of it runs. A running
+ * process alone leaves the turn unknown. Never stored. A module that does not answer, or does not say,
  * is `unknown`, never `no`.
  */
 export type AtWork = 'yes' | 'no' | 'unknown'
@@ -30,8 +30,8 @@ export async function atWork(
     if (!read?.success) return 'unknown'
     if (read.data.place === null) return 'no'
     const facts = read.data.place.facts
-    if (facts?.running === false || facts?.working === false) return 'no'
-    return facts?.running === true || facts?.working === true ? 'yes' : 'unknown'
+    if (facts?.waits || facts?.running === false || facts?.working === false) return 'no'
+    return facts?.working === true ? 'yes' : 'unknown'
   } catch {
     return 'unknown'
   }

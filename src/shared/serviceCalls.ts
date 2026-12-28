@@ -249,7 +249,7 @@ export const START_SAYS = {
   perhapsDepth: 'Nothing was started: Kehikot does not know yet whether this conversation was started by another one. Ask again in a moment.',
   /** `most`: the person's number, as it is now. */
   running: (most: number) =>
-    `Nothing was started: ${most === 1 ? 'a conversation started by an agent is' : `${most} conversations started by agents are`} at work in this project, and the person said at most ${most} at once (Settings › Conversations). Wait for one, or ask the person.`,
+    `Nothing was started. Agent starts in this project have used or reserved every slot (limit ${most}) (Settings › Conversations). Wait for a slot to open, or ask the person.`,
   hour: (most: number) =>
     `Nothing was started: agents have started ${most === 1 ? 'a conversation' : `${most} conversations`} in this project within the hour, and the person said at most ${most} an hour (Settings › Conversations). Ask the person.`,
   same: 'Nothing was started: the same title and brief was started here within the last ten minutes.',
@@ -269,7 +269,7 @@ const PARENTS_AT = projectSettingsAt(PARENT_WORDS.heading)
 /** What a start a parent space made is told (protocol 2.128.0): the person's limits for parents, its depth, its Stop. */
 export const ORCHESTRATOR_START_SAYS = {
   running: (most: number) =>
-    `Nothing was started: ${most === 1 ? 'a run' : `${most} runs`} that spaces started in their sub-spaces here ${most === 1 ? 'is' : 'are'} at work, and the person said at most ${most} at once (${PARENTS_AT}).`,
+    `Nothing was started. Sub-space runs here have used or reserved every slot (limit ${most}) (${PARENTS_AT}).`,
   hour: (most: number) =>
     `Nothing was started: spaces here have started ${most === 1 ? 'a run' : `${most} runs`} in their sub-spaces within the hour, and the person said at most ${most} an hour (${PARENTS_AT}).`,
   depth: (most: number) => `Nothing was started: the person lets what a space started start at most ${most} deep (${PARENTS_AT}). Ask your parent space’s conversation with send_message.`,
