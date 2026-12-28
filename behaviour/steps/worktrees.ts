@@ -1,3 +1,4 @@
+import { mergedCleanup } from './mergedCleanup.ts'
 /** `features/worktrees.feature`: a space's own worktree. */
 import { expect } from 'bun:test'
 import { realpathSync } from 'node:fs'
@@ -63,5 +64,8 @@ export const worktreesSteps = defineSteps<Kehikot>((define) => {
     const answer = w.kept.get('first') as { text: string; failed: boolean }
     expect(answer).toEqual({ text: WORKTREE_SAYS.root, failed: false })
     expect((await Bun.$`git -C ${w.host.project} worktree list --porcelain`.text()).match(/^worktree /gm)).toHaveLength(1)
+  })
+  define('automatic cleanup waits for external sessions and processes before reporting removal', async w => {
+    await mergedCleanup(w.host.project)
   })
 })
