@@ -407,12 +407,7 @@ export class OrchestratorWatcher {
       children,
     }
 
-    const allPending = self ? pendingFollows(store.db, row.id, self) : []
-    const transient = this.#fold.transient(row.id, [
-      ...events.filter(e => e.fact.waits === 'permission').map(e => e.event.key),
-      ...allPending.filter(e => e.waits === 'permission').map(e => `follow:${e.start}:${e.event}`),
-    ], now)
-    const pending = allPending.filter(e => !transient.has(`follow:${e.start}:${e.event}`))
+    const { pending, transient } = this.#readyFollows(row, self, events, now)
     const { said, facts, wakeKeys, quiet, firing, wakes, overflow } = judged(events.filter(e => !transient.has(e.event.key)), business, watches, (fact) => fact.waits !== 'permission' && this.#fold.saidLately(row.id, fact, now))
     // An unresolved owner may resume. Do not consume its watches during repair.
     if (self || !row.module) store.tell(row.id, quiet)
@@ -451,6 +446,16 @@ export class OrchestratorWatcher {
 
     this.#stackedNotes(project, row, rows, looks, tree)
     return looked
+  }
+
+  #readyFollows(row: ParentRow, self: Looked['to'], events: readonly { event: OrchestrationEvent; fact: DigestFact }[], now: number) {
+    const allPending = self ? pendingFollows(this.deps.store.db, row.id, self) : []
+    const transient = this.#fold.transient(row.id, [
+      ...events.filter(e => e.fact.waits === 'permission').map(e => e.event.key),
+      ...allPending.filter(e => e.waits === 'permission').map(e => `follow:${e.start}:${e.event}`),
+    ], now)
+    const pending = allPending.filter(e => !transient.has(`follow:${e.start}:${e.event}`))
+    return { pending, transient }
   }
 
   #parentConversation(row: ParentRow, now: number) {

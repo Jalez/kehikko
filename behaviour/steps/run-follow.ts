@@ -71,51 +71,7 @@ function report(id: number, session = 'child', to = owner) {
 }
 export const followsWorld = async () => new World()
 export const followsSteps = defineSteps<World>((define) => {
-  define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
-  define('only the question and the note to a still open run trigger reminders', checkReminders)
-  define('a shown handoff stays readable without another wake', w => {
-    const reports = [report(1)]
-    const reader = parentReader(owner, [], [])
-    const finish = (shown: boolean) => reconcileFollows(w.db, w.parent, [w.run], new Map([[42, { state: 'finished' }]]), reports, [], () => shown)
-    finish(false)
-    expect(w.pending()).toHaveLength(1)
-    expect(reportedTo(reports, space, 0, reader, undefined, () => false)).toBe('unseen')
-    finish(true)
-    w.restart()
-    expect(w.pending()).toEqual([])
-    expect(w.act('read').events[0].report).toBe(1)
-    expect(reportedTo(reports, space, 0, reader, undefined, () => true)).toBe('delivered')
-    w.run.id++
-    w.act('follow')
-    w.look({ state: 'working' }, reports)
-    reconcileFollows(w.db, w.parent, [w.run], new Map([[43, { state: 'finished' }]]), reports, [], () => true)
-    expect(w.pending()[0]?.start).toBe(43)
-  })
-  define('fresh permission prompts never inherit an older batch deadline', () => {
-    const fold = new WakeFold(60)
-    expect(fold.transient(1, ['stage'], 0).size).toBe(1)
-    expect([...fold.transient(1, ['stage', 'push'], 60)]).toEqual(['push'])
-    fold.transient(1, [], 61)
-    expect(fold.transient(1, ['push'], 120).size).toBe(1)
-    expect(fold.transient(1, ['push'], 180).size).toBe(0)
-  })
-  define('overflow watches stay open for the next digest', () => {
-    const watches = Array.from({ length: ORCHESTRATION.DIGEST_LINES }, (_, n) => ({
-      id: String(n), about: { space }, when: 'report' as const, until: new Date(1000).toISOString(), fired: false,
-    }))
-    const events = watches.map(w => ({ event: { key: 'watch:' + w.id, kind: 'report' as const, space }, fact: { kind: 'report' as const } }))
-    const batch = (told: string[]) => judged(events, { on: true, self: owner, starts: [], threads: [], acts: [], watches, queued: 0, answersForMe: false, told, now: 1 }, watches)
-    const first = batch([])
-    expect(first.firing).toHaveLength(ORCHESTRATION.DIGEST_LINES - 2)
-    const second = batch(first.wakeKeys)
-    expect([...first.firing, ...second.firing]).toEqual(watches.map(w => w.id))
-  })
-  define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
-    for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
-  })
-  define('uncertain dispatch, a stop or a pause prevents replay', async () => {
-    for (const mode of ['uncertain', 'stop', 'pause', 'read']) await exerciseDelivery(mode)
-  })
+  deliverySteps(define)
   define('I follow one child start', (w) => {
     w.act('follow')
     expect(followRun(w.db, w.parent, { ...owner, session: 'other' }, w.run, { action: 'read', start: 42 }).failed).toBe(true)
@@ -305,5 +261,53 @@ function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>
     expect(body).not.toContain('git add')
     expect(body).toContain('jump with inbox: {"module":"agent","id":"terminal","prompt":')
     expect(body).toContain('Never recreate it')
+  })
+}
+
+function deliverySteps(define: Parameters<Parameters<typeof defineSteps<World>>[0]>[0]) {
+  define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
+  define('only the question and the note to a still open run trigger reminders', checkReminders)
+  define('a shown handoff stays readable without another wake', w => {
+    const reports = [report(1)]
+    const reader = parentReader(owner, [], [])
+    const finish = (shown: boolean) => reconcileFollows(w.db, w.parent, [w.run], new Map([[42, { state: 'finished' }]]), reports, [], () => shown)
+    finish(false)
+    expect(w.pending()).toHaveLength(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => false)).toBe('unseen')
+    finish(true)
+    w.restart()
+    expect(w.pending()).toEqual([])
+    expect(w.act('read').events[0].report).toBe(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => true)).toBe('delivered')
+    w.run.id++
+    w.act('follow')
+    w.look({ state: 'working' }, reports)
+    reconcileFollows(w.db, w.parent, [w.run], new Map([[43, { state: 'finished' }]]), reports, [], () => true)
+    expect(w.pending()[0]?.start).toBe(43)
+  })
+  define('fresh permission prompts never inherit an older batch deadline', () => {
+    const fold = new WakeFold(60)
+    expect(fold.transient(1, ['stage'], 0).size).toBe(1)
+    expect([...fold.transient(1, ['stage', 'push'], 60)]).toEqual(['push'])
+    fold.transient(1, [], 61)
+    expect(fold.transient(1, ['push'], 120).size).toBe(1)
+    expect(fold.transient(1, ['push'], 180).size).toBe(0)
+  })
+  define('overflow watches stay open for the next digest', () => {
+    const watches = Array.from({ length: ORCHESTRATION.DIGEST_LINES }, (_, n) => ({
+      id: String(n), about: { space }, when: 'report' as const, until: new Date(1000).toISOString(), fired: false,
+    }))
+    const events = watches.map(w => ({ event: { key: 'watch:' + w.id, kind: 'report' as const, space }, fact: { kind: 'report' as const } }))
+    const batch = (told: string[]) => judged(events, { on: true, self: owner, starts: [], threads: [], acts: [], watches, queued: 0, answersForMe: false, told, now: 1 }, watches)
+    const first = batch([])
+    expect(first.firing).toHaveLength(ORCHESTRATION.DIGEST_LINES - 2)
+    const second = batch(first.wakeKeys)
+    expect([...first.firing, ...second.firing]).toEqual(watches.map(w => w.id))
+  })
+  define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
+    for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
+  })
+  define('uncertain dispatch, a stop or a pause prevents replay', async () => {
+    for (const mode of ['uncertain', 'stop', 'pause', 'read']) await exerciseDelivery(mode)
   })
 }

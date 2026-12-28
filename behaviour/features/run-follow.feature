@@ -67,6 +67,7 @@ Feature: Follow a single child start
   Scenario: Unread reports stay available without calling their sender back
     Then only the question and the note to a still open run trigger reminders
 
+  @UC-SPACE-4
   Scenario: Confirmed report delivery and permission batching
     Given I follow one child start
     Then a shown handoff stays readable without another wake
