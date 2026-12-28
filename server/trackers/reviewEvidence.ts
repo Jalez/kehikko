@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { LIMITS, type TrackerReviewer, type TrackerRow } from 'kehikot-module-protocol'
 
-import type { ReviewerAt } from '../../src/shared/reviewAgain.ts'
+import { observedHead, type ReviewerAt } from '../../src/shared/reviewAgain.ts'
 import { instant, login, nodes, obj, str } from './common.ts'
 
 type Raw = Record<string, unknown>
@@ -78,9 +78,23 @@ export function reviewHistory(reviewers: TrackerReviewer[], feed: unknown, threa
   })
 }
 
+/** Carry only the commit of the same review, even when a full listing replaces the old row. */
+export function reviewCommits(row: TrackerRow, previous?: TrackerRow): TrackerRow {
+  if (row.kind !== 'change' || !row.reviewers?.length) return row
+  const known = new Map(previous?.reviewers?.map(one => [one.login.toLowerCase(), one]))
+  const reviewers = row.reviewers.map(one => {
+    if (!one.reviewedAt || one.reviewedSha) return one
+    const prior = known.get(one.login.toLowerCase())
+    const kept = prior?.reviewedAt === one.reviewedAt ? prior.reviewedSha : undefined
+    const reviewedSha = kept ?? observedHead(row, one.reviewedAt)
+    return reviewedSha ? { ...one, reviewedSha } : one
+  })
+  return { ...row, reviewers }
+}
+
 /**
- * A GitHub row with the commit each reviewer's latest review was given on (`ReviewerAt`), which the protocol's row has
- * no word for. `intact` only when the timeline read holds the review and no force push after it.
+ * GitHub supplies the reviewed commit directly.
+ * `intact` only when the timeline read holds the review and no force push after it.
  */
 export function reviewedHeads(row: TrackerRow | null, reviews: unknown, timeline: unknown): TrackerRow | null {
   if (!row?.reviewers) return row
