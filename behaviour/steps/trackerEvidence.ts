@@ -159,6 +159,13 @@ export function rosters() {
     expect(row).toMatchObject({ pipeline: 'success', conflicts: false, needsRebase: false, discussions: { unresolved: 0 } })
     expect(row.reviewers).toMatchObject([{ login: 'sam', state: 'requested', historyComplete: true }])
   }
+  // The same person can review again without GitHub naming the new review's commit.
+  const approved = { author: person, state: 'APPROVED', submittedAt: earlier, commit: { oid: base } }
+  const old = hub({ reviewRequests: page([]), latestReviews: page([approved]) })
+  expect(old.reviewers![0]!.reviewedSha).toBe(base)
+  const newer = hub({ reviewRequests: page([]), latestReviews: page([{ ...approved, submittedAt: now, commit: null }]) })
+  const merged = mergeRows([old], [newer], { sources: [gh], wanted: new Set(), thin: new Set(), listedNow: new Set() })
+  expect(merged.get(rowIdentity(old))!.reviewers![0]!).not.toHaveProperty('reviewedSha')
   expect(lab({ reviewers: page([]) }).reviewers).toEqual([])
   expect(hub({ reviewRequests: page([]) }).reviewers).toEqual([])
   const users = Array.from({ length: 32 }, (_, i) => ({ username: 'user' + i, mergeRequestInteraction: interaction }))
