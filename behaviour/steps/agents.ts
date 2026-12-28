@@ -40,6 +40,36 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
     await w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_TRAFFIC: w.host.api })
     await w.host.placeConversation('kehikot.alpha', KEY, 'conversation-1', [])
   })
+  define('an outside conversation asks Alpha a question', async (w) => {
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+    await w.agent.must('send_message', { kind: 'question', body: 'Proceed?', to: { session: { module: 'kehikot.alpha', session: 'conversation-1' } } })
+    const own = await w.agent.must('read_messages')
+    expect(own).not.toContain('To answer question #1')
+    const address = own.match(/This conversation’s address: (\{.*?\})/)
+    w.kept.set('senderAddress', JSON.parse(address![1]!))
+  })
+  define('Alpha sees how to reply to that exact question', async (w) => {
+    const alpha = new Agent(w.host, KEY)
+    w.kept.set('alphaReply', alpha)
+    expect(await alpha.must('read_messages')).toContain('send_message({"replyTo":1,"body":"Your answer"})')
+  })
+  define('a malformed reply is refused even with a destination', async (w) => {
+    const alpha = w.kept.get('alphaReply') as Agent
+    const bad = await alpha.call('send_message', { to: { project: true }, replyTo: '#1', body: 'Invalid' })
+    expect(bad.failed).toBe(true)
+    expect(bad.text).toContain('positive integer')
+  })
+  define('the sender sees only the explicit answer linked to the question', async (w) => {
+    const alpha = w.kept.get('alphaReply') as Agent
+    await alpha.must('send_message', { to: { session: w.kept.get('senderAddress') }, body: 'Progress' })
+    await alpha.must('send_message', { replyTo: 1, body: 'Proceed' })
+    const mail = await w.agent.must('read_messages')
+    expect(mail).toContain('Progress')
+    expect(mail).not.toContain('Invalid')
+    expect(mail).toMatch(/answering #1.*"Proceed"/)
+    expect(mail.match(/answering #1/g)).toHaveLength(1)
+  })
+
   define('a module installed a moment ago, that shows who calls whom', async (w) => {
     /* Kehikot knows Alpha by now, and so does not look for the newer one by itself (`server/modules/newcomers.ts`). */
     await w.host.calls('kehikot.alpha', 'kehikot.alpha')

@@ -1,6 +1,38 @@
+import { messageReadResult } from 'kehikot-module-protocol'
+import type { DoorMessageDeps } from '../../messages/doorMessages.ts'
+import type { MessageAsked } from '../../messages/messageRoutes.ts'
 import { answerDoorMessage, doorMessageTools } from '../../messages/doorMessages.ts'
 import { doorTool } from '../tool.ts'
 import { projectArg } from '../where.ts'
+
+/** Use the same read as the protocol formatter. A second read could mark new mail as seen. */
+function withQuestionHints(deps: DoorMessageDeps, hints: string[], project?: string): DoorMessageDeps {
+  function collect(answer: MessageAsked) {
+    if (!answer.ok) return
+    const { messages, you } = messageReadResult.parse(answer.data)
+    for (const { id, kind, from } of messages) {
+      if (kind !== 'question' || (from.module === you?.module && from.session === you.session)) continue
+      const args = { replyTo: id, body: 'Your answer', project }
+      hints.push(`To answer question #${id}, use send_message(${JSON.stringify(args)}). Omit "to" to reply to the sender alone. A new note without replyTo leaves the question open.`)
+    }
+  }
+  return {
+    ...deps,
+    async serverAnswer(...args) {
+      const result = await deps.serverAnswer(...args)
+      if (args[1] === 'messages.read') collect(result)
+      return result
+    },
+    outside: {
+      ...deps.outside,
+      read(...args) {
+        const result = deps.outside.read(...args)
+        collect(result.asked)
+        return result
+      },
+    },
+  }
+}
 
 /**
  * Messages between agent sessions (protocol 2.95.0): `send_message` and `read_messages`, here, for
@@ -17,7 +49,14 @@ export const messageTools = doorMessageTools().map(({ name, ...schema }) =>
       if (!door.messaging) return { text: 'Messages are not kept by this host just now. Nothing was sent or read.', failed: true }
       const named = projectArg(door, args)
       if (!named.ok) return { text: named.why, failed: true }
-      const answer = await answerDoorMessage(name, args, door.here, door.messaging, door.session ?? null, named.project)
+      const id = args.replyTo
+      if (name === 'send_message' && id !== undefined && (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)) {
+        return { failed: true, text: 'Nothing sent. Use the positive integer from read_messages as replyTo, without the # sign. Omit "to" to reply to the sender alone.' }
+      }
+      const hints: string[] = []
+      const deps = name === 'read_messages' ? withQuestionHints(door.messaging, hints, named.project?.path) : door.messaging
+      const answer = await answerDoorMessage(name, args, door.here, deps, door.session ?? null, named.project)
+      if (hints.length) answer.text += '\n' + hints.join('\n')
       return named.added ? { ...answer, text: `${named.added} ${answer.text}` } : answer
     },
   }),
