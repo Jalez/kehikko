@@ -392,7 +392,7 @@ export class Orchestration {
       lines.push(`${listed} The person switched off ${ownName}’s running of its sub-spaces: this conversation is an ordinary one here, and they work with the person directly.`)
       return lines
     }
-    if (here.via !== 'token') return [...lines, `${listed} Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED}`]
+    if (here.via !== 'token') return [...lines, `${listed} Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED} The kehikko-spaces skill explains how to order sub-spaces.`]
     const parent = this.#asParent(here, 'start_in_space')
     if (!parent.ok) return [...lines, `${listed} ${parent.why}`]
     lines.push(`${listed} As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.`)
