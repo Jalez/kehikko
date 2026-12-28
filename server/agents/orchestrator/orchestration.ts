@@ -357,7 +357,7 @@ export class Orchestration {
    * The family paragraph of `my_place` (protocol 2.128.0, 2.129.0): the parent space and its live conversation (or the
    * person), and the sub-spaces with their conversations, and what this conversation may do as their parent.
    */
-  familyWords(here: Pick<Here, 'project' | 'space' | 'epic' | 'parts' | 'via'>): string[] {
+  familyWords(here: Here): string[] {
     const project = here.project
     const tree = this.deps.tree(project.path)
     const space = spaceOfHere(here)
@@ -392,13 +392,11 @@ export class Orchestration {
       lines.push(`${listed} The person switched off ${ownName}’s running of its sub-spaces: this conversation is an ordinary one here, and they work with the person directly.`)
       return lines
     }
-    const powers =
-      here.via === 'token'
-        ? 'As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.'
-        : `Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED}`
-    lines.push(`${listed} ${powers}`)
-    /* The person's decision (2.138.0, the protocol's `delegateLine`): a space delegates; said where its sub-spaces are listed, at every depth. */
-    if (here.via === 'token') lines.push(DELEGATE_SAYS)
+    if (here.via !== 'token') return [...lines, `${listed} Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED}`]
+    const parent = this.#asParent(here, 'start_in_space')
+    if (!parent.ok) return [...lines, `${listed} ${parent.why}`]
+    lines.push(`${listed} As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.`)
+    lines.push(DELEGATE_SAYS)
     return lines
   }
 

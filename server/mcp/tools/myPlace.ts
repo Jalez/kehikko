@@ -1,4 +1,4 @@
-import { ROOT_SPACE_NAME, spaceAt, spaceSaid } from 'kehikot-module-protocol'
+import { PLACE_TOKEN, PLACE_TOKEN_ARG, ROOT_SPACE_NAME, spaceAt, spaceSaid } from 'kehikot-module-protocol'
 
 import { checkoutsSaid } from '../../../src/shared/checkouts.ts'
 import { pinnedWords } from '../../../src/shared/pinnedPlaces.ts'
@@ -17,7 +17,7 @@ import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
 import { chainWords } from '../chainWords.ts'
 import { missingSummaryWords } from './describeSpace.ts'
-import { SUB_SPACE_DRIVEN } from '../../../src/shared/subSpaceRule.ts'
+import { BY_KEY, HERE_COMMAND } from '../../agents/orchestrator/parentSays.ts'
 import { linkWords } from './linkWords.ts'
 import { REFILE_WAYS } from '../../../src/shared/refile.ts'
 
@@ -28,8 +28,8 @@ export const myPlaceTool = doorTool({
       'Which project, space and kehikko THIS conversation belongs to, as its record says — the space by its path '
       + '(e.g. space Auth › Login, ids auth/login) — which can differ from what the person is looking at, because '
       + 'they switch spaces while several conversations work. A conversation started from a place in Kehikot is '
-      + 'recorded there; one that is not recorded says so, and is recorded with set_my_place (or by the person, '
-      + 'from the ask this puts in their Inbox). Says the project’s base branch, the one to start work from and '
+      + 'recorded there. A place set only for the connection gives no parent powers. '
+      + 'Says the project’s base branch, the one to start work from and '
       + 'pull updates from, when it has one, and that space’s own git checkout as it is now (branch, folder, its '
       + 'change, agents in it; a space has at most one in a repository, or none, and the place stays the space) with '
       + 'the other checkouts that seem to be its work, as git, the trackers’ last reading and the live conversations '
@@ -39,9 +39,21 @@ export const myPlaceTool = doorTool({
       + 'or unpins). Ask this before acting on "the space"; every tool here answers about the recorded place, and '
       + 'says when it fell back to the person’s view.',
     annotations: { title: 'This conversation’s place', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: { type: 'object', properties: {}, required: [] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        [PLACE_TOKEN_ARG]: { type: 'string', pattern: PLACE_TOKEN.source, description: 'Only this conversation’s own Kehikot key, given by its module. Pass once per new connection to recover its recorded place.' },
+      },
+      required: [],
+    },
   },
-  run: ({ door }) => myPlace(door),
+  run: ({ door }, args) => {
+    const given = args[PLACE_TOKEN_ARG]
+    if (given !== undefined && (door.here?.via !== 'token' || !door.here.token || given !== door.here.token)) {
+      return { failed: true, text: 'Could not verify that key against a conversation record. Call my_place without a key to check this connection. Use only a key given to this conversation.' }
+    }
+    return myPlace(door)
+  },
 })
 
 export const setMyPlaceTool = doorTool({
@@ -120,6 +132,8 @@ async function checkoutWords(door: Door, here: Here): Promise<string> {
   }
 }
 
+const recoverPlace = `No conversation key was verified on this connection. A connection’s place alone cannot start or watch sub-spaces or read orchestration. ${BY_KEY('my_place')} Otherwise the person can request a key with ${HERE_COMMAND}.`
+
 async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
   const now = looking(door)
   const here = door.here ?? null
@@ -127,14 +141,13 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
     return {
       text: [
         belongsWords(here),
+        here.via === 'session' ? recoverPlace : '',
         /* Its family (protocol 2.128.0, 2.129.0): its parent space (the project, for a top-level space) and its sub-spaces. */
         ...(here.project.missing ? [] : (door.orchestration?.familyWords?.(here) ?? [])),
         /* Its sub-spaces as an ordered chain to done (protocol 2.145.0): next up, and those linked to no sibling. */
         here.project.missing ? '' : await chainWords(door, here.project.path, placeIds(here)),
         /* Its sub-spaces with no summary yet (protocol 2.159.0): give each one. */
         here.project.missing ? '' : missingSummaryWords(here.project.path, placeIds(here)),
-        /* The rule itself, wherever the parent's words above did not say it (they do for a conversation Kehikot placed). */
-        here.via === 'token' && !here.project.missing ? '' : SUB_SPACE_DRIVEN,
         baseBranchWords(here.project),
         await checkoutWords(door, here),
         await turnWords(door, here.project.path, here.space ?? (here.epic ? [here.epic] : [])),
@@ -158,6 +171,7 @@ async function myPlace(door: Door): Promise<{ text: string; failed: boolean }> {
       door.unrecorded
         ? `This conversation carries a place from ${door.unrecorded.module}, but ${door.unrecorded.why}. So it is not recorded under any place this door can read.`
         : 'This conversation isn’t recorded under any place.',
+      !door.unrecorded && door.session ? recoverPlace : '',
       !door.session
         ? 'This client did not keep the session this door gave it at initialize, so nothing can be recorded for it here: name the kehikko or space in each call.'
         : 'No project could be named for it (no page of Kehikot has a kehikko open). set_my_place records one: the kehikko and the space this conversation is for, or epic: null (the older name) for the whole project.',
