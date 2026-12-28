@@ -173,6 +173,7 @@ export function Bar({
       {/* One update engine for the Updates menu and the module list: each module's update is drawn in its own row. */}
       <UpdatesProvider>
       {/*
+       * Below 360px, trim button padding while keeping 24px targets.
        * Below 540px, give up the gaps and let the current crumb shrink further
        * so Merge readiness and More both fit, even before navigation folds at 480px.
        * Keep the buttons themselves at full size.
@@ -182,7 +183,7 @@ export function Bar({
        * the Updates menu; "What's new" opens from Help, the Inbox and a module's
        * notes.
        */}
-      <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[540px]:gap-0 max-[540px]:px-1">
+      <header ref={strip} data-testid="bar" className="bg-background flex h-8 shrink-0 items-center gap-1 overflow-hidden px-2 max-[540px]:gap-0 max-[540px]:px-1 max-[360px]:px-0 max-[360px]:[&>button]:min-w-6 max-[360px]:[&>button]:px-0!">
 
         {/* Back, Forward and "Reload this kehikko"; one "⋯" in a window under 480, as the other end folds. See `PlaceNav.tsx`. */}
         <PlaceNav view={nav} width={windowWidth} />
