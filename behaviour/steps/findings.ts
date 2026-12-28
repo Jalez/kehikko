@@ -101,6 +101,9 @@ async function checkPreview(w: TwoKehikot) {
   expect((await start({ ...args, preview: true, brief: 'x'.repeat(8000) })).failed).toBe(true)
   expect((await start(request)).failed).toBe(false)
   expect(sent).toEqual([body])
+  expect(sent[0]).toContain(`parent space Root, the root space: Alpha coordinator (module ${ALPHA})`)
+  expect(sent[0]).toContain('Keep progress local unless asked.')
+  expect(sent[0]).toContain('Use send_message to that session, never your own place, for one brief final handoff, direct questions or persistent blockers needing help.')
 }
 
 export const findingSteps = defineSteps<TwoKehikot>((define) => {

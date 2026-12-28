@@ -146,6 +146,8 @@ import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { byToken } from './messages/knockNames.ts'
+import { MessageSeen } from './messages/messageSeen.ts'
+import { messagesForWatch } from './messages/messagesForWatch.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -398,6 +400,7 @@ const inbox = new Inbox(db)
 /* News to a place goes to the primary agent module's sessions on a kehikko that has one chosen (`kehikkoSettings.ts`). */
 ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
+const watchedMessages = messagesForWatch(agentMessages)
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
@@ -1893,18 +1896,6 @@ inbox.onTurnEnded = (project, module, session) => {
 }
 tellNews = (project, place, body) => void messageRoutes.hostTell(project, place, body)
 const connect = connectWiring({ db, inbox, wakes, orchestration, nameOf: spokenName, tell: messageRoutes.hostTell, address: () => `http://127.0.0.1:${server.port}`, starter: { never: () => readStartsRule(db) === 'never', limits: (project) => orchestratorStore.settings(project), start: (ask) => serviceCalls.byHost({ ...ask, kehikko: null, brief: () => ask.brief }) } })
-/* The watch reads a project's messages for every parent of every look, each read parsing every row (#625): kept while
-   no message is newer and none was cleared. What it reads of one (its kind, who sent it, from where, when, its thread)
-   does not change after it is sent. Shared: never change what this returns. */
-const watchMessages = new Map<number, { said: string; all: ReturnType<AgentMessages['all']> }>()
-function watchedMessages(project: number): ReturnType<AgentMessages['all']> {
-  const said = `${agentMessages.newestId(project)}:${agentMessages.count(project)}`
-  const had = watchMessages.get(project)
-  if (had && had.said === said) return had.all
-  const all = agentMessages.all(project)
-  watchMessages.set(project, { said, all })
-  return all
-}
 watching = orchestratorWatching({
   db,
   store: orchestratorStore,
@@ -1913,7 +1904,7 @@ watching = orchestratorWatching({
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => factsCache.facts(one, ms),
-  messages: (project) => watchedMessages(project),
+  messages: watchedMessages,
   entries: (project) => inbox.open(project),
   runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
@@ -2794,6 +2785,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     late: lateDoors,
     messaging: {
       keys: messageKeys,
+      reportsRead(project, reader, ids) {
+        MessageSeen.of(db).mark(project, reader, ids, 0)
+        watching?.watcher.soon(project, 'reports read')
+      },
       serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,

@@ -1,3 +1,4 @@
+import { parentConversation, readyFollows } from './watchDelivery.ts'
 import { RepeatTurns } from './repeatTurns.ts'
 import {
   LIMITS,
@@ -34,6 +35,7 @@ import { namedPath } from './spaceNames.ts'
 import { runIn } from './nextUp.ts'
 import { keptLooks } from './spaceRuns.ts'
 import { isNews } from './wakeNews.ts'
+import { blockedOf } from './runBlocked.ts'
 import { deliveredFollows, followDigest, pendingFollows, reconcileFollows } from './runFollow.ts'
 import { QUIET_MS, WakeFold, judged, ofItsBudget } from './wakeRules.ts'
 import { chainToSay } from '../../../src/shared/nextUp.ts'
@@ -49,8 +51,8 @@ import { spaceStore } from '../../base/spaceStore.ts'
  *
  * ## What is looked at
  *
- * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, its role facts (a limit freed
- * while a start of its waits, the person taking back one of its acts, a question its sub-spaces meant for the person
+ * Its business and nothing else: the `agent_starts` rows of its tree, its open watches, its role facts (the person
+ * taking back one of its acts, a question its sub-spaces meant for the person
  * while the person lets it answer, `questions.ts`), and its DIRECT sub-spaces' conversations: one waits for the person,
  * or ends turn after turn with nothing new (their own Inbox entries). A grandchild is its own parent's business.
  *
@@ -101,6 +103,8 @@ export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts
 
 export interface WatchDeps extends SilentDeps {
   describeBlocked?(project: number, body: string): string
+  inTransit?(project: number, owner: { module: string; session: string }, id: number): boolean
+  shown?(project: number, owner: { module: string; session: string }, id: number): boolean
   messages?(project: number): readonly import('kehikot-module-protocol').AgentMessage[]
   store: ParentStore
   starts: Pick<AgentStarts, 'treeRows' | 'maybeAtWork' | 'underParents' | 'parentStartsSince' | 'since' | 'get'>
@@ -369,7 +373,7 @@ export class OrchestratorWatcher {
   async #lookParent(project: Project, row: ParentRow, tree: readonly SpaceNode[], reads?: Map<string, Promise<unknown>>): Promise<Looked> {
     const { store } = this.deps
     const now = this.#now()
-    const self = this.#parentConversation(row, now)
+    const self = parentConversation(this.deps, row, now - 2 * WEEK)
 
     /* The queue, drained while its limits let it. */
     const queuedBefore = store.ownQueue(row).length
@@ -382,7 +386,7 @@ export class OrchestratorWatcher {
     const watches = store.ownWatches(row)
     await this.#watchEvents(project, row, self, watches, rows, looks, tree, add)
 
-    const { freed, takenBack, acts } = this.#roleEvents(project, row, drained, queuedBefore, add)
+    const { freed, takenBack, acts } = this.#roleEvents(project, row, add)
     const settings = store.settings(project.id)
     /* Questions meant for the person: what it answered is marked first, then what may be handed over is. */
     if (this.deps.questions) {
@@ -405,12 +409,12 @@ export class OrchestratorWatcher {
       children,
     }
 
-    const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => !(fact.kind === 'run-waits' && fact.waits === 'permission') && this.#fold.saidLately(row.id, fact, now))
+    const { pending, transient } = readyFollows(this.deps, this.#fold, row, self, events, now)
+    const { said, facts, wakeKeys, quiet, firing, wakes, overflow } = judged(events.filter(e => !transient.has(e.event.key)), business, watches, (fact) => fact.waits !== 'permission' && this.#fold.saidLately(row.id, fact, now))
     // An unresolved owner may resume. Do not consume its watches during repair.
     if (self || !row.module) store.tell(row.id, quiet)
 
-    const pending = self ? pendingFollows(store.db, row.id, self) : []
-    const open = pending.length > 0 || this.#open(mine, looks, watches.length, store.ownQueue(row).length)
+    const open = overflow || transient.size > 0 || pending.length > 0 || this.#open(mine, looks, watches.length, store.ownQueue(row).length)
     const looked: Looked = { parent: row.id, space: [...row.space], to: self, woke: null, facts, events: said, open, drained }
 
     if (!self && row.module) return looked
@@ -425,7 +429,7 @@ export class OrchestratorWatcher {
       /* Rule 3: news waits for a quiet moment, so what comes together goes as one wake. */
       const gate = this.#fold.gate(row.id, [...wakeKeys, ...pending.map(e => `follow:${e.start}:${e.event}`)], now)
       if (gate.act === 'hold') this.#set(`quiet:${row.id}`, () => this.poke(project.id, 'quiet'), gate.at - now)
-      const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, now) : null
+      const sent = gate.act === 'send' ? await this.#paced(project, row, self, facts, now, pending) : null
       if (sent !== null) {
         this.#clear(`quiet:${row.id}`)
         this.#fold.sent(row.id, facts, now)
@@ -444,19 +448,6 @@ export class OrchestratorWatcher {
 
     this.#stackedNotes(project, row, rows, looks, tree)
     return looked
-  }
-
-  #parentConversation(row: ParentRow, now: number) {
-    const { store } = this.deps
-    store.forgetTold(row.id, now - 2 * WEEK)
-    const self = this.deps.orchestration.conversationOf(row)
-
-    /* A conversation new to it hears again what its sub-spaces still wait for. */
-    if (self && !store.told(row.id, `conversation:${self.module}:${self.session}`)) {
-      store.untell(row.id, store.toldKeys(row.id, 'child-waits:'))
-      store.tell(row.id, [`conversation:${self.module}:${self.session}`])
-    }
-    return self
   }
 
   #runEvents(
@@ -481,8 +472,9 @@ export class OrchestratorWatcher {
     const closed = this.deps.closed?.() ?? new Set<number>()
     const mine = rows.filter((one) => ofItsBudget(one, closed))
     /* A turn that ended with no word to it is news of its own; one that reported is not said (`silentRuns.ts`). */
-    const followed = reconcileFollows(store.db, row, rows, looks, () => this.deps.messages?.(project.id) ?? [], this.deps.entries(project.id))
+    const followed = reconcileFollows(store.db, row, rows, looks, () => this.deps.messages?.(project.id) ?? [], this.deps.entries(project.id), (owner, id) => this.deps.shown?.(project.id, owner, id) ?? false)
     for (const id of followed) {
+      if (rows.some(run => run.id === id && run.outcome === 'failed') && !store.told(row.id, 'start-failed:' + id)) store.tell(row.id, ['start-failed:' + id])
       if (looks.get(id)?.state === 'finished' && !store.told(row.id, SILENT_KEY + id)) store.tell(row.id, [SILENT_KEY + id, ENDED_KEY + id])
     }
     const spoke = this.#spoke(project.id, row, self)
@@ -490,7 +482,7 @@ export class OrchestratorWatcher {
     if (again !== null) this.#set(`silent:${row.id}`, () => this.poke(project.id, 'silent'), again - now)
     for (const one of mine) {
       const look = looks.get(one.id)
-      // A follow has its own durable permission reminder. Do not send the ordinary wake as well.
+      // A follow has its own durable decision reminder. Do not send the ordinary wake as well.
       const following = followed.has(one.id)
       this.#rowEvents(one, look, tree, now, add, untell, following ? undefined : ended.get(one.id), following)
     }
@@ -541,9 +533,10 @@ export class OrchestratorWatcher {
         const streak = this.repeats.seen(row.id, entry, now, told, (since) => spoke({ module: entry.module, sessions: [session] }, since))
         if (streak) add({ kind: 'child-finished', key: streak.key, space: child, session }, { space, from: this.deps.nameOf(entry.module), session, turns: streak.turns, since: streak.since })
       } else {
-        const key = `child-waits:${entry.module}:${entry.id}`
+        const prompt = blockedOf([entry], { agent: { module: entry.module }, conversation: session, handle: null })
+        const key = `child-waits:${entry.module}:${entry.id}${prompt ? ':' + (prompt.request ?? prompt.revision) : ''}`
         standing.add(key)
-        add({ kind: 'child-waits', key, space: child, session }, { space })
+        add({ kind: 'child-waits', key, space: child, session }, { space, ...(prompt ? { waits: 'permission' } : {}) })
       }
     }
     const over = [...store.toldKeys(row.id, 'child-finished:'), ...store.toldKeys(row.id, 'child-waits:')].filter((key) => !standing.has(key))
@@ -551,13 +544,12 @@ export class OrchestratorWatcher {
     if (quiet.length) store.tell(row.id, quiet)
   }
 
-  /** Role facts: a limit freed (a queued start of its started), the person taking an act back — kept until told. */
-  #roleEvents(project: Project, row: ParentRow, drained: number, queuedBefore: number, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void) {
+  /** The person taking an act back stays pending until told. */
+  #roleEvents(project: Project, row: ParentRow, add: (event: OrchestrationEvent, fact?: Omit<DigestFact, 'kind'>) => void) {
     const { store } = this.deps
-    if (drained > 0) store.addEvent(row.id, 'freed', { queued: queuedBefore })
-    /* Kept until told: a wake merged into the next minute still says it. */
+    // Queue movement is visible in read_orchestration. It needs no parent action.
     const freed = store.events(row.id, 'freed')
-    for (const one of freed) add({ kind: 'limit-freed', key: `limit-freed:${one.id}` }, { queued: Number(one.body.queued) || 1 })
+
     const acts = store.logged(row.id, 500)
     const links = this.deps.links(project)
     for (const line of acts) {
@@ -601,7 +593,7 @@ export class OrchestratorWatcher {
     const stall = this.#stalls.of(row.id, look, now) // unknown too long, or said to work and quiet too long (#965)
     if (stall === 'stalled') add({ ...base, kind: 'run-stalled', key: `run-stalled:${row.id}` }, fact)
     else if (stall === 'heard') untell.push(`run-stalled:${row.id}`)
-    if (look.state === 'waits' && !(following && look.waits === 'permission')) add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}${look.prompt ? ':' + look.prompt.revision : ''}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
+    if (look.state === 'waits' && !following) add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}${look.prompt ? ':' + (look.prompt.request ?? look.prompt.revision) : ''}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
     if (ended) add({ ...base, kind: 'run-finished', key: `${ended.wakes ? SILENT_KEY : ENDED_KEY}${row.id}` }, { ...fact, silent: ended.silent })
     if (look.turn === 'done') add({ ...base, kind: 'step-done', key: `step-done:${row.id}` }, fact)
     if (look.change === 'merged') add({ ...base, kind: 'change-merged', key: `change-merged:${row.id}` }, fact)
@@ -640,7 +632,7 @@ export class OrchestratorWatcher {
         } else if (watch.when === 'report') {
           const came = this.deps.reported(project.id, ids, watch.at, self && { self, space: row.space })
           if (came === 'delivered') this.deps.store.fired(row.id, watch.id)
-          else if (came) event('report')
+          else if (came === 'unseen') event('report')
         }
         continue
       }
@@ -664,8 +656,8 @@ export class OrchestratorWatcher {
   /* ---- sending ---- */
 
   /** A wake now, or merged into the one due, or held past the hour's cap (a line in the log). The wake's number, or null. */
-  async #paced(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number): Promise<number | null> {
-    if (!facts.some(isNews) && !pendingFollows(this.deps.store.db, row.id, self).length) return null // No news, no wake: the budget alone wakes nobody (`wakeNews.ts`).
+  async #paced(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number, batch: ReturnType<typeof pendingFollows>): Promise<number | null> {
+    if (!facts.some(isNews) && !batch.length) return null // No news, no wake: the budget alone wakes nobody (`wakeNews.ts`).
     const { store } = this.deps
     const last = store.lastWake(row.id)
     const hour = store.wakes(row.id, now - HOUR)
@@ -681,10 +673,10 @@ export class OrchestratorWatcher {
       return null
     }
     this.#clear(`pace:${row.id}`)
-    return this.#send(project, row, self, facts, now)
+    return this.#send(project, row, self, facts, now, batch)
   }
 
-  async #send(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number): Promise<number | null> {
+  async #send(project: Project, row: ParentRow, self: { module: string; session: string }, facts: readonly DigestFact[], now: number, batch: ReturnType<typeof pendingFollows>): Promise<number | null> {
     const { store } = this.deps
     if (!this.deps.moduleUp(self.module) && !(await this.deps.wakeModule(self.module).catch(() => false))) this.deps.log?.(`kehikko: the module ${self.module} did not come up; its wake is kept for its next read.`)
     const last = store.lastWake(row.id)
@@ -702,7 +694,7 @@ export class OrchestratorWatcher {
     const current = store.get(row.id)
     if (!current || current.off || current.stoppedAt !== null || current.module !== self.module || current.session !== self.session.slice(0, LIMITS.SHOW_ID)) return null
     if (!this.deps.orchestration.conversationOf(current)) return null
-    const pending = pendingFollows(store.db, row.id, self)
+    const pending = pendingFollows(store.db, row.id, self).filter(e => batch.some(b => b.start === e.start && b.event === e.event))
     if (!facts.some(isNews) && !pending.length) return null
     const said = store.db.transaction(() => {
       const silent = withSilent(body, facts)

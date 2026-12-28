@@ -18,8 +18,10 @@ import type { StartRow } from '../agentStarts.ts'
 
 export { BLOCKED_COMMAND_MOST, permissionAsked, type Blocked } from '../../../src/shared/conversationPrompt.ts'
 
+type RunIdentity = Pick<StartRow, 'conversation' | 'handle'> & { agent: Pick<StartRow['agent'], 'module'> }
+
 /** Whether an Inbox entry is the run's own: its module, and its conversation by the id its module reported. */
-export const isRunEntry = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): boolean => {
+export const isRunEntry = (entry: Entry, row: RunIdentity): boolean => {
   if (entry.module !== row.agent.module || !entry.session) return false
   const session = entry.session.slice(0, LIMITS.SHOW_ID)
   return [row.conversation, row.handle].some((id) => id !== null && id.slice(0, LIMITS.SHOW_ID) === session)
@@ -29,10 +31,11 @@ export const isRunEntry = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversa
 export interface Prompt extends Blocked {
   session: string
   revision: string
+  request?: string
   inbox: ReturnType<typeof inboxLineIn>
 }
 
-export function blockedOf(entries: readonly Entry[], row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): Prompt | null {
+export function blockedOf(entries: readonly Entry[], row: RunIdentity): Prompt | null {
   let latest = -Infinity
   let prompt: Prompt | null = null
   for (const entry of entries) {
@@ -53,7 +56,9 @@ export function blockedOf(entries: readonly Entry[], row: Pick<StartRow, 'agent'
       // Identify the full request, even when two commands have the same abbreviated preview.
       const revision = promptRevision(entry)
       const line = entry.question && inboxLineIn(entry)
-      prompt = { ...said, session: entry.session, revision, inbox: line ? { ...line, prompt: revision } : null }
+      // A repeated snapshot may advance entered. Only navigation needs that revision.
+      const request = promptRevision({ ...entry, entered: 0 })
+      prompt = { ...said, request, session: entry.session, revision, inbox: line ? { ...line, prompt: revision } : null }
     }
   }
   return prompt

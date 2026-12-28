@@ -754,7 +754,7 @@ export class Orchestration {
   briefOf(project: Project, row: ParentRow, who: Pick<Seen, 'module' | 'conversation' | 'token'>, brief: string): string {
     const name = this.#said(project, row.space)
     const session = sessionIdOf(who.conversation, who.token).slice(0, LIMITS.SHOW_ID)
-    const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Report to it with send_message to that session (never to your own place, which it does not read) when you are done or blocked, and ask it about the work; it works out with the person what only they decide.`
+    const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Keep progress local unless asked. Use send_message to that session, never your own place, for one brief final handoff, direct questions or persistent blockers needing help. It asks the person to decide.`
     return `${line}\n\n${brief}`.slice(0, AGENT_TASK_CALL_BRIEF_MAX)
   }
 

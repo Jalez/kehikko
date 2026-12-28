@@ -1,10 +1,12 @@
+import { judged, WakeFold } from '../../server/agents/orchestrator/wakeRules.ts'
+import { parentReader, reportedTo } from '../../server/agents/orchestrator/subSpaceReports.ts'
 import { currentPrompt } from '../../src/shared/conversationPrompt.ts'
 import { inboxLineIn } from '../../src/shared/inboxLine.ts'
 import { questionForParent } from '../../src/shared/orchestrator.ts'
 import { blockedOf } from '../../server/agents/orchestrator/runBlocked.ts'
 import type { Entry } from '../../src/shared/inbox.ts'
 import { testClaims } from './deliveryClaims.ts'
-import { exerciseDelivery } from './questionDelivery.ts'
+import { exerciseDelivery, checkReminders } from './questionDelivery.ts'
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
 import { LIMITS, ORCHESTRATION, type AgentMessage, type SpaceNode } from 'kehikot-module-protocol'
@@ -37,11 +39,11 @@ class World {
   look(look: RunLook, messages: AgentMessage[] = []) {
     reconcileFollows(this.db, this.parent, [this.run], new Map([[this.run.id, look]]), messages)
   }
-  permission(command: string) {
-    const entry = { module: 'agent', session: 'child', id: 'terminal', entered: 1, closed: null, state: 'attention',
+  permission(command: string, entered = 1) {
+    const entry = { module: 'agent', session: 'child', id: 'terminal', entered, closed: null, state: 'attention',
       question: { text: 'waiting for your permission to use Bash: ' + command } } as Entry
     expect(questionForParent(entry, { answersForMe: true, self: owner, waits: 'answer', held: false }).ok).toBe(false)
-    const resumed = { ...entry, entered: 2, state: 'working' as const, id: 'run' }
+    const resumed = { ...entry, entered: entered + 1, state: 'working' as const, id: 'run' }
     expect(blockedOf([entry, resumed], this.run)).toBeNull()
     expect(blockedOf([resumed, entry], this.run)).toBeNull()
     const prompt = blockedOf([entry], this.run)
@@ -69,13 +71,7 @@ function report(id: number, session = 'child', to = owner) {
 }
 export const followsWorld = async () => new World()
 export const followsSteps = defineSteps<World>((define) => {
-  define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
-  define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
-    for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
-  })
-  define('uncertain dispatch, a stop or a pause prevents replay', async () => {
-    for (const mode of ['uncertain', 'stop', 'pause', 'read']) await exerciseDelivery(mode)
-  })
+  deliverySteps(define)
   define('I follow one child start', (w) => {
     w.act('follow')
     expect(followRun(w.db, w.parent, { ...owner, session: 'other' }, w.run, { action: 'read', start: 42 }).failed).toBe(true)
@@ -141,11 +137,21 @@ export const followsSteps = defineSteps<World>((define) => {
     expect(w.act('read').state).toBe('stopped')
   })
   define('long child session names fit in separate durable wakes and paused acknowledgements stick', checkBatches)
-  define('a failed wake retries on return and a stored wake never repeats', w => checkDelivery(w))
+  define('a failed wake retries on return and a stored wake never repeats', async w => {
+    await checkDelivery(w)
+    const handoff = new World()
+    try {
+      handoff.act('follow')
+      await checkDelivery(handoff, false, true)
+    } finally {
+      await handoff.end()
+    }
+  })
 })
 
-async function checkDelivery(w: World, permission = false) {
+async function checkDelivery(w: World, permission = false, reportAtExit = false) {
   const look: RunLook = permission ? { state: 'waits', waits: 'permission', prompt: w.pending()[0]!.prompt } : { state: 'finished' }
+  let transit = reportAtExit
   let present = false,
     accept = false
   const sent: string[] = []
@@ -169,6 +175,8 @@ async function checkDelivery(w: World, permission = false) {
       step: async () => null,
       links: () => [],
       reported: () => null,
+      messages: () => reportAtExit ? [report(9)] : [],
+      inTransit: () => transit,
       say: (_project, to, body) => {
         expect(to).toEqual(owner)
         if (!accept) return { ok: false, why: 'busy' }
@@ -188,6 +196,12 @@ async function checkDelivery(w: World, permission = false) {
   await watcher.look(1)
   expect(w.pending()).toHaveLength(1)
   accept = true
+  if (transit) {
+    await watcher.look(1)
+    expect(sent).toEqual([])
+    expect(w.pending()[0]?.report).toBe(9)
+    transit = false
+  }
   await watcher.look(1)
   watcher.close()
   expect(w.pending()).toEqual([])
@@ -202,7 +216,8 @@ async function checkDelivery(w: World, permission = false) {
   if (permission) {
     expect(sent[0]).toContain('git add file')
     expect(sent[0]).not.toContain('waits for the person’s permission')
-  } else expect(sent[0]).toContain('silent')
+  } else if (reportAtExit) expect(sent[0]).toContain('finished report #9')
+  else expect(sent[0]).toContain('silent')
 }
 
 function checkBatches(w: World) {
@@ -250,8 +265,10 @@ function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>
   })
   define('the same line asks to push instead', (w) => {
     w.permission('git push')
+    const previous = w.pending()[0]?.prompt?.revision
     w.restart()
-    w.permission('git push')
+    w.permission('git push', 3)
+    expect(w.pending()[0]?.prompt?.revision).not.toBe(previous)
   })
   define('the parent sees only the new prompt once and directs me to the child', (w) => {
     const events = w.pending()
@@ -263,5 +280,55 @@ function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>
     expect(body).not.toContain('git add')
     expect(body).toContain('jump with inbox: {"module":"agent","id":"terminal","prompt":')
     expect(body).toContain('Never recreate it')
+  })
+}
+
+function deliverySteps(define: Parameters<Parameters<typeof defineSteps<World>>[0]>[0]) {
+  define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
+  define('only the question and the note to a still open run trigger reminders', checkReminders)
+  define('a shown handoff stays readable without another wake', w => {
+    const reports = [report(1)]
+    const reader = parentReader(owner, [], [])
+    const finish = (shown: boolean) => reconcileFollows(w.db, w.parent, [w.run], new Map([[42, { state: 'finished' }]]), reports, [], () => shown)
+    finish(false)
+    expect(w.pending()).toHaveLength(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => false)).toBe('unseen')
+    expect(reportedTo(reports, space, 0, reader, undefined, () => 'pending')).toBe('pending')
+    expect(reportedTo([report(2, 'child', { ...owner, session: 'other' })], space, 0, reader, undefined, () => 'pending')).toBe('unseen')
+    finish(true)
+    w.restart()
+    expect(w.pending()).toEqual([])
+    expect(w.act('read').events[0].report).toBe(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => true)).toBe('delivered')
+    w.run.id++
+    w.act('follow')
+    w.look({ state: 'working' }, reports)
+    reconcileFollows(w.db, w.parent, [w.run], new Map([[43, { state: 'finished' }]]), reports, [], () => true)
+    expect(w.pending()[0]?.start).toBe(43)
+  })
+  define('fresh permission prompts never inherit an older batch deadline', () => {
+    const fold = new WakeFold(60)
+    expect(fold.transient(1, ['stage'], 0).size).toBe(1)
+    expect([...fold.transient(1, ['stage', 'push'], 60)]).toEqual(['push'])
+    fold.transient(1, [], 61)
+    expect(fold.transient(1, ['push'], 120).size).toBe(1)
+    expect(fold.transient(1, ['push'], 180).size).toBe(0)
+  })
+  define('overflow watches stay open for the next digest', () => {
+    const watches = Array.from({ length: ORCHESTRATION.DIGEST_LINES }, (_, n) => ({
+      id: String(n), about: { space }, when: 'report' as const, until: new Date(1000).toISOString(), fired: false,
+    }))
+    const events = watches.map(w => ({ event: { key: 'watch:' + w.id, kind: 'report' as const, space }, fact: { kind: 'report' as const } }))
+    const batch = (told: string[]) => judged(events, { on: true, self: owner, starts: [], threads: [], acts: [], watches, queued: 0, answersForMe: false, told, now: 1 }, watches)
+    const first = batch([])
+    expect(first.firing).toHaveLength(ORCHESTRATION.DIGEST_LINES - 2)
+    const second = batch(first.wakeKeys)
+    expect([...first.firing, ...second.firing]).toEqual(watches.map(w => w.id))
+  })
+  define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
+    for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
+  })
+  define('uncertain dispatch, a stop or a pause prevents replay', async () => {
+    for (const mode of ['uncertain', 'stop', 'pause', 'read']) await exerciseDelivery(mode)
   })
 }

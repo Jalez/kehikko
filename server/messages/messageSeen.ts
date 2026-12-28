@@ -16,6 +16,8 @@ type SessionKey = { module: string; session: string }
  * kept yet (no change, no write). Trimmed with the messages (`trim`): a row below the project's oldest message goes.
  */
 
+export const UNSHOWN_TELL_MS = 15 * 60_000
+
 const seenOf = new WeakMap<Database, MessageSeen>()
 
 export class MessageSeen {

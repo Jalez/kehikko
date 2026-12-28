@@ -16,7 +16,7 @@ import { tellDigest, TELL_EVERY_MS } from 'kehikot-module-protocol/serve'
 import { handed, OUTSIDE, OUTSIDE_TOGETHER } from '../../src/shared/outside.ts'
 import { sendRateRefusal } from './messageLimits.ts'
 import { MESSAGES_SAY } from './messagesSay.ts'
-import { MessageSeen } from './messageSeen.ts'
+import { MessageSeen, UNSHOWN_TELL_MS } from './messageSeen.ts'
 import type { Row } from './messageReads.ts'
 import { ROW, toMessage } from './messageRow.ts'
 import { newsBefore } from './updateNews.ts'
@@ -474,6 +474,20 @@ export class AgentMessages {
     return this.db.query<{state:string},[number,string,string,number]>(
       'select state from agent_delivery_claims where project=? and module=? and session=? and message=?',
     ).get(project, reader.module, reader.session, id)?.state
+  }
+
+  /** A submitted input needs no second wake. A live reservation must remain recoverable on rejection. */
+  reportWake(project: number, reader: SessionKey, id: number): 'covered' | 'pending' | 'fallback' {
+    const claim = this.claimState(project, reader, id)
+    if (claim === 'submitted' || this.shown(project, reader, id) || MessageSeen.of(this.db).has(project, reader, id)) return 'covered'
+    if (claim && claim !== 'claimed') return 'fallback'
+    const row = this.db.query<{ dispatch: string | null; at: number }, [number, number]>(
+      'select dispatch, at from agent_messages where project=? and id=?',
+    ).get(project, id)
+    // A provider can disappear mid-dispatch. Reuse the desk's unshown-message deadline.
+    if (!row || this.clock() - row.at >= UNSHOWN_TELL_MS) return 'fallback'
+    const active = ['scheduled', 'retry scheduled', 'dispatch uncertain', 'knock accepted (batch: later)', 'knock accepted (batch: delivered)']
+    return claim === 'claimed' || active.includes(row.dispatch ?? '') ? 'pending' : 'fallback'
   }
 
   /** For duplicate prevention only. A reserved message may never reach the prompt. */

@@ -1,3 +1,5 @@
+import { UNSHOWN_TELL_MS } from './messageSeen.ts'
+import { LIMITS } from 'kehikot-module-protocol'
 import { toolSeen, type ToolSeen } from './toolReports.ts'
 import { isHostEntry } from '../../src/shared/hostIds.ts'
 import { promptWords } from '../../src/shared/conversationPrompt.ts'
@@ -44,7 +46,7 @@ export interface DecisionReach {
  * `read_messages` and `send_message` (`unshownSaid`) and, once per message, by one line from Kehikot (`tellUnshown`),
  * the same path as for a conversation waiting at the person's decision.
  */
-export const UNSHOWN_TELL_MS = 15 * 60_000
+export { UNSHOWN_TELL_MS } from './messageSeen.ts'
 
 /** A clock time as a line says it: `14:01Z`. */
 const clock = (at: number): string => new Date(at).toISOString().slice(11, 16) + 'Z'
@@ -114,8 +116,21 @@ export interface UnshownDeps {
 /** How far back a message is looked at: one older was kept before this could tell anybody, and is left. */
 const UNSHOWN_LOOK_BACK_MS = 24 * 60 * 60_000
 
+/** A note sent during a run no longer needs a reminder after that run closes.
+ * A new conversation turn after closure can still send and receive personal notes. */
+function closedSince(db: Database, project: number, sent: number, session: SessionKey): boolean {
+  if (!db.query("select 1 from sqlite_master where type='table' and name='run_closes'").get()) return false
+  return !!db.query(`
+    select 1 from run_closes c join agent_starts s on s.id = c.start
+    where s.project = ? and s.agent = ? and s.at <= ? and c.at >= ?
+      and (substr(s.conversation, 1, ?) = ? or substr(s.handle, 1, ?) = ?)
+    limit 1
+  `).get(project, session.module, sent, sent, LIMITS.SHOW_ID, session.session, LIMITS.SHOW_ID, session.session)
+}
+
 /**
- * Tell each sender, ONCE per message, that a message it sent to one session is still not shown after
+ * Reports stay queryable without waking their sender, even after its run ends. Exclude them before the batch limit.
+ * Tell each note or question sender, ONCE per message, that a message it sent to one session is still not shown after
  * `UNSHOWN_TELL_MS` (#965): "not shown yet: <session> has made no tool call since <time>". A message shown by then is
  * marked and never said. Returns how many lines were said.
  */
@@ -125,7 +140,7 @@ export function tellUnshown(deps: UnshownDeps): number {
   /* Kept by one conversation for one session (never the person's, a notice or news to a place), not told yet, oldest first. */
   const due = deps.db
     .query<{ project: number; id: number }, [number, number]>(
-      "select project, id from agent_messages where at >= ? and at <= ? and copy_of is null and tell = 0 and person = 0 and from_session != '' and unshown_told is null order by id limit 200",
+      "select project, id from agent_messages where at >= ? and at <= ? and copy_of is null and tell = 0 and kind != 'report' and person = 0 and from_session != '' and unshown_told is null order by id limit 200",
     )
     .all(now - UNSHOWN_LOOK_BACK_MS, now - UNSHOWN_TELL_MS)
   for (const { project, id } of due) {
@@ -137,6 +152,7 @@ export function tellUnshown(deps: UnshownDeps): number {
     const from = { module: message.from.module, session: message.from.session ?? '' }
     if (!from.session || to.module === OUTSIDE.module || (to.module === from.module && to.session === from.session) || (deps.messages.consumed?.(project,to,message.id) ?? deps.messages.shown(project, to, message.id))) continue
     const sentAt = Date.parse(message.at) || now
+    if (message.kind === 'note' && (closedSince(deps.db, project, sentAt, from) || closedSince(deps.db, project, sentAt, to))) continue
     const decides = deps.decision?.(project, to) ?? null
     const who = `${deps.nameOf(to.module)} session ${to.session}`
     const words = decides

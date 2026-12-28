@@ -78,6 +78,7 @@ export function doorMessageTools(): MessageToolDefinition[] {
 }
 
 export interface DoorMessageDeps {
+  reportsRead?(project: number, reader: { module: string; session: string }, ids: number[]): void
   /** What each sender's message keys became (`messageKeys.ts`, #795). Absent: keys are not kept. */
   keys?: Pick<MessageKeys, 'sent' | 'keep'>
   /** The desk, as a module's server question reaches it (`messageRoutes.serverAnswer`). */
@@ -172,6 +173,9 @@ export async function answerDoorMessage(
   const read = await deps.serverAnswer(here.module, 'messages.read', { ...params, token: here.token }, into)
   if (!read.ok) return { text: `Could not read messages: ${read.error}`, failed: true }
   const result = messageReadResult.parse(read.data)
+  // This tool returns the reports to the conversation. A provider's own peek still marks nothing.
+  const reports = result.messages.filter(m => m.kind === 'report' && (m.from.module !== me.module || m.from.session !== me.session))
+  if (reports.length) deps.reportsRead?.(project.id, me, reports.map(m => m.id))
   return { text: [readMessagesText(result), `In ${project.name}.`, ...deliveryLines(result, project, me, deps)].join('\n'), failed: false }
 }
 

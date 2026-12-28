@@ -30,7 +30,7 @@ const of = (door: Door) => door.orchestration
 
 /** Said in start_in_space's description: the space delegates (the person's decision; the protocol's `delegateLine`). */
 export const DELEGATE_START =
-  'Delegate: work that fits a sub-space goes to it with this tool (or send_message to its live conversation), with a brief for just that task, rather than being done here or by your own subagents; its report comes back to you.'
+  'Delegate fitting work here or message the sub-space’s live session. Never use your own subagents for it. Keep progress local unless requested. Send one short handoff on completion or a persistent blocker. Ask real questions promptly.'
 
 export const startInSpaceTool = doorTool({
   name: 'start_in_space',
@@ -52,7 +52,7 @@ export const startInSpaceTool = doorTool({
         space: SPACE_ARG,
         step: STEP_ARG,
         title: { type: 'string', description: `One line, at most ${LIMITS.TITLE} characters.` },
-        brief: { type: 'string', description: 'What the run is to do.' },
+        brief: { type: 'string', description: 'Task, outcome and any explicit progress request.' },
         findings: {
           type: 'array', minItems: 1, maxItems: 5,
           description: 'For a space without step, explicitly quote readable reports. Supply the reviewed revision and optionally an exact excerpt per report. References in the brief stay plain text.',
@@ -80,7 +80,7 @@ export const watchTool = doorTool({
       + `Any conversation: about { ref } (a merge request or pull request, as read_tracker spells it) with when ${REF_WATCH_WHEN} — when its CI `
       + `pipeline or checks finish (passed, failed, canceled), or it is merged or closed first; it lasts ${REF_WATCH.LASTS_MS / 3_600_000} hours; at most ${REF_WATCH.MOST} `
       + 'open. Use it after a push and end your turn, never gh pr checks --watch: it spends the person’s GraphQL limit (gh api …/check-runs not). '
-      + 'The conversation of a space with sub-spaces: about ONE of your sub-spaces (or a step of your plan) and ONE condition '
+      + 'For sub-spaces, avoid duplicating a handoff or open watch. Pick ONE sub-space or plan step and ONE condition '
       + `(${WATCH_WHEN_NAMES.join(', ')}). It fires once, then ends; it lasts 24 hours unless until says otherwise (7 days at most); `
       + `at most ${ORCHESTRATION.WATCHES} are open. why: one line the person reads in their Inbox, where they may take it back. `
       + 'remove: the id of one of your open watches, alone.',
@@ -117,7 +117,7 @@ export const readOrchestrationTool = doorTool({
   name: 'read_orchestration',
   schema: {
     description:
-      'For the conversation of a space with sub-spaces: your sub-spaces and open business — the runs you started, each with its '
+      'Check status on demand: your sub-spaces and runs, each with its '
       + 'session (send_message to that session reaches that run alone) and what holds it (blocked on a permission prompt, stalled), the budget (at '
       + 'work, starts left this hour, how deep what you start may start), your queue (cancel_start takes one out), your open watches, and your recent acts with '
       + 'which the person took back. Read-only.',
