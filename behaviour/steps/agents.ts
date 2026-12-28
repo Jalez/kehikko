@@ -107,6 +107,30 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
     w.kept.set('root', await w.host.placeConversation('kehikot.alpha', ROOT_TOKEN, 'alpha-root', [], key))
     w.kept.set('auth', await w.host.placeConversation('kehikot.alpha', `alpha-auth-${'x'.repeat(24)}`, 'alpha-auth', ['auth']))
   })
+  define('the Root conversation reconnects without its key and names Root', async (w) => {
+    await new Agent(w.host, ROOT_TOKEN).must('read_orchestration')
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+  })
+  define('it sees its connection’s limits and how to recover its place', async (w) => {
+    const place = await w.agent.must('my_place')
+    expect(place).toContain('No conversation key was verified')
+    expect(place).toContain('placeToken')
+    expect(place).not.toContain('Sub-space-driven work')
+    expect((await w.agent.call('read_orchestration')).failed).toBe(true)
+  })
+  define('it presents its own key on the replacement connection', async (w) => {
+    const place = await w.agent.must('my_place', { placeToken: ROOT_TOKEN })
+    expect(place).toContain('(alpha-root)')
+    expect(place).not.toContain(ROOT_TOKEN)
+  })
+  define('it can read orchestration while another connection still cannot', async (w) => {
+    await w.agent.must('read_orchestration')
+    const other = new Agent(w.host)
+    await other.must('set_my_place', { project: w.host.project, epic: null })
+    expect((await other.call('my_place', { placeToken: ROOT_TOKEN.replaceAll('x', 'y') })).failed).toBe(true)
+    expect((await other.call('read_orchestration')).failed).toBe(true)
+    await w.agent.must('read_orchestration')
+  })
   define('the one at Root is handed the skill, which says the spaces do the work', (w) => {
     expect(rootSkill(w, 'root')?.text).toContain('the spaces do the work')
   })

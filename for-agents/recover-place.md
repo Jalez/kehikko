@@ -1,0 +1,1 @@
+- If `my_place` says only the connection has a place, it cannot run sub-spaces. Pass this conversation’s own Kehikot key as `placeToken` to `my_place` once per new connection to recover its recorded place.

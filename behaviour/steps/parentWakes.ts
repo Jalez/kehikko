@@ -116,6 +116,24 @@ const setupSteps = defineSteps<Kehikot>((define) => {
     }
     await agentOf(w, ROOT).must('read_orchestration')
   })
+  define('Alpha has taken the report for Root', async (w) => {
+    const waiting = await asksHost(w, { action: 'preview' })
+    const report = waiting.messages.find((one) => one.body === 'Half way.')
+    expect(report).toBeDefined()
+    await says(w, ROOT, { state: 'done' })
+    const taken = await asksHost(w, { action: 'claim', ids: [report!.id] })
+    expect(taken.delivery?.claim).toBeTruthy()
+    expect(taken.messages.map((one) => one.body)).toContain('Half way.')
+  })
+  define('a replacement connection with the other Auth key cannot read Root’s report or run Root', async (w) => {
+    await w.agent.must('set_my_place', { project: w.host.project, epic: null })
+    const place = await w.agent.must('my_place', { placeToken: tokenOf(SECOND) })
+    expect(place).toContain(`(${SECOND})`)
+    expect(place).not.toContain('As their parent')
+    expect(await w.agent.must('read_messages', { unread: false })).not.toContain('Half way.')
+    expect((await w.agent.call('read_orchestration')).failed).toBe(true)
+    expect(await agentOf(w, ROOT).must('read_messages', { unread: false })).toContain('Half way.')
+  })
   define("Root's conversation has no watch", () => {})
   define("Root's conversation has an open watch on Auth", async (w) => {
     await agentOf(w, ROOT).must('watch', { about: { space: ['auth'] }, when: 'report', why: 'The release needs it' })

@@ -1,3 +1,4 @@
+import { singleDecisionSteps } from './singleDecision.ts'
 import { parentReplySteps } from './parentReplies.ts'
 import { captured, type Captured } from '../../src/host/goToIt.ts'
 import { planDecisionSteps } from './planDecisions.ts'
@@ -369,4 +370,4 @@ const decisionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps, ...replaySteps]
+export const inboxSteps = [...singleDecisionSteps, ...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps, ...replaySteps]
