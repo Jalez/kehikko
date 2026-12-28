@@ -69,4 +69,14 @@ Feature: Follow a single child start
     And the child asks to stage one file
     When the same line asks to push instead
     Then the parent sees only the new prompt once and directs me to the child
+
+  @UC-SPACE-4
+  Scenario: Unread reports stay available without calling their sender back
+    Then only the question and the note to a still open run trigger reminders
+
+  Scenario: Confirmed report delivery and permission batching
+    Given I follow one child start
+    Then a shown handoff stays readable without another wake
+    And fresh permission prompts never inherit an older batch deadline
+    And overflow watches stay open for the next digest
 ```
