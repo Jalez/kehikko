@@ -17,7 +17,7 @@ import { missingSaid } from '../words.ts'
 import { turnWords } from '../turnWords.ts'
 import { chainWords } from '../chainWords.ts'
 import { missingSummaryWords } from './describeSpace.ts'
-import { BY_KEY, HERE_COMMAND } from '../../agents/orchestrator/parentSays.ts'
+import { BY_KEY, HERE_COMMAND } from '../../messages/placeRecovery.ts'
 import { linkWords } from './linkWords.ts'
 import { REFILE_WAYS } from '../../../src/shared/refile.ts'
 
