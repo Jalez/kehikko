@@ -1,3 +1,4 @@
+import { inUse } from './worktreeUse.ts'
 import type { TrackerRow } from 'kehikot-module-protocol'
 
 import { plain, type SpaceWorktree } from '../../src/shared/checkouts.ts'
@@ -50,6 +51,7 @@ export interface ClearDeps {
   git: OwnGit
   /** The pull request whose head is `branch`, asked in its folder; null when none, or it cannot be told. */
   pull(folder: string, branch: string): Promise<PullState | null>
+  inUse?: typeof inUse
   atOnce?: number
 }
 
@@ -178,9 +180,17 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
   await mapAtOnce([...byMain], size, async ([main, ats]) => {
     for (const at of ats) {
       const verdict = verdicts[at]! as { safe: true; head: string | null }
+      const { folder, branch } = worktrees[at]!
+      if (which === 'merged') {
+        const busy = await (deps.inUse ?? inUse)(folder).catch(() => null)
+        if (busy !== false) {
+          out[at] = { folder, branch, outcome: 'kept', why: busy ? 'busy' : 'unread', said: busy ? 'a program works in it' : 'could not check running programs' }
+          continue
+        }
+      }
       out[at] = await remove(worktrees[at]!, verdict.head, deps.git).catch(() => ({ folder: worktrees[at]!.folder, branch: worktrees[at]!.branch, outcome: 'kept' as const, why: 'unread' as const, said: 'git could not remove it' }))
     }
-    if (worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
+    if (ats.some(at => out[at]!.outcome === 'removed') && worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
   })
   return out
 }

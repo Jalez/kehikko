@@ -257,7 +257,7 @@ export function spaceWorktrees(facts: CheckoutFacts, space: readonly string[]): 
 }
 
 /**
- * The worktrees whose work is merged, to be removed as soon as a tracker reading says so, with no press
+ * The worktrees whose work is merged, to be removed after a grace period on tracker readings, with no press
  * (`CheckoutCareDesk.clearMerged`): every change on its branch is merged or closed, at least one merged, and NO live
  * conversation works in it, whatever space it is filed in. `clearWorktrees` still judges each one from git (clean,
  * and at a commit of the merged pull request: a branch's name is used again) and keeps any that is not.
