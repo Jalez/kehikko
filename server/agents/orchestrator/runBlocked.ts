@@ -1,5 +1,3 @@
-import { LIMITS } from 'kehikot-module-protocol'
-
 import { permissionAsked, promptRevision, type Blocked } from '../../../src/shared/conversationPrompt.ts'
 import { inboxLineIn } from '../../../src/shared/inboxLine.ts'
 import { needsPerson, type Entry } from '../../../src/shared/inbox.ts'
@@ -23,8 +21,7 @@ type RunIdentity = Pick<StartRow, 'conversation' | 'handle'> & { agent: Pick<Sta
 /** Whether an Inbox entry is the run's own: its module, and its conversation by the id its module reported. */
 export const isRunEntry = (entry: Entry, row: RunIdentity): boolean => {
   if (entry.module !== row.agent.module || !entry.session) return false
-  const session = entry.session.slice(0, LIMITS.SHOW_ID)
-  return [row.conversation, row.handle].some((id) => id !== null && id.slice(0, LIMITS.SHOW_ID) === session)
+  return (row.conversation ?? row.handle) === entry.session
 }
 
 /** What a run is blocked on, by its own live `attention` entry in the Inbox; null when it says no permission prompt. */

@@ -1,3 +1,4 @@
+import { isRunEntry } from './runBlocked.ts'
 import { LIMITS, ORCHESTRATION, type ActivityItem } from 'kehikot-module-protocol'
 
 import type { Entry } from '../../../src/shared/inbox.ts'
@@ -43,8 +44,7 @@ export const RUN_QUIET_KEY = 'run-quiet:'
 
 /** When a session was last heard of — its last tool call where its module says it, else its token used; its entry's state entered; its start — and whether a tool call was running then. */
 export function heardOf(row: Pick<StartRow, 'at' | 'agent' | 'conversation' | 'handle'>, token: { used: number | null; tool: ToolSeen | null } | null, entries: readonly Entry[]): { heard: number; inCall: boolean } {
-  const ids = [row.conversation, row.handle].filter((id): id is string => id !== null).map((id) => id.slice(0, LIMITS.SHOW_ID))
-  const entered = entries.filter((one) => one.module === row.agent.module && !!one.session && ids.includes(one.session.slice(0, LIMITS.SHOW_ID))).map((one) => one.entered)
+  const entered = entries.filter((one) => isRunEntry(one, row)).map((one) => one.entered)
   return { heard: Math.max(row.at, token?.tool?.at ?? token?.used ?? 0, ...entered), inCall: token?.tool?.phase === 'pre' }
 }
 

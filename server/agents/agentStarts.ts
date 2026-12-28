@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Database } from 'bun:sqlite'
-import { LIMITS, spaceWithin, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
+import { LIMITS, sameSpace, spaceWithin, type ConversationPlace, type TaskDraft, type TaskStep, type TasksReportParams } from 'kehikot-module-protocol'
 
 import { ORCHESTRATOR_START_SAYS, START_LIMITS, START_SAYS, STEP_SAYS, type StartsMost } from '../../src/shared/serviceCalls.ts'
 import { readStartsMost } from '../settings/startsRule.ts'
@@ -210,6 +210,20 @@ export class AgentStarts {
     return this.db.query<Row, [number, number]>('select * from agent_starts where project = ? and at > ? order by id').all(project, at).map(read)
   }
 
+  /** A restart can clear the live list and the budget without releasing the conversation.
+   * Check inside the same transaction as insertion, even before a handle arrives. */
+  unresolved(project: number, space: readonly string[]): StartRow | undefined {
+    const closed = closedRuns(this.db)
+    const rows = this.db.query<Row, [number]>(`select * from agent_starts
+      where project = ? and parent is not null and stopped is null and out_of_usage is null
+      and (outcome <> 'failed' or handle is not null or conversation is not null)
+      order by id desc`).iterate(project)
+    for (const raw of rows) {
+      const row = read(raw)
+      if (!closed.has(row.id) && sameSpace(startSpace(row), space)) return row
+    }
+  }
+
   /** The same start, made lately and neither failed nor given up on: the one a second press is about. */
   same(project: number, title: string, brief: string, step?: TaskStep | null, prepared?: string | null): StartRow | null {
     const now = this.clock()
@@ -280,6 +294,10 @@ export class AgentStarts {
     return this.db.transaction((): { ok: true; row: StartRow } | ({ limit: 'hour' | 'running' } & Refused) | Refused => {
       const stale = validate?.()
       if (stale) return { ok: false, why: stale }
+      if (ask.parent && ask.place?.space?.length) {
+        const previous = this.unresolved(ask.project, ask.place.space)
+        if (previous) return { ok: false, why: `Nothing was started: start ${previous.id} is still recorded in this space. Check read_orchestration and resume the original conversation. If it cannot resume, confirm it stopped before its parent uses close_run and explicitly starts new work.` }
+      }
       if (this.same(ask.project, ask.title, ask.brief, ask.step, ask.prepared)) return { ok: false, why: START_SAYS.same }
       const now = this.clock()
       const parented = (ask.parent?.id ?? null) !== null && limits !== undefined

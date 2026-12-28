@@ -667,12 +667,13 @@ export class ServiceCalls {
     const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
     if (!picked?.agent || !picked.placed) return declined(startAgentRefusal(picked, at, ask.space) ?? START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
+    if (!place.success) return declined('Nothing was started: the exact sub-space could not be verified. Check its placement before retrying.')
     const asker = { module: ask.who.module, session: sessionIdOf(ask.who.conversation, ask.who.token) }
     const limits = this.#limitsOf(tree)
     const atWork = await this.#atWork(ask.project, root, tree, limits)
     if (this.deps.rule() === 'never') return declined(START_SAYS.never)
     const claimed = this.deps.starts.byConversation(
-      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.success ? place.data : null, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
+      { project: ask.project, module, asker, agent: picked.agent, title: ask.title, brief: ask.brief, place: place.data, folder: runsIn(root).folder, step: target.at && 'step' in target.at ? target.at.step.step : null, making: this.#makes(target.at), parent: tree },
       atWork,
       limits,
       () => ask.validate?.(picked.agent!.module),

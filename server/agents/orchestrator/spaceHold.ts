@@ -1,4 +1,4 @@
-import { LIMITS, sameSpace } from 'kehikot-module-protocol'
+import { sameSpace } from 'kehikot-module-protocol'
 
 import type { StartRow } from '../agentStarts.ts'
 
@@ -26,7 +26,7 @@ export function holderOf(
     if (!sameSpace(run.space ?? run.place?.space ?? [], space)) continue
     if (run.outcome === 'making' || run.outcome === 'starting' || run.outcome === 'accepted') return run
     if (run.outcome !== 'started') continue
-    const ids = [run.conversation, run.handle].filter((id): id is string => id !== null).map((id) => `${run.agent.module}\n${id.slice(0, LIMITS.SHOW_ID)}`)
+    const ids = [run.conversation, run.handle].filter((id): id is string => id !== null).map((id) => `${run.agent.module}\n${id}`)
     if (ids.some((key) => here.has(key))) return run
   }
   return null
