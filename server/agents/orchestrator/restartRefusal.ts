@@ -45,7 +45,7 @@ export function stalledNow(store: Pick<ParentStore, 'told'>, entries: readonly E
 export const RESTART_SAYS = {
   blocked: (start: number, title: string, where: string, held: string, session: string) =>
     `Nothing was started: your start ${start} (“${title}”) in ${where}, with the same brief, is ${held}. ${BLOCKED_TODO} `
-    + `Tell the person it waits for them. Once they answered it, that run goes on by itself (${session}). If they changed the permission mode instead, they take back start ${start} in their Inbox, and then you may start it again.`,
+    + `Tell the person it waits for them. Once they answered it, that run goes on by itself (${session}).`,
   stalled: (start: number, title: string, where: string, session: string, quiet = false) =>
     `Nothing was started: your start ${start} (“${title}”) in ${where}, with the same brief, stalled: ${quiet ? QUIET_SAYS.why : `its module has not said what it does for ${ORCHESTRATION.STALLED_MS / 60_000} minutes`}, and a restart would most likely stall the same way (it may wait on a permission prompt nobody can see). `
     + `Ask the person to look at it (Go to it, in their Inbox; ${session}): they answer what it waits for, or change the permission mode for runs that spaces start in that agent module’s settings and take back start ${start}. Then you may start it again.`,

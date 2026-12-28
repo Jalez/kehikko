@@ -42,4 +42,31 @@ Feature: Follow a single child start
   @UC-SPACE-4
   Scenario: Only a confirmed rejection releases a delivery
     Then a claim excludes concurrent readers and survives restart without implying acknowledgement
+
+  @UC-SPACE-4
+  Scenario: The parent follows a child that also triggers a permission wake
+    Given I follow one child start
+    When the child asks to stage one file
+    Then only the follow reminder reaches the parent
+
+  @UC-SPACE-4
+  Scenario: The child resumes after I answer its permission prompt
+    Given I follow one child start
+    And the child asks to stage one file
+    When the child goes back to work
+    Then no permission reminder survives restart
+
+  @UC-SPACE-4
+  Scenario: The child finishes before the permission reminder goes out
+    Given I follow one child start
+    And the child asks to stage one file
+    When the child finishes without a report
+    Then only the quiet exit remains
+
+  @UC-SPACE-4
+  Scenario: A push replaces a staging prompt on the same Inbox line
+    Given I follow one child start
+    And the child asks to stage one file
+    When the same line asks to push instead
+    Then the parent sees only the new prompt once and directs me to the child
 ```

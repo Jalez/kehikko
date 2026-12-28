@@ -1,3 +1,4 @@
+import { currentPrompt } from '@/shared/conversationPrompt.ts'
 import { captured, focusWhenReleased, goesToConversation, missedSaid, waitForLanding } from '@/host/goToIt.ts'
 import { postWent } from '@/host/inboxClient.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -39,7 +40,7 @@ export function tellArrived(presses: Presses, entry: Entry, entries: readonly En
 
 /** `jump` with `inbox` at a conversation's question: gone to as its own Go to it, when the page holds it; false for any other line. */
 export function goToQuestion(entries: readonly Entry[], line: InboxLine, go: (entry: Entry) => void): boolean {
-  const entry = entries.find((one) => one.module === line.module && one.id === line.id && goesToConversation(one))
+  const entry = entries.find((one) => one.module === line.module && one.id === line.id && goesToConversation(one) && (!line.prompt || currentPrompt(one, line.prompt)))
   if (entry) go(entry)
   return !!entry
 }

@@ -405,7 +405,7 @@ export class OrchestratorWatcher {
       children,
     }
 
-    const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => this.#fold.saidLately(row.id, fact, now))
+    const { said, facts, wakeKeys, quiet, firing, wakes } = judged(events, business, watches, (fact) => !(fact.kind === 'run-waits' && fact.waits === 'permission') && this.#fold.saidLately(row.id, fact, now))
     // An unresolved owner may resume. Do not consume its watches during repair.
     if (self || !row.module) store.tell(row.id, quiet)
 
@@ -488,7 +488,16 @@ export class OrchestratorWatcher {
     const spoke = this.#spoke(project.id, row, self)
     const { ended, again } = this.#silent.look(store, row.id, mine, looks, self && ((one, since) => spoke(speakerOf(one), since)), now)
     if (again !== null) this.#set(`silent:${row.id}`, () => this.poke(project.id, 'silent'), again - now)
-    for (const one of mine) this.#rowEvents(one, looks.get(one.id), tree, now, add, untell, followed.has(one.id) ? undefined : ended.get(one.id))
+    for (const one of mine) {
+      const look = looks.get(one.id)
+      // A follow has its own durable permission reminder. Do not send the ordinary wake as well.
+      const following = followed.has(one.id)
+      this.#rowEvents(one, look, tree, now, add, untell, following ? undefined : ended.get(one.id), following)
+    }
+    const current = new Set(events.map(({ event }) => event.key))
+    for (const key of store.toldKeys(row.id, 'run-waits:')) {
+      if (key.includes(':permission:') && !current.has(key)) untell.push(key)
+    }
     this.#stalls.mark(store, row.id, mine, looks, now, untell)
     if (untell.length) store.untell(row.id, untell.filter((key) => store.told(row.id, key)))
 
@@ -567,7 +576,7 @@ export class OrchestratorWatcher {
   }
 
   /** The events of one run of its tree. */
-  #rowEvents(row: StartRow, look: RunLook | undefined, tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<SilentFact, 'kind'>) => void, untell: string[], ended?: Ended): void {
+  #rowEvents(row: StartRow, look: RunLook | undefined, tree: readonly SpaceNode[], now: number, add: (event: OrchestrationEvent, fact?: Omit<SilentFact, 'kind'>) => void, untell: string[], ended?: Ended, following = false): void {
     const start = String(row.id)
     const ids = row.space ?? row.place?.space ?? null
     const space = ids ? namedPath(tree, ids) : undefined
@@ -592,7 +601,7 @@ export class OrchestratorWatcher {
     const stall = this.#stalls.of(row.id, look, now) // unknown too long, or said to work and quiet too long (#965)
     if (stall === 'stalled') add({ ...base, kind: 'run-stalled', key: `run-stalled:${row.id}` }, fact)
     else if (stall === 'heard') untell.push(`run-stalled:${row.id}`)
-    if (look.state === 'waits') add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
+    if (look.state === 'waits' && !(following && look.waits === 'permission')) add({ ...base, kind: 'run-waits', key: `run-waits:${row.id}:${look.waits ?? 'answer'}${look.prompt ? ':' + look.prompt.revision : ''}` }, { ...fact, waits: RUN_WAITS_OF[look.waits ?? 'answer'] })
     if (ended) add({ ...base, kind: 'run-finished', key: `${ended.wakes ? SILENT_KEY : ENDED_KEY}${row.id}` }, { ...fact, silent: ended.silent })
     if (look.turn === 'done') add({ ...base, kind: 'step-done', key: `step-done:${row.id}` }, fact)
     if (look.change === 'merged') add({ ...base, kind: 'change-merged', key: `change-merged:${row.id}` }, fact)

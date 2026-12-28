@@ -170,7 +170,8 @@ export async function runsOf(
   for (const row of rows) {
     const look = out.get(row.id)
     const over = look?.state === 'finished' || look?.state === 'failed'
-    if (!over && blockedOf(entries, row)) out.set(row.id, { ...look, state: 'waits', waits: 'permission' })
+    const prompt = !over && blockedOf(entries, row)
+    if (prompt) out.set(row.id, { ...look, state: 'waits', waits: 'permission', prompt })
     /* Said to work: when anything was last heard of it, for its quiet (#965, `quietRuns.ts`). */
     else if (look?.state === 'working') out.set(row.id, { ...look, ...heardOf(row, row.token && w.db ? { used: safeUsed(w.db, row.token), tool: toolSeen(w.db, row.token) } : null, entries) })
   }

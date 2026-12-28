@@ -1,4 +1,4 @@
-import { goesToConversation, isPermissionPrompt } from '../../../src/shared/conversationPrompt.ts'
+import { currentPrompt, goesToConversation, isPermissionPrompt } from '../../../src/shared/conversationPrompt.ts'
 import { isHostQuestion } from '../../../src/shared/hostIds.ts'
 import { isOpen, needsPerson, type Entry } from '../../../src/shared/inbox.ts'
 import { inboxLineIn } from '../../../src/shared/inboxLine.ts'
@@ -26,7 +26,7 @@ export const INBOX_JUMP_PROPERTY = {
       'An Inbox line that waits for the person, by { module, id } as read_inbox, move_to_tree or propose_clearing name it. A conversation’s '
       + 'question or permission prompt: goes there, as Go to it does. One of Kehikot’s own lines (e.g. { module: "kehikko.tree", '
       + 'id: "move-to-tree" }): opens their Inbox at it, buttons lit. Not with the other targets.',
-    properties: { module: { type: 'string' }, id: { type: 'string' } },
+    properties: { module: { type: 'string' }, id: { type: 'string' }, prompt: { type: 'string', description: 'Keep the prompt revision when given.' } },
     required: ['module', 'id'],
   },
 } as const
@@ -48,7 +48,7 @@ export async function jumpToInboxLine(args: Record<string, unknown>, door: Door)
   const screen = listCanvases(door.db).find((c) => c.id === which.id)
   if (!screen || screen.project === null) return { text: 'The page on screen has no kehikko in a project open. Nothing moved.', failed: true }
   const entry = door.inbox?.entry(screen.project, line.module, line.id) ?? null
-  if (!entry || !isOpen(entry)) return { text: INBOX_JUMP_SAYS.none, failed: true }
+  if (!entry || !isOpen(entry) || (line.prompt && !currentPrompt(entry, line.prompt))) return { text: INBOX_JUMP_SAYS.none, failed: true }
   const conversation = goesToConversation(entry)
   if (!conversation && !isHostQuestion(entry, 'answer') && !isHostQuestion(entry, 'undo')) return { text: INBOX_JUMP_SAYS.notHost, failed: true }
   const jumps = door.jumps ?? new Map<number, number>()

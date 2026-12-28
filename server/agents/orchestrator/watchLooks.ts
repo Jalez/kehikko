@@ -3,6 +3,7 @@ import type { RunWaits, SpaceState, StepRunState, StepTurn } from 'kehikot-modul
 
 /** What one run of its tree is doing now, as the host can say it. */
 export interface RunLook {
+  prompt?: import('./runBlocked.ts').Prompt
   state: StepRunState
   /** What it waits for, when it waits: the person's permission, answer or decision. */
   waits?: 'permission' | 'answer' | 'decision'

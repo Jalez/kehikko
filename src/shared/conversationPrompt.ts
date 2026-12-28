@@ -1,7 +1,7 @@
 import { oneLine } from 'kehikot-module-protocol'
 
 import { isHostEntry } from './hostIds.ts'
-import { threadOf, type Entry, type EntryAnswer } from './inbox.ts'
+import { needsPerson, threadOf, type Entry, type EntryAnswer } from './inbox.ts'
 
 /**
  * What a conversation waits on the person for, read from its module's own Inbox entry: whether Go to it takes the
@@ -12,6 +12,17 @@ import { threadOf, type Entry, type EntryAnswer } from './inbox.ts'
 /** Whether an entry is a module's question that Go to it takes the person to: asked, in a conversation, not the host's. */
 export const goesToConversation = (entry: Entry): boolean =>
   entry.state === 'attention' && entry.question !== undefined && threadOf(entry) !== null && !isHostEntry(entry)
+
+// A stale-navigation check shared by the door and the page. It grants no authority.
+export function promptRevision(entry: Entry): string {
+  const text = JSON.stringify([entry.module, entry.session, entry.id, entry.entered, entry.question ?? entry.detail ?? entry.label])
+  let hash = 0xcbf29ce484222325n
+  for (let i = 0; i < text.length; i++) hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n)
+  return hash.toString(16)
+}
+
+export const currentPrompt = (entry: Entry, revision: string): boolean =>
+  needsPerson(entry) && goesToConversation(entry) && promptRevision(entry) === revision
 
 /** What a run is blocked on: the tool its program asked to use, and the command or path when the module said it. */
 export interface Blocked {

@@ -562,6 +562,10 @@
               },
               "id": {
                 "type": "string"
+              },
+              "prompt": {
+                "type": "string",
+                "description": "Keep the prompt revision when given."
               }
             },
             "required": [

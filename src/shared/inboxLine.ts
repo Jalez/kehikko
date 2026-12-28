@@ -8,6 +8,7 @@
 
 /** One of the host's own lines, by its list and id, as `jump`'s `inbox` names it. */
 export interface InboxLine {
+  prompt?: string
   module: string
   id: string
 }
@@ -21,7 +22,8 @@ export function inboxLineIn(raw: unknown): InboxLine | null {
   const said = raw as Record<string, unknown>
   if (typeof said.module !== 'string' || !LIST.test(said.module)) return null
   if (typeof said.id !== 'string' || !LINE_ID.test(said.id)) return null
-  return { module: said.module, id: said.id }
+  if (said.prompt !== undefined && (typeof said.prompt !== 'string' || !/^[0-9a-f]{1,16}$/.test(said.prompt))) return null
+  return { module: said.module, id: said.id, ...(typeof said.prompt === 'string' ? { prompt: said.prompt } : {}) }
 }
 
 /** Where the line and its button are, and how an agent takes the person there. */
