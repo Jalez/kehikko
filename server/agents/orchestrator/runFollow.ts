@@ -1,3 +1,4 @@
+import { blockedSaid, BLOCKED_TODO, type Prompt } from './runBlocked.ts'
 import { ensureFollows } from './parentSchema.ts'
 import type { Database } from 'bun:sqlite'
 import { LIMITS, ORCHESTRATION, type AgentMessage } from 'kehikot-module-protocol'
@@ -10,7 +11,7 @@ import type { RunLook } from './watchLooks.ts'
 
 type Owner = { module: string; session: string }
 type State = 'active' | 'paused' | 'stopped'
-type Event = Owner & { start: number; event: number; kind: 'progress' | 'decision' | 'finished' | 'silent' | 'failed'; report?: number; waits?: string }
+type Event = Owner & { start: number; event: number; kind: 'progress' | 'decision' | 'finished' | 'silent' | 'failed'; report?: number; waits?: string; prompt?: Prompt }
 interface Follow {
   owner: Owner
   start: number
@@ -21,6 +22,7 @@ interface Follow {
   seq: number
   report?: number
   waits?: string
+  revision?: string
   ended?: boolean
   events: Event[]
 }
@@ -119,13 +121,20 @@ function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: 
     }
     return
   }
+  // Permission reminders describe a live prompt. Ordinary decisions remain durable until acknowledged.
+  const prompt = look?.prompt
+  const changed = f.revision !== prompt?.revision
+  if (changed || look?.state !== 'waits' || look.waits !== 'permission' || failed || run.outOfUsage) {
+    f.events = f.events.filter((e) => e.waits !== 'permission')
+  }
+  f.revision = prompt?.revision
   if (failed || run.outOfUsage || look?.state === 'finished') {
     f.ended = true
     add(failed ? 'failed' : f.report ? 'finished' : 'silent', { report: f.report })
     return
   }
   const waits = look?.state === 'waits' ? (look.waits ?? 'answer') : undefined
-  if (waits && waits !== f.waits) add('decision', { waits, report: f.report })
+  if (waits && (waits !== f.waits || changed)) add('decision', { waits, prompt, report: f.report })
   else if (before !== f.report) add('progress', { report: f.report })
   f.waits = waits
 }
@@ -181,7 +190,8 @@ export function followDigest(body: string, pending: readonly Event[]) {
   let length = body.length
   for (const e of pending) {
     if (lines.length >= ORCHESTRATION.DIGEST_LINES) break
-    const update = `- follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind}${e.waits ? ' ' + e.waits : ''}${e.report ? ' report #' + e.report : ''}`
+    const guidance = e.waits === 'permission' ? ` ${e.prompt ? blockedSaid(e.prompt) + '. ' : ''}${BLOCKED_TODO}` : ''
+    const update = `- follow_run start ${e.start}, event ${e.event}, ${JSON.stringify(e.module)}/${JSON.stringify(e.session)}: ${e.kind}${e.waits ? ' ' + e.waits : ''}${e.report ? ' report #' + e.report : ''}${guidance}`
     length += update.length + 1
     if (length > LIMITS.MESSAGE_BODY) break
     included.push(e)

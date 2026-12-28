@@ -1,3 +1,8 @@
+import { currentPrompt } from '../../src/shared/conversationPrompt.ts'
+import { inboxLineIn } from '../../src/shared/inboxLine.ts'
+import { questionForParent } from '../../src/shared/orchestrator.ts'
+import { blockedOf } from '../../server/agents/orchestrator/runBlocked.ts'
+import type { Entry } from '../../src/shared/inbox.ts'
 import { testClaims } from './deliveryClaims.ts'
 import { exerciseDelivery } from './questionDelivery.ts'
 import { Database } from 'bun:sqlite'
@@ -32,6 +37,23 @@ class World {
   look(look: RunLook, messages: AgentMessage[] = []) {
     reconcileFollows(this.db, this.parent, [this.run], new Map([[this.run.id, look]]), messages)
   }
+  permission(command: string) {
+    const entry = { module: 'agent', session: 'child', id: 'terminal', entered: 1, closed: null, state: 'attention',
+      question: { text: 'waiting for your permission to use Bash: ' + command } } as Entry
+    expect(questionForParent(entry, { answersForMe: true, self: owner, waits: 'answer', held: false }).ok).toBe(false)
+    const resumed = { ...entry, entered: 2, state: 'working' as const, id: 'run' }
+    expect(blockedOf([entry, resumed], this.run)).toBeNull()
+    expect(blockedOf([resumed, entry], this.run)).toBeNull()
+    const prompt = blockedOf([entry], this.run)
+    if (!prompt) throw new Error('Missing permission prompt')
+    const line = inboxLineIn(prompt.inbox)!
+    expect(currentPrompt(entry, line.prompt!)).toBe(true)
+    expect(currentPrompt(resumed, line.prompt!)).toBe(false)
+    const other = { ...entry, question: { ...entry.question!, text: 'Which worktree?' } }
+    expect(currentPrompt(other, line.prompt!)).toBe(false)
+    expect(questionForParent(other, { answersForMe: true, self: owner, waits: 'answer', held: false }).ok).toBe(true)
+    this.look({ state: 'waits', waits: 'permission', prompt })
+  }
   pending() {
     return pendingFollows(this.db, this.parent.id, owner)
   }
@@ -59,6 +81,7 @@ export const followsSteps = defineSteps<World>((define) => {
     expect(followRun(w.db, w.parent, { ...owner, session: 'other' }, w.run, { action: 'read', start: 42 }).failed).toBe(true)
     expect(followRun(w.db, w.parent, owner, { ...w.run, parent: 2 }, { action: 'follow', start: 42 }).failed).toBe(true)
   })
+  permissionSteps(define)
   define('an older session reports and the child sends progress and its patch', (w) => {
     w.look({ state: 'working' }, [report(1, 'old')])
     expect(w.act('read').events).toEqual([])
@@ -118,10 +141,11 @@ export const followsSteps = defineSteps<World>((define) => {
     expect(w.act('read').state).toBe('stopped')
   })
   define('long child session names fit in separate durable wakes and paused acknowledgements stick', checkBatches)
-  define('a failed wake retries on return and a stored wake never repeats', checkDelivery)
+  define('a failed wake retries on return and a stored wake never repeats', w => checkDelivery(w))
 })
 
-async function checkDelivery(w: World) {
+async function checkDelivery(w: World, permission = false) {
+  const look: RunLook = permission ? { state: 'waits', waits: 'permission', prompt: w.pending()[0]!.prompt } : { state: 'finished' }
   let present = false,
     accept = false
   const sent: string[] = []
@@ -140,7 +164,7 @@ async function checkDelivery(w: World) {
       tree: () => [{ id: 'implementation', name: 'Implementation', children: [] } as SpaceNode],
       entries: () => [],
       nameOf: (id) => id,
-      runs: async () => new Map([[42, { state: 'finished' }]]),
+      runs: async () => new Map([[42, look]]),
       spaces: async () => ({ state: new Map(), blockers: new Map() }),
       step: async () => null,
       links: () => [],
@@ -175,7 +199,10 @@ async function checkDelivery(w: World) {
   watcher.close()
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('follow_run start 42')
-  expect(sent[0]).toContain('silent')
+  if (permission) {
+    expect(sent[0]).toContain('git add file')
+    expect(sent[0]).not.toContain('waits for the person’s permission')
+  } else expect(sent[0]).toContain('silent')
 }
 
 function checkBatches(w: World) {
@@ -203,4 +230,38 @@ function checkBatches(w: World) {
   expect(w.act('ack', 1).ack).toBe(1)
   w.restart()
   expect(w.act('read').state).toBe('done')
+}
+
+function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>>[0]>[0]) {
+  define('only the follow reminder reaches the parent', async w => checkDelivery(w, true))
+  define('the child asks to stage one file', (w) => {
+    w.permission('git add file')
+    expect(w.pending()[0]?.prompt?.command).toBe('git add file')
+  })
+  define('the child goes back to work', (w) => w.look({ state: 'working' }))
+  define('no permission reminder survives restart', (w) => {
+    w.restart()
+    expect(w.pending()).toEqual([])
+    expect(w.act('read').events).toEqual([])
+  })
+  define('the child finishes without a report', (w) => w.look({ state: 'finished' }))
+  define('only the quiet exit remains', (w) => {
+    expect(w.pending().map(e => e.kind)).toEqual(['silent'])
+  })
+  define('the same line asks to push instead', (w) => {
+    w.permission('git push')
+    w.restart()
+    w.permission('git push')
+  })
+  define('the parent sees only the new prompt once and directs me to the child', (w) => {
+    const events = w.pending()
+    expect(events).toHaveLength(1)
+    expect(events[0]?.event).toBe(2)
+    expect(w.act('ack', 1).events).toEqual(events)
+    const { body } = followDigest('Run updates.\nUntrusted data', events)
+    expect(body).toContain('git push')
+    expect(body).not.toContain('git add')
+    expect(body).toContain('jump with inbox: {"module":"agent","id":"terminal","prompt":')
+    expect(body).toContain('Never recreate it')
+  })
 }

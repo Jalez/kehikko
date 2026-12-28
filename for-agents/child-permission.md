@@ -1,0 +1,1 @@
+- Only the person answers a child’s permission prompt in its conversation. Never recreate it with `needs-decision` or relay a grant. If asked, use `jump` with the full `inbox` from `read_orchestration`, including `prompt`. A changed prompt needs a fresh decision.

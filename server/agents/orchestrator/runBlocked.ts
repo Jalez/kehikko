@@ -1,7 +1,8 @@
 import { LIMITS } from 'kehikot-module-protocol'
 
-import { permissionAsked, type Blocked } from '../../../src/shared/conversationPrompt.ts'
-import { isLive, type Entry } from '../../../src/shared/inbox.ts'
+import { permissionAsked, promptRevision, type Blocked } from '../../../src/shared/conversationPrompt.ts'
+import { inboxLineIn } from '../../../src/shared/inboxLine.ts'
+import { needsPerson, type Entry } from '../../../src/shared/inbox.ts'
 import type { StartRow } from '../agentStarts.ts'
 
 /**
@@ -25,28 +26,54 @@ export const isRunEntry = (entry: Entry, row: Pick<StartRow, 'agent' | 'conversa
 }
 
 /** What a run is blocked on, by its own live `attention` entry in the Inbox; null when it says no permission prompt. */
-export function blockedOf(entries: readonly Entry[], row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): Blocked | null {
+export interface Prompt extends Blocked {
+  session: string
+  revision: string
+  inbox: ReturnType<typeof inboxLineIn>
+}
+
+export function blockedOf(entries: readonly Entry[], row: Pick<StartRow, 'agent' | 'conversation' | 'handle'>): Prompt | null {
+  let latest = -Infinity
+  let prompt: Prompt | null = null
   for (const entry of entries) {
-    if (entry.state !== 'attention' || !isLive(entry) || !isRunEntry(entry, row)) continue
-    const said = permissionAsked(entry.detail) ?? permissionAsked(entry.question?.text) ?? permissionAsked(entry.label)
-    if (said) return said
+    if (!entry.session || entry.closed !== null || entry.entered < latest || !isRunEntry(entry, row)) continue
+    if (entry.state === 'working' || entry.state === 'done') {
+      if (entry.entered > latest) prompt = null
+      latest = entry.entered
+      continue
+    }
+    const words = [entry.question?.text, entry.detail, entry.label].find(text => permissionAsked(text))
+    const said = permissionAsked(words)
+    if (said) {
+      latest = entry.entered
+      if (!needsPerson(entry)) {
+        prompt = null
+        continue
+      }
+      // Identify the full request, even when two commands have the same abbreviated preview.
+      const revision = promptRevision(entry)
+      const line = entry.question && inboxLineIn(entry)
+      prompt = { ...said, session: entry.session, revision, inbox: line ? { ...line, prompt: revision } : null }
+    }
   }
-  return null
+  return prompt
 }
 
 /** "blocked on a permission prompt: <command>", or the tool when the command is not known, or neither. */
-export function blockedSaid(blocked: Blocked): string {
+export function blockedSaid(blocked: Blocked & Partial<Prompt>): string {
   const what = blocked.command ? `: “${blocked.command.replace(/[“”"⟦⟧]/g, '')}”` : blocked.tool ? ` (to use ${blocked.tool})` : ''
-  return `blocked on a permission prompt${what}`
+  const source = blocked.session ? ` in session ${JSON.stringify(blocked.session)}` : ''
+  const go = blocked.inbox ? `. If asked, jump with inbox: ${JSON.stringify(blocked.inbox)}` : ''
+  return `blocked on a permission prompt${what}${source}${go}`
 }
 
 /** What a parent can do about a blocked run: nothing itself. */
 export const BLOCKED_TODO =
-  'Only the person can answer it: they answer the prompt in that conversation (Go to it, in their Inbox), or change the permission mode for runs that spaces start in that agent module’s settings. Starting it again stalls the same way.'
+  'Only the person can answer it in the original conversation (Go to it in their Inbox). Never recreate it with needs-decision or relay approval. It covers only the operation shown there.'
 
 /** Beside it in `read_orchestration`, which is asked for; a wake stays short. */
 export const BLOCKED_GO =
-  'No message answers it. If they ask to be taken there: jump with inbox: { module, id } of its line in read_inbox, not to its space, which may open on another conversation.'
+  'No message answers it. Keep the full inbox target including prompt. If it changed, check again.'
 
 /* The protocol's digest line for a run that waits for the person's permission (`parentDigest`, `WAITS_WORDS.permission`). */
 const DIGEST_PERMISSION = /^(- the run (\S+) in .*?) waits for the person’s permission, which you cannot give; said once\.$/

@@ -37,6 +37,7 @@ export function useInboxGo({ inboxModule, placedHere, projectId, rev, presses, f
   const module = inboxModule?.id ?? null
   inboxGo.current = (line) => {
     if (toConversation?.(line)) return null
+    if (line.prompt) return 'That permission prompt is no longer waiting. Check the current Inbox.'
     if (!module) return 'This page has no Inbox to show the line in.'
     const next = { module: line.module, id: line.id, ...(line.project !== projectId ? { project: line.project } : {}) }
     const send = () => {

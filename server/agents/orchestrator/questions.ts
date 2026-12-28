@@ -1,6 +1,7 @@
 import { LIMITS, digestName, type DigestFact, type OrchestrationEvent, type SpaceNode } from 'kehikot-module-protocol'
 
-import type { Entry } from '../../../src/shared/inbox.ts'
+import { isPermissionPrompt } from '../../../src/shared/conversationPrompt.ts'
+import { needsPerson, type Entry } from '../../../src/shared/inbox.ts'
 import { QUESTION_SAYS, questionForParent, type QuestionWaits } from '../../../src/shared/orchestrator.ts'
 import { spaceOfPlace } from '../../../src/shared/spaces.ts'
 import type { Project } from '../../projects/projects.ts'
@@ -140,12 +141,14 @@ export class OrchestratorQuestions {
       if (!self || row.off || row.stoppedAt !== null || !this.store.settings(project.id).answersForMe) continue
       if (one.recipient !== JSON.stringify([project.id, self.module, self.session])) continue
       if (this.deps.current && !this.deps.current(row, self)) continue
-      const reply = this.deps.replies(project.id, self, one.message).find((said) => !said.person && said.to?.module === one.module && said.to.session === one.session)
-      if (!reply) {
-        /* Its module withdrew the question (the person answered it in the conversation, or it moved on): let go. */
-        if (!this.deps.entries(project.id).some((entry) => keyOf(entry) === one.key)) this.store.dropEvent(row.id, event.id)
+      // The module may reuse a question's line for a program prompt while a reply is in flight.
+      const current = this.deps.entries(project.id).find(entry => keyOf(entry) === one.key)
+      if (!current || !needsPerson(current) || isPermissionPrompt(current) || current.session?.slice(0, LIMITS.SHOW_ID) !== one.session) {
+        this.store.dropEvent(row.id, event.id)
         continue
       }
+      const reply = this.deps.replies(project.id, self, one.message).find((said) => !said.person && said.to?.module === one.module && said.to.session === one.session)
+      if (!reply) continue
       const marked = this.deps.answered(project.id, one.module, one.id, one.entered, reply.body, spaceName)
       this.store.log(row.id, 'answer', QUESTION_SAYS.logged(one.from, one.where, reply.body), null)
       this.store.dropEvent(row.id, event.id)

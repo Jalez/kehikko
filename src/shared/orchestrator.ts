@@ -1,3 +1,4 @@
+import { isPermissionPrompt } from './conversationPrompt.ts'
 import { LIMITS, ORCHESTRATOR_SETTINGS, chainOf, familyOf, rooted, skillCommand, type ActivityItem, type PlanSpaceEdge, type SkillPrefix, type SpaceFamily, type SpaceNode, type SubtreeNode } from 'kehikot-module-protocol'
 
 import { isHostEntry, isHostQuestion } from './hostIds.ts'
@@ -402,7 +403,7 @@ export function questionForParent(
   if (!isLive(entry) || isAnswered(entry)) return { ok: false, why: 'it no longer asks' }
   if (at.self && entry.module === at.self.module && entry.session.slice(0, LIMITS.SHOW_ID) === at.self.session) return { ok: false, why: 'the parent’s own question is the person’s' }
   if (at.held) return { ok: false, why: 'its conversation is held with a stopped parent' }
-  if (at.waits === 'permission') return { ok: false, why: 'it waits for a permission, which only the person gives' }
+  if (isPermissionPrompt(entry) || at.waits === 'permission') return { ok: false, why: 'it waits for a permission, which only the person gives' }
   if (at.waits !== 'answer' && at.waits !== 'decision') return { ok: false, why: 'its module does not say it waits for an answer' }
   return { ok: true }
 }
