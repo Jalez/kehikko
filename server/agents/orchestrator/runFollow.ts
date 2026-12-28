@@ -23,6 +23,7 @@ interface Follow {
   report?: number
   waits?: string
   revision?: string
+  terminalReport?: number
   ended?: boolean
   events: Event[]
 }
@@ -116,20 +117,24 @@ function observe(f: Follow, run: StartRow, look: RunLook | undefined, messages: 
   if (f.ended) {
     const last = f.events.at(-1)
     if (last && f.report !== before) {
-      last.report = f.report
+      f.terminalReport = last.report = f.report
       if (last.kind === 'silent') last.kind = 'finished'
     }
     return
   }
   // Permission reminders describe a live prompt. Ordinary decisions remain durable until acknowledged.
   const prompt = look?.prompt
-  const changed = f.revision !== prompt?.revision
+  const request = prompt?.request ?? prompt?.revision
+  const changed = f.revision !== request
   if (changed || look?.state !== 'waits' || look.waits !== 'permission' || failed || run.outOfUsage) {
     f.events = f.events.filter((e) => e.waits !== 'permission')
   }
-  f.revision = prompt?.revision
+  f.revision = request
+  const reminder = f.events.find(e => e.waits === 'permission')
+  if (reminder && prompt) reminder.prompt = prompt
   if (failed || run.outOfUsage || look?.state === 'finished') {
     f.ended = true
+    if (before !== f.report) f.terminalReport = f.report
     add(failed ? 'failed' : f.report ? 'finished' : 'silent', { report: f.report })
     return
   }
@@ -146,6 +151,7 @@ export function reconcileFollows(
   looks: ReadonlyMap<number, RunLook>,
   source: readonly AgentMessage[] | (() => readonly AgentMessage[]),
   entries: readonly Entry[] = [],
+  shown?: (owner: Owner, id: number) => boolean,
 ) {
   const covered = new Set<number>()
   let messages: readonly AgentMessage[] | undefined
@@ -161,6 +167,7 @@ export function reconcileFollows(
     messages ??= typeof source === 'function' ? source() : source
     const reader = parentReader(f.owner, parent.space, entries)
     const before = f.report,
+      revision = f.events.find(e => e.waits === 'permission')?.prompt?.revision,
       seq = f.seq,
       waits = f.waits
     observe(
@@ -169,7 +176,13 @@ export function reconcileFollows(
       looks.get(run.id),
       messages.filter((m) => !m.from.person && m.kind === 'report' && mayRead(m, reader)),
     )
-    if (before !== f.report || seq !== f.seq || waits !== f.waits) save(db, f)
+    // Only a report first seen at exit can stand for completion. An earlier progress
+    // read, an outstanding decision or an unconfirmed claim cannot take its place.
+    const pending = f.events.filter(e => e.event > f.sent && e.kind !== 'progress')
+    if (pending.length === 1 && pending[0]?.kind === 'finished' && f.terminalReport && shown?.(f.owner, f.terminalReport)) {
+      f.sent = f.seq
+      save(db, f)
+    } else if (before !== f.report || seq !== f.seq || waits !== f.waits || revision !== f.events.find(e => e.waits === 'permission')?.prompt?.revision) save(db, f)
   }
   return covered
 }

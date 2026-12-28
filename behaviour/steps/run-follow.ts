@@ -1,3 +1,5 @@
+import { judged, WakeFold } from '../../server/agents/orchestrator/wakeRules.ts'
+import { parentReader, reportedTo } from '../../server/agents/orchestrator/subSpaceReports.ts'
 import { currentPrompt } from '../../src/shared/conversationPrompt.ts'
 import { inboxLineIn } from '../../src/shared/inboxLine.ts'
 import { questionForParent } from '../../src/shared/orchestrator.ts'
@@ -37,11 +39,11 @@ class World {
   look(look: RunLook, messages: AgentMessage[] = []) {
     reconcileFollows(this.db, this.parent, [this.run], new Map([[this.run.id, look]]), messages)
   }
-  permission(command: string) {
-    const entry = { module: 'agent', session: 'child', id: 'terminal', entered: 1, closed: null, state: 'attention',
+  permission(command: string, entered = 1) {
+    const entry = { module: 'agent', session: 'child', id: 'terminal', entered, closed: null, state: 'attention',
       question: { text: 'waiting for your permission to use Bash: ' + command } } as Entry
     expect(questionForParent(entry, { answersForMe: true, self: owner, waits: 'answer', held: false }).ok).toBe(false)
-    const resumed = { ...entry, entered: 2, state: 'working' as const, id: 'run' }
+    const resumed = { ...entry, entered: entered + 1, state: 'working' as const, id: 'run' }
     expect(blockedOf([entry, resumed], this.run)).toBeNull()
     expect(blockedOf([resumed, entry], this.run)).toBeNull()
     const prompt = blockedOf([entry], this.run)
@@ -71,6 +73,43 @@ export const followsWorld = async () => new World()
 export const followsSteps = defineSteps<World>((define) => {
   define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
   define('only the question and the note to a still open run trigger reminders', checkReminders)
+  define('a shown handoff stays readable without another wake', w => {
+    const reports = [report(1)]
+    const reader = parentReader(owner, [], [])
+    const finish = (shown: boolean) => reconcileFollows(w.db, w.parent, [w.run], new Map([[42, { state: 'finished' }]]), reports, [], () => shown)
+    finish(false)
+    expect(w.pending()).toHaveLength(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => false)).toBe('unseen')
+    finish(true)
+    w.restart()
+    expect(w.pending()).toEqual([])
+    expect(w.act('read').events[0].report).toBe(1)
+    expect(reportedTo(reports, space, 0, reader, undefined, () => true)).toBe('delivered')
+    w.run.id++
+    w.act('follow')
+    w.look({ state: 'working' }, reports)
+    reconcileFollows(w.db, w.parent, [w.run], new Map([[43, { state: 'finished' }]]), reports, [], () => true)
+    expect(w.pending()[0]?.start).toBe(43)
+  })
+  define('fresh permission prompts never inherit an older batch deadline', () => {
+    const fold = new WakeFold(60)
+    expect(fold.transient(1, ['stage'], 0).size).toBe(1)
+    expect([...fold.transient(1, ['stage', 'push'], 60)]).toEqual(['push'])
+    fold.transient(1, [], 61)
+    expect(fold.transient(1, ['push'], 120).size).toBe(1)
+    expect(fold.transient(1, ['push'], 180).size).toBe(0)
+  })
+  define('overflow watches stay open for the next digest', () => {
+    const watches = Array.from({ length: ORCHESTRATION.DIGEST_LINES }, (_, n) => ({
+      id: String(n), about: { space }, when: 'report' as const, until: new Date(1000).toISOString(), fired: false,
+    }))
+    const events = watches.map(w => ({ event: { key: 'watch:' + w.id, kind: 'report' as const, space }, fact: { kind: 'report' as const } }))
+    const batch = (told: string[]) => judged(events, { on: true, self: owner, starts: [], threads: [], acts: [], watches, queued: 0, answersForMe: false, told, now: 1 }, watches)
+    const first = batch([])
+    expect(first.firing).toHaveLength(ORCHESTRATION.DIGEST_LINES - 2)
+    const second = batch(first.wakeKeys)
+    expect([...first.firing, ...second.firing]).toEqual(watches.map(w => w.id))
+  })
   define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
     for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
   })
@@ -251,8 +290,10 @@ function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>
   })
   define('the same line asks to push instead', (w) => {
     w.permission('git push')
+    const previous = w.pending()[0]?.prompt?.revision
     w.restart()
-    w.permission('git push')
+    w.permission('git push', 3)
+    expect(w.pending()[0]?.prompt?.revision).not.toBe(previous)
   })
   define('the parent sees only the new prompt once and directs me to the child', (w) => {
     const events = w.pending()

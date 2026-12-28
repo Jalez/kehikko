@@ -92,9 +92,9 @@ export type Reported = 'delivered' | 'unseen'
  * may read it, and it is for it or its place. One to the whole project wakes no idle session (`whomFor`), so it counts
  * as not told. Null when none came.
  */
-export function reportedTo(all: readonly AgentMessage[], space: readonly string[], since: number, reader: Reader | null, runsAgents?: (module: string) => boolean): Reported | null {
+export function reportedTo(all: readonly AgentMessage[], space: readonly string[], since: number, reader: Reader | null, runsAgents?: (module: string) => boolean, shown?: (id: number) => boolean): Reported | null {
   const came = subSpaceReports(all, { within: space }, since, undefined, runsAgents)
   if (!came.length) return null
   const told = new Set(reader ? subSpaceReports(all.filter((one) => !one.to.project), { within: space }, since, reader, runsAgents).map((one) => one.id) : [])
-  return came.some((one) => told.has(one.id)) ? 'delivered' : 'unseen'
+  return came.some((one) => told.has(one.id) && (!shown || shown(one.id))) ? 'delivered' : 'unseen'
 }

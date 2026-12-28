@@ -1,4 +1,4 @@
-import { concernsOf, type DigestFact, type OrchestrationEvent, type OrchestratorBusiness, type OrchestratorWatch } from 'kehikot-module-protocol'
+import { ORCHESTRATION, concernsOf, type DigestFact, type OrchestrationEvent, type OrchestratorBusiness, type OrchestratorWatch } from 'kehikot-module-protocol'
 
 import type { StartRow } from '../agentStarts.ts'
 import { ENDED_KEY, type SilentFact } from './silentRuns.ts'
@@ -88,6 +88,17 @@ export class WakeFold {
   readonly #pending = new Map<number, { first: number; changed: number; keys: string }>()
   readonly #said = new Map<number, Map<string, number>>()
 
+  readonly #prompts = new Map<number, Map<string, number>>()
+
+  // A fresh prompt must not inherit the deadline of an unrelated batch.
+  transient(parent: number, keys: string[], now: number) {
+    const previous = this.#prompts.get(parent)
+    const current = new Map(keys.map(key => [key, previous?.get(key) ?? now + this.quietMs] as const))
+    if (current.size) this.#prompts.set(parent, current)
+    else this.#prompts.delete(parent)
+    return new Set(keys.filter(key => current.get(key)! > now))
+  }
+
   constructor(private readonly quietMs = QUIET_MS) {}
 
   /** News that would wake it now: sent once nothing new came for `quietMs`, or `HOLD_MOST_MS` after the first. */
@@ -141,19 +152,38 @@ export function judged(
   const wakeKeys: string[] = []
   const quiet: string[] = []
   const firing: string[] = []
-  for (const { event, fact } of events) {
-    const one = concernsOf(event, business)
+  const lines = new Set<string>()
+  let overflow = false
+  // Wordless later turns only ride along. They must never crowd out the wake itself.
+  const ordered = [...events].sort((a, b) => Number(a.event.key.startsWith(ENDED_KEY)) - Number(b.event.key.startsWith(ENDED_KEY)))
+  for (const { event, fact } of ordered) {
+    // A synthetic watch event belongs to that subscription even when two watches overlap.
+    const one = concernsOf(event, event.key.startsWith('watch:')
+      ? { ...business, watches: business.watches.filter(w => event.key === 'watch:' + w.id) }
+      : business)
     said.push({ key: event.key, kind: event.kind, concerns: one.concerns, why: one.why })
     if (!one.concerns) {
       if (one.why !== 'it was told already' && one.why !== 'it is stopped') quiet.push(event.key)
       continue
     }
-    if (one.because === 'watch' && one.watch) firing.push(one.watch)
+
     const told = one.because === 'watch' ? { ...fact, watch: one.watch, when: watches.find((w) => w.id === one.watch)?.when } : fact
+    // Never consume a watch or mark an event told behind the digest's overflow line.
+    if (one.because !== 'watch' && (learnsOtherwise(told) || saidLately(told))) {
+      wakeKeys.push(event.key)
+      continue
+    }
+    const line = lineOf(told)
+    if (!lines.has(line) && lines.size >= ORCHESTRATION.DIGEST_LINES - 2) {
+      overflow ||= one.because === 'watch' || wakesAlone(told, event.key)
+      continue
+    }
+    lines.add(line)
+    if (one.because === 'watch' && one.watch) firing.push(one.watch)
     wakeKeys.push(event.key)
     items.push({ fact: told, key: event.key, watch: one.because === 'watch' })
   }
   /* Rules 2 and 3 (`wakeRules.ts`): only what it does not learn otherwise; a line said lately is told but not said again; one line per happening. */
-  const { facts, wakes } = weigh(items, saidLately)
-  return { said, facts, wakeKeys, quiet, firing, wakes }
+  const { facts, wakes } = weigh(items)
+  return { said, facts, wakeKeys, quiet, firing, wakes, overflow }
 }
