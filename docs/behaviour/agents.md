@@ -18,6 +18,17 @@ Feature: Agents and modules
     Then the message is sent
     And it can read the message back
 
+  @UC-AGENT-2
+  Scenario: Only an explicit reply links an answer to a question
+    Given a conversation that the agent module Alpha placed in the project
+    When an outside conversation asks Alpha a question
+    Then Alpha sees how to reply to that exact question
+    And a malformed reply is refused even with a destination
+    And the sender sees only the explicit answer linked to the question
+    And Alpha sees no reply example for the answered question
+    When the outside conversation asks four more questions
+    Then Alpha sees one reply example and a short list of unanswered question IDs
+
   @UC-AGENT-1
   Scenario: A replacement connection proves its own identity before running sub-spaces
     Given the project has a space Auth, and the agent module Alpha
