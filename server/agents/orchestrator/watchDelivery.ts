@@ -1,10 +1,17 @@
 import type { DigestFact, OrchestrationEvent } from 'kehikot-module-protocol'
 import { pendingFollows } from './runFollow.ts'
-import type { ParentRow } from './store.ts'
+import type { ParentRow, ParentStore } from './store.ts'
 import type { WakeFold } from './wakeRules.ts'
-import type { Looked, WatchDeps } from './watch.ts'
+import type { Orchestration } from './orchestration.ts'
 
-export function readyFollows(deps: Pick<WatchDeps, 'store' | 'inTransit'>, fold: WakeFold, row: ParentRow, self: Looked['to'], events: readonly { event: OrchestrationEvent; fact: DigestFact }[], now: number) {
+type Session = { module: string; session: string }
+
+interface FollowDeps {
+  store: ParentStore
+  inTransit?(project: number, owner: Session, id: number): boolean
+}
+
+export function readyFollows(deps: FollowDeps, fold: WakeFold, row: ParentRow, self: Session | null, events: readonly { event: OrchestrationEvent; fact: DigestFact }[], now: number) {
   const held: string[] = []
   const allPending = self ? pendingFollows(deps.store.db, row.id, self, e => {
     if (e.report && deps.inTransit?.(row.project, self, e.report)) held.push(`follow:${e.start}:${e.event}`)
@@ -18,7 +25,7 @@ export function readyFollows(deps: Pick<WatchDeps, 'store' | 'inTransit'>, fold:
   return { pending, transient }
 }
 
-export function parentConversation(deps: Pick<WatchDeps, 'store' | 'orchestration'>, row: ParentRow, forgetBefore: number) {
+export function parentConversation(deps: { store: ParentStore; orchestration: Pick<Orchestration, 'conversationOf'> }, row: ParentRow, forgetBefore: number) {
   const { store } = deps
   store.forgetTold(row.id, forgetBefore)
   const self = deps.orchestration.conversationOf(row)

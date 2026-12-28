@@ -400,6 +400,7 @@ const inbox = new Inbox(db)
 /* News to a place goes to the primary agent module's sessions on a kehikko that has one chosen (`kehikkoSettings.ts`). */
 ensureKehikkoSettings(db)
 const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
+const watchedMessages = messagesForWatch(agentMessages)
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
@@ -1903,7 +1904,7 @@ watching = orchestratorWatching({
   orchestration,
   status: (root, epic) => stepStatus.status(root, [epic]),
   facts: (one, ms) => factsCache.facts(one, ms),
-  messages: messagesForWatch(agentMessages),
+  messages: watchedMessages,
   entries: (project) => inbox.open(project),
   runsAgents: runsAgentsOf(() => servicesHere(AGENT_DELIVERY, null, null)),
   nameOf: spokenName,
