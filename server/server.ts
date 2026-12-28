@@ -146,6 +146,7 @@ import { UPDATED_FROM } from './messages/updateNews.ts'
 import { moduleDir, summaryRefusal, withoutForAgents } from 'kehikot-module-protocol'
 import { movedIntoTree } from 'kehikot-module-protocol/serve'
 import { byToken } from './messages/knockNames.ts'
+import { MessageSeen } from './messages/messageSeen.ts'
 import { AgentMessages } from './messages/agentMessages.ts'
 import { MessageKeys } from './messages/messageKeys.ts'
 import { messageDesk } from './messages/messageRoutes.ts'
@@ -2794,6 +2795,10 @@ async function mcpDoor(request: Request, url: URL, body: Record<string, unknown>
     late: lateDoors,
     messaging: {
       keys: messageKeys,
+      reportsRead(project, reader, ids) {
+        MessageSeen.of(db).mark(project, reader, ids, 0)
+        watching?.watcher.soon(project, 'reports read')
+      },
       serverAnswer: (module, method, params, into) => messageRoutes.serverAnswer(module, method, params, null, into ?? null),
       deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
       outside: messageRoutes.outside,

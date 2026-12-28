@@ -137,11 +137,21 @@ export const followsSteps = defineSteps<World>((define) => {
     expect(w.act('read').state).toBe('stopped')
   })
   define('long child session names fit in separate durable wakes and paused acknowledgements stick', checkBatches)
-  define('a failed wake retries on return and a stored wake never repeats', w => checkDelivery(w))
+  define('a failed wake retries on return and a stored wake never repeats', async w => {
+    await checkDelivery(w)
+    const handoff = new World()
+    try {
+      handoff.act('follow')
+      await checkDelivery(handoff, false, true)
+    } finally {
+      await handoff.end()
+    }
+  })
 })
 
-async function checkDelivery(w: World, permission = false) {
+async function checkDelivery(w: World, permission = false, reportAtExit = false) {
   const look: RunLook = permission ? { state: 'waits', waits: 'permission', prompt: w.pending()[0]!.prompt } : { state: 'finished' }
+  let transit = reportAtExit
   let present = false,
     accept = false
   const sent: string[] = []
@@ -165,6 +175,8 @@ async function checkDelivery(w: World, permission = false) {
       step: async () => null,
       links: () => [],
       reported: () => null,
+      messages: () => reportAtExit ? [report(9)] : [],
+      inTransit: () => transit,
       say: (_project, to, body) => {
         expect(to).toEqual(owner)
         if (!accept) return { ok: false, why: 'busy' }
@@ -184,6 +196,12 @@ async function checkDelivery(w: World, permission = false) {
   await watcher.look(1)
   expect(w.pending()).toHaveLength(1)
   accept = true
+  if (transit) {
+    await watcher.look(1)
+    expect(sent).toEqual([])
+    expect(w.pending()[0]?.report).toBe(9)
+    transit = false
+  }
   await watcher.look(1)
   watcher.close()
   expect(w.pending()).toEqual([])
@@ -198,7 +216,8 @@ async function checkDelivery(w: World, permission = false) {
   if (permission) {
     expect(sent[0]).toContain('git add file')
     expect(sent[0]).not.toContain('waits for the person’s permission')
-  } else expect(sent[0]).toContain('silent')
+  } else if (reportAtExit) expect(sent[0]).toContain('finished report #9')
+  else expect(sent[0]).toContain('silent')
 }
 
 function checkBatches(w: World) {
@@ -274,6 +293,8 @@ function deliverySteps(define: Parameters<Parameters<typeof defineSteps<World>>[
     finish(false)
     expect(w.pending()).toHaveLength(1)
     expect(reportedTo(reports, space, 0, reader, undefined, () => false)).toBe('unseen')
+    expect(reportedTo(reports, space, 0, reader, undefined, () => 'pending')).toBe('pending')
+    expect(reportedTo([report(2, 'child', { ...owner, session: 'other' })], space, 0, reader, undefined, () => 'pending')).toBe('unseen')
     finish(true)
     w.restart()
     expect(w.pending()).toEqual([])

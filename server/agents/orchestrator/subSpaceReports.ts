@@ -85,16 +85,18 @@ export function subSpaceReports(
 }
 
 /** What came of a watch for a report: one the parent's own delivery tells it of, or one it is not told of otherwise. */
-export type Reported = 'delivered' | 'unseen'
+export type Reported = 'delivered' | 'unseen' | 'pending'
 
 /**
  * Whether a report came from `space` or below it since then, and whether the parent is told of one by its delivery: it
  * may read it, and it is for it or its place. One to the whole project wakes no idle session (`whomFor`), so it counts
  * as not told. Null when none came.
  */
-export function reportedTo(all: readonly AgentMessage[], space: readonly string[], since: number, reader: Reader | null, runsAgents?: (module: string) => boolean, shown?: (id: number) => boolean): Reported | null {
+export function reportedTo(all: readonly AgentMessage[], space: readonly string[], since: number, reader: Reader | null, runsAgents?: (module: string) => boolean, shown?: (id: number) => boolean | 'pending'): Reported | null {
   const came = subSpaceReports(all, { within: space }, since, undefined, runsAgents)
   if (!came.length) return null
   const told = new Set(reader ? subSpaceReports(all.filter((one) => !one.to.project), { within: space }, since, reader, runsAgents).map((one) => one.id) : [])
-  return came.some((one) => told.has(one.id) && (!shown || shown(one.id))) ? 'delivered' : 'unseen'
+  const states = [...told].map(id => shown?.(id) ?? true)
+  if (states.includes(true)) return 'delivered'
+  return states.includes('pending') ? 'pending' : 'unseen'
 }

@@ -187,8 +187,14 @@ export function reconcileFollows(
   return covered
 }
 
-export function pendingFollows(db: Database, parent: number, self: Owner) {
-  return tracking(db, parent).flatMap((f) => (same(f.owner, self) ? f.events.filter((e) => e.kind !== 'progress' && e.event > f.sent) : []))
+export function pendingFollows(db: Database, parent: number, self: Owner, terminal?: (event: Event) => void) {
+  return tracking(db, parent).flatMap(f => {
+    if (!same(f.owner, self)) return []
+    const pending = f.events.filter(e => e.kind !== 'progress' && e.event > f.sent)
+    const only = pending.length === 1 ? pending[0] : undefined
+    if (only?.kind === 'finished' && f.terminalReport === only.report && only.report) terminal?.(only)
+    return pending
+  })
 }
 
 export function deliveredFollows(db: Database, events: readonly Event[]) {

@@ -1,3 +1,4 @@
+import { UNSHOWN_TELL_MS } from './messageSeen.ts'
 import { LIMITS } from 'kehikot-module-protocol'
 import { toolSeen, type ToolSeen } from './toolReports.ts'
 import { isHostEntry } from '../../src/shared/hostIds.ts'
@@ -45,7 +46,7 @@ export interface DecisionReach {
  * `read_messages` and `send_message` (`unshownSaid`) and, once per message, by one line from Kehikot (`tellUnshown`),
  * the same path as for a conversation waiting at the person's decision.
  */
-export const UNSHOWN_TELL_MS = 15 * 60_000
+export { UNSHOWN_TELL_MS } from './messageSeen.ts'
 
 /** A clock time as a line says it: `14:01Z`. */
 const clock = (at: number): string => new Date(at).toISOString().slice(11, 16) + 'Z'

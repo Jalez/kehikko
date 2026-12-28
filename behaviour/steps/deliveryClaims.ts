@@ -104,6 +104,7 @@ export async function testClaims() {
   expect(f.messages.claimState(1, reader, exhausted)).toBe('exhausted')
   expect(f.read({ action: 'claim', ids: [exhausted] }).messages).toEqual([])
   expect(f.delivery.status(1)[0]?.state).toContain('retry limit reached')
+  checkReportClaims(f)
   const omitted = Array.from({ length: 2 * LIMITS.MESSAGES_READ + 1 }, (_, i) => f.send('report', 'coordinator-' + Math.floor(i / 5)))
   const last = f.send('question')
   const page = f.read({ action: 'preview', after: omitted.at(-2) })
@@ -116,4 +117,18 @@ export async function testClaims() {
   expect(f.read({ action: 'claim', ids: [omitted[0]!] }).messages).toEqual([])
   expect(f.read({ action: 'preview' }).messages).toEqual([])
   db.close()
+}
+
+function checkReportClaims(f: ReturnType<typeof fixture>) {
+  for (const action of ['submitted', 'rejected', 'unknown'] as const) {
+    const id = f.send('report', 'handoff-' + action)
+    const state = () => f.messages.reportWake(1, reader, id)
+    expect(state()).toBe('pending')
+    const { delivery } = f.read({ action: 'claim', ids: [id] })
+    if (!('claim' in delivery)) throw Error('Missing report claim')
+    expect(state()).toBe('pending')
+    f.read({ action, claim: String(delivery.claim) })
+    expect(state()).toBe(action === 'submitted' ? 'covered' : 'fallback')
+    if (action === 'rejected') f.messages.read(1, reader, { unread: true, limit: 1 })
+  }
 }

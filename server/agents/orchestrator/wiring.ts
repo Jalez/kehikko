@@ -272,8 +272,13 @@ export function orchestratorWatching(w: WatchWiring): { watcher: OrchestratorWat
     closed: () => closedRuns(w.db),
     /* A watch for a report ends with no wake when the report's own delivery tells the parent (`subSpaceReports.ts`). */
     messages: w.messages,
-    shown: (project, owner, id) => receipts.shown(project, owner, id),
-    reported: (project, space, since, to) => reportedTo(w.messages(project), space, since, to ? parentReader(to.self, to.space, w.entries(project)) : null, runsAgents(), id => !!to && receipts.shown(project, to.self, id)),
+    inTransit: (project, owner, id) => receipts.reportWake(project, owner, id) === 'pending',
+    shown: (project, owner, id) => receipts.reportWake(project, owner, id) === 'covered',
+    reported: (project, space, since, to) => reportedTo(w.messages(project), space, since, to ? parentReader(to.self, to.space, w.entries(project)) : null, runsAgents(), id => {
+      if (!to) return false
+      const state = receipts.reportWake(project, to.self, id)
+      return state === 'pending' ? state : state === 'covered'
+    }),
     toldParent: (project, who, since, to) => toldParent(w.messages(project), who, since, parentReader(to.self, to.space, w.entries(project))),
     /* A run that waits on a permission prompt is said as blocked on it, with its command when its module said it (#742). */
     say: w.say,

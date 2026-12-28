@@ -102,6 +102,7 @@ export type { RunLook, WatchedLink, SpacesLook, StepLook } from './watchLooks.ts
 
 export interface WatchDeps extends SilentDeps {
   describeBlocked?(project: number, body: string): string
+  inTransit?(project: number, owner: { module: string; session: string }, id: number): boolean
   shown?(project: number, owner: { module: string; session: string }, id: number): boolean
   messages?(project: number): readonly import('kehikot-module-protocol').AgentMessage[]
   store: ParentStore
@@ -449,11 +450,15 @@ export class OrchestratorWatcher {
   }
 
   #readyFollows(row: ParentRow, self: Looked['to'], events: readonly { event: OrchestrationEvent; fact: DigestFact }[], now: number) {
-    const allPending = self ? pendingFollows(this.deps.store.db, row.id, self) : []
+    const held: string[] = []
+    const allPending = self ? pendingFollows(this.deps.store.db, row.id, self, e => {
+      if (e.report && this.deps.inTransit?.(row.project, self, e.report)) held.push(`follow:${e.start}:${e.event}`)
+    }) : []
     const transient = this.#fold.transient(row.id, [
       ...events.filter(e => e.fact.waits === 'permission').map(e => e.event.key),
       ...allPending.filter(e => e.waits === 'permission').map(e => `follow:${e.start}:${e.event}`),
     ], now)
+    for (const key of held) transient.add(key)
     const pending = allPending.filter(e => !transient.has(`follow:${e.start}:${e.event}`))
     return { pending, transient }
   }
@@ -653,7 +658,7 @@ export class OrchestratorWatcher {
         } else if (watch.when === 'report') {
           const came = this.deps.reported(project.id, ids, watch.at, self && { self, space: row.space })
           if (came === 'delivered') this.deps.store.fired(row.id, watch.id)
-          else if (came) event('report')
+          else if (came === 'unseen') event('report')
         }
         continue
       }
