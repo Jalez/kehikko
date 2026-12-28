@@ -62,3 +62,7 @@ Feature: Follow a single child start
     And the child asks to stage one file
     When the same line asks to push instead
     Then the parent sees only the new prompt once and directs me to the child
+
+  @UC-SPACE-4
+  Scenario: Unread reports stay available without calling their sender back
+    Then only the question and the note to a still open run trigger reminders

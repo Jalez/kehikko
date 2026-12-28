@@ -4,7 +4,7 @@ import { questionForParent } from '../../src/shared/orchestrator.ts'
 import { blockedOf } from '../../server/agents/orchestrator/runBlocked.ts'
 import type { Entry } from '../../src/shared/inbox.ts'
 import { testClaims } from './deliveryClaims.ts'
-import { exerciseDelivery } from './questionDelivery.ts'
+import { exerciseDelivery, checkReminders } from './questionDelivery.ts'
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
 import { LIMITS, ORCHESTRATION, type AgentMessage, type SpaceNode } from 'kehikot-module-protocol'
@@ -70,6 +70,7 @@ function report(id: number, session = 'child', to = owner) {
 export const followsWorld = async () => new World()
 export const followsSteps = defineSteps<World>((define) => {
   define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
+  define('only the question and the note to a still open run trigger reminders', checkReminders)
   define('direct questions survive provider absence with active, consumed and absent report watches', async () => {
     for (const mode of ['active', 'consumed', 'absent']) await exerciseDelivery(mode)
   })

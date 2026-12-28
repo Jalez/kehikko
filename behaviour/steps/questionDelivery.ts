@@ -1,5 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { expect } from 'bun:test'
+import { ensureAgentStarts } from '../../server/agents/agentStarts.ts'
+import { closeRun } from '../../server/agents/runCloses.ts'
+import { tellUnshown, UNSHOWN_TELL_MS } from '../../server/messages/decisionAnswers.ts'
 import { AgentMessages } from '../../server/messages/agentMessages.ts'
 import { deliveryKnocker } from '../../server/messages/doorMessages.ts'
 import { questionDelivery } from '../../server/messages/questionDelivery.ts'
@@ -99,5 +102,47 @@ export async function exerciseDelivery(mode: string) {
     send(other, 'report')
     expect(reportedTo(messages.all(1), space, 0, parentReader(root, [], []))).toBe('delivered')
   }
+  db.close()
+}
+
+export function checkReminders() {
+  const db = new Database(':memory:')
+  db.exec('create table projects(id integer primary key); insert into projects values (1)')
+  const now = Date.now()
+  const messages = new AgentMessages(db, () => now)
+  const from = { module: 'test.agent', session: 'worker', name: 'Alpha', epic: 'work', space: ['work'], parts: [], kehikko: null }
+  const to = { session: { module: from.module, session: 'root' } }
+  ensureAgentStarts(db)
+  db.query(`insert into agent_starts (id, project, module, agent, agent_name, title, same, folder, conversation, outcome, at)
+    values (862, 1, 'test.agent', 'test.agent', 'Alpha', 'Work', 'work', '/fixture', 'former', 'started', ?)`).run(now - 1000)
+  const former = { ...from, session: 'former' }
+  const send = (kind: 'report' | 'note' | 'question', sender = from, target = to) => {
+    const sent = messages.send(1, sender, 'Same body', target, null, { kind })
+    if (!sent.ok) throw Error(sent.why)
+    return sent.id
+  }
+  const child = { session: { ...to.session, session: former.session } }
+  const first = send('report', former)
+  const last = send('report', former)
+  const inbound = send('note', former)
+  const outbound = send('note', from, child)
+  const question = send('question', from, child)
+  const note = send('note')
+  closeRun(db, 862, 1, now + 1000)
+  const said: string[] = []
+  const tick = () => tellUnshown({
+    db, messages: new AgentMessages(db), now: () => now + UNSHOWN_TELL_MS,
+    heard: () => null, nameOf: (module) => module,
+    say: (_project, recipient, body) => {
+      expect(recipient.session).toBe(from.session)
+      said.push(body)
+      return { ok: true }
+    },
+  })
+  expect(tick()).toBe(2)
+  expect(tick()).toBe(0)
+  expect(said[0]).toContain('#' + question)
+  expect(said[1]).toContain('#' + note)
+  expect(messages.all(1).reverse().map((message) => message.id)).toEqual([first, last, inbound, outbound, question, note])
   db.close()
 }
