@@ -41,6 +41,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 - **UC-MOD-5** I uninstall a module, and it stays gone.
 - **UC-MOD-6** A module that fails recovers: restarted, reloaded, watched.
 - **UC-MOD-7** I use a module's settings, help, intro and skills, and my own modules.
+- **UC-MOD-8** I see the native page through its module frame and my theme’s background returns when I hide the last page.
 
 ## Inbox
 
