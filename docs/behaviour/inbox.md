@@ -137,6 +137,7 @@ Feature: The Inbox remembers what I did with it
   Scenario: A question and a report to the parent stay in its messages
     Given Alpha receives a question and a report addressed to its conversation
     Then Alpha reads both and neither needs me
+    And the header separates agent questions from personal counts across projects
 
   @UC-INBOX-1 @UC-AGENT-3
   Scenario: Write to a verified conversation in the right project

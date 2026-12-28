@@ -9,7 +9,7 @@ import { muteWords, unmuteWords } from '@/host/messagesUse.ts'
 /**
  * The person's view of the messages between agent sessions in the open project
  * (protocol 2.41.0): read-only, newest first, each with who sent it, who it is
- * for, from where and when. A section at the foot of the Inbox panel, folded,
+ * for, from where and when. A separate menu
  * with its count — never a standing row. A message's body is TEXT: drawn as a
  * string, never as markup or a link. The acts are Clear, pressed twice, and — on
  * a module's own message — "Mute messages from <module>", the person's
@@ -18,7 +18,6 @@ import { muteWords, unmuteWords } from '@/host/messagesUse.ts'
  */
 
 export interface MessagesView {
-  unanswered?: number
   project: number
   /** A module's registered name, for "to every … session". */
   nameOf(module: string): string
@@ -39,7 +38,7 @@ const time = (iso: string): string => {
 type MessagesSectionProps = { view: MessagesView }
 
 function useMessages({ view }: MessagesSectionProps) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const [count, setCount] = useState<number | null>(null)
   const [rows, setRows] = useState<AgentMessage[] | null>(null)
   const [delivery, setDelivery] = useState<NonNullable<MessagesRead['delivery']>>([])
@@ -52,7 +51,11 @@ function useMessages({ view }: MessagesSectionProps) {
   useEffect(() => {
     let cancelled = false
     void fetchMessages(view.project, open ? undefined : 0).then((got) => {
-      if (cancelled || !got) return
+      if (cancelled) return
+      if (!got) {
+        setCount((previous) => previous ?? -1)
+        return
+      }
       setCount(got.count)
       setDelivery(got.delivery ?? [])
       if (open) setRows(got.messages)
@@ -78,7 +81,9 @@ export function MessagesSection(props: MessagesSectionProps) {
   const { view } = props
   const { open, setOpen, count, rows, delivery, armed, setArmed, clear } = useMessages(props)
 
-  if (!count && !rows?.length) return null
+  if (count === null) return <Loading label="Reading agent messages…" />
+  if (count < 0) return <p>Could not read agent messages. Reopen to try again.</p>
+  if (!count && !delivery.some((item) => item.open)) return <p>No agent messages in this project.</p>
 
   return (
     <section aria-label="messages between agents" data-messages="">
@@ -172,17 +177,18 @@ function MuteOffer({ name, muted, onMute }: { name: string; muted: boolean; onMu
 const Standing = ({ item }: { item?: NonNullable<MessagesRead['delivery']>[number] }) => (item ? <span>· {item.said} {item.state}</span> : null)
 
 function AwaitingReplies({ delivery }: { delivery: NonNullable<MessagesRead['delivery']> }) {
+  const waiting = delivery.filter((item) => item.open)
+  if (!waiting.length) return null
   return (
     <div className="max-h-56 overflow-y-auto">
-      {delivery
-        .filter((item) => item.open)
-        .map((item) => (
-          <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
-            <strong>Awaiting reply</strong> {item.summary}
-            <div>{item.said}</div>
-            <div className="text-muted-foreground">{item.state}</div>
-          </div>
-        ))}
+      <strong className="px-2">Waiting for agents ({waiting.length})</strong>
+      {waiting.map((item) => (
+        <div key={item.id} className="px-2 py-1 text-xs wrap-anywhere">
+          {item.summary}
+          <div>{item.said}</div>
+          <div className="text-muted-foreground">{item.state}</div>
+        </div>
+      ))}
     </div>
   )
 }

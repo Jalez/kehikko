@@ -49,6 +49,11 @@ const conversationSteps = defineSteps<Kehikot>((define) => {
     expect(entries[0]!.state).toBe('attention')
     expect(entries[0]!.dismissed).toBeNull()
   })
+  define('the header separates agent questions from personal counts across projects', async () => {
+    const run = Bun.spawn([process.execPath, 'behaviour/harness/inboxHeader.tsx'], { stderr: 'pipe' })
+    const errors = await new Response(run.stderr).text()
+    expect(await run.exited, errors).toBe(0)
+  })
   define('Alpha receives a question and a report addressed to its conversation', async (w) => {
     await w.host.addModule(ALPHA, 'Alpha')
     await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])
