@@ -1,0 +1,1 @@
+- Automatic cleanup waits at least ten minutes after seeing a merge and checks for programs still working in the folder. The Inbox says which worktree went and why.
