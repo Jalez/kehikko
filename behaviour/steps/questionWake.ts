@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
-import { questionWake, wakeNames } from '../server/messages/questionWake.ts'
+import { expect } from 'bun:test'
+import { questionWake, wakeNames } from '../../server/messages/questionWake.ts'
 
 const target = { module: 'test.agent', session: 'parent' }
 
@@ -21,7 +21,14 @@ function fixture() {
   return { check, timers, wakes, allow: (value: boolean) => { eligible = value } }
 }
 
-test('startup preserves remaining grace and repeated turns cannot replay a wake', () => {
+export function questionWakeSteps(define: (pattern: string, run: () => void | Promise<void>) => void) {
+  define('startup preserves remaining grace and repeated turns cannot replay a wake', preserveDeadline)
+  define('rechecks at expiry and can reconsider a stalled recipient on a later turn', reconsiderStalled)
+  define('aliases cannot widen a wake to a module or overflow the session limit', limitAliases)
+  define('overdue wake posts only the original session and its token alias to its provider', targetProvider)
+}
+
+function preserveDeadline() {
   const { check, timers, wakes } = fixture()
   check()
   check(4)
@@ -31,9 +38,9 @@ test('startup preserves remaining grace and repeated turns cannot replay a wake'
   check(4)
   timers[1]!.run()
   expect(wakes).toEqual([[4, target]])
-})
+}
 
-test('rechecks at expiry and can reconsider a stalled recipient on a later turn', () => {
+function reconsiderStalled() {
   const { check, timers, wakes, allow } = fixture()
   check(5)
   expect(timers).toHaveLength(0)
@@ -45,16 +52,16 @@ test('rechecks at expiry and can reconsider a stalled recipient on a later turn'
   check(4)
   timers[1]!.run()
   expect(wakes).toEqual([[4, target]])
-})
+}
 
-test('aliases cannot widen a wake to a module or overflow the session limit', () => {
+function limitAliases() {
   const alias = { ...target, session: 't-0123456789abcdef' }
   const names = wakeNames(target, [{ module: 'other', session: 't-1111111111111111' }, { ...target, session: 'private' }, alias, { ...alias, session: 't-2222222222222222' }], 2)
   expect(names).toEqual(new Map([[target.module, new Set(['parent', 't-0123456789abcdef'])]]))
-})
+}
 
-test('overdue wake posts only the original session and its token alias to its provider', async () => {
-  const { deliveryKnocker } = await import('../server/messages/doorMessages.ts')
+async function targetProvider() {
+  const { deliveryKnocker } = await import('../../server/messages/doorMessages.ts')
   const posts: unknown[] = []
   const timers: (() => void)[] = []
   const knocker = deliveryKnocker({
@@ -85,4 +92,4 @@ test('overdue wake posts only the original session and its token alias to its pr
   await Bun.sleep(0)
   expect(posts).toEqual([['http://test.agent.invalid/api/deliver', { project: '/fixture', sessions: ['parent', 't-0123456789abcdef'] }]])
   expect(timers).toHaveLength(1)
-})
+}

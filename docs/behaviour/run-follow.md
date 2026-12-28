@@ -80,4 +80,30 @@ Feature: Follow a single child start
     Then a shown handoff stays readable without another wake
     And fresh permission prompts never inherit an older batch deadline
     And overflow watches stay open for the next digest
+
+  @UC-SPACE-4
+  Scenario: A restart preserves the original parent and start
+    Then a different brief cannot replace an unresolved start, even after restart and budget expiry
+    And concurrent start_in_space calls and a retry after restart dispatch only once
+    And a shared display prefix or another module cannot receive parent work
+    And after restart a lone replacement cannot take the parent or its private queue
+
+  @UC-SPACE-4
+  Scenario: Only the original recipient can receive a recovery wake
+    Then one targeted wake survives restart without another copy
+    And replaced parent stays unavailable and open until original recipient answers the exact question
+    And no delivery claim state permits replay
+    And a busy parent cannot be woken through recovery
+    And reading or answering before the deadline cancels the wake
+    And stalled recipient can receive one wake, a lost session cannot
+    And the reminder to the original sender carries status once without copying private text
+    And a replaced child during a wait and an expired relay cannot transfer a private question
+    And accepted batch with no receipt produces one targeted wake and no second dispatch after restart
+
+  @UC-SPACE-4
+  Scenario: A wake stays targeted and respects the original deadline
+    Then startup preserves remaining grace and repeated turns cannot replay a wake
+    And rechecks at expiry and can reconsider a stalled recipient on a later turn
+    And aliases cannot widen a wake to a module or overflow the session limit
+    And overdue wake posts only the original session and its token alias to its provider
 ```

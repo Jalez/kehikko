@@ -1,11 +1,11 @@
-import { Inbox } from '../server/inbox/inbox.ts'
-import { OrchestratorQuestions } from '../server/agents/orchestrator/questions.ts'
-import { tellUnshown, UNSHOWN_TELL_MS } from '../server/messages/decisionAnswers.ts'
+import { Inbox } from '../../server/inbox/inbox.ts'
+import { OrchestratorQuestions } from '../../server/agents/orchestrator/questions.ts'
+import { tellUnshown, UNSHOWN_TELL_MS } from '../../server/messages/decisionAnswers.ts'
 import { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
-import { AgentMessages } from '../server/messages/agentMessages.ts'
-import { ParentStore } from '../server/agents/orchestrator/store.ts'
-import { questionDelivery } from '../server/messages/questionDelivery.ts'
+import { expect } from 'bun:test'
+import { AgentMessages } from '../../server/messages/agentMessages.ts'
+import { ParentStore } from '../../server/agents/orchestrator/store.ts'
+import { questionDelivery } from '../../server/messages/questionDelivery.ts'
 
 function fixture() {
   const db = new Database(':memory:')
@@ -43,7 +43,19 @@ function fixture() {
   }
 }
 
-test('one targeted wake survives restart without another copy', () => {
+export function questionRecoverySteps(define: (pattern: string, run: () => void | Promise<void>) => void) {
+  define('one targeted wake survives restart without another copy', wakeOnce)
+  define('replaced parent stays unavailable and open until original recipient answers the exact question', requireOriginalRecipient)
+  define('no delivery claim state permits replay', respectClaims)
+  define('a busy parent cannot be woken through recovery', skipBusy)
+  define('reading or answering before the deadline cancels the wake', cancelWake)
+  define('stalled recipient can receive one wake, a lost session cannot', checkRecipient)
+  define('the reminder to the original sender carries status once without copying private text', remindSender)
+  define('a replaced child during a wait and an expired relay cannot transfer a private question', protectRelay)
+  define('accepted batch with no receipt produces one targeted wake and no second dispatch after restart', recoverBatch)
+}
+
+function wakeOnce() {
   const f = fixture()
   expect(f.delivery.recover(1, f.id)).toBeUndefined()
   f.advance()
@@ -54,9 +66,9 @@ test('one targeted wake survives restart without another copy', () => {
   expect(f.messages.count(1)).toBe(1)
   expect(f.delivery.questionStatus(1, f.id)?.said).toContain('No receipt')
   f.db.close()
-})
+}
 
-test('replaced parent stays unavailable and open until original recipient answers the exact question', () => {
+function requireOriginalRecipient() {
   const f = fixture()
   f.advance()
   f.replace()
@@ -70,19 +82,19 @@ test('replaced parent stays unavailable and open until original recipient answer
   answer('root', f.id)
   expect(f.delivery.status(1)[0]).toMatchObject({ open: false, unavailable: false })
   f.db.close()
-})
+}
 
-for (const state of ['claimed', 'submitted', 'unknown', 'rejected', 'exhausted']) {
-  test('never replay input with claim state ' + state, () => {
+function respectClaims() {
+  for (const state of ['claimed', 'submitted', 'unknown', 'rejected', 'exhausted']) {
     const f = fixture()
     f.db.query("insert into agent_delivery_claims values(1,?,?,?,'claim',?,1)").run(f.root.module, f.root.session, f.id, state)
     f.advance()
     expect(f.delivery.recover(1, f.id)).toBeUndefined()
     f.db.close()
-  })
+  }
 }
 
-test('a busy parent cannot be woken through recovery', () => {
+function skipBusy() {
   const f = fixture()
   f.advance()
   f.block('parent working')
@@ -92,9 +104,9 @@ test('a busy parent cannot be woken through recovery', () => {
   expect(f.delivery.lifted(1)).toEqual([f.root])
   expect(f.restart().recover(1, f.id)).toBeUndefined()
   f.db.close()
-})
+}
 
-test('reading or answering before the deadline cancels the wake', () => {
+function cancelWake() {
   for (const action of ['read', 'reply']) {
     const f = fixture()
     if (action === 'read') {
@@ -111,9 +123,9 @@ test('reading or answering before the deadline cancels the wake', () => {
     expect(f.delivery.questionStatus(1, f.id)?.open).toBe(action === 'read')
     f.db.close()
   }
-})
+}
 
-test('stalled recipient can receive one wake, a lost session cannot', () => {
+function checkRecipient() {
   for (const state of ['unavailable', 'stalled'] as const) {
     const f = fixture()
     const delivery = questionDelivery({
@@ -129,9 +141,9 @@ test('stalled recipient can receive one wake, a lost session cannot', () => {
     expect(delivery.recover(1, f.id)).toBeUndefined()
     f.db.close()
   }
-})
+}
 
-test('the reminder to the original sender carries status once without copying private text', () => {
+function remindSender() {
   const f = fixture()
   f.replace()
   const notes: string[] = []
@@ -154,9 +166,9 @@ test('the reminder to the original sender carries status once without copying pr
   expect(notes[0]).toContain('unavailable')
   expect(notes[0]).not.toContain('Private')
   f.db.close()
-})
+}
 
-test('a replaced child during a wait and an expired relay cannot transfer a private question', async () => {
+async function protectRelay() {
   const db = new Database(':memory:')
   db.exec('create table projects(id integer primary key); insert into projects values (1)')
   let time = Date.now()
@@ -203,11 +215,11 @@ test('a replaced child during a wait and an expired relay cannot transfer a priv
   expect(await look()).toEqual([])
   expect(sent).toEqual(['parent'])
   db.close()
-})
+}
 
-test('accepted batch with no receipt produces one targeted wake and no second dispatch after restart', async () => {
+async function recoverBatch() {
   const f = fixture()
-  const { deliveryKnocker } = await import('../server/messages/doorMessages.ts')
+  const { deliveryKnocker } = await import('../../server/messages/doorMessages.ts')
   const timers: (() => void)[] = []
   const posted: unknown[] = []
   const knocker = deliveryKnocker({
@@ -235,4 +247,4 @@ test('accepted batch with no receipt produces one targeted wake and no second di
   expect(f.restart().pending()).toEqual([])
   expect(f.messages.count(1)).toBe(1)
   f.db.close()
-})
+}

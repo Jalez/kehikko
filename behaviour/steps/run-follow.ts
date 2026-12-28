@@ -1,3 +1,6 @@
+import { questionWakeSteps } from './questionWake.ts'
+import { questionRecoverySteps } from './questionRecovery.ts'
+import { parentResumeSteps } from './parentResume.ts'
 import { judged, WakeFold } from '../../server/agents/orchestrator/wakeRules.ts'
 import { parentReader, reportedTo } from '../../server/agents/orchestrator/subSpaceReports.ts'
 import { currentPrompt } from '../../src/shared/conversationPrompt.ts'
@@ -284,6 +287,9 @@ function permissionSteps(define: Parameters<Parameters<typeof defineSteps<World>
 }
 
 function deliverySteps(define: Parameters<Parameters<typeof defineSteps<World>>[0]>[0]) {
+  questionWakeSteps(define)
+  questionRecoverySteps(define)
+  parentResumeSteps(define)
   define('a claim excludes concurrent readers and survives restart without implying acknowledgement', testClaims)
   define('only the question and the note to a still open run trigger reminders', checkReminders)
   define('a shown handoff stays readable without another wake', w => {

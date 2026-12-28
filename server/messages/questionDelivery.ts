@@ -39,12 +39,9 @@ const HOLD = 'update agent_messages set hold_reason=?1 where project=?2 and id=?
 // Keep evidence on the original row, with the same retention and no copy of the body.
 // Only an unavailable provider BEFORE fetch can leave a retryable ticket.
 export function questionDelivery(deps: Dependencies) {
-  const { store, messages, changed, now = Date.now } = deps
+  const { store, messages, changed } = deps
   const db = store.db
-  // A crash before fetch left a scheduled row. The dispatch fence below
-  // is committed before the provider can receive any bytes.
-  db.run("update agent_messages set dispatch='retry scheduled' where dispatch='scheduled'")
-  const update = db.query('update agent_messages set dispatch=? where project=? and id=? and dispatch=?')
+  const { record, set, retries } = dispatchLedger(deps)
   const answer = db.query<
     { id: number },
     [number, number, string, string, string, string]
@@ -54,6 +51,47 @@ export function questionDelivery(deps: Dependencies) {
   function reply(project: number, m: AgentMessage, to: Session) {
     return answer.get(project, m.id, to.module, to.session, m.from.module, m.from.session ?? '')?.id
   }
+  function canClaim(project: number, m: AgentMessage, to: Session, preview = false) {
+    const row = db
+      .query<{ parent: number | null }, [number, number]>("select json_extract(receipt,'$.parent') parent from agent_messages where project=? and id=?")
+      .get(project, m.id)
+    if (!row?.parent) return true
+    const reason = blocked({ id: m.id, project, to, retry: false, preview }, m, row.parent)
+    if (reason !== 'already returned or answered') {
+      if (hold.run(reason, project, m.id).changes) changed(project)
+    }
+    return !reason
+  }
+  function allowed(t: Ticket) {
+    const m = messages.one(t.project, t.id)
+    if (!m) return false
+    const row = db
+      .query<{ parent: number }, [number]>("select json_extract(receipt,'$.parent') parent from agent_messages where id=? and dispatch='retry scheduled'")
+      .get(t.id)
+    if (!row) return false
+    const why = blocked(t, m, row.parent)
+    if (why) set(t, why)
+    return !why
+  }
+  function blocked(t: Ticket, m: AgentMessage, parentId: number) {
+    return heldReason(deps, reply, t, m, parentId)
+  }
+  function questionStatus(project: number, id: number) {
+    const row = describe(deps, reply, project, true, id)[0]
+    return row && { open: row.open, said: row.said }
+  }
+  function status(project: number, folded = false) {
+    return describe(deps, reply, project, folded)
+  }
+  return { ...wakeLedger(deps, reply), questionStatus, canClaim, record, set, retries, allowed, lifted: (project: number) => lifted(deps, reply, project), status }
+}
+
+function dispatchLedger({ store, messages, changed, now = Date.now }: Dependencies) {
+  const db = store.db
+  // A crash before fetch left a scheduled row. The dispatch fence below
+  // is committed before the provider can receive any bytes.
+  db.run("update agent_messages set dispatch='retry scheduled' where dispatch='scheduled'")
+  const update = db.query('update agent_messages set dispatch=? where project=? and id=? and dispatch=?')
   function record(project: number, id: number): Ticket | undefined {
     const m = messages.one(project, id)
     const to = m?.to.session
@@ -86,31 +124,13 @@ export function questionDelivery(deps: Dependencies) {
       return to ? [{ ...r, to, retry: true }] : []
     })
   }
-  function canClaim(project: number, m: AgentMessage, to: Session, preview = false) {
-    const row = db
-      .query<{ parent: number | null }, [number, number]>("select json_extract(receipt,'$.parent') parent from agent_messages where project=? and id=?")
-      .get(project, m.id)
-    if (!row?.parent) return true
-    const reason = blocked({ id: m.id, project, to, retry: false, preview }, m, row.parent)
-    if (reason !== 'already returned or answered') {
-      if (hold.run(reason, project, m.id).changes) changed(project)
-    }
-    return !reason
-  }
-  function allowed(t: Ticket) {
-    const m = messages.one(t.project, t.id)
-    if (!m) return false
-    const row = db
-      .query<{ parent: number }, [number]>("select json_extract(receipt,'$.parent') parent from agent_messages where id=? and dispatch='retry scheduled'")
-      .get(t.id)
-    if (!row) return false
-    const why = blocked(t, m, row.parent)
-    if (why) set(t, why)
-    return !why
-  }
-  function blocked(t: Ticket, m: AgentMessage, parentId: number) {
-    return heldReason(deps, reply, t, m, parentId)
-  }
+  return { record, set, retries }
+}
+
+function wakeLedger(deps: Dependencies, reply: Reply) {
+  const { store, messages, changed, now = Date.now } = deps
+  const db = store.db
+  const hold = db.query(HOLD)
   // A batch acknowledgement is not evidence that this session received input.
   // Reserve only a wake, never clear a claim or copy a message.
   const waiting = `kind='question' and dispatch like 'knock accepted (batch: %)'
@@ -137,7 +157,7 @@ export function questionDelivery(deps: Dependencies) {
     const m = messages.one(project, id)
     const to = m?.to.session
     if (!m || !to || messages.claimState(project, to, id)) return
-    const reason = blocked({ project, id, to, retry: false }, m, row.parent)
+    const reason = heldReason(deps, reply, { project, id, to, retry: false }, m, row.parent)
     if (reason) {
       if (reason !== 'already returned or answered' && hold.run(reason, project, id).changes) changed(project)
       return
@@ -152,15 +172,9 @@ export function questionDelivery(deps: Dependencies) {
     changed(project)
     return to
   }
-  function questionStatus(project: number, id: number) {
-    const row = describe(deps, reply, project, true, id)[0]
-    return row && { open: row.open, said: row.said }
-  }
-  function status(project: number, folded = false) {
-    return describe(deps, reply, project, folded)
-  }
-  return { pending, recover, questionStatus, canClaim, record, set, retries, allowed, lifted: (project: number) => lifted(deps, reply, project), status }
+  return { pending, recover }
 }
+
 export type QuestionDelivery = ReturnType<typeof questionDelivery>
 export type DeliveryTicket = Ticket
 

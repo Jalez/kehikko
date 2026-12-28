@@ -1,12 +1,12 @@
-import { Orchestration } from '../server/agents/orchestrator/orchestration.ts'
-import { attachedChat } from '../behaviour/harness/attachedChat.ts'
-import { ParentStore } from '../server/agents/orchestrator/store.ts'
+import { Orchestration } from '../../server/agents/orchestrator/orchestration.ts'
+import { attachedChat } from '../harness/attachedChat.ts'
+import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
-import { AgentStarts } from '../server/agents/agentStarts.ts'
-import { closeRun } from '../server/agents/runCloses.ts'
-import { parentConversationOf, startConflict } from '../server/agents/orchestrator/parentIdentity.ts'
-import { Delegating, sameChat } from '../server/agents/orchestrator/delegating.ts'
+import { expect } from 'bun:test'
+import { AgentStarts } from '../../server/agents/agentStarts.ts'
+import { closeRun } from '../../server/agents/runCloses.ts'
+import { parentConversationOf, startConflict } from '../../server/agents/orchestrator/parentIdentity.ts'
+import { Delegating, sameChat } from '../../server/agents/orchestrator/delegating.ts'
 
 function fixture() {
   const db = new Database(':memory:')
@@ -21,7 +21,14 @@ function fixture() {
   return { db, starts, start }
 }
 
-test('a different brief cannot replace an unresolved start, even after restart and budget expiry', () => {
+export function parentResumeSteps(define: (pattern: string, run: () => void | Promise<void>) => void) {
+  define('a different brief cannot replace an unresolved start, even after restart and budget expiry', protectStart)
+  define('concurrent start_in_space calls and a retry after restart dispatch only once', dispatchOnce)
+  define('a shared display prefix or another module cannot receive parent work', matchParent)
+  define('after restart a lone replacement cannot take the parent or its private queue', preserveQueue)
+}
+
+function protectStart() {
   const { db, starts, start } = fixture()
   const first = start(starts, 'first')
   if (!first.ok) throw new Error(first.why)
@@ -33,9 +40,9 @@ test('a different brief cannot replace an unresolved start, even after restart a
   expect(start(starts, 'other', 'sibling').ok).toBe(true)
   closeRun(db, first.row.id, 1, Date.now())
   expect(start(starts, 'explicit replacement').ok).toBe(true)
-})
+}
 
-test('concurrent start_in_space calls and a retry after restart dispatch only once', async () => {
+async function dispatchOnce() {
   const { db } = fixture()
   const project = { id: 1, name: 'Test', path: '/test', epics: true, git: false, shared: false,
     missing: false, uid: null, followed: null, baseBranch: null }
@@ -70,18 +77,18 @@ test('concurrent start_in_space calls and a retry after restart dispatch only on
   expect(results.filter(result => !result.failed)).toHaveLength(1)
   expect((await boot(Database.deserialize(db.serialize()))('three')).text).toContain('close_run')
   expect(sent).toHaveLength(1)
-})
+}
 
-test('a shared display prefix or another module cannot receive parent work', () => {
+function matchParent() {
   const row = { off: false, module: 'alpha', session: 'x'.repeat(512) + '1' }
   for (const other of [{ ...row, session: 'x'.repeat(512) + '2' }, { ...row, module: 'beta' }]) {
     expect(sameChat(row, other)).toBe(false)
     expect(parentConversationOf(row, [other], true)).toBeNull()
   }
   expect(parentConversationOf(row, [row])).toEqual(row)
-})
+}
 
-test('after restart a lone replacement cannot take the parent or its private queue', () => {
+function preserveQueue() {
   const { db } = fixture()
   const original = new ParentStore(db)
   const { id } = original.of(1, [])
@@ -104,4 +111,4 @@ test('after restart a lone replacement cannot take the parent or its private que
   const check = (session: string) => startConflict(row, who, (_, space) => space.length ? [{ module: 'alpha', session }] : [owner], false, target)
   expect(check('other')).toContain('space’s header')
   expect(check('child-id')).toContain('session child-id')
-})
+}

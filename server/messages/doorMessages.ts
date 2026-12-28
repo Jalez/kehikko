@@ -324,6 +324,14 @@ export interface KnockerDeps {
 /** How often a project's delivering modules are knocked on at most, in ms. */
 export const KNOCK_EVERY_MS = 1000
 
+function scheduleRetries(pending: Set<DeliveryTicket>, tracking: KnockerDeps['tracking'], recovery: boolean, recover: (project: number) => void) {
+  for (const t of pending) {
+    if (t.retry) {
+      if (recovery) tracking?.set(t, 'provider still unavailable')
+    } else if (tracking?.set(t, 'retry scheduled')) recover(t.project)
+  }
+}
+
 /**
  * The knock on `agent.delivery`'s `deliver` route after a message is kept in a project: each module
  * that delivers and issued tokens there is told `{ project }`, at most once a second per project
@@ -370,11 +378,7 @@ export function deliveryKnocker(deps: KnockerDeps) {
       return 0
     }
     const knocked = await dispatch(deps, project, path, news, pending)
-    for (const t of pending) {
-      if (t.retry) {
-        if (recovery) tracking?.set(t, 'provider still unavailable')
-      } else if (tracking?.set(t, 'retry scheduled')) recover(project)
-    }
+    scheduleRetries(pending, tracking, recovery, recover)
     if (knocked && (tickets.length || retries.length)) checkQuestions?.(project)
     return knocked
   }
