@@ -822,7 +822,7 @@
   `checkoutCare.ts`) and is refused, each worktree left said with folder, branch and why, while any holds work.
   Spaces finished before the rule are swept only on a press: `tidy_worktrees`, or the one-time Inbox offer
   (`offerTidy`). Never on a timer. A worktree whose pull request is merged and that no live conversation is in goes
-  when the tracker reading that says so lands (`server/projects/clearMerged.ts`, `mergedWorktrees` in `src/shared/checkouts.ts`), through
+  after ten minutes on tracker readings, with a final process and session check and an Inbox notice (`server/projects/clearMerged.ts`, `mergedWorktrees` in `src/shared/checkouts.ts`), through
   the same `clearWorktrees` with `which: 'merged'`: never by the branch's name, which a space uses again, but only at a commit
   that is in the merged pull request and is not one the base branch stood at (`judgeMerged`), so a fresh worktree is
   kept. While the modules do not say who works where, none goes. A worktree with no live conversation and no change a space holds is not known

@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { claudeSettingsFile } from '../base/claudeSettings.ts'
+export { claudeSettingsFile } from '../base/claudeSettings.ts'
 
 import {
   DEFAULT_SETTINGS,
@@ -160,19 +160,6 @@ export function recordMade(db: Database, made: Made, now = Date.now()): void {
 
 export function forgetMade(db: Database, module: string): void {
   db.query('delete from agent_made where provider = ? and module = ?').run(PROVIDER, module)
-}
-
-type Env = Record<string, string | undefined>
-
-/**
- * Claude Code's settings file, where the Claude module's SessionStart hook
- * goes. Resolved the way `claudeSkillsDir` resolves the skills folder, so
- * `CLAUDE_CONFIG` (the test suite's scratch config) moves it too.
- */
-export function claudeSettingsFile(env: Env = process.env): string {
-  if (env.CLAUDE_CONFIG) return join(dirname(env.CLAUDE_CONFIG), '.claude', 'settings.json')
-  if (env.CLAUDE_CONFIG_DIR) return join(env.CLAUDE_CONFIG_DIR, 'settings.json')
-  return join(env.HOME || homedir(), '.claude', 'settings.json')
 }
 
 /**
