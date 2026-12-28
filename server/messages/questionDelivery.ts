@@ -261,12 +261,14 @@ function standing(one: {
   held: string | null
   question: boolean
   unavailable: boolean
+  stopped: boolean
   stalled: boolean
   missing: boolean
   wake: number | null
 }): string {
   const left = one.question ? ', not answered yet.' : '.'
   if (one.answered) return 'Answered.'
+  if (one.stopped && !one.seen && !one.claim) return 'Not delivered yet: ' + HELD_SAYS['parent stopped or switched off']
   if (one.unavailable) return 'Original recipient unavailable. No linked reply. Check the original conversation before asking again.'
   if (one.stalled) return 'Original recipient stalled. No linked reply. Check the original conversation.'
   if (one.missing && !one.held)
@@ -321,6 +323,7 @@ function describe({ store, messages, recipient, now = Date.now }: Dependencies, 
       held: r.hold_reason,
       question: m.kind === 'question',
       unavailable,
+      stopped: parent?.module === to.module && parent.session === to.session && (parent.off || parent.stoppedAt !== null),
       stalled: condition === 'stalled',
       missing,
       wake: r.wake,
