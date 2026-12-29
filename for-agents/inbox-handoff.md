@@ -1,0 +1,2 @@
+- On resolution and before handoff, check `read_inbox` for requests raised by this conversation. Call `close_my_items` with exact `ids` and a brief reason in `why` only for resolved or superseded requests. Keep unanswered decisions open.
+- Dismissal is no answer. Re-ask only if still necessary. Keep routine coordination local and take operational blockers to the parent, never the person.

@@ -1,6 +1,7 @@
 import { attachedChat } from '../harness/attachedChat.ts'
 import { expect } from 'bun:test'
 import { join } from 'node:path'
+import { AGENT_TASK_CALL_BRIEF_MAX } from 'kehikot-module-protocol'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { AgentStarts } from '../../server/agents/agentStarts.ts'
 import { Orchestration } from '../../server/agents/orchestrator/orchestration.ts'
@@ -112,6 +113,21 @@ export const findingSteps = defineSteps<TwoKehikot>((define) => {
   })
   define('the coordinator previews a selected excerpt', async w => { w.kept.set('preview', await preview(w)) })
   define('only the approved recipient can start with the previewed evidence', checkPreview)
+  define('the child brief reminds it to close only its own resolved or superseded requests before handoff', w => {
+    const { sent } = w.kept.get('preview') as Awaited<ReturnType<typeof preview>>
+    expect(sent[0]).toContain('Keep operational issues with that session.')
+    expect(sent[0]).toContain('On resolution and before handoff, check read_inbox.')
+    expect(sent[0]).toContain('close_my_items with exact ids and why only for resolved or superseded requests you raised')
+    expect(sent[0]).toContain('Keep unanswered decisions open. Dismissal is no answer. Re-ask only if still needed.')
+  })
+  define('the reminder never displaces task text at the brief limit', w => {
+    const { host, project, row, here } = w.kept.get('preview') as Awaited<ReturnType<typeof preview>>
+    const wrap = (task: string) => host.briefOf(project, row, here, task)
+    const task = 'x'.repeat(AGENT_TASK_CALL_BRIEF_MAX - wrap('').length + 1)
+    const sent = wrap(task)
+    expect(sent.endsWith('\n\n' + task)).toBe(true)
+    expect(sent.length).toBeLessThanOrEqual(AGENT_TASK_CALL_BRIEF_MAX)
+  })
   define('the coordinator queues the previewed finding', async w => {
     w.kept.set('wait', true)
     const f = await preview(w)
