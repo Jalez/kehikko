@@ -27,6 +27,30 @@ function watchSwitch(reverseTo) {
   tick()
 }
 
+async function ready(page, right, reverse = false) {
+  await page.waitForFunction(({ right, reverse }) => {
+    const box = (name) => document.querySelector('[data-frame="kehikot.' + name + '"]')
+    const active = (node) => node && getComputedStyle(node).pointerEvents === 'auto' && getComputedStyle(node).opacity === '1'
+    const other = box(right ? 'beta' : 'gamma')
+    const retained = box('alpha')
+    return (!reverse || window.switchSamples.reversed) && !document.querySelector('[data-glide]') &&
+      active(retained) && active(box(right ? 'gamma' : 'beta')) &&
+      (!other || (getComputedStyle(other).pointerEvents === 'none' && getComputedStyle(other).opacity === '0')) &&
+      (retained.getBoundingClientRect().left > innerWidth / 3) === right
+  }, { right, reverse }, { timeout: 15000 })
+}
+
+async function inView(page, edge) {
+  await page.waitForFunction((edge) => {
+    const track = document.querySelector('[data-kehikko-reel-track]')
+    const item = [...track.querySelectorAll('button[data-kehikko-id]')].at(edge)
+    const bounds = track.getBoundingClientRect()
+    const rect = item.getBoundingClientRect()
+    return item.getAttribute('aria-current') === 'true' && rect.width > 0 &&
+      rect.left >= Math.max(0, bounds.left) - 1 && rect.right <= Math.min(innerWidth, bounds.right) + 1
+  }, edge, { timeout: 5000 })
+}
+
 export function switching(page, standin) {
   const footer = page.getByTestId('app-footer')
   const track = footer.locator('[data-kehikko-reel-track]')
@@ -35,21 +59,8 @@ export function switching(page, standin) {
   const button = (id) => 'button[data-kehikko-id="' + id + '"]'
   let first, second, alpha
 
-  async function ready(right, reverse = false) {
-    await page.waitForFunction(({ right, reverse }) => {
-      const box = (name) => document.querySelector('[data-frame="kehikot.' + name + '"]')
-      const active = (node) => node && getComputedStyle(node).pointerEvents === 'auto' && getComputedStyle(node).opacity === '1'
-      const other = box(right ? 'beta' : 'gamma')
-      const retained = box('alpha')
-      return (!reverse || window.switchSamples.reversed) && !document.querySelector('[data-glide]') &&
-        active(retained) && active(box(right ? 'gamma' : 'beta')) &&
-        (!other || (getComputedStyle(other).pointerEvents === 'none' && getComputedStyle(other).opacity === '0')) &&
-        (retained.getBoundingClientRect().left > innerWidth / 3) === right
-    }, { right, reverse }, { timeout: 15000 })
-  }
-
   async function settled(reverse = false) {
-    await ready(true, reverse)
+    await ready(page, true, reverse)
     await standin('kehikot.gamma')
     assert.equal(await current.getAttribute('data-kehikko-id'), String(second))
     assert.equal(await alpha.evaluate(() => window.keptThroughSwitch), true, 'Alpha reloaded')
@@ -69,17 +80,6 @@ export function switching(page, standin) {
     assert.equal(positions.some((x) => x > start + 2 && x < end - 2), expected, JSON.stringify(positions))
   }
 
-  async function inView(edge) {
-    await page.waitForFunction((edge) => {
-      const track = document.querySelector('[data-kehikko-reel-track]')
-      const item = [...track.querySelectorAll('button[data-kehikko-id]')].at(edge)
-      const bounds = track.getBoundingClientRect()
-      const rect = item.getBoundingClientRect()
-      return item.getAttribute('aria-current') === 'true' && rect.width > 0 &&
-        rect.left >= Math.max(0, bounds.left) - 1 && rect.right <= Math.min(innerWidth, bounds.right) + 1
-    }, edge, { timeout: 5000 })
-  }
-
   return {
     reduceMotion: () => page.emulateMedia({ reducedMotion: 'reduce' }),
     rememberAlpha: async (ids) => {
@@ -87,7 +87,7 @@ export function switching(page, standin) {
       second = ids.second
       alpha = await standin('kehikot.alpha')
       await standin('kehikot.beta')
-      await ready(false)
+      await ready(page, false)
       assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
       await alpha.evaluate(() => { window.keptThroughSwitch = true })
     },
@@ -117,8 +117,8 @@ export function switching(page, standin) {
       })
     },
     endKey: () => current.press('End'),
-    lastVisible: () => inView(-1),
+    lastVisible: () => inView(page, -1),
     rightKey: () => page.keyboard.press('ArrowRight'),
-    firstVisible: () => inView(0),
+    firstVisible: () => inView(page, 0),
   }
 }
