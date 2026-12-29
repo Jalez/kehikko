@@ -121,3 +121,15 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     And Login asks for a terminal and separately asks about release timing
     When Alpha says it is out of usage
     Then Beta can read the run but cannot retire Alpha’s decision
+
+  @UC-AGENT-6
+  Scenario: A waiting child has separate decisions and a program prompt
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    And Login waits with a turn question and a program permission prompt too
+    When the parent retires the legacy release question and the turn question separately
+    Then the terminal question and program permission still wait

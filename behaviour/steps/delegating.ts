@@ -229,16 +229,17 @@ const turnSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-const request = (label: string, suffix = ''): Item => ({
+const terminal = ':c4bad930-330d-45d7-88bf-8110932acdce'
+const release = ':legacy-1234'
+const request = (label: string, suffix = terminal): Item => ({
   id: 'alpha-run-1:decision' + suffix, session: 'alpha-run-1', place: LOGIN, since: 1234,
   label, event: 'needs-decision', state: 'attention',
   question: { text: label, to: { module: ALPHA, session: 'alpha-run-1' } },
 })
-const revision = async (w: Kehikot) => {
+const revision = async (w: Kehikot, suffix = terminal) => {
   const read = await agentOf(w, 'alpha-1').must('read_orchestration')
-  const keys = [...read.matchAll(/retire ([a-f0-9]{64})/g)]
-  expect(keys).toHaveLength(1)
-  return keys[0]![1]!
+  const line = read.split('\n').find(row => row.includes(request('', suffix).id + '"'))
+  return /retire ([a-f0-9]{64})/.exec(line ?? '')![1]!
 }
 const obsolete = (w: Kehikot, retire: string) => ({ start: w.kept.get('start'), retire, why: 'Work reassigned' })
 
@@ -247,17 +248,44 @@ const runSteps = defineSteps<Kehikot>((define) => {
     const said = await agentOf(w, 'alpha-1').must('start_in_space', { space: ['auth', 'login'], title: 'Fix sign-in', brief: 'Sign-in fails twice.' })
     w.kept.set('start', Number(/start (\d+)/.exec(said)![1]))
   })
+  define('Login waits with a turn question and a program permission prompt too', async w => {
+    const list = listOf(w, ALPHA)
+    list.set('turn', request('Which build?', ''))
+    list.set('prompt', { ...request('Waiting for your permission to use Bash: build'), id: 'alpha-run-1', event: undefined })
+    list.set('other', request('Unrecognized?', ':other'))
+    await tell(w, ALPHA)
+  })
+  define('the parent retires the legacy release question and the turn question separately', async w => {
+    const parent = agentOf(w, 'alpha-1')
+    const read = await parent.must('read_orchestration')
+    expect(read).toContain('blocked on a permission prompt')
+    expect(read.match(/retire [a-f0-9]{64}/g)).toHaveLength(3)
+    const turn = await revision(w, '')
+    await parent.must('close_run', obsolete(w, await revision(w, release)))
+    expect((await w.person.inbox().item('Which build?')).dismissed).toBeNull()
+    await parent.must('close_run', obsolete(w, turn))
+  })
+  define('the terminal question and program permission still wait', async w => {
+    const box = w.person.inbox()
+    for (const label of ['Release?', 'Which build?']) {
+      const item = await box.item(label)
+      expect(item.dismissed).toBe(item.entered!)
+      expect(item.answered).toBeUndefined()
+    }
+    for (const label of ['Terminal?', 'Waiting for your permission to use Bash: build', 'Unrecognized?'])
+      expect((await box.item(label)).dismissed).toBeNull()
+    expect(await revision(w)).toBe(String(w.kept.get('revision')))
+  })
 })
 
 const obsoleteSteps = defineSteps<Kehikot>((define) => {
   define('Login asks for a terminal and separately asks about release timing', async w => {
     listOf(w, ALPHA).set('decision', request('Terminal?'))
-    listOf(w, ALPHA).set('timing', request('Release?', ':timing'))
+    listOf(w, ALPHA).set('timing', request('Release?', release))
     await tell(w, ALPHA)
     w.kept.set('revision', await revision(w))
   })
   define('the child has no host connection', async w => {
-    // The stand-in returned a session id but never opened a place token for the child.
     const project = (await w.person.project()).id
     expect((await w.person.post('/host/inbox/report', { project, module: ALPHA, name: 'Alpha', silent: true })).ok).toBe(true)
   })
@@ -319,7 +347,7 @@ const obsoleteSteps = defineSteps<Kehikot>((define) => {
     const prompt = 'Waiting for your permission to use Bash: build'
     listOf(w, ALPHA).set('decision', request(prompt))
     await tell(w, ALPHA)
-    expect(await parent.must('read_orchestration')).not.toMatch(/retire [a-f0-9]{64}/)
+    expect(await parent.must('read_orchestration')).not.toContain('Decision "' + ALPHA + '/' + request(prompt).id)
     expect((await parent.call('close_run', current)).failed).toBe(true)
     expect((await w.person.inbox().item(prompt)).dismissed).toBeNull()
   })

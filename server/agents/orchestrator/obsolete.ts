@@ -8,6 +8,13 @@ import { ownerOf } from '../../inbox/owner.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
 import type { AgentStarts } from '../agentStarts.ts'
 
+// The original turn slot, agent-kit UUIDs and upgraded timestamp-only records.
+function decisionId(session: string, id: string) {
+  const slot = session + ':decision'
+  return id === slot || (id.startsWith(slot + ':') &&
+    /^(?:legacy-\d+|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.test(id.slice(slot.length + 1)))
+}
+
 /** Rebuild from durable starts and current items on both read and write. A
  * revision detects replacement. Authority comes only from the caller and start. */
 export function childRequests(starts: Pick<AgentStarts, 'since'>, entries: readonly Entry[], here: Here | null | undefined, parent: number) {
@@ -17,7 +24,7 @@ export function childRequests(starts: Pick<AgentStarts, 'since'>, entries: reado
   return entries.flatMap(entry => {
     const { module, session, id, question } = entry
     if (!session || isReservedId(module) || entry.origin !== 'activity' || !needsPerson(entry) || entry.named?.id !== DECISION_EVENT ||
-        id !== session + ':decision' || question?.to?.module !== module || question.to.session !== session ||
+        !decisionId(session, id) || question?.to?.module !== module || question.to.session !== session ||
         entry.action || isPermissionPrompt(entry) || [question.text, entry.detail, entry.label].some(text => permissionAsked(text))) return []
     rows ??= starts.since(owner.project, 0)
     const matches = rows.filter(row => row.agent.module === module && (row.conversation === session || row.handle === session))

@@ -32,10 +32,10 @@ Older providers keep their existing cursor behavior. An old host cannot recover 
 
 ## Retiring an obsolete child request
 
-Closing a run leaves its questions alone. If you reassigned work and the child’s single decision is obsolete, check the item in `read_inbox`. From the conversation that started it, copy the matching start and retire revision from `read_orchestration`. Call `close_run` with all three fields together.
+Closing a run leaves its questions alone. If you reassigned work and one of the child’s decisions is obsolete, check the item in `read_inbox`. From the conversation that started it, copy the matching start and retire revision from `read_orchestration`. Call `close_run` with all three fields together.
 
 ```json
 {"start":42,"retire":"<current revision>","why":"The build moved to another worker."}
 ```
 
-This puts away just that revision, even if the child is offline. Earlier records the parent action and the person can undo it. The run stays unchanged. No answer is sent. A replacement question needs a fresh review. Independent decisions and program permissions are excluded.
+This puts away just that revision, even if the child is offline. Earlier records the parent action and the person can undo it. The run stays unchanged. No answer is sent. A replacement question needs a fresh review. Each question has its own revision, including older turn questions and migrated decisions. Other questions stay open even when the child is waiting. Program permissions stay with the person.
