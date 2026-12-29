@@ -8,17 +8,6 @@ export function steppedTo<T extends { id: number }>(order: readonly T[], openId:
   return order[(at + by + n) % n]!
 }
 
-/**
- * The order the reel steps through, held. It is the menu's (`ordered` in `Canvases.tsx`), taken again when the set of
- * kehikot or the menu's sort changes, or when the menu closes (not as it opens: the reel would move behind it) — but NOT when only a visit moves one up: the menu's
- * default sort is Recent, so the kehikko just stepped to would jump to the front and › would only ever go back and
- * forth between two.
- */
-export function heldOrder(was: { sort: string; ids: readonly number[] } | null, sort: string, now: readonly number[], retake: boolean): { sort: string; ids: readonly number[] } {
-  const same = was !== null && was.sort === sort && was.ids.length === now.length && now.every((id) => was.ids.includes(id))
-  return same && !retake ? was : { sort, ids: [...now] }
-}
-
 /** The chord: Alt+Shift+[ for the previous kehikko, Alt+Shift+] for the next (by `code`, so a Mac's Option dead keys do not matter). */
 export const REEL_CHORD = { previous: 'Alt+Shift+[', next: 'Alt+Shift+]', previousMac: '⌥⇧[', nextMac: '⌥⇧]' } as const
 
