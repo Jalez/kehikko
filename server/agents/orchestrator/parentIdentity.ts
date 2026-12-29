@@ -45,7 +45,7 @@ export const spaceOfHere = (here: Pick<Here, 'space' | 'epic' | 'parts'>): strin
 
 type LiveIn = (project: number, space: readonly string[]) => Address[]
 
-export function claimParent(store: ParentStore, tree: (path: string) => readonly SpaceNode[], liveIn: LiveIn, here: Here | null | undefined, delegating: Delegating): { ok: true; project: Project; row: ParentRow; space: string[]; seen: Seen } | { ok: false; why: 'placed' | 'leaf' | 'off' | 'owner'; space?: string[] } {
+export function claimParent(store: ParentStore, tree: (path: string) => readonly SpaceNode[], liveIn: LiveIn, here: Here | null | undefined, delegating: Delegating): { ok: true; project: Project; row: ParentRow; space: string[]; seen: Seen } | { ok: false; why: 'placed' | 'leaf' | 'off' | 'owner'; space?: string[]; ambiguousOwner?: ParentRow } {
   if (!here || here.via !== 'token' || !here.module || !here.conversation || !here.token) return { ok: false, why: 'placed' }
   const project = here.project.id
   const space = spaceOfHere(here)
@@ -63,7 +63,11 @@ export function claimParent(store: ParentStore, tree: (path: string) => readonly
   }
   if (had?.module ? !matches(had, me) : role) return { ok: false, why: 'owner', space }
   const peers = liveIn(project, space)
-  if (!(had && delegating.chosen(had)) && peers.some(one => one.module === me.module && !sameChat(me, one))) return { ok: false, why: 'owner', space }
+  if (!(had && delegating.chosen(had)) && peers.some(one => one.module === me.module && !sameChat(me, one))) {
+    // Only the unchanged, authenticated incumbent may still check its own accepted starts.
+    const ambiguousOwner = had && sameChat(had, me) && had.token === here.token && had.stoppedAt === null ? had : undefined
+    return { ok: false, why: 'owner', space, ...(ambiguousOwner && { ambiguousOwner }) }
+  }
   const row = had ?? store.of(project, space)
   store.seen(row.id, me.module, me.session, here.token)
   const claimed = { ...row, ...me, token: here.token }

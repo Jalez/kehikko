@@ -41,7 +41,7 @@ import type { StartsRule } from '../../../src/shared/serviceCalls.ts'
 import { claimParent, chooseParent, idleParentOf, queueConflict, MOVED, spaceOfHere, isParentSpace, parentConversationOf, startConflict } from './parentIdentity.ts'
 import { Delegating, type DelegatingDeps } from './delegating.ts'
 import { delegateAsks, Turns } from './delegateAsks.ts'
-import { watchBy } from './watchAct.ts'
+import { monitorRuns, watchForParent } from './watchAct.ts'
 import { leftBehind } from './outOfUsage.ts'
 import { followRun } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
@@ -702,12 +702,12 @@ export class Orchestration {
    * The calling conversation as a parent, for one of its tools, or why not, in words: placed by its token, in a space
    * that is a parent, not switched off, (unless only reading) not stopped.
    */
-  #asParent(here: Here | null | undefined, tool: string, reading = false): { ok: true; project: Project; row: ParentRow; space: string[]; name: string; seen: Seen } | { ok: false; why: string } {
+  #asParent(here: Here | null | undefined, tool: string, reading = false): { ok: true; project: Project; row: ParentRow; space: string[]; name: string; seen: Seen } | { ok: false; why: string; ambiguousOwner?: ParentRow } {
     const claimed = claimParent(this.deps.store, this.deps.tree, this.liveIn.bind(this), here, this.delegating)
     if (!claimed.ok) {
       if (!here || claimed.why === 'placed') return { ok: false, why: PARENT_SAYS.named(tool) }
       const name = this.#said(here.project, claimed.space ?? [])
-      if (claimed.why === 'owner') return { ok: false, why: this.delegating.refusal(here.project.id, claimed.space ?? [], name, here.module!) }
+      if (claimed.why === 'owner') return { ok: false, ambiguousOwner: claimed.ambiguousOwner, why: this.delegating.refusal(here.project.id, claimed.space ?? [], name, here.module!) }
       return { ok: false, why: claimed.why === 'off' ? PARENT_SAYS.off(name) : PARENT_SAYS.noSubSpaces(tool, name) }
     }
     const { project, row, space, seen } = claimed
@@ -846,14 +846,14 @@ export class Orchestration {
 
   watch(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
     const me = this.#asParent(here, 'watch')
-    if (!me.ok) return { text: me.why, failed: true }
-    return watchBy({ store: this.deps.store, tree: this.deps.tree(me.project.path), about: (one) => this.#aboutSaid(me.project, one), changed: () => this.deps.changed(me.project.id) }, me, args)
+    if (!here) return { text: PARENT_SAYS.named('watch'), failed: true }
+    return watchForParent(this.deps, here.project, me, args, one => this.#aboutSaid(here.project, one), space => this.#said(here.project, space))
   }
 
   /** Its sub-spaces and open business, in words (`orchestrationRead.ts`): each run with its session and what holds it. */
   async readOrchestration(here: Here | null | undefined, _caller: Caller): Promise<Answer> {
     const me = this.#asParent(here, 'read_orchestration', true)
-    if (!me.ok) return { text: me.why, failed: true }
+    if (!me.ok) return monitorRuns(this.deps.starts, me)
     const { project, row } = me
     const top = this.#top(project.id, row.space)
     /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */

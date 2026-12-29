@@ -49,6 +49,7 @@ export const SWAP_SAYS = {
     'nothing was changed — only a parent space’s conversation swaps the kehikko of a space under it, and this conversation '
     + 'is not one (my_place says what it is). Offer the person a jump to the kehikko instead (offer_jump); they swap it.',
   stopped: 'nothing was changed — the person stopped this space’s running of its sub-spaces, so it swaps no kehikko until they start it again.',
+  delegated: 'Nothing was changed — a parent started this conversation. Choosing it to delegate work does not lift the layout restriction. Ask the person to make this change or use an independently opened parent conversation.',
   held: 'nothing was changed — the person stopped the space that started this work, so it swaps no kehikko.',
   own: 'nothing was changed — a conversation never swaps its own space’s kehikko; the person does (offer them a jump instead).',
   outside: (name: string) => `nothing was changed — that space is not under ${name}; a parent swaps only the kehikko of a space in its own subtree.`,
@@ -79,7 +80,7 @@ export function swapSpaceAt(project: Project, args: Record<string, unknown>, doo
   if (!paths) return { text: SWAP_SAYS.shape, failed: true }
   const here = door.here && door.here.project.id === project.id ? door.here : null
   const caller = here ? door.orchestration?.who(here) : undefined
-  if (caller?.role === 'tree') return { text: caller.held ? SWAP_SAYS.held : SWAP_SAYS.notParent, failed: true }
+  if (caller?.role === 'tree') return { text: caller.held ? SWAP_SAYS.held : SWAP_SAYS.delegated, failed: true }
   if (!here || caller?.role !== 'parent') return { text: SWAP_SAYS.notParent, failed: true }
   if (!caller.on) return { text: SWAP_SAYS.stopped, failed: true }
   const tree = spaceTree(project.path)
