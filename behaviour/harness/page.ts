@@ -270,6 +270,18 @@ const FRAME_MENU = (module: string) => `${CONTAINER(module)} header :is([data-me
 export class Crowns {
   constructor(private readonly pilot: Pilot) {}
 
+  private warning = '[role="status"]:has-text("Assigned agents missing")'
+
+  async openMissingAgents(): Promise<void> {
+    await this.pilot.order('click', { selector: this.warning + ':has-text("Alpha, Beta") button', text: 'Add module' })
+  }
+
+  async restoreAgent(module: string): Promise<void> {
+    await this.pilot.order('click', { selector: `[data-module-row="${module}"] [data-row-primary]`, text: 'Add to this kehikko' })
+    await this.pilot.order('wait', { selector: CONTAINER(module), state: 'visible' })
+    await this.pilot.order('wait', { selector: this.warning, state: 'detached' })
+  }
+
   /** Until `module`'s header wears the crown beside its name, saying what it means. */
   async onName(module: string): Promise<void> {
     const crown = `${CONTAINER(module)} header ${CROWN}`

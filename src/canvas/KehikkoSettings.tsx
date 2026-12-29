@@ -194,7 +194,9 @@ export function AgentsSection({
     <div className="flex flex-col gap-4" data-settings-target="primary-agent">
       <p className="text-sm leading-relaxed">{PRIMARY_SAID.implications}</p>
       {settings.conflict && <p role="alert">The layouts do not identify one primary agent. Choose this space’s primary agent to resume routing.</p>}
-      {unavailable.length > 0 && <p role="status">Saved but unavailable here — {unavailable.join(', ')}. Switching layouts keeps these choices.</p>}
+      {unavailable.length > 0 && <p role="status">Saved but unavailable here — {unavailable.join(', ')}. Switching layouts keeps these choices.
+        {settings.secondary && !primary && ' The secondary agent alone cannot start work assigned to the primary. Add the primary to this kehikko or choose a new primary.'}
+      </p>}
       {onSecondary && settings.primary && (settings.secondary || agents.length > 1) && (
         <label className="flex items-center justify-between gap-3 text-sm">
           Secondary agent

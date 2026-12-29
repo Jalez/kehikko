@@ -13,7 +13,7 @@ import { contextSchema } from 'kehikot-module-protocol'
 import { Database } from 'bun:sqlite'
 import { editCanvas, open } from '../../server/projects/canvases.ts'
 import { editKehikkoSettings, readKehikkoSettings } from '../../server/projects/kehikkoSettings.ts'
-import { agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
+import { missingSpaceAgents, agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
 import { toWireContext, whileAway, whileFrozen } from '../../src/host/context.ts'
 import { ALPHA, BETA, type TwoKehikot } from '../harness/primary.ts'
 
@@ -27,6 +27,27 @@ export const primarySteps = defineSteps<TwoKehikot>((define) => {
     w.choose('Review', BETA)
   })
   define('Alpha is Build’s primary agent, and Review has none', (w) => w.choose('Build', ALPHA))
+  define('Root assigns Alpha and Beta while Auth assigns neither', w => {
+    migrateSpaceAgents(w.db, w.spaces)
+    const agents = [ALPHA, BETA]
+    for (const edit of [{ primary: ALPHA }, { secondary: BETA }]) {
+      expect(editKehikkoSettings(w.db, w.project, w.key('Build'), edit, agents, Date.now, '').ok).toBe(true)
+    }
+  })
+  define('loading and unassigned Auth show no missing agents', w => {
+    expect(missingSpaceAgents(null, [])).toEqual([])
+    expect(missingSpaceAgents(readKehikkoSettings(w.db, w.project, w.key('Build'), 'auth'), [])).toEqual([])
+  })
+  define('Root names both on an unrelated layout and clears on switching to Beta alone', w => {
+    const root = (name: string) => readKehikkoSettings(w.db, w.project, w.key(name), '')
+    expect(missingSpaceAgents(root('Build'), ['other'])).toEqual([ALPHA, BETA])
+    expect(missingSpaceAgents(root('Review'), [BETA])).toEqual([])
+  })
+  define('adding either assigned agent clears the warning before settings refresh', w => {
+    const root = readKehikkoSettings(w.db, w.project, w.key('Build'), '')
+    expect(missingSpaceAgents(root, [])).toEqual([ALPHA, BETA])
+    for (const id of [ALPHA, BETA]) expect(missingSpaceAgents(root, [id])).toEqual([])
+  })
   migrationSteps(define)
   recoverySteps(define)
   projectSteps(define)

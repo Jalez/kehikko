@@ -20,6 +20,14 @@ export interface KehikkoSettings {
   later: string[]
 }
 
+/** Use live placements even while the server is catching up with a layout edit. */
+export function missingSpaceAgents(settings: KehikkoSettings | null, placed: readonly string[]): string[] {
+  if (!settings || settings.conflict) return []
+  const roles = [settings.primary, settings.secondary]
+  const assigned = new Set(roles.filter((id): id is string => !!id))
+  return placed.some(id => assigned.has(id)) ? [] : [...assigned]
+}
+
 export const NO_SETTINGS: KehikkoSettings = { primary: null, later: [] }
 
 /** An agent module on a kehikko, as the choice draws it: its icon and name, like its tile. */

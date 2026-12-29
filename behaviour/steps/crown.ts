@@ -92,6 +92,19 @@ export const crownSteps = defineSteps<Screens>((define) => {
     if (!done.ok) throw new Error(`Alpha could not be made primary: ${done.status}`)
   })
 
+  define('Beta is secondary and only Notes remains on the kehikko', async (w) => {
+    const { id } = await shownKehikko(w)
+    const done = await w.host.fetch('/host/kehikko-settings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+      body: JSON.stringify({ kehikko: id, space: '', secondary: BETA }),
+    })
+    expect(done.ok).toBe(true)
+    await arrange(w, { [NOTES]: { w: WORDS } })
+  })
+  define('I press Add module in the warning naming Alpha and Beta', (w) => w.crowns.openMissingAgents())
+  define('I can add Alpha from its open row and the warning disappears', (w) => w.crowns.restoreAgent(ALPHA))
+
   define('the page opens', (w) => w.openPage())
 
   define('Alpha’s header wears a crown beside its name that says “Primary agent of this space”', (w) => w.crowns.onName(ALPHA))

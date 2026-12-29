@@ -1,4 +1,7 @@
-import { LayoutGrid, Settings as Gear } from 'lucide-react'
+import { Button } from '@/components/ui/button.tsx'
+import { usePrimaryAnswer } from '@/host/primaryStore.ts'
+import { missingSpaceAgents } from '@/shared/kehikkoSettings.ts'
+import { TriangleAlert, LayoutGrid, Settings as Gear } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -11,7 +14,7 @@ import type { Canvas } from '@/shared/canvases.ts'
 import type { Subject } from '@/host/context.ts'
 import type { Project, TrackerState } from '@/shared/projects.ts'
 import { modulesButton } from '@/host/moduleMenu.ts'
-import { onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
+import { openModuleList, onOpenModuleList, type ModuleListAsk } from '@/host/moduleList.ts'
 import type { RegistryView } from '@/host/registry.ts'
 import { ATTENTION, InboxCount, type InboxCountView } from './InboxCount.tsx'
 import type { SpacePickerProps } from './SpacePicker.tsx'
@@ -143,6 +146,10 @@ export function Bar({
   const strip = useRef<HTMLElement | null>(null)
   const width = useWidthOf(strip)
   const presences = registry?.presences ?? []
+  const ready = registry && project && !project.missing && open?.project === project.id
+  const answer = usePrimaryAnswer(ready ? open?.id : null)
+  const missing = missingSpaceAgents(answer?.settings ?? null, placed)
+  const names = missing.map(id => presences.find(one => one.id === id)?.name ?? id)
   const onCanvas = new Set(placed)
   const modules = modulesButton(presences)
   const list: ModuleListProps = { registry, onCanvas, onPlace, onUnplace, onLookAgain, ...(onIntro ? { onIntro } : {}) }
@@ -338,6 +345,15 @@ export function Bar({
           </>
         )}
       </header>
+      {missing.length > 0 && (
+        <div role="status" className="flex shrink-0 items-center justify-center gap-2 bg-amber-500/10 px-2 py-1 text-xs text-amber-800 dark:text-amber-300">
+          <TriangleAlert className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{names.length === 1 ? 'Assigned agent missing' : 'Assigned agents missing'} from this kehikko: {names.join(', ')}</span>
+          <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => openModuleList({ module: missing[0]! })}>
+            Add module
+          </Button>
+        </div>
+      )}
       </UpdatesProvider>
     </TooltipProvider>
   )
