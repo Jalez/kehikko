@@ -116,7 +116,7 @@ export type KehikkoSettingsAnswer = z.infer<typeof kehikkoSettingsAnswerSchema>
  * none picked. Null with no agent module on it: nothing to say. Each kehikko of a project has its own.
  */
 export function primaryLine(answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> & { settings?: KehikkoSettings }): string | null {
-  if (answer.settings?.conflict) return 'Review this space’s agent choices'
+  if (answer.settings?.conflict) return 'Choose this space’s primary agent'
   if (answer.settings?.primary && !answer.primary) return `Saved primary unavailable here · ${answer.settings.primary}`
   if (!answer.agents.length) return null
   const name = answer.primary === null ? null : (answer.agents.find((one) => one.id === answer.primary)?.name ?? answer.primary)

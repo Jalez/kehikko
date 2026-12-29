@@ -1,6 +1,6 @@
 # Space agents review
 
-The host stores module IDs and the deferred prompt in frame.sqlite under project ID and full space path. Root uses the empty path. A layout supplies the available modules. Switching layouts does not write a role. Copying a layout excludes agent choices. A single visible agent is implicit only where there is no explicit choice or migration conflict.
+The host stores module IDs and the deferred prompt in frame.sqlite under project ID and full space path. Root uses the empty path. A layout supplies the available modules. Switching layouts does not write a role. Copying a layout excludes agent choices. A single visible agent is implicit only where there is no explicit choice or migration conflict. If layouts have different sole agents, choose a primary before routing starts or shared news.
 
 ## Migration and rollback
 
@@ -12,4 +12,4 @@ Starts wait for an explicitly selected provider that is hidden or incapable. The
 
 ## Review limits
 
-The snapshot can only enumerate paths visible in the local tree or layout memory at migration time. A project unavailable then may have inherited spaces that need manual choices later. Archived rows from removed or displaced paths are retained under internal keys. Browser verification should include changing the primary on one layout and returning to a previously cached layout, checking both crowns, and revisiting two spaces on the same layout.
+The snapshot can only enumerate paths visible in the local tree or layout memory at migration time. For an unavailable project or unreadable tree, the host keeps the original layout bindings and retries on startup. Unknown spaces wait for recovery or an explicit choice. Recovery preserves edits made while waiting. Archived rows from removed or displaced paths are retained under internal keys. Browser verification should include changing the primary on one layout and returning to a previously cached layout, checking both crowns, and revisiting two spaces on the same layout.

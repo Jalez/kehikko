@@ -232,7 +232,7 @@ import { pinSummary, Pins } from './modules/pins.ts'
 import { resolve } from 'node:path'
 import { embeddedPage, servePage } from './page/page.ts'
 import { moduleSettingsDesk, Passes, type SettingsModule } from './modules/moduleSettings.ts'
-import { ensureKehikkoSettings, readKehikkoSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
+import { ensureKehikkoSettings, routingSettings, takesNewsAt } from './projects/kehikkoSettings.ts'
 import { agentOnWire, choiceDue, shownPrimary } from '../src/shared/kehikkoSettings.ts'
 import { ensureOnboarding } from './settings/onboarding.ts'
 import { moduleIntros } from './modules/moduleIntros.ts'
@@ -1309,14 +1309,14 @@ const answering = (id: string): boolean => lastPresences.get(id)?.condition === 
 /** The installed agent modules that take a task (`agent.tasks`) and are not answering now. */
 const restingAgents = (): { module: string; name: string }[] =>
   [...known(db)].flatMap(([id, one]) => (one.services?.includes(AGENT_TASKS) && registered.has(id) && !answering(id) ? [{ module: id, name: personName(id) }] : []))
-function agentModulesOn(project: number, key: string): string[] {
-  const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
+function agentModulesOn(project: number, key: string, knownCanvas?: Canvas): string[] {
+  const canvas = knownCanvas ?? listCanvases(db).find((one) => one.project === project && one.key === key)
   return canvas ? agentModulesOfCanvas(canvas) : []
 }
 /** What `GET /host/kehikko-settings` answers for one kehikko: its settings, its agent modules, who is primary, and whether to ask. */
 function kehikkoSettingsAnswer(canvas: Canvas, project: number, space?: string) {
   const agents = agentModulesOfCanvas(canvas)
-  const settings = readKehikkoSettings(db, project, canvas.key, space)
+  const settings = routingSettings(db, project, canvas.key, space, agentModulesOn)
   const choices = agents.map((id) => {
     const presence = lastPresences.get(id)
     return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }

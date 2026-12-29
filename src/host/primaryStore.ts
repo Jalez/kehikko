@@ -16,6 +16,7 @@ export const AgentSpace = createContext('')
  */
 
 interface Entry {
+  users: number
   answer: KehikkoSettingsAnswer | null
   /** What was placed on the kehikko when it was last read; a new value reads it again. */
   placed: string | null
@@ -32,7 +33,7 @@ function tell(): void {
 function entryOf(kehikko: number, space: string): Entry {
   let entry = entries.get(kehikko + "/" + space)
   if (!entry) {
-    entry = { answer: null, placed: null, reading: null }
+    entry = { users: 0, answer: null, placed: null, reading: null }
     entries.set(kehikko + "/" + space, entry)
   }
   return entry
@@ -78,7 +79,10 @@ onKehikkoSettingsChanged((kehikko, answer, space) => {
   for (const [key, other] of entries) {
     if (other !== entry && key.slice(key.indexOf('/') + 1) === space) {
       other.reading?.abort()
-      entries.delete(key)
+      other.answer = null
+      other.reading = null
+      if (other.users) read(Number(key.split('/')[0]), space)
+      else entries.delete(key)
     }
   }
   /* A read started before the press can still answer with the previous primary. */
@@ -96,6 +100,17 @@ function subscribe(listener: () => void): () => void {
 /** The kehikko's settings answer (its agents, its primary), or null before the first one. */
 export function usePrimaryAnswer(kehikko: number | null | undefined, placed?: string): KehikkoSettingsAnswer | null {
   const space = useContext(AgentSpace)
+  // Never reuse a previous visit's roles after another page or layout changed them.
+  useEffect(() => {
+    if (kehikko == null) return
+    const entry = entryOf(kehikko, space)
+    entry.users++
+    return () => {
+      if (--entry.users) return
+      entry.reading?.abort()
+      entries.delete(kehikko + '/' + space)
+    }
+  }, [kehikko, space])
   useEffect(() => {
     if (kehikko !== null && kehikko !== undefined) ensurePrimary(kehikko, placed, space)
   }, [kehikko, placed, space])

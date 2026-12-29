@@ -1572,13 +1572,8 @@ export function App() {
         onInstalled={() => void look(true)}
       />
 
-      {/* The question of which agent is primary when a kehikko has more than one
-          (a kehikko's own settings are its own settings window, above).
-          See `KehikkoSettings.tsx`. */}
       <KehikkoSettingsHost key={spaceKeyOf(about)} open={open} />
 
-      {/* "What's new": it never opens by itself — Help, the Inbox and a
-          module's notes open it (`openWhatsNew`). See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
     </div>

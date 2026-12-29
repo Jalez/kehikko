@@ -1,3 +1,4 @@
+import { AgentMessages } from '../../server/messages/agentMessages.ts'
 import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
 import { takesNewsAt } from '../../server/projects/kehikkoSettings.ts'
 import { taskAgentOn } from '../../server/agents/taskAgent.ts'
@@ -10,7 +11,7 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import type { Define } from './places.ts'
 import { contextSchema } from 'kehikot-module-protocol'
 import { Database } from 'bun:sqlite'
-import { open } from '../../server/projects/canvases.ts'
+import { editCanvas, open } from '../../server/projects/canvases.ts'
 import { editKehikkoSettings, readKehikkoSettings } from '../../server/projects/kehikkoSettings.ts'
 import { agentRoleFor, kehikkoSettingsAnswerSchema, shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
 import { toWireContext, whileAway, whileFrozen } from '../../src/host/context.ts'
@@ -26,57 +27,8 @@ export const primarySteps = defineSteps<TwoKehikot>((define) => {
     w.choose('Review', BETA)
   })
   define('Alpha is Build’s primary agent, and Review has none', (w) => w.choose('Build', ALPHA))
-  define('Root and Auth migrate from Build and Auth chooses Beta', (w) => {
-    const key = w.key('Build')
-    const edit = (space: string | undefined, change: { primary: string } | { secondary: string }) =>
-      editKehikkoSettings(w.db, w.project, key, change, [ALPHA, BETA], Date.now, space)
-    expect(edit(undefined, { secondary: BETA }).ok).toBe(true)
-    for (const space of ['', 'auth']) w.spaces.remember(w.project, space, key)
-    migrateSpaceAgents(w.db, w.spaces)
-    for (const space of ['', 'auth']) expect(readKehikkoSettings(w.db, w.project, key, space)).toMatchObject({ primary: ALPHA, secondary: BETA })
-    expect(edit('auth', { primary: BETA }).ok).toBe(true)
-    expect(edit('auth', { secondary: ALPHA }).ok).toBe(true)
-  })
-  define('switching Auth to Review and back preserves both spaces after restart', (w) => {
-    for (const layout of ['Review', 'Build']) {
-      const key = w.key(layout)
-      w.spaces.remember(w.project, 'auth', key)
-      expect(taskAgentOn(w.deps, w.project, w.root, key, null, ['auth'])?.agent?.module).toBe(BETA)
-      const db = open(w.folder + '/frame.sqlite')
-      try {
-        migrateSpaceAgents(db, new SpaceKehikot(db))
-        expect(readKehikkoSettings(db, w.project, key, '')).toMatchObject({ primary: ALPHA, secondary: BETA })
-        expect(readKehikkoSettings(db, w.project, key, 'auth')).toMatchObject({ primary: BETA, secondary: ALPHA })
-        expect(readKehikkoSettings(db, w.project, w.key('Build')).primary).toBe(ALPHA)
-      } finally {
-        db.close()
-      }
-    }
-  })
-  define('hiding Beta cannot give Auth’s work or shared news to Alpha', (w) => {
-    const key = w.key('Build')
-    for (const agents of [[ALPHA], []]) {
-      const deps = { ...w.deps, agentsOn: () => ({ ...w.deps.agentsOn(w.project, key, ['auth']), agents }) }
-      expect(taskAgentOn(deps, w.project, w.root, key, ALPHA, ['auth'])?.agent).toBeNull()
-      expect(shownPrimary(agents, readKehikkoSettings(w.db, w.project, key, 'auth'))).toBeNull()
-      expect(takesNewsAt(w.db, w.project, key, ALPHA, () => agents, 'auth')).toBe(false)
-    }
-  })
-  define('Root has no remembered layout and I migrate the old settings', w => {
-    migrateSpaceAgents(w.db, w.spaces)
-  })
-  define('Root needs a choice and both original layouts keep their agents', w => {
-    const key = w.key('Build')
-    const root = () => readKehikkoSettings(w.db, w.project, key, '')
-    expect(root().conflict).toBe(true)
-    expect(taskAgentOn(w.deps, w.project, w.root, key, ALPHA, [])?.agent).toBeNull()
-    expect(takesNewsAt(w.db, w.project, key, ALPHA, () => [ALPHA], '')).toBe(false)
-    expect(editKehikkoSettings(w.db, w.project, key, {primary: BETA}, [ALPHA, BETA], Date.now, '').ok).toBe(true)
-    expect(root().primary).toBe(BETA)
-    expect(root().conflict).toBeUndefined()
-    expect(readKehikkoSettings(w.db, w.project, key).primary).toBe(ALPHA)
-    expect(readKehikkoSettings(w.db, w.project, w.key('Review')).primary).toBe(BETA)
-  })
+  migrationSteps(define)
+  recoverySteps(define)
   projectSteps(define)
   secondarySteps(define)
   define('the space Auth uses Review, and Billing uses Build', (w) => {
@@ -195,5 +147,104 @@ function secondarySteps(define: Define<TwoKehikot>) {
     expect(read().secondary).toBeNull()
     expect(edit({ secondary: ALPHA })).toBe(false)
     db.close()
+  })
+}
+
+function recoverySteps(define: Define<TwoKehikot>) {
+  define('the project is unavailable during migration and Root switches to Review', w => {
+    w.spaces.remember(w.project, '', w.key('Build'))
+    w.db.query('update projects set path=? where id=?').run(w.root + '/offline', w.project)
+    migrateSpaceAgents(w.db, w.spaces)
+    w.spaces.remember(w.project, '', w.key('Review'))
+    expect(readKehikkoSettings(w.db, w.project, w.key('Review'), 'auth').conflict).toBe(true)
+  })
+  define('Auth recovers Build’s choice when the project returns', w => {
+    w.db.query('update projects set path=? where id=?').run(w.root, w.project)
+    w.spaces.remember(w.project, 'auth', w.key('Review'))
+    migrateSpaceAgents(w.db, w.spaces)
+    expect(readKehikkoSettings(w.db, w.project, w.key('Review'), 'auth').primary).toBe(ALPHA)
+    expect(readKehikkoSettings(w.db, w.project, w.key('Review')).primary).toBe(BETA)
+  })
+  define('Build holds only Alpha and Review holds only Beta', w => {
+    for (const [name, canvas] of w.kehikot) {
+      editCanvas(w.db, canvas.id, { placements: canvas.placements.filter(p => p.i === (name === 'Build' ? ALPHA : BETA)) })
+    }
+    migrateSpaceAgents(w.db, w.spaces)
+  })
+  define('neither can take Auth’s work or shared news until I choose', w => {
+    const build = w.key('Build')
+    const agents = (_: number, key: string) => [key === build ? ALPHA : BETA]
+    for (const key of [build, w.key('Review'), build]) {
+      w.spaces.remember(w.project, 'auth', key)
+      expect(taskAgentOn(w.deps, w.project, w.root, key, null, ['auth'])?.agent).toBeNull()
+      expect(takesNewsAt(w.db, w.project, key, agents(w.project, key)[0]!, agents, 'auth')).toBe(false)
+    }
+    expect(editKehikkoSettings(w.db, w.project, build, { primary: ALPHA }, [ALPHA], Date.now, 'auth').ok).toBe(true)
+    expect(taskAgentOn(w.deps, w.project, w.root, build, null, ['auth'])?.agent?.module).toBe(ALPHA)
+    expect(taskAgentOn(w.deps, w.project, w.root, w.key('Review'), null, ['auth'])?.agent).toBeNull()
+  })
+}
+
+function migrationSteps(define: Define<TwoKehikot>) {
+  define('Root and Auth migrate from Build and Auth chooses Beta', (w) => {
+    const key = w.key('Build')
+    const edit = (space: string | undefined, change: { primary: string } | { secondary: string }) =>
+      editKehikkoSettings(w.db, w.project, key, change, [ALPHA, BETA], Date.now, space)
+    expect(edit(undefined, { secondary: BETA }).ok).toBe(true)
+    for (const space of ['', 'auth']) w.spaces.remember(w.project, space, key)
+    migrateSpaceAgents(w.db, w.spaces)
+    for (const space of ['', 'auth']) expect(readKehikkoSettings(w.db, w.project, key, space)).toMatchObject({ primary: ALPHA, secondary: BETA })
+    expect(edit('auth', { primary: BETA }).ok).toBe(true)
+    expect(edit('auth', { secondary: ALPHA }).ok).toBe(true)
+  })
+  define('switching Auth to Review and back preserves both spaces after restart', (w) => {
+    for (const layout of ['Review', 'Build', 'Review', 'Build']) {
+      const key = w.key(layout)
+      w.spaces.remember(w.project, 'auth', key)
+      expect(taskAgentOn(w.deps, w.project, w.root, key, null, ['auth'])?.agent?.module).toBe(BETA)
+      const db = open(w.folder + '/frame.sqlite')
+      try {
+        migrateSpaceAgents(db, new SpaceKehikot(db))
+        expect(readKehikkoSettings(db, w.project, key, '')).toMatchObject({ primary: ALPHA, secondary: BETA })
+        expect(readKehikkoSettings(db, w.project, key, 'auth')).toMatchObject({ primary: BETA, secondary: ALPHA })
+        expect(readKehikkoSettings(db, w.project, w.key('Build')).primary).toBe(ALPHA)
+      } finally {
+        db.close()
+      }
+    }
+  })
+  define('hiding Beta cannot give Auth’s work or shared news to Alpha', (w) => {
+    const key = w.key('Build')
+    for (const agents of [[ALPHA], []]) {
+      const deps = { ...w.deps, agentsOn: () => ({ ...w.deps.agentsOn(w.project, key, ['auth']), agents }) }
+      expect(taskAgentOn(deps, w.project, w.root, key, ALPHA, ['auth'])?.agent).toBeNull()
+      expect(shownPrimary(agents, readKehikkoSettings(w.db, w.project, key, 'auth'))).toBeNull()
+      expect(takesNewsAt(w.db, w.project, key, ALPHA, () => agents, 'auth')).toBe(false)
+    }
+  })
+  define('a private message for Alpha stays private even with Beta primary', w => {
+    const messages = new AgentMessages(w.db, undefined, (project, reader) =>
+      takesNewsAt(w.db, project, reader.kehikko, reader.module, () => [ALPHA], 'auth'))
+    const from = { module: 'kehikot.tracker', name: 'Tracker' }
+    const alpha = w.reader(ALPHA, 'Build')
+    const place = { epic: 'auth', space: ['auth'] }
+    expect(messages.tell(w.project, from, place, 'Private', { session: { module: ALPHA, session: alpha.session } }).ok).toBe(true)
+    expect(messages.unread(w.project, w.reader(BETA, 'Build'))).toHaveLength(0)
+    expect(messages.unread(w.project, alpha)).toHaveLength(1)
+  })
+  define('Root has no remembered layout and I migrate the old settings', w => {
+    migrateSpaceAgents(w.db, w.spaces)
+  })
+  define('Root needs a choice and both original layouts keep their agents', w => {
+    const key = w.key('Build')
+    const root = () => readKehikkoSettings(w.db, w.project, key, '')
+    expect(root().conflict).toBe(true)
+    expect(taskAgentOn(w.deps, w.project, w.root, key, ALPHA, [])?.agent).toBeNull()
+    expect(takesNewsAt(w.db, w.project, key, ALPHA, () => [ALPHA], '')).toBe(false)
+    expect(editKehikkoSettings(w.db, w.project, key, {primary: BETA}, [ALPHA, BETA], Date.now, '').ok).toBe(true)
+    expect(root().primary).toBe(BETA)
+    expect(root().conflict).toBeUndefined()
+    expect(readKehikkoSettings(w.db, w.project, key).primary).toBe(ALPHA)
+    expect(readKehikkoSettings(w.db, w.project, w.key('Review')).primary).toBe(BETA)
   })
 }

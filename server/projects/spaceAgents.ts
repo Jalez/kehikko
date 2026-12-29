@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
-import { kehikkoOfSpace } from '../../src/shared/spaceKehikot.ts'
+import { statSync } from 'node:fs'
+import { readSpaces } from './spacesFile.ts'
 import { ensureKehikkoSettings } from './kehikkoSettings.ts'
 import { listCanvases } from './canvases.ts'
 import { spaceTreeView } from './spaces.ts'
@@ -22,28 +23,48 @@ export function agentSpaceKeys(path: string, remembered: Readonly<Record<string,
  * A missing binding with conflicting legacy choices must be settled by the person. */
 export function migrateSpaceAgents(db: Database, layouts: SpaceKehikot) {
   ensureKehikkoSettings(db)
-  if (db.query("select 1 from sqlite_master where type='table' and name='space_agents'").get()) return
   db.transaction(() => {
-    const memory = layouts.all()
-    const canvases = listCanvases(db)
-    db.exec(`create table space_agents (
+    const first = !db.query("select 1 from sqlite_master where type='table' and name='space_agents'").get()
+    db.exec(`create table if not exists pending_space_agents (
+      project integer primary key references projects(id) on delete cascade, bindings text not null)`)
+    if (first) db.exec(`create table space_agents (
       project integer not null references projects(id) on delete cascade,
       key text not null, primary_module text, secondary_module text,
       later text not null default '[]', at integer not null, conflict integer not null default 0,
       primary key(project,key))`)
-    const copy = db.query(`insert into space_agents(project,key,primary_module,secondary_module,later,at)
+    const copy = db.query(`insert or ignore into space_agents(project,key,primary_module,secondary_module,later,at)
       select project,?,primary_module,secondary_module,later,at from kehikko_settings where project=? and key=?`)
-    for (const {id, path} of db.query<{id:number;path:string},[]>('select id,path from projects where id in (select project from kehikko_settings)').all()) {
+    const memory = layouts.all()
+    const canvases = listCanvases(db)
+    const source = first ? 'kehikko_settings' : 'pending_space_agents'
+    for (const {id, path} of db.query<{id:number;path:string},[]>(`select id,path from projects where id in (select project from ${source})`).all()) {
       const own = canvases.filter(c => c.project === id)
-      const keys = agentSpaceKeys(path, memory[id])
+      const pending = db.query<{bindings:string},[number]>('select bindings from pending_space_agents where project=?').get(id)
+      // Freeze the inherited layout too. The person may swap layouts before the drive returns.
+      const bindings: Record<string,string|null> = pending ? JSON.parse(pending.bindings) :
+        { '': own.length === 1 ? own[0]!.key : null, ...memory[id] }
+      const available = treeAvailable(path)
+      if (!available && !pending) db.query('insert into pending_space_agents values (?,?)').run(id, JSON.stringify(bindings))
+      const keys = available ? agentSpaceKeys(path, memory[id]) : Object.keys(bindings)
       for (const space of keys) {
-        // A missing former layout must never be replaced by its parent's choice.
-        const remembered = memory[id]?.[space]
-        const layout = remembered ? own.find(c => c.key === remembered)
-          : kehikkoOfSpace(memory, id, space, own) ?? (own.length === 1 ? own[0] : null)
-        if (layout?.key) copy.run(space, id, layout.key)
-        else db.query("insert into space_agents(project,key,at,conflict) values(?,?,0,1)").run(id, space)
+        let parent = space
+        while (parent && !Object.hasOwn(bindings, parent)) parent = parent.split('/').slice(0,-1).join('/')
+        const layout = bindings[parent]
+        if (layout && own.some(c => c.key === layout)) {
+          if (copy.run(space, id, layout).changes) continue
+          // An empty snapshot also protects later edits and distinguishes known spaces while offline.
+          db.query('insert or ignore into space_agents(project,key,at) values(?,?,0)').run(id, space)
+        } else db.query('insert or ignore into space_agents(project,key,at,conflict) values(?,?,0,1)').run(id, space)
       }
+      if (available && pending) db.query('delete from pending_space_agents where project=?').run(id)
     }
   }).immediate()
+}
+
+function treeAvailable(path: string): boolean {
+  try {
+    return statSync(path).isDirectory() && readSpaces(path).state !== 'unreadable'
+  } catch {
+    return false
+  }
 }

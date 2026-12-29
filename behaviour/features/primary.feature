@@ -68,6 +68,7 @@ Feature: Space agents and legacy primary agent settings
     When Root and Auth migrate from Build and Auth chooses Beta
     Then switching Auth to Review and back preserves both spaces after restart
     And hiding Beta cannot give Auth’s work or shared news to Alpha
+    And a private message for Alpha stays private even with Beta primary
 
   @UC-AGENT-4
   Scenario: Conflicting legacy choices pause Root routing until I choose
@@ -75,3 +76,16 @@ Feature: Space agents and legacy primary agent settings
     And Alpha is Build’s primary agent, and Beta is Review’s
     When Root has no remembered layout and I migrate the old settings
     Then Root needs a choice and both original layouts keep their agents
+
+  @UC-AGENT-4
+  Scenario: Recovery uses the layout inherited before the project went offline
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    When the project is unavailable during migration and Root switches to Review
+    Then Auth recovers Build’s choice when the project returns
+
+  @UC-AGENT-4
+  Scenario: Switching between different sole agents requires a space choice
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    When Build holds only Alpha and Review holds only Beta
+    Then neither can take Auth’s work or shared news until I choose

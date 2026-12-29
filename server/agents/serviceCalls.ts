@@ -36,7 +36,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
-import { startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
+import { agentSpace, startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -245,10 +245,6 @@ const ACCEPTED: ServicesCallResult = servicesCallResult.parse({ outcome: 'answer
  * filed by one path (`#make`, through `StepFolders.place`/`placeIn`); none is checked out (worktree on demand).
  */
 export type StartTarget = { step: StepAt } | { space: string[] } | null
-
-function agentSpace(target: StartTarget, fallback: readonly string[]) {
-  return target ? ('step' in target ? target.step.under : target.space) : fallback
-}
 
 export class ServiceCalls {
   constructor(private readonly deps: ServiceCallDeps) {}

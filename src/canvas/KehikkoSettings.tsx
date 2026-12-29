@@ -193,7 +193,7 @@ export function AgentsSection({
   return (
     <div className="flex flex-col gap-4" data-settings-target="primary-agent">
       <p className="text-sm leading-relaxed">{PRIMARY_SAID.implications}</p>
-      {settings.conflict && <p role="alert">Previous layout settings could not be matched. Choose this space’s primary agent to resume routing.</p>}
+      {settings.conflict && <p role="alert">The layouts do not identify one primary agent. Choose this space’s primary agent to resume routing.</p>}
       {unavailable.length > 0 && <p role="status">Saved but unavailable here — {unavailable.join(', ')}. Switching layouts keeps these choices.</p>}
       {onSecondary && settings.primary && (settings.secondary || agents.length > 1) && (
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -292,13 +292,14 @@ function KehikkoSettingsHostNow({
   const placed = open ? [...new Set(open.placements.map((one) => one.i))].sort().join('\n') : ''
   const openName = open?.name ?? ''
   useEffect(() => {
+    setAsking(null)
     if (openId === null || open?.project === null || !placed) return
     let alive = true
     let stop = () => {}
     load(openId, undefined, space).then(
       (got) => {
         if (!alive || !got.due) return
-        const seen = `${openId}\n${got.agents.map((one) => one.id).sort().join('\n')}`
+        const seen = `${space}\n${openId}\n${got.agents.map((one) => one.id).sort().join('\n')}`
         if (asked.current.has(seen)) return
         stop = whenNoDialog(() => {
           if (!alive) return

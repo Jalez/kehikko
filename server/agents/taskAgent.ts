@@ -66,3 +66,7 @@ export function taskAgentOn(deps: TaskAgentDeps, project: number, root: string, 
   const update = !pick.agent && !pick.choose.length ? on.agents.map((module) => ({ module, name: on.names?.[module] ?? module })) : []
   return { agent: pick.agent ? (named.get(pick.agent) ?? null) : null, choose: pick.choose.flatMap((one) => named.get(one) ?? []), update, placed, kehikko: on.kehikko ?? null }
 }
+
+export function agentSpace(target: { step: { under: string[] } } | { space: string[] } | null, fallback: readonly string[]) {
+  return target ? ('step' in target ? target.step.under : target.space) : fallback
+}

@@ -15,7 +15,7 @@ import { RESTING_MS } from './notices/sessions.ts'
 import { epicFile } from './base/hostData.ts'
 import { isReadOnlyRoot } from './base/projectRoot.ts'
 import { Adoption, kehikkoOf } from './agents/adoption.ts'
-import { agentsOnIn, kehikkoAtIn, rolesOn } from './agents/kehikkoAgents.ts'
+import { agentsOnIn, kehikkoAtIn, rolesOn, whileOut } from './agents/kehikkoAgents.ts'
 import { adoptRoutes } from './agents/adoptRoutes.ts'
 import { AcceptedTasks, reportSaid } from './agents/agentSession.ts'
 import { AgentStarts } from './agents/agentStarts.ts'
@@ -219,8 +219,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     providers: (service, root) => servicesHere(service, root, null),
     agentsOn: (project, kehikko, space) => {
       const on = agentsOn(project, kehikko, space ?? [])
-      const { primary, secondary } = rolesOn(on)
-      return primary && secondary && outSince(primary) !== null && outSince(secondary) === null ? { ...on, primary: secondary } : on
+      return whileOut(on, outSince)
     },
     resting: restingAgents,
   }

@@ -8,7 +8,7 @@ import { json } from '../base/routes.ts'
 import { PLACEMENTS_MAX, listCanvases, type Canvas } from './canvases.ts'
 import { fittedIn } from './fittedIn.ts'
 import type { Database } from 'bun:sqlite'
-import { editKehikkoSettings, readKehikkoSettings } from './kehikkoSettings.ts'
+import { editKehikkoSettings, routingSettings } from './kehikkoSettings.ts'
 import { projectById } from './projects.ts'
 
 const request = z.object({
@@ -52,7 +52,7 @@ export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input:
 
     const plan = targets.map(({ canvas, space }) => {
       const agents = agentModulesOfCanvas(canvas)
-      const settings = readKehikkoSettings(db, project, canvas.key, space)
+      const settings = routingSettings(db, project, canvas.key, space, (_, __, layout) => layout ? agentModulesOfCanvas(layout) : [])
       const primary = settings.primary ?? shownPrimary(agents, settings)
       const secondary = settings.secondary ?? null
       // Keep the schema field order for the serialized approval snapshot.
