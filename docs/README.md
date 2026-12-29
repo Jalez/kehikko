@@ -21,20 +21,6 @@ program's own View, Go and Run menus when it has any, and the controls to fold
 or remove it) and the program's own page filling the rest. A canvas is an arrangement of containers, and you can have several
 canvases per project — one for writing, one for reviewing, one for code.
 
-Choose a kehikko by name in the footer. The arrows, horizontal swipe or
-wheel, and Alt+Shift+[ and Alt+Shift+] cycle through the list. Use **+ New
-kehikko** to create one. Open **⋯** beside any name without switching to it.
-**Settings** (F2) lets you rename it, edit its skills and choose agents for
-this space under **Agents**. **Duplicate** opens a new copy. You can also save
-the arrangement as a layout or sort the list by recent visits or name.
-**Delete** asks for a second press to confirm. Escape cancels, and the last
-kehikko cannot be deleted.
-
-In project settings, enable **Show named sections on this device** under
-**Kehikko footer** to group entries into rows. Up and Down move between rows.
-Scroll sideways within a crowded row to see more entries, or over a section
-name to switch kehikkos. Removing a section leaves its entries in Ungrouped.
-
 Everything runs on your own machine. Nothing is hosted, nothing phones home, and
 your data lives in your project as plain JSON.
 

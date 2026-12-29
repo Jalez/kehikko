@@ -32,7 +32,10 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
   onDelete(id: number): void
 }) {
   const [armed, setArmed] = useState(false)
-  const touch = useRef(false)
+  const tap = useMenuTap(() => {
+    setArmed(false)
+    onMenu(true)
+  })
   const remove = useRef<HTMLDivElement>(null)
   const confirm = () => {
     onMenu(false)
@@ -52,18 +55,7 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
           data-tour={current ? 'kehikko' : undefined}
           className="size-6 shrink-0"
           onKeyDown={renameKey(settings)}
-          // Wait for a tap so a swipe starting on ⋯ can still move through the reel.
-          onPointerDown={(event) => {
-            touch.current = event.pointerType === 'touch'
-            if (touch.current) event.preventDefault()
-          }}
-          onClick={() => {
-            if (touch.current) {
-              touch.current = false
-              setArmed(false)
-              onMenu(true)
-            }
-          }}
+          {...tap}
         >
           <Ellipsis aria-hidden className="size-4" />
         </IconButton>
@@ -113,4 +105,20 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+/** Wait for a tap so a swipe starting on ⋯ can still move through the reel. */
+function useMenuTap(open: () => void) {
+  const touch = useRef(false)
+  return {
+    onPointerDown(event: React.PointerEvent) {
+      touch.current = event.pointerType === 'touch'
+      if (touch.current) event.preventDefault()
+    },
+    onClick() {
+      if (!touch.current) return
+      touch.current = false
+      open()
+    },
+  }
 }
