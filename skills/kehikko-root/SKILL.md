@@ -25,7 +25,7 @@ One pull request at a time: checks green on its newest commit, brought level wit
 ## Close the loop
 
 - Relay each answer to the space that asked, and see it taken up.
-- A report of done is checked against the tracker; then `close_run`, and `close_my_items` for what you raised.
+- Verify completion against the tracker, call `close_run` and check `read_inbox`. Use `close_my_items` with exact `ids` and `why` only for resolved or superseded requests you raised. Leave unanswered decisions open.
 - Before you end a turn, every open run is moving, waits on something named that will wake you, or has a message from you.
 
 ## Tell first

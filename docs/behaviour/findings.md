@@ -14,6 +14,8 @@ Feature: Selected findings reach the next implementer
     Given a private review report to the coordinator
     When the coordinator previews a selected excerpt
     Then only the approved recipient can start with the previewed evidence
+    And the child brief reminds it to close only its own resolved or superseded requests before handoff
+    And the reminder never displaces task text at the brief limit
 
   @UC-FINDING-1
   Scenario: A queued assignment survives restart and parent replacement
