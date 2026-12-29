@@ -1,13 +1,12 @@
 /*
  * Screenshots of the app's footer and its kehikko reel (`src/canvas/KehikkoReel.tsx`): four kehikot with the second
- * open, after › (it slid in), with the kehikko menu open above it, with Next's tooltip, two kehikot, one alone, and
+ * open, after ›, with the kehikko menu open above it, with Next's tooltip, two kehikot, one alone, and
  * long names — at 900, 380, 280 and 200 pixels, light and dark. Drawn by Vite from `dev/visual/kehikko-reel.html`
  * with the real theme and components; run in GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures
  * as an artifact to be looked at.
  *
  * At every width it fails when the page scrolls sideways, when the footer is more than one 28-pixel row, when the
- * open kehikko's name or an arrow is cut off the window, when the neighbours show at 280 or 200 pixels or are missing
- * wider, when › does not switch, or when the menu or a tooltip is drawn past the window's edge. And for every border
+ * open kehikko's name or an arrow is cut off the window, when any kehikko is missing, when › does not switch, or when the menu or a tooltip is drawn past the window's edge. And for every border
  * choice in Settings › Appearance, light and dark, at 900 and 200: it fails when the footer's top edge is not a
  * container outline's style, colour and width, when "None" leaves it visible, or when a theme does not move its colour.
  *
@@ -53,8 +52,8 @@ const measure = (page) =>
     return {
       scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       height: rect(footer)?.height ?? 0,
-      mode: document.querySelector('[data-kehikko-reel]')?.getAttribute('data-mode'),
-      sides: document.querySelectorAll('[data-kehikko-reel-side]').length,
+      total: footer.querySelectorAll('[data-kehikko-id]').length,
+      track: rect(footer.querySelector('[data-kehikko-reel-track]'))?.toJSON(),
       name: name ? { left: Math.round(name.left), right: Math.round(name.right), width: Math.round(name.width) } : null,
       arrows: arrows.map((one) => (one ? { left: Math.round(one.left), right: Math.round(one.right) } : null)),
       current: document.querySelector('[data-kehikko-current-name]')?.textContent ?? '',
@@ -71,19 +70,17 @@ try {
         await page.waitForTimeout(150)
         const name = `${state}-${width}-${theme}`
         const fit = await measure(page)
-        const narrow = width < 300
-        const wantSides = narrow ? 0 : state === 'one' ? 0 : state === 'two' ? 1 : 2
+        const expected = { one: 1, two: 2, long: 3, four: 4 }[state]
         if (fit.scrolls) failures.push(`${name}: the page scrolls sideways`)
         if (fit.height > 29) failures.push(`${name}: the footer is ${fit.height}px high, more than one row`)
-        if (fit.mode !== (narrow ? 'current' : 'full')) failures.push(`${name}: the reel is "${fit.mode}"`)
-        if (fit.sides !== wantSides) failures.push(`${name}: ${fit.sides} neighbours shown, ${wantSides} wanted`)
-        if (!fit.name || fit.name.left < 0 || fit.name.right > width || fit.name.width < 14) failures.push(`${name}: the open kehikko's name is cut off (${JSON.stringify(fit.name)})`)
+        if (fit.total !== expected) failures.push(`${name}: expected ${expected} kehikot, got ${fit.total}`)
+        if (!fit.name || fit.name.left < fit.track.left - 1 || fit.name.right > fit.track.right + 1 || fit.name.width < 14) failures.push(`${name}: the open kehikko's name is cut off (${JSON.stringify(fit.name)})`)
         if (fit.arrows.length !== 2 || fit.arrows.some((one) => !one || one.left < 0 || one.right > width)) failures.push(`${name}: an arrow is cut off (${JSON.stringify(fit.arrows)})`)
         await page.screenshot({ path: join(OUT, `${name}.png`) })
         shots += 1
 
         if (state === 'four') {
-          /* After ›: the next one is open, and it slid in (with reduced motion, a fade). */
+          /* After ›: the next one is open,. */
           const before = fit.current
           await page.locator('[data-kehikko-reel-step="next"]').click()
           await page.waitForTimeout(250)

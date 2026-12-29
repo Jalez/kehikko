@@ -692,11 +692,11 @@
   project and space crumbs it read as one more of them. `KehikkoFooter`
   (`src/canvas/KehikkoReel.tsx`) is one 28-pixel row under the canvas; every
   rule is `src/host/kehikkoReel.ts` and is what to test.
-- The reel: the previous kehikko and the next, smaller and dimmed, either side
-  of the open one, which is the kehikko menu (`Canvases.tsx`). ‹ and ›, a press
-  on a neighbour, or Alt+Shift+[ / Alt+Shift+] (`reelChord`; not ⌘[ / ⌘], not
-  Alt+Shift+N or P) switch. It WRAPS at the ends. Under 300 pixels only the open
-  one and the arrows (`reelMode`). The order is the menu's, held through a
+- The reel lists every project kehikko beside the menu (`Canvases.tsx`). Its current
+  button stays visible in the scrolling row. Click, use Left/Right or Home/End
+  in the list, press ‹ or ›, swipe horizontally over the footer, or use
+  Alt+Shift+[ / Alt+Shift+] (`reelChord`). Steps wrap at the ends.
+  The order is the menu's, held through a
   visit (`heldOrder`: Recent would otherwise move the one just stepped to first).
 - It draws and switches only: which pages stay mounted is the frames layer's.
 - Its top edge is `.app-edge` (`src/index.css`): the theme's `--border`, styled by
