@@ -1,3 +1,4 @@
+import { answeredOf, eventOf, goOf, parseJson } from './storedFields.ts'
 import { pendingDecision } from '../../src/shared/pendingDecision.ts'
 import { questionOf } from './storedQuestion.ts'
 import type { Database } from 'bun:sqlite'
@@ -33,8 +34,6 @@ import {
   rowKey,
   type Closing,
   type Entry,
-  type EntryAnswer,
-  type EntryEvent,
   type EntryGo,
   type LogRow,
   type Move,
@@ -123,49 +122,6 @@ const HOWS = new Set<string>(['answered', 'cancelled', 'superseded', 'listed', '
 const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer', 'host'])
 /* The host's own lists, as SQL reads them: an entry the host wrote is `origin = 'host'` in one of these (`isHostEntry`). */
 const LISTS_JSON = JSON.stringify(HOST_LISTS)
-
-function parseJson<T>(text: string | null, fallback: T): T {
-  if (!text) return fallback
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return fallback
-  }
-}
-
-/** The stored event (protocol 2.31.0), read leniently: anything not an `{ id, says }` is no event. */
-function eventOf(text: string | null): { named?: EntryEvent } {
-  const value = parseJson<unknown>(text, null)
-  if (typeof value !== 'object' || value === null) return {}
-  const { id, says } = value as Record<string, unknown>
-  return typeof id === 'string' && id && typeof says === 'string' && says ? { named: { id, says } } : {}
-}
-
-
-/** The stored answer, read leniently: anything but `{ entered, at, text }` is no answer. */
-function answeredOf(text: string | null): { answered?: EntryAnswer } {
-  const value = parseJson<unknown>(text, null)
-  if (typeof value !== 'object' || value === null) return {}
-  const { entered, at, text: said, by, space } = value as Record<string, unknown>
-  /* `orchestrator`: an answer the chosen orchestrator of protocol 2.122.0 gave, read as a space's. `session`: #694. */
-  const who = by === 'space' || by === 'orchestrator' ? ('space' as const) : by === 'session' ? ('session' as const) : null
-  return typeof entered === 'number' && typeof at === 'number' && typeof said === 'string' && said
-    ? { answered: { entered, at, text: said, ...(who ? { by: who, ...(typeof space === 'string' && space ? { space: space.slice(0, LIMITS.TITLE) } : {}) } : {}) } }
-    : {}
-}
-
-/** Where an offer goes beyond its place (protocol 2.87.0), read leniently: a whole step from 1, a title as text. */
-function goOf(text: string | null | undefined): { go?: EntryGo } {
-  const value = parseJson<unknown>(text ?? null, null)
-  if (typeof value !== 'object' || value === null) return {}
-  const { step, title } = value as Record<string, unknown>
-  return {
-    go: {
-      ...(typeof step === 'number' && Number.isInteger(step) && step >= 1 ? { step } : {}),
-      ...(typeof title === 'string' && title ? { title } : {}),
-    },
-  }
-}
 
 function toEntry(row: ItemRow): Entry {
   const place = parseJson<Place | null>(row.place, null)
@@ -969,11 +925,29 @@ export class Inbox {
     return this.#mark(project, keys, (entry) => (entry.state === 'done' && !isSeen(entry) ? { seen: entry.entered } : null))
   }
 
+  /** Only the person's explicit press. Keep the report and dismissal together, even across Undo and restart. */
+  dismissFromPage(project: number, keys: readonly DismissKey[], report: (entries: Entry[]) => void) {
+    return this.db.transaction(() => {
+      const entries: Entry[] = []
+      const claim = this.db.query('update inbox_items set dismissal_notice = entered where project = ? and module = ? and id = ? and dismissal_notice is not entered')
+      const result = this.#mark(project, keys, (entry, key) => {
+        if (entry.entered !== key.entered || entry.state !== key.state || (entry.session ?? null) !== key.session) return null
+        const mark = this.#dismissal(project, entry)
+        if (mark && claim.run(project, key.module, key.id).changes) entries.push(entry)
+        return mark
+      })
+      report(entries)
+      return result
+    })()
+  }
+
   /** Put these open entries away without telling the module (`isDismissable`); they return if their state changes. */
   dismiss(project: number, keys: readonly { module: string; id: string }[]): { changed: number; rev: number } {
-    return this.#mark(project, keys, (entry) =>
-      isOpen(entry) && isDismissable(this.#fresh(project, [entry])[0]!) && !isDismissed(entry) ? { dismissed: entry.entered } : null,
-    )
+    return this.#mark(project, keys, entry => this.#dismissal(project, entry))
+  }
+
+  #dismissal(project: number, entry: Entry) {
+    return isOpen(entry) && isDismissable(this.#fresh(project, [entry])[0]!) && !isDismissed(entry) ? { dismissed: entry.entered } : null
   }
 
   /**
@@ -1007,10 +981,10 @@ export class Inbox {
     return this.#mark(project, keys, (entry) => (isOpen(entry) && isDismissed(entry) ? { dismissed: null } : null))
   }
 
-  #mark(
+  #mark<K extends { module: string; id: string }>(
     project: number,
-    keys: readonly { module: string; id: string }[],
-    change: (entry: Entry) => Partial<Pick<Entry, 'seen' | 'dismissed'>> | null,
+    keys: readonly K[],
+    change: (entry: Entry, key: K) => Partial<Pick<Entry, 'seen' | 'dismissed'>> | null,
   ): { changed: number; rev: number } {
     const run = this.db.transaction(() => {
       let changed = 0
@@ -1020,7 +994,7 @@ export class Inbox {
           .get(project, key.module, key.id)
         if (!row) continue
         const entry = toEntry(row)
-        const next = change(entry)
+        const next = change(entry, key)
         if (!next) continue
         this.#write(project, { ...entry, ...next })
         changed += 1
@@ -1130,3 +1104,5 @@ export function itemsIn(raw: unknown): ActivityItem[] | null {
   const parsed = activityItemsSchema.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
+
+export type DismissKey = { module: string; id: string; entered: number; state: string; session: string | null }

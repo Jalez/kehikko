@@ -56,6 +56,13 @@ Feature: The Inbox remembers what I did with it
     Then only that decision has my answer and its message identifies it
     When I dismiss the other decision and the host restarts
     Then the other decision is put away without an answer
+    And only its conversation gets one dismissal report even after Undo and another press
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Dismissing a group tells each reporting conversation only about its own current items
+    Given Alpha has two decisions for the same conversation
+    When I dismiss a group including a stale item and an unknown conversation
+    Then each known conversation gets one private report for its own dismissed items
 
   @UC-INBOX-1
   Scenario: A conversation keeps asking while it writes its closing reply

@@ -7,7 +7,7 @@ import { type MessageDeps, ORCHESTRATION_FROM } from './messageAddressing.ts'
  * delivering modules are knocked on (`changed`), so its module types it in or resumes it. The body is built by the
  * caller from structured facts only (`parentDigest`). Bounded as a module's notices are, per receiving session.
  */
-export function hostSay(deps: Pick<MessageDeps, 'messages' | 'changed'>, project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
+export function hostSay(deps: Pick<MessageDeps, 'changed'> & { messages: Pick<MessageDeps['messages'], 'send'> }, project: number, to: { module: string; session: string }, body: string): { ok: true; id: number } | { ok: false; why: string } {
   const sent = deps.messages.send(project, { ...ORCHESTRATION_FROM, session: '', epic: null, parts: [], kehikko: null }, body, { session: { module: to.module, session: to.session } }, null, { kind: 'report', notice: true })
   if (sent.ok) deps.changed(project, [to])
   return sent
