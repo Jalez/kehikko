@@ -93,9 +93,33 @@ export function switching(page, standin) {
       assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
       await alpha.evaluate(() => { window.keptThroughSwitch = true })
     },
+    footerCaret: async () => {
+      for (const id of [first, second]) {
+        const item = track.locator(`[data-kehikko-item="${id}"]`)
+        const trigger = item.locator(`[data-kehikko-menu="${id}"]`)
+        const caret = trigger.locator('svg.lucide-chevron-up')
+        await page.mouse.move(1, 1)
+        const width = await item.evaluate(node => node.offsetWidth)
+        assert.equal(await caret.evaluate(node => getComputedStyle(node).opacity), '0')
+        for (const target of [item.locator(button(id)), trigger]) {
+          await target.hover()
+          assert.equal(await caret.evaluate(node => getComputedStyle(node).opacity), '1')
+          assert.equal(await item.evaluate(node => node.offsetWidth), width)
+          const colors = await item.evaluate(node => [node, ...node.querySelectorAll('button')]
+            .map(part => getComputedStyle(part).backgroundColor))
+          assert.notEqual(colors[0], 'rgba(0, 0, 0, 0)')
+          assert.deepEqual(colors.slice(1), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+        }
+      }
+      await page.mouse.move(1, 1)
+    },
     cancelDelete: async () => {
       await track.locator(`[data-kehikko-menu="${second}"]`).press('Enter')
-      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+      const remove = page.getByRole('menuitem', { name: 'Delete', exact: true })
+      await remove.waitFor()
+      const caret = track.locator(`[data-kehikko-menu="${second}"] svg`)
+      assert.equal(await caret.evaluate(node => getComputedStyle(node).opacity), '1')
+      await remove.click()
       await page.getByRole('menuitem', { name: /Confirm delete/ }).waitFor()
       await page.keyboard.press('Escape')
     },
@@ -103,6 +127,7 @@ export function switching(page, standin) {
       await page.waitForFunction((id) => document.activeElement?.dataset.kehikkoMenu === String(id), second)
       assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
       assert.equal(await track.locator(button(second)).count(), 1)
+      assert.equal(await track.locator(`[data-kehikko-menu="${second}"] svg`).evaluate(node => getComputedStyle(node).opacity), '1')
     },
     secondSettings: async () => {
       await track.locator(`[data-kehikko-menu="${second}"]`).click()
