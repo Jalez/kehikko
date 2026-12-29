@@ -1,4 +1,4 @@
-import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
+import { MESSAGE_TOOL_NAMES, OLDER_MESSAGE_DOOR, CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
 import { HOLD_MOST, HOLD_MS, HOLD_POLL_MS, SharedLooks, SLOW_MOST } from './holding.ts'
@@ -718,9 +718,13 @@ function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCa
   if (typeof message !== 'object' || message === null) return message
   const result = (message as { result?: unknown }).result
   if (typeof result !== 'object' || result === null || !Array.isArray((result as { tools?: unknown }).tools)) return message
-  const tools = (result as { tools: { acts?: unknown; annotations?: unknown }[] }).tools
+  const tools = (result as { tools: { name?: unknown; description?: unknown; acts?: unknown; annotations?: unknown }[] }).tools
   how.listed?.(tools)
-  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(tools, place as Parameters<typeof toolsForCaller>[1], how.module) } }
+  // Older providers still advertise the protocol forwarders. Keep same-named independent tools
+  // and leave the full list above for permission checks on cached calls.
+  const visible = tools.filter(tool => !(typeof tool?.description === 'string' && tool.description.startsWith(OLDER_MESSAGE_DOOR)
+    && MESSAGE_TOOL_NAMES.some(name => name === tool.name)))
+  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(visible, place as Parameters<typeof toolsForCaller>[1], how.module) } }
 }
 
 /**
@@ -734,7 +738,7 @@ export async function forCaller(answer: Response, placeOf: () => Promise<CallerP
   const text = await answer.text()
   /* 2.126.0: a caller-draft tool (2.138.0: or caller-space), or a caller that may only read (`how.ask`), is asked about too; the listing is kept either way. */
   const asks = text.includes(CALLER_STEP) || text.includes(CALLER_DRAFT) || text.includes(CALLER_SPACE) || how.ask === true
-  if (!asks) {
+  if (!asks && !text.includes(OLDER_MESSAGE_DOOR)) {
     /* Nothing to filter: the listing is only kept, and passes as it came. */
     if (how.listed) for (const raw of (answer.headers.get('content-type') ?? '').includes('text/event-stream') ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()) : [text]) {
       try {
@@ -746,7 +750,7 @@ export async function forCaller(answer: Response, placeOf: () => Promise<CallerP
     }
     return text
   }
-  const place = await placeOf().catch(() => null)
+  const place = asks ? await placeOf().catch(() => null) : null
   const json = (raw: string): string | null => {
     try {
       const said = JSON.parse(raw) as unknown

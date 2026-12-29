@@ -457,6 +457,8 @@ export function moduleEnv(run: Runnable, token: string): Record<string, string> 
     ...restartEnvFor(run.id),
     /* Last, so nothing inherited or registered can name another host or another process's token. */
     [HOST_ENV]: ownHost ?? '',
+    // Only this host can vouch for the canonical pair. Older hosts leave provider discovery intact.
+    KEHIKOT_MESSAGE_DOOR: ownHost ?? '',
     ...secretEnv(),
     [START_TOKEN_ENV]: token,
   }
