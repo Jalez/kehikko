@@ -27,34 +27,42 @@ export function useGlideChrome(glide: Glide | null, incoming: RefObject<HTMLElem
     if (!on) return
     /* Every part of it on the switch's clock (`Glide.startsAt`), never from whenever its first frame is drawn; drawn
        at its first keyframe until then (`backwards`, `both`). */
-    const animate = (element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => startedAt(element.animate(keyframes, options), startsAt)
+    const animations: Animation[] = []
+    const animate = (element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) =>
+      animations.push(startedAt(element.animate(keyframes, options), startsAt))
     const grid = incoming.current
     const copy = outgoing.current
     if (!grid || !copy) return
     const left = new Map<string, Element>()
     for (const one of copy.querySelectorAll(`[${LEFT_MODULE}]`)) left.set(one.getAttribute(LEFT_MODULE)!, itemOf(one))
-    for (const container of grid.querySelectorAll<HTMLElement>('[data-module]')) {
+    /* Batch geometry reads before removing copies or starting animations. */
+    const pairs = Array.from(grid.querySelectorAll<HTMLElement>('[data-module]'), (container) => {
       const id = container.dataset.module ?? ''
       const item = itemOf(container)
       const was = left.get(id)
       left.delete(id)
+      const bounds = moves && was ? { from: drawnAt(was), to: drawnAt(item) } : null
+      return { item, was, bounds }
+    })
+    for (const { item, was, bounds } of pairs) {
       if (!canAnimate(item)) continue
       if (!was) {
-        animate(item, fadeKeyframes(true), { duration: ms, easing: 'ease-out', fill: 'backwards' })
+        animate(item, fadeKeyframes(true), { duration: ms, fill: 'backwards' })
         continue
       }
-      const from = drawnAt(was)
-      const to = drawnAt(item)
-      if (!moves || !moved(from, to) || !canAnimate(was)) {
+      if (!bounds || !moved(bounds.from, bounds.to) || !canAnimate(was)) {
         was.remove()
         continue
       }
-      animate(was, chromeKeyframes(from, to, was.style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'both' })
+      animate(was, chromeKeyframes(bounds.from, bounds.to, was.style.transform), { duration: ms, easing: GLIDE_EASING, fill: 'both' })
       /* Under the copy for the glide, and a frame less: the two overlap for a frame at the end rather than leave one with neither. */
       animate(item, HIDDEN, { duration: Math.max(0, ms - FRAME_MS), fill: 'backwards' })
     }
     /* Not on the kehikko arriving: faded out where it was, and kept faded until the copy is cleared. */
-    for (const gone of left.values()) if (canAnimate(gone)) animate(gone, fadeKeyframes(false), { duration: ms, easing: 'ease-in', fill: 'both' })
+    for (const gone of left.values()) if (canAnimate(gone)) animate(gone, fadeKeyframes(false), { duration: ms, fill: 'both' })
+    return () => {
+      for (const animation of animations) animation.cancel()
+    }
   }, [on, ms, moves, startsAt, incoming, outgoing])
 }
 
@@ -69,12 +77,18 @@ const FRAME_MS = 16
 export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, seen: boolean, glide: Glide | null): void {
   const last = useRef<{ box: Rect; seen: boolean } | null>(null)
   const running = useRef<Animation | null>(null)
+  /* A reversal starts preparing immediately. Retire this switch's transforms
+     and opacity before its successor paints, even if the box did not change. */
+  useLayoutEffect(() => () => {
+    running.current?.cancel()
+    running.current = null
+  }, [glide])
   useLayoutEffect(() => {
     const was = last.current
     last.current = { box, seen }
     const at = element.current
-    if (!glide || !was || !at || !canAnimate(at)) return
-    if (was.seen && seen && glide.moves && moved(was.box, box)) {
+    if (!glide || !at || !canAnimate(at)) return
+    if (was?.seen && seen && glide.moves && moved(was.box, box)) {
       /* Moved again while it glides (the release, then the measure after it): on from where it is drawn now, and
          landing when the glide does — never later. A second full glide outlasted the switch's `arriving`, and a
          page still crossing its neighbours once the switch was shown took their pointer. */
@@ -84,9 +98,9 @@ export function useBoxGlide(element: RefObject<HTMLElement | null>, box: Rect, s
       /* On the switch's clock (`Glide.startsAt`): begun with it, or — taking over — now, for what is left of it. */
       const begins = going ? performance.now() : glide.startsAt
       running.current = startedAt(at.animate(boxKeyframes(from, box), { duration: Math.max(FRAME_MS, glide.startsAt + glide.ms - begins), easing: going ? 'ease-out' : GLIDE_EASING, fill: 'backwards' }), begins)
-    } else if (was.seen !== seen) {
+    } else if ((was?.seen ?? false) !== seen) {
       running.current?.cancel()
-      running.current = startedAt(at.animate(fadeKeyframes(seen), { duration: glide.ms, easing: seen ? 'ease-out' : 'ease-in', fill: 'backwards' }), glide.startsAt)
+      running.current = startedAt(at.animate(fadeKeyframes(seen), { duration: glide.ms, fill: 'backwards' }), glide.startsAt)
     }
   }, [element, box.x, box.y, box.width, box.height, seen, glide]) // eslint-disable-line react-hooks/exhaustive-deps
 }

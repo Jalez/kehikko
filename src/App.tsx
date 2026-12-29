@@ -1206,7 +1206,7 @@ export function App() {
    * the Inbox), as long as the cap lets it.
    */
   const calm = useCalmSwitch({
-    ready: width !== null,
+    ready: width !== null, projectId, open,
     waits: () => arrivalPending(projectRef.current, jumping, agentArrival, goElsewhere),
     framings,
     instant: drawn.instantSwitch,

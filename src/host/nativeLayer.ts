@@ -36,7 +36,7 @@ function observeFrame(frame: HTMLIFrameElement, changed: () => void, lost: () =>
   }
   document.addEventListener('pointerdown', prepare, true)
   const observer = new MutationObserver(changed)
-  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert'] })
+  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert', 'data-gliding'] })
   let measured = false
   const resize = new ResizeObserver(() => {
     if (measured) changed()
@@ -94,57 +94,79 @@ function showStill(frame: HTMLIFrameElement, image: HTMLImageElement, rect: Nati
   frame.before(image)
 }
 
+type Pictures = { still?: HTMLImageElement; retiring?: HTMLImageElement }
+
+async function restoreSurface(
+  frame: HTMLIFrameElement, surface: string, pictures: Pictures,
+  update: () => Promise<void>, stopped: () => boolean, lost: () => void,
+) {
+  const picture = pictures.still
+  pictures.retiring?.remove()
+  pictures.retiring = picture
+  pictures.still = undefined
+  try {
+    await update()
+    if (picture) requestAnimationFrame(() => requestAnimationFrame(() => {
+      picture.remove()
+      if (pictures.retiring === picture) pictures.retiring = undefined
+      if (!stopped() && !holes.has(surface)) background(frame, surface)
+    }))
+  } catch {
+    picture?.remove()
+    lost()
+  }
+}
+
 function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: () => void): Placement {
   const wrapper = frame.parentElement!
   let rect: NativeRect
   let shown = false
   let stopped = false
-  let still: HTMLImageElement | undefined
-  let retiring: HTMLImageElement | undefined
+  const pictures: Pictures = {}
   let moving = false
   let motion = 0
   let settle = 0
   const place = placements(frame, surface, invoke, () => stopped)
-  const update = (force = false) => place(rect, shown && frame.isConnected && !wrapper.inert && !document.hidden && !still, force)
+  /* The desktop surface cannot follow a compositor transform. Keep the hole
+     closed until the wrapper has landed, including a reversal mid-glide. */
+  const held = () => wrapper.inert || wrapper.hasAttribute('data-gliding')
+  const update = (force = false) => place(rect, shown && frame.isConnected && !held() && !document.hidden && !pictures.still, force)
 
   async function snapshot(token: number) {
     try {
       const image = await readStill(surface, invoke, () => !stopped && token === motion && moving)
-      if (!image || stopped || token !== motion || !moving || !shown || wrapper.inert || still) return
+      if (!image || stopped || token !== motion || !moving || !shown || held() || pictures.still) return
       showStill(frame, image, rect)
-      still = image
+      pictures.still = image
     } catch { if (motion === token) moving = false }
     void update().catch(lost)
   }
 
   function changed() {
     if (stopped) return
-    if (!moving && shown && !wrapper.inert && holes.has(surface)) {
+    if (held()) {
+      clearTimeout(settle)
+      motion++
+      moving = false
+      pictures.still?.remove()
+      pictures.retiring?.remove()
+      if (!holes.has(surface) && (pictures.still || pictures.retiring)) background(frame, surface)
+      pictures.still = pictures.retiring = undefined
+      void update().catch(lost)
+      return
+    }
+    if (!moving && shown && holes.has(surface)) {
       moving = true
       void snapshot(++motion)
     }
     clearTimeout(settle)
     settle = window.setTimeout(restore, 100)
-    if (!moving || still || wrapper.inert || document.hidden) void update().catch(lost)
+    if (!moving || pictures.still || document.hidden) void update().catch(lost)
   }
 
-  async function restore() {
+  function restore() {
     moving = false
-    const picture = still
-    retiring?.remove()
-    retiring = picture
-    still = undefined
-    try {
-      await update()
-      if (picture) requestAnimationFrame(() => requestAnimationFrame(() => {
-        picture.remove()
-        if (retiring === picture) retiring = undefined
-        if (!stopped && !holes.has(surface)) background(frame, surface)
-      }))
-    } catch {
-      picture?.remove()
-      lost()
-    }
+    void restoreSurface(frame, surface, pictures, update, () => stopped, lost)
   }
 
   const unobserve = observeFrame(frame, changed, lost)
@@ -154,8 +176,8 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
       shown = visible
       if (!shown) {
         motion++
-        still?.remove()
-        still = undefined
+        pictures.still?.remove()
+        pictures.still = undefined
       }
       return update(!shown)
     },
@@ -163,8 +185,8 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
       stopped = true
       unobserve()
       clearTimeout(settle)
-      still?.remove()
-      retiring?.remove()
+      pictures.still?.remove()
+      pictures.retiring?.remove()
       background(frame, surface)
     },
   }

@@ -64,7 +64,7 @@ export class Pilot {
 /* The breadcrumbs (`src/canvas/PlaceCrumbs.tsx`): the project first, where the page stands last. */
 const CRUMBS = 'nav[data-place-crumbs]'
 const HERE = '[data-crumb-current]'
-const KEHIKKO_BUTTON = 'button[aria-label="switch kehikko"]'
+const CURRENT_KEHIKKO = 'button[data-kehikko-current-name]'
 const words = (text: string) => text.replace(/[\s›]+/g, '')
 
 /** The bar across the top: which project, space and kehikko I am on. */
@@ -84,7 +84,7 @@ export class Bar {
   }
 
   async saysKehikko(name: string): Promise<void> {
-    await this.pilot.order('until', { selector: KEHIKKO_BUTTON, want: name })
+    await this.pilot.order('until', { selector: CURRENT_KEHIKKO, want: name })
   }
 }
 

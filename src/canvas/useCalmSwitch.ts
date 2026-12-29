@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Framing, Rect } from '@/host/framing.ts'
-import { gliders, toldAt, type Glide, type Snapshot } from '@/host/glide.ts'
+import { canGlide, toldAt, type Glide, type Snapshot } from '@/host/glide.ts'
 import {
   arrivalMs,
   ask,
@@ -41,11 +41,13 @@ import { useGlideChrome } from './useGlide.ts'
  * symptom people saw; see `deadline` in `host/switching.ts`.
  */
 export function useCalmSwitch({
-  ready,
+  ready, projectId, open,
   waits,
   framings,
   instant = false,
 }: {
+  projectId: number | null
+  open: { project: number | null } | null
   ready: boolean
   /** Settings › Appearance › "Switch instantly": a cut once settled, instead of a crossfade or a glide (`INSTANT`, `host/switching.ts`). */
   instant?: boolean
@@ -122,7 +124,12 @@ export function useCalmSwitch({
   const seen = useRef<Map<string, Rect> | null>(null)
   /* What each page was told and where it stood as the switch began, and the pages that glide (`host/glide.ts`). */
   const snap = useRef<Snapshot | null>(null)
-  const glides = useCallback(() => gliders(seen.current, snap.current, framingsRef.current).size > 0, [])
+  /* A second press while preparing keeps the original copy and its project. A project
+     picker can change before its canvas arrives, so require agreement at both ends. */
+  const project = useRef<number | null>(null)
+  project.current = open?.project === projectId ? projectId : null
+  const leftProject = useRef<number | null>(null)
+  const glides = useCallback(() => canGlide(leftProject.current, project.current, seen.current, snap.current, framingsRef.current), [])
   /** The phase last drawn: what the timers' layout effects ran for. */
   const drawn = useRef<Phase | null>(null)
   const framingsRef = useRef(framings)
@@ -143,6 +150,7 @@ export function useCalmSwitch({
   const clear = useCallback(() => {
     outgoing.current?.replaceChildren()
     seen.current = null
+    leftProject.current = null
     snap.current = null
   }, [])
 
@@ -167,6 +175,7 @@ export function useCalmSwitch({
     const host = outgoing.current
     if (grid && host) host.replaceChildren(stillCopy(grid))
     seen.current = grid && host ? seenAt(framingsRef.current) : null
+    leftProject.current = project.current
     snap.current = grid && host ? toldAt(framingsRef.current) : null
     move(ask(stateRef.current, pressedAt, grid !== null && host !== null))
   }, [clear, move, stateRef])

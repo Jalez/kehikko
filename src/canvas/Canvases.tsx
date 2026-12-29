@@ -1,4 +1,4 @@
-import { Bot, ChevronUp, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
+import { Bot, Copy, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
@@ -43,7 +43,7 @@ export function useOpenPrimary(open: Canvas | null): string | null {
 }
 
 /**
- * This space's kehikko, in the app's footer (`KehikkoReel.tsx`, between its neighbours): one space has one kehikko (`shared/spaceKehikot.ts`), and
+ * This space's kehikko, in the app's footer (`KehikkoReel.tsx`, beside the list): one space has one kehikko (`shared/spaceKehikot.ts`), and
  * this menu names it and swaps it — "use another kehikko here" lists the
  * project's other kehikot, and picking one makes it this space's. It is not a
  * list of several kehikot a space has: each space uses one at a time.
@@ -79,7 +79,7 @@ export function Canvases({
   onSettings?(id: number): void
   onCreate(): void
   onDelete(id: number): void
-  /** Told when the menu opens or closes (the footer's reel takes the menu's order again on opening). */
+  /** Told when the menu opens or closes (the footer's reel takes the menu's order again on closing). */
   onMenu?(shown: boolean): void
   /** The id of what says which kehikko this is ("Current kehikko: …", `KehikkoReel.tsx`). */
   describedBy?: string
@@ -118,8 +118,6 @@ export function Canvases({
     setTimeout(() => onSettings(id), 0)
   }
 
-  /* The button's `shrink` is 1, not a fraction: alone in the reel's track at 280 and 200 pixels, a flex factor under 1
-     gives back only that fraction of the overflow, and the name ran off the window. The neighbours give way first. */
   return (
     <DropdownMenu open={shown} onOpenChange={setShown}>
       <Hint label={primary ? `this space’s kehikko — change it here · ${primary}` : 'this space’s kehikko — change it here'} side="top">
@@ -130,11 +128,9 @@ export function Canvases({
             aria-label="switch kehikko"
             aria-describedby={describedBy}
             data-tour="kehikko"
-            className="text-foreground h-6 max-w-52 min-w-6 shrink gap-1 px-1.5 text-xs font-medium max-[400px]:min-w-5 max-[640px]:has-[>svg]:px-1"
+            className="size-6 shrink-0 p-0 has-[>svg]:px-0"
           >
-            <LayoutGrid className="text-muted-foreground size-3 shrink-0 max-[300px]:hidden" />
-            <span className="min-w-0 truncate" data-kehikko-current-name="">{open?.name ?? 'no kehikko'}</span>
-            <ChevronUp className="text-muted-foreground size-3 shrink-0 max-[300px]:hidden" />
+            <LayoutGrid className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
       </Hint>
