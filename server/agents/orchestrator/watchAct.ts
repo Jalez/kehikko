@@ -3,7 +3,6 @@ import { sameSpace, findSpace, strictlyBelowAny, watchRefusal, watchRemoveSchema
 
 import { startSpace, type AgentStarts } from '../agentStarts.ts'
 import { sameChat } from './delegating.ts'
-import type { Answer } from '../../mcp/door.ts'
 import { rootedOnce } from '../../../src/shared/orchestrator.ts'
 import { PARENT_SAYS } from './parentSays.ts'
 import type { ParentRow, ParentStore } from './store.ts'
@@ -49,6 +48,8 @@ export function watchBy(deps: WatchDeps, me: { row: ParentRow; space: string[]; 
   deps.changed()
   return { text: `Watch ${id} is open until ${until}: ${about}, when ${ask.when}. It fires once, then ends. The person sees it in their Inbox and may take it back.`, failed: false }
 }
+
+type Answer = ReturnType<typeof watchBy>
 
 /** A second chat suspends delegation. The authenticated incumbent can still check its own accepted runs (#1203). */
 export function monitorRuns(starts: AgentStarts, refusal: { why: string; ambiguousOwner?: ParentRow },
