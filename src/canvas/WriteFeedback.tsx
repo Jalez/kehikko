@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import { useExtras, FeedbackExtras } from './FeedbackExtras.tsx'
 import { sendFeedback } from '@/host/feedback.ts'
-import type { FeedbackDialogProps } from './Feedback.tsx'
+import type { FeedbackDialogProps } from './feedbackProps.ts'
 import type { WindowProps } from './lazyPage.tsx'
 
 function useFeedbackForm({ feedback, module, kehikko, space, frame, open, onOpenChange }: FeedbackDialogProps & WindowProps) {
