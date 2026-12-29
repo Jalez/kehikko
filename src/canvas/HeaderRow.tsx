@@ -1,3 +1,4 @@
+import { OptionRow } from './OptionRow.tsx'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
 import type { MutableRefObject, ReactNode } from 'react'
 import {
@@ -6,7 +7,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
@@ -14,7 +14,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { optionSections, type HeaderItem, type HeaderMenu, type HeaderOption, type PressValue } from 'kehikot-module-protocol'
-import { nested, staysOpen, type Closing, type ModuleMenu, type Pressed } from '@/shared/header.ts'
+import { nested, type Closing, type ModuleMenu, type Pressed } from '@/shared/header.ts'
 import { HEADER_ICONS, ItemIcon } from './HeaderIcons.tsx'
 
 /*
@@ -38,7 +38,7 @@ export interface Pressable {
   said: Said | null
   arm(item: HeaderItem): void
   disarm(): void
-  press(item: HeaderItem, value?: PressValue, then?: (came: Pressed) => void): void
+  press(item: HeaderItem, value?: PressValue, then?: (came: Pressed) => void, action?: { optionAction: 'edit' | 'delete'; token: string; text?: string }): void
   /** How the menu that is open came to close, for `focusAfter`. Written by a press and by `useOpen`. */
   closing: MutableRefObject<Closing>
   /** Hand the keyboard to the module's page. */
@@ -238,44 +238,15 @@ function Row({ item, alone, rows, slot }: { item: HeaderItem; alone: boolean; ro
         {section.options.map(draw)}
       </DropdownMenuGroup>
     ))
-  const options =
-    item.kind === 'switch' ? (
-      /* The press is each row's own, not the group's "value changed": the
-         option a switch is ALREADY on is pressed like any other — "show the
-         PDF" again is how somebody asks to be taken back to it — and whether
-         that changes anything is the module's to say. */
-      <DropdownMenuRadioGroup value={item.value}>
-        {sectioned((option) => (
-          <DropdownMenuRadioItem
-            key={option.id}
-            value={option.id}
-            className={ROW}
-            disabled={waiting}
-            data-item={item.id}
-            data-option={option.id}
-            onSelect={(event) => {
-              if (staysOpen(item.kind)) event.preventDefault()
-              rows.press(item, option.id)
-            }}
-          >
-            {optionText(option)}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    ) : (
-      sectioned((option) => (
-        <DropdownMenuItem
-          key={option.id}
-          className={ROW}
-          disabled={waiting}
-          data-item={item.id}
-          data-option={option.id}
-          onSelect={() => rows.press(item, option.id)}
-        >
-          {optionText(option)}
-        </DropdownMenuItem>
-      ))
-    )
+  const choices = sectioned(option => (
+    <OptionRow key={JSON.stringify([item.id, option.id, option.token, option.edit, option.remove, option.label])}
+      item={item} option={option} rows={rows}>
+      {optionText(option)}
+    </OptionRow>
+  ))
+  const options = item.kind === 'switch'
+    ? <DropdownMenuRadioGroup value={item.value}>{choices}</DropdownMenuRadioGroup>
+    : choices
 
   if (nested(item, alone)) {
     const on = item.kind === 'switch' ? item.options.find((option) => option.id === item.value)?.label : undefined

@@ -5,7 +5,7 @@ import type { StorageViews } from '@/canvas/Storage.tsx'
 import { answerPress, postHeaders, type PressOrder } from '@/host/canvasesClient.ts'
 import { agentFooterRefusal, footerPressing, type Footers as HeldFooters } from '@/shared/footer.ts'
 import type { FooterStore } from '@/host/footerStore.ts'
-import { agentRefusal, NO_HEADER, pressing, wantsPressPass, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
+import { agentRefusal, NO_HEADER, pressing, pressingOption, wantsPressPass, type Headers, type Pressed, type Pressing } from '@/shared/header.ts'
 import { mintPressPass } from '@/host/pressPassClient.ts'
 import { PostingGate, postingKey } from '@/shared/headerPostings.ts'
 import type { Presses } from '@/host/presses.ts'
@@ -41,7 +41,7 @@ export interface HeaderPressInputs {
   /** A run was pressed in a module's header or footer, or text was submitted in its footer: its page may now hold or run something (`host/frameUse.ts`). */
   onUse?(id: string): void
   /** Mints the pass for a person's own press of a run (protocol 2.170.0). Tests pass their own. */
-  mintPass?(module: string, item: string): Promise<string | null>
+  mintPass?: typeof mintPressPass
 }
 
 /** Whether a press may leave something in the page: a run, or text submitted. A switch, a toggle and a jump leave a view. */
@@ -67,6 +67,14 @@ export function useHeaderPresses(inputs: HeaderPressInputs) {
   const onPressItem = useCallback(
     async (id: string, press: Pressing, byPerson = false): Promise<Pressed> => {
       const items = headersRef.current[id] ?? NO_HEADER
+      if (press.optionAction !== undefined || press.token !== undefined) {
+        return pressingOption(() => headersRef.current[id] ?? NO_HEADER, press, byPerson,
+          binding => mintPass(id, press.item, binding), byIdRef.current.get(id)?.name ?? id,
+          one => {
+            onUseRef.current?.(id)
+            return presses.item(id, one)
+          })
+      }
       if (leavesSomething(items, press)) onUseRef.current?.(id)
       const sent = await withPressPass(items, press, byPerson, () => mintPass(id, press.item))
       return pressing(items, sent, byIdRef.current.get(id)?.name ?? id, (one) => presses.item(id, one))
