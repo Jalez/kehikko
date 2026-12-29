@@ -1,6 +1,6 @@
 /**
  * `bun dev/check-door-list.ts` (a step of `bun run verify`): `test/fixtures/mcp-tool-list.json` is what the host's door
- * answers today, byte for byte, and the door lists exactly the tools it answers.
+ * answers today, byte for byte, and the door lists exactly its advertised tools.
  *
  * Agents learn every tool from that list — its instructions, names, descriptions, argument schemas and order — and the
  * scoreboard's `doorTokens` budget is read from the file (`dev/scoreboard/static.ts`). A file nothing holds to the door
@@ -29,7 +29,8 @@ process.env.KEHIKOT_UPDATE_FEED = 'off'
 process.env.KEHIKOT_APP_PROTOCOLS = 'off'
 
 const { open } = await import('../server/projects/canvasesSchema.ts')
-const { mcp, TOOL_NAMES } = await import('../server/mcp/mcp.ts')
+const { LISTED_NAMES } = await import('../server/mcp/names.ts')
+const { mcp } = await import('../server/mcp/mcp.ts')
 type Door = Parameters<typeof mcp>[1]
 
 const door = (): Door =>
@@ -46,7 +47,7 @@ async function listed(): Promise<{ instructions: string; tools: { name: string }
   }
 }
 
-/** What is wrong with the file against what the door answers, and with the list against `TOOL_NAMES`. */
+/** What is wrong with the file against what the door answers, and with the list against `LISTED_NAMES`. */
 function problemsOf(now: { tools: { name: string }[] }, file: string, names: readonly string[]): string[] {
   const said: string[] = []
   const live = `${JSON.stringify(now, null, 2)}\n`
@@ -63,13 +64,31 @@ function problemsOf(now: { tools: { name: string }[] }, file: string, names: rea
   const listedNames = now.tools.map((tool) => tool.name)
   const twice = listedNames.filter((name, at) => listedNames.indexOf(name) !== at)
   if (twice.length) said.push(`tools/list gives ${[...new Set(twice)].join(', ')} more than once.`)
-  const answered = new Set(names)
+  const expected = new Set(names)
   const given = new Set(listedNames)
+  // Providers suppress their fallback pair when moduleEnv advertises this host.
+  for (const name of ['send_message', 'read_messages']) {
+    if (!given.has(name)) said.push(`The host advertises messaging but tools/list lacks ${name}.`)
+  }
   const unlisted = names.filter((name) => !given.has(name))
-  const unanswered = listedNames.filter((name) => !answered.has(name))
-  if (unlisted.length) said.push(`The door answers ${unlisted.join(', ')} (TOOL_NAMES, server/mcp/names.ts) but tools/list does not give ${unlisted.length === 1 ? 'it' : 'them'}.`)
-  if (unanswered.length) said.push(`tools/list gives ${unanswered.join(', ')}, which TOOL_NAMES (server/mcp/names.ts) does not name.`)
+  const unexpected = listedNames.filter((name) => !expected.has(name))
+  if (unlisted.length) said.push(`The door should list ${unlisted.join(', ')} (LISTED_NAMES, server/mcp/names.ts) but tools/list does not give ${unlisted.length === 1 ? 'it' : 'them'}.`)
+  if (unexpected.length) said.push(`tools/list gives ${unexpected.join(', ')}, which LISTED_NAMES (server/mcp/names.ts) does not name.`)
   return said
+}
+
+/** Check the listings still sent by providers released before the host capability. */
+async function checkForwarders(problems: string[]) {
+  const { messageTools } = await import('kehikot-module-protocol')
+  const { forCaller } = await import('../server/modules/moduleProxy.ts')
+  const tools = [...messageTools(false, { older: true }), { name: 'sessions' }, { name: 'send_message', description: 'Unrelated' }]
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools } })
+  for (const stream of [false, true]) {
+    const reply = stream ? new Response(`data: ${body}\n\n`, { headers: { 'content-type': 'text/event-stream' } }) : new Response(body)
+    const result = await forCaller(reply, async () => null)
+    const listed = JSON.parse((result ?? '').replace(/^data: /, '')).result.tools
+    if (JSON.stringify(listed) !== JSON.stringify(tools.slice(2))) problems.push('Provider discovery must omit only the two legacy message forwarders.')
+  }
 }
 
 if (import.meta.main) {
@@ -80,8 +99,9 @@ if (import.meta.main) {
     console.log(`${FIXTURE}: written, ${now.tools.length} tools.`)
     process.exit(0)
   }
-  const problems = problemsOf(now, readFileSync(join(HOST, FIXTURE), 'utf8'), TOOL_NAMES)
+  const problems = problemsOf(now, readFileSync(join(HOST, FIXTURE), 'utf8'), LISTED_NAMES)
+  await checkForwarders(problems)
   for (const problem of problems) console.error(process.env.CI === 'true' ? `::error file=${FIXTURE}::${problem.replace(/\n/g, '%0A')}` : `${FIXTURE}: ${problem}`)
-  if (!problems.length) console.log(`${FIXTURE}: what the door answers, ${now.tools.length} tools, each one TOOL_NAMES names.`)
+  if (!problems.length) console.log(`${FIXTURE}: what the door answers, ${now.tools.length} tools, each one LISTED_NAMES names.`)
   process.exit(problems.length ? 1 : 0)
 }
