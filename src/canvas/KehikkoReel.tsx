@@ -1,13 +1,13 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
-import { footerRows, verticalTarget } from '@/host/footerSections.ts'
+import { verticalTarget } from '@/host/footerSections.ts'
 import { FooterRows } from './FooterRows.tsx'
-import { useFooterSections } from './useFooterSections.ts'
+import { useFooterOrder } from './useFooterOrder.ts'
 import { onMac } from '@/host/openSettings.ts'
-import { heldOrder, reelChord, REEL_CHORD, reelSaid, steppedTo } from '@/host/kehikkoReel.ts'
+import { reelChord, REEL_CHORD, reelSaid, steppedTo } from '@/host/kehikkoReel.ts'
 import type { Canvas } from '@/shared/canvases.ts'
-import { KehikkoMenu, useKehikkoOrder } from './Canvases.tsx'
+import { KehikkoMenu } from './Canvases.tsx'
 import { IconButton } from './IconButton.tsx'
 import { useFooterGesture } from './useFooterGesture.ts'
 
@@ -31,30 +31,10 @@ export function KehikkoFooter({
   onDelete(id: number): void
 }) {
   const strip = useRef<HTMLElement>(null)
-  const { listed, sort } = useKehikkoOrder(canvases)
-  const [held, setHeld] = useState<{ sort: string; ids: readonly number[] } | null>(null)
-  const [retake, setRetake] = useState(0)
-  /* While the menu is open the reel is held as it is, whatever changes (a new kehikko, the sort, a visit read again):
-     the names beside the menu never move under it (`menu-no-layout-shift`, docs/ui-rules.md). It is taken again as the
-     menu closes. */
   const [menuId, setMenuId] = useState<number | null>(null)
   const menuOpen = canvases.some((one) => one.id === menuId)
-  const ids = listed.map((one) => one.id)
-  const kept = menuOpen && held ? held : heldOrder(held, sort, ids, false)
-  useEffect(() => {
-    if (kept !== held) setHeld(kept)
-  }, [kept, held])
-  useEffect(() => {
-    if (retake) setHeld(heldOrder(null, sort, listed.map((one) => one.id), true))
-    // Only when the menu closes: a visit alone never reorders the reel, and the reel never moves behind the open menu.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retake])
-  const byId = new Map(canvases.map((one) => [one.id, one]))
-  const original = kept.ids.map((id) => byId.get(id)).filter((one): one is Canvas => one !== undefined)
-  const { state } = useFooterSections(canvases[0]?.project ?? null)
-  const rows = footerRows(state, original)
+  const { rows, order, state, keyboard, drag, suppress, message } = useFooterOrder(canvases, menuOpen)
   const grouped = rows.length > 0
-  const order = grouped ? rows.flatMap(row => row.items) : original
   // React may still be rendering the previous transition when another step arrives.
   const cursor = useRef(open?.id ?? null)
   const choose = (id: number) => {
@@ -71,7 +51,7 @@ export function KehikkoFooter({
     goRef.current = go
   })
   useFooterGesture(strip, goRef, !menuOpen && order.length > 1)
-  useReveal(track, open?.id, kept.ids, state)
+  useReveal(track, open?.id, order.map(item => item.id).join(','), state)
   useLayoutEffect(() => {
     cursor.current = open?.id ?? null
   }, [open?.id])
@@ -151,7 +131,12 @@ export function KehikkoFooter({
                   data-kehikko-current-name={current ? '' : undefined}
                   aria-current={current || undefined}
                   tabIndex={current || (!open && index === 0) ? 0 : -1}
-                  onClick={() => choose(one.id)}
+                  aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+                  onKeyDown={event => keyboard(event, one)}
+                  onPointerDown={event => drag(event, one)}
+                  onClick={event => {
+                    if (!event.detail || !suppress.current) choose(one.id)
+                  }}
                   className="focus-visible:outline-ring h-6 min-w-0 max-w-52 truncate rounded-md pl-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   {one.name}
@@ -160,7 +145,6 @@ export function KehikkoFooter({
                   shown={menuId === one.id} onDelete={onDelete}
                   onMenu={(shown) => {
                     setMenuId(shown ? one.id : null)
-                    if (!shown) setRetake((n) => n + 1)
                   }} />
               </div>
             )
@@ -183,6 +167,7 @@ export function KehikkoFooter({
         </IconButton>
       </div>
       {/* Which kehikko this is, for the current button; and the change, said once when it happens. */}
+      <span role="status" className="sr-only">{message}</span>
       <span id={said} className="sr-only">
         {open ? reelSaid.current(open.name) : 'No kehikko'}
       </span>
@@ -193,8 +178,8 @@ export function KehikkoFooter({
   )
 }
 
-/** Keep the ellipsis with its name. Reordering after Escape must leave the trigger in view. */
-function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | undefined, ids: readonly number[], sections: object) {
+/** Keep the caret with its name. Reordering after Escape must leave the trigger in view. */
+function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | undefined, ids: string, sections: object) {
   const previous = useRef(openId)
   useLayoutEffect(() => {
     const switched = previous.current !== openId

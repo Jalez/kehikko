@@ -12,7 +12,6 @@ import { openKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { duplicateKehikko, openSaveLayout } from '@/host/onboardingClient.ts'
 import { kehikkoVisitKey, ordered } from '@/shared/pickerOrder.ts'
 import { usePickerSort, useVisits } from '@/host/pickerStore.ts'
-import { SortSwitch } from './SortSwitch.tsx'
 import { IconButton } from './IconButton.tsx'
 import { removeKey, renameKey } from './Menu.tsx'
 
@@ -102,7 +101,6 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
         >
           <Trash2 /> <span aria-live="polite" className="break-all">{alone ? 'Cannot delete the only kehikko' : armed ? `Confirm delete “${canvas.name}”` : 'Delete'}</span>
         </DropdownMenuItem>
-        {!alone && <SortSwitch picker="kehikot" label="kehikot" />}
       </DropdownMenuContent>
     </DropdownMenu>
   )

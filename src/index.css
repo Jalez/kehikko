@@ -1193,3 +1193,10 @@ body[data-native]::before {
   clip-path: var(--native-clip);
   pointer-events: none;
 }
+
+[data-kehikko-item][data-insert='before'] {
+  box-shadow: inset 4px 0 var(--ring);
+}
+[data-kehikko-item][data-insert='after'] {
+  box-shadow: inset -4px 0 var(--ring);
+}
