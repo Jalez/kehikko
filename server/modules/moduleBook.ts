@@ -54,6 +54,9 @@ export class ModuleBook {
   /** When each module's manifest was last read again outside a sweep (`reread`). */
   private readonly rereadAt = new Map<string, number>()
 
+  /** Concurrent questions wait for the same reading before each checks its own grant. */
+  private readonly reading = new Map<string, Promise<boolean>>()
+
   /** Whether this module's manifest asks for the capability: what every method is held to. See `Grants`. */
   readonly declared = (module: string, capability: string): boolean => this.lastDeclared.get(module)?.includes(capability) === true
 
@@ -76,9 +79,17 @@ export class ModuleBook {
    * and was told its manifest "does not ask for" a capability it names. True when what it declares changed.
    */
   readonly reread = async (module: string): Promise<boolean> => {
+    const pending = this.reading.get(module)
+    if (pending) return pending
     const now = Date.now()
     if (now - (this.rereadAt.get(module) ?? 0) < REREAD_MS) return false
     this.rereadAt.set(module, now)
+    const reading = this.refreshDeclarations(module).finally(() => this.reading.delete(module))
+    this.reading.set(module, reading)
+    return reading
+  }
+
+  private async refreshDeclarations(module: string): Promise<boolean> {
     const registration = (await readRegistrations()).registrations.find((r) => r.id === module)
     if (!registration) return false
     const presence = await look(registration).catch(() => null)
