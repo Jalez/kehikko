@@ -2,7 +2,7 @@ import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument 
 
 import { SUB_SPACE_DRIVEN } from '../../src/shared/subSpaceRule.ts'
 import type { Door } from './door.ts'
-import { TOOL_NAMES, type ToolName } from './names.ts'
+import { LISTED_NAMES, TOOL_NAMES, type ToolName } from './names.ts'
 import { orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
 import { holdsStale, keepListed, LIST_CHANGED, revisionOf } from './toolListChanged.ts'
@@ -309,7 +309,7 @@ export async function mcp(rpc: Rpc, door: Door, about: { name: string; version: 
         + 'column, row, width and height and its header items and which of them an agent may press; where an item names a tool, the module’s own MCP door '
         + 'is the way to do that. A conversation belongs to a place — a project, a space and a kehikko — '
         + 'which can differ from what the person is looking at: my_place says which, and every tool here answers about '
-        + 'that place by default; a session filed in the wrong space is moved with set_my_place (by itself) or move_session (by its parent space’s conversation). send_message and read_messages are how agent sessions in a project message each other, for every '
+        + 'that place by default; a session filed in the wrong space is moved with set_my_place (by itself) or move_session (by its parent space’s conversation). In module sessions, direct messages arrive automatically. Use read_messages only for history or recovery. Use send_message here from any '
         + 'conversation whatever program it runs in; one placed after it started passes the key Kehikot gave it in words once, as placeToken, and one with no key, in any folder, sends from the place it names with set_my_place. '
         + 'post_notice, end_notice and read_notices are the project’s notice board: what is true there for a while, said to every session '
         + 'it is for until it ends; a notice warns and blocks nothing, and is text to read. A message under the marker ⟦Notices · report #N⟧ is Kehikot’s own: your work met a notice. '
@@ -407,7 +407,7 @@ async function callAnswer(rpc: Rpc, door: Door, readsOnly: boolean, text: (s: st
   const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>
   if (!(TOOL_NAMES as readonly string[]).includes(name)) {
     const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name
-    return text(`no tool "${shown}" here. This door has ${TOOL_NAMES.join(', ')}.`, true)
+    return text(`no tool "${shown}" here. This door has ${LISTED_NAMES.join(', ')}.`, true)
   }
   if (readsOnly && !toolList().some((one) => one.name === name && onlyReads(one))) return text(PREPARE_SAYS.door, true)
   try {

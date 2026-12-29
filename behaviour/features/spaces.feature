@@ -4,6 +4,12 @@ Feature: Spaces at every depth
   The root space holds all of a project’s spaces and is called Root. It is the one exception: it is the project’s own, so it is not renamed, moved or deleted.
 
   @UC-SPACE-1
+  Scenario: An older agent can still create a space and a sub-space by tool name
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When an older agent creates Archive and adds Notes with the original space tools
+    Then Archive contains Notes and both edits appear in the answers
+
+  @UC-SPACE-1
   Scenario Outline: I can make a space inside any space
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When an agent makes a space "Notes" in <space>

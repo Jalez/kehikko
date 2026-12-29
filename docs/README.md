@@ -117,8 +117,8 @@ rather than showing an empty picker.
 sub-spaces, with the same ids. They stay on the wire for compatibility: modules
 are still told `context.epic` and `context.parts`, the files are still
 `.kehikot/host/epics/<id>.json`, the door's tools still accept `epic` and `parts`
-arguments, and `create_epic` and `set_parts` keep their names (`edit_space` is
-preferred). Everything a person or an agent reads says space. The sections
+arguments, and `create_epic` and `set_parts` remain callable by name. Only `edit_space` is
+listed for these edits. Everything a person or an agent reads says space. The sections
 below that say epic and part describe that compatibility layer and its history.
 
 Modules keep their data in `<project>/.kehikot/<module>/` as plain JSON — beside
@@ -656,7 +656,7 @@ these tools:
 | `tidy_worktrees` | remove the worktrees left by spaces already finished, at or under the conversation's own space, by the same rule as `finish_space`; what was kept is listed with why, and the person's Inbox gets the same report |
 | `my_worktree` | the conversation's space's own worktree (folder and branch), made the first time it is asked for and the same one after: a start works in the project folder, and asks only when it will change files, so a space that only reads, plans or writes through Kehikot never gets one; Root and a project with no git repository have none; the person's limit of folders holds |
 | `reorganization_complete` | a reorganization made with `edit_space` is done: the live conversations of the spaces it changed are told, one line each (if forgotten, when the conversation's turn ends); the `/kehikko-spaces` skill says how |
-| `create_epic`, `set_parts` | older names, kept: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces; `edit_space` is preferred |
+| `create_epic`, `set_parts` | direct calls only, omitted from discovery: create a top-level space (one file, `.kehikot/host/epics/<id>.json`, without opening it) / edit a top-level space's direct sub-spaces |
 | `mark_disposition` | say why a closed ref closed — `done`, `wont-do`, `duplicate`, `superseded`, or `null` to take it back — in the project's `.kehikot/host/dispositions.json`, signed `agent (MCP)` |
 | `read_tracker` | the project's shared tracker reading; `new: true` lists only what is new since the conversation last asked, one line each, and `refs` with `text: true` what is written on those items, quoted as data |
 | `module_versions`, `pin_version` | a module's tagged versions, and which one a container runs |
