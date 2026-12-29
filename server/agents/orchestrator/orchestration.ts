@@ -43,7 +43,7 @@ import { Delegating, type DelegatingDeps } from './delegating.ts'
 import { delegateAsks, Turns } from './delegateAsks.ts'
 import { watchBy } from './watchAct.ts'
 import { leftBehind } from './outOfUsage.ts'
-import { followRun } from './runFollow.ts'
+import { followAsParent } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
@@ -720,12 +720,7 @@ export class Orchestration {
   followRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
     const me = this.#asParent(here, 'follow_run')
     if (!me.ok) return { text: me.why, failed: true }
-    const { store, starts } = this.deps
-    const owner = { module: me.seen.module, session: sessionIdOf(me.seen.conversation, me.seen.token) }
-    const run = typeof args.start === 'number' && Number.isSafeInteger(args.start) ? starts.get(args.start) : null
-    const result = store.db.transaction(() => followRun(store.db, me.row, owner, run, args))()
-    if (!result.failed && args.action === 'follow') this.deps.changed(me.project.id)
-    return result
+    return followAsParent(this.deps, me, args)
   }
 
   /** `close_run`: a run this parent started that finished, never started, stalled or is unknown stops counting, with Undo in the Inbox (#737, #790). */
