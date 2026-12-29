@@ -11,6 +11,12 @@ import { KehikkoMenu, useKehikkoOrder } from './Canvases.tsx'
 import { IconButton } from './IconButton.tsx'
 import { useFooterGesture } from './useFooterGesture.ts'
 
+function itemColors(current: boolean, menuOpen: boolean) {
+  if (current) return 'bg-primary text-primary-foreground'
+  if (menuOpen) return 'bg-muted text-foreground'
+  return 'text-muted-foreground hover:bg-muted hover:text-foreground'
+}
+
 export function KehikkoFooter({
   canvases,
   open,
@@ -135,7 +141,8 @@ export function KehikkoFooter({
           {order.map((one, index) => {
             const current = one.id === open?.id
             return (
-              <div key={one.id} className="flex min-w-0 max-w-full shrink-0 items-center">
+              <div key={one.id} data-kehikko-item={one.id}
+                className={`group/kehikko flex min-w-0 max-w-full shrink-0 items-center rounded-md ${itemColors(current, menuId === one.id)}`}>
                 <button
                   aria-describedby={current ? said : undefined}
                   type="button"
@@ -145,7 +152,7 @@ export function KehikkoFooter({
                   aria-current={current || undefined}
                   tabIndex={current || (!open && index === 0) ? 0 : -1}
                   onClick={() => choose(one.id)}
-                  className="text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground focus-visible:outline-ring h-6 min-w-0 max-w-52 truncate rounded-md px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className="focus-visible:outline-ring h-6 min-w-0 max-w-52 truncate rounded-md pl-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   {one.name}
                 </button>
