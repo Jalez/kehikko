@@ -1,3 +1,4 @@
+import { pressMessage, type Pressing } from './pressMessage.ts'
 import {
   FOOTER_KINDS,
   HOLD_COVER_MS,
@@ -16,7 +17,6 @@ import {
   type Landing,
   type ModuleContext,
   type ModuleMessage,
-  type PressValue,
 } from 'kehikot-module-protocol'
 import { SpentPresses, pressFreshFor } from './gesture.ts'
 import { CARRIES } from './carry.ts'
@@ -845,7 +845,7 @@ export class Conversation {
    * and says how it is going by declaring its header again; nothing here
    * waits for that.
    */
-  press(item: string, value?: PressValue, place?: 'footer', carried?: 'copy' | 'open', text?: string, pass?: string): Promise<{ ok: boolean; why: string }> {
+  press(press: Pressing): Promise<{ ok: boolean; why: string }> {
     if (this.closed) return Promise.resolve({ ok: false, why: `${this.name} was taken off the canvas, so nothing was pressed.` })
     if (!this.greeted || !this.answered) {
       return Promise.resolve({ ok: false, why: `${this.name} has not answered the host yet, so nothing was pressed.` })
@@ -857,7 +857,7 @@ export class Conversation {
         resolve({ ok: false, why: `${this.name} did not answer the press, so it was not taken.` })
       }, this.pressedTimeoutMs)
       this.presses.set(id, { resolve, timer })
-      this.post({ type: MESSAGE.PRESS, protocol: PROTOCOL, id, item, ...(value === undefined ? {} : { value }), ...(place ? { place } : {}), ...(carried ? { carried } : {}), ...(place && text !== undefined ? { text } : {}), ...(pass ? { pass } : {}) })
+      this.post(pressMessage(id, press))
     })
   }
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import { PRESS_PASS, PRESS_PASS_MS, PRESS_PASS_PATH, type PressPassResult } from 'kehikot-module-protocol'
+import { optionBindingSchema, type OptionBinding, PRESS_PASS, PRESS_PASS_MS, PRESS_PASS_PATH, type PressPassResult } from 'kehikot-module-protocol'
 
 import { json, moduleIn, routes, type RouteTable } from '../base/routes.ts'
 
@@ -18,6 +18,7 @@ import { json, moduleIn, routes, type RouteTable } from '../base/routes.ts'
 interface Kept {
   module: string
   item: string
+  binding?: OptionBinding
   until: number
 }
 
@@ -29,10 +30,10 @@ export class PressPasses {
   ) {}
 
   /** A new pass for the person's press of one module's item. */
-  issue(module: string, item: string): string {
+  issue(module: string, item: string, binding?: OptionBinding): string {
     this.#sweep()
     const pass = this.mint()
-    this.#kept.set(pass, { module, item, until: this.now() + PRESS_PASS_MS })
+    this.#kept.set(pass, { module, item, binding, until: this.now() + PRESS_PASS_MS })
     return pass
   }
 
@@ -43,7 +44,7 @@ export class PressPasses {
     const kept = this.#kept.get(pass)
     if (!kept) return { person: false }
     this.#kept.delete(pass)
-    return kept.until >= this.now() ? { person: true, module: kept.module, item: kept.item } : { person: false }
+    return kept.until >= this.now() ? { person: true, module: kept.module, item: kept.item, ...kept.binding } : { person: false }
   }
 
   #sweep(): void {
@@ -63,11 +64,13 @@ export const PRESS_PASS_ROUTES = {
 export function pressPassDesk(passes: PressPasses) {
   return routes(PRESS_PASS_ROUTES, {
     mint: async (request) => {
-      const body = (await request.json().catch(() => null)) as { module?: unknown; item?: unknown } | null
+      const body = (await request.json().catch(() => null)) as { module?: unknown; item?: unknown; binding?: unknown } | null
       const module = moduleIn(body?.module)
       const item = typeof body?.item === 'string' && body.item.length > 0 && body.item.length <= 64 ? body.item : null
       if (!module || !item) return json({ error: 'Say which module and item were pressed.' }, 400)
-      return json({ pass: passes.issue(module, item) })
+      const binding = optionBindingSchema.optional().safeParse(body?.binding)
+      if (!binding.success) return json({ error: 'Invalid option action.' }, 400)
+      return json({ pass: passes.issue(module, item, binding.data) })
     },
     vouch: (_request, url) => json(passes.take(url.searchParams.get('pass'))),
   })

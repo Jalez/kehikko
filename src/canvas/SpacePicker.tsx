@@ -1,3 +1,4 @@
+import { InlineName } from './InlineName.tsx'
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nodeAt, type Space, type SpaceNode } from 'kehikot-module-protocol'
@@ -411,15 +412,11 @@ export function SpacePicker({
   const noOthers = !atRoot && !several && tree.length === 1 && hereIds.length === 1 && tree[0]!.id === hereIds[0] && tree[0]!.children.length === 0
 
   const nameBox = (placeholder: string | undefined, label: string, tour: boolean, className: string) => (
-    <Input
-      autoFocus
+    <InlineName
       value={name}
       onChange={(event) => setName(event.target.value)}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.key === 'Enter') void submit()
-        if (event.key === 'Escape') unname()
-      }}
+      onEnter={() => void submit()}
+      onEscape={unname}
       placeholder={placeholder}
       aria-label={label}
       data-tour={tour ? 'space-form' : undefined}

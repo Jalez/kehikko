@@ -1,3 +1,4 @@
+import { keepOptionMenu } from './OptionRow.tsx'
 import { Ellipsis, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useRef } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx'
@@ -102,7 +103,7 @@ export function Menu(props: MenuProps) {
     <DropdownMenu open={open} onOpenChange={setOpen}>
       {menuTrigger(props, menu)}
 
-      <DropdownMenuContent
+      <DropdownMenuContent onEscapeKeyDown={keepOptionMenu}
         align="end"
         className={contentClass(columns, 'max-w-64 min-w-44')}
         data-menu-content={which}

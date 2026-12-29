@@ -1,20 +1,20 @@
+import { keepOptionMenu, OptionRow } from './OptionRow.tsx'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
-import type { MutableRefObject, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { optionSections, type HeaderItem, type HeaderMenu, type HeaderOption, type PressValue } from 'kehikot-module-protocol'
-import { nested, staysOpen, type Closing, type ModuleMenu, type Pressed } from '@/shared/header.ts'
+import { optionSections, type HeaderItem, type HeaderOption } from 'kehikot-module-protocol'
+import { nested, type ModuleMenu } from '@/shared/header.ts'
 import { HEADER_ICONS, ItemIcon } from './HeaderIcons.tsx'
 
 /*
@@ -22,28 +22,8 @@ import { HEADER_ICONS, ItemIcon } from './HeaderIcons.tsx'
  * trigger opens (`Menu` in `HeaderMenus.tsx`) and in the sections of the "⋯".
  */
 
-/** Something to say on a trigger for a moment: a refusal's reason, or that an agent pressed. */
-export interface Said {
-  /** Which item it is about, so the row can say it too while its menu is open. */
-  item: string
-  menu: HeaderMenu
-  text: string
-  tone: 'refused' | 'noted'
-}
-
-/** What every row needs from the menus it is in. */
-export interface Pressable {
-  armed: string | null
-  pending: readonly string[]
-  said: Said | null
-  arm(item: HeaderItem): void
-  disarm(): void
-  press(item: HeaderItem, value?: PressValue, then?: (came: Pressed) => void): void
-  /** How the menu that is open came to close, for `focusAfter`. Written by a press and by `useOpen`. */
-  closing: MutableRefObject<Closing>
-  /** Hand the keyboard to the module's page. */
-  keyboard(): void
-}
+import type { Pressable } from './HeaderPress.ts'
+export type { Pressable, Said } from './HeaderPress.ts'
 
 /** A module menu's groups and rows, as one trigger's menu draws them and as a section of the "⋯". */
 export function MenuGroups({ menu, alone: single, rows }: { menu: ModuleMenu; alone: boolean; rows: Pressable }) {
@@ -238,44 +218,15 @@ function Row({ item, alone, rows, slot }: { item: HeaderItem; alone: boolean; ro
         {section.options.map(draw)}
       </DropdownMenuGroup>
     ))
-  const options =
-    item.kind === 'switch' ? (
-      /* The press is each row's own, not the group's "value changed": the
-         option a switch is ALREADY on is pressed like any other — "show the
-         PDF" again is how somebody asks to be taken back to it — and whether
-         that changes anything is the module's to say. */
-      <DropdownMenuRadioGroup value={item.value}>
-        {sectioned((option) => (
-          <DropdownMenuRadioItem
-            key={option.id}
-            value={option.id}
-            className={ROW}
-            disabled={waiting}
-            data-item={item.id}
-            data-option={option.id}
-            onSelect={(event) => {
-              if (staysOpen(item.kind)) event.preventDefault()
-              rows.press(item, option.id)
-            }}
-          >
-            {optionText(option)}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    ) : (
-      sectioned((option) => (
-        <DropdownMenuItem
-          key={option.id}
-          className={ROW}
-          disabled={waiting}
-          data-item={item.id}
-          data-option={option.id}
-          onSelect={() => rows.press(item, option.id)}
-        >
-          {optionText(option)}
-        </DropdownMenuItem>
-      ))
-    )
+  const choices = sectioned(option => (
+    <OptionRow key={JSON.stringify([item.id, option.id, option.token, option.edit, option.remove, option.label])}
+      item={item} option={option} rows={rows}>
+      {optionText(option)}
+    </OptionRow>
+  ))
+  const options = item.kind === 'switch'
+    ? <DropdownMenuRadioGroup value={item.value}>{choices}</DropdownMenuRadioGroup>
+    : choices
 
   if (nested(item, alone)) {
     const on = item.kind === 'switch' ? item.options.find((option) => option.id === item.value)?.label : undefined
@@ -286,7 +237,7 @@ function Row({ item, alone, rows, slot }: { item: HeaderItem; alone: boolean; ro
           <Cut className="flex-1">{item.label}</Cut>
           {on ? <span className="text-muted-foreground max-w-24 shrink-0 truncate text-[10px]">{on}</span> : null}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="max-w-64 min-w-40">{options}</DropdownMenuSubContent>
+        <DropdownMenuSubContent onEscapeKeyDown={keepOptionMenu} className="max-w-64 min-w-40">{options}</DropdownMenuSubContent>
       </DropdownMenuSub>
     )
   }

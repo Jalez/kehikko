@@ -1,4 +1,5 @@
-import { useId, type KeyboardEvent } from 'react'
+import { formKeys } from './InlineName.tsx'
+import { useId } from 'react'
 import { LIMITS, nodeAt, summaryRead, summaryRefusal, summaryWords, type SpaceNode } from 'kehikot-module-protocol'
 
 import { Input } from '@/components/ui/input.tsx'
@@ -65,15 +66,6 @@ export function summaryCount(text: string): { words: number; over: boolean; said
   const words = summaryWords(text).length
   const over = words > LIMITS.SPACE_SUMMARY_WORDS
   return { words, over, said: over ? (summaryRefusal(text) ?? '') : `${words}/${LIMITS.SPACE_SUMMARY_WORDS} words` }
-}
-
-/** Keys in a box of the form: Enter sends, Escape closes, and nothing reaches the list underneath. */
-function formKeys(onEnter: () => void, onEscape: () => void) {
-  return (event: KeyboardEvent<HTMLElement>) => {
-    event.stopPropagation()
-    if (event.key === 'Enter') onEnter()
-    if (event.key === 'Escape') onEscape()
-  }
 }
 
 /**

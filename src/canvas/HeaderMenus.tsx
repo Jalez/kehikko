@@ -290,7 +290,7 @@ export function HeaderMenus({
     said,
     arm: (item) => setArmed({ id: item.id, as: JSON.stringify(item) }),
     disarm: () => setArmed(null),
-    press: (item, value, then) => {
+    press: (item, value, then, action) => {
       setArmed(null)
       if (pending.includes(item.id)) return
       setPending((was) => [...was, item.id])
@@ -298,7 +298,7 @@ export function HeaderMenus({
       /* A jump and a run close the menu, and where focus goes then depends on
          what becomes of this press — see `focusAfter`. */
       const nth = ++sent.current
-      if (!staysOpen(item.kind)) closing.current = 'pressed'
+      if (!staysOpen(item.kind, action?.optionAction)) closing.current = 'pressed'
       /* Full screen FIRST and synchronously, in this click handler: nothing is
          awaited before the request, so the browser still has the person's
          activation, and the press does not wait for it. The press goes either
@@ -323,7 +323,7 @@ export function HeaderMenus({
       /* Protocol 2.40.0: a copy or an open the run hands the host, started HERE in the person's
          click, before anything is awaited; the press follows, saying what was carried. */
       void carry(item)
-        .then((carried) => onPress({ item: item.id, ...(value === undefined ? {} : { value }), ...(carried ? { carried } : {}) }))
+        .then((carried) => onPress({ item: item.id, ...action, ...(value === undefined ? {} : { value }), ...(carried ? { carried } : {}) }))
         .catch((): Pressed => ({ ok: false, why: `${name} could not be pressed.` }))
         .then((came) => {
           /* Refused: back to the page at once, with the reason on the trigger. */

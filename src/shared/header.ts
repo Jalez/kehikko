@@ -35,6 +35,8 @@ import {
   pinnedRuns,
   signalRun,
   pressRefusal,
+  optionBindingSchema,
+  type OptionBinding,
   type HeaderItem,
   type HeaderMenu,
   type PressValue,
@@ -189,7 +191,8 @@ export function nested(item: HeaderItem, alone: boolean): boolean {
  * standing over: it closes, as a shadcn menu does on an ordinary item. A run
  * being ARMED is the exception and is the menu's own business.
  */
-export function staysOpen(kind: HeaderItem['kind']): boolean {
+export function staysOpen(kind: HeaderItem['kind'], optionAction?: Pressing['optionAction']): boolean {
+  if (optionAction) return true
   return kind === 'toggle' || kind === 'switch'
 }
 
@@ -259,24 +262,45 @@ export function focusAfter(closing: Closing, inModule = false): FocusAfter {
 
 /** One item chosen: which, and the option or the state wanted. A run carries nothing. */
 export interface Pressing {
+  optionAction?: 'edit' | 'delete'
+  token?: string
   item: string
   value?: PressValue
   /** Protocol 2.38.0: `footer` for an item of the module's footer; absent for one of its header. */
   place?: 'footer'
   /** Protocol 2.40.0: what the host carried out itself in the person's click before sending this (`host/carry.ts`). */
   carried?: 'copy' | 'open'
-  /** Protocol 2.46.0: the text submitted in a footer field; absent for every other press. */
+  /** Protocol 2.46.0: submitted footer text or the new text of an option edit. */
   text?: string
   /** Protocol 2.170.0: the one-time pass proving the person's own press of a run (`server/page/pressPasses.ts`). */
   pass?: string
 }
 
 /**
- * Whether a press is one the person's pass goes with (protocol 2.170.0): a run of the module's header, pressed by the
+ * Whether a press is one the person's pass goes with (protocol 2.170.0): a run or option action, pressed by the
  * person's own click. Never an agent's press, whatever it presses.
  */
 export function wantsPressPass(items: readonly HeaderItem[], press: Pressing, byPerson: boolean): boolean {
-  return byPerson && press.place !== 'footer' && items.some((item) => item.id === press.item && item.kind === 'run')
+  return byPerson && press.place !== 'footer' && items.some((item) => item.id === press.item && (item.kind === 'run' || !!press.optionAction))
+}
+
+/* Fail closed on missing proof. Check the latest declaration on BOTH sides of
+ * the asynchronous mint, since an option can be replaced while it is out. */
+export async function pressingOption(
+  latest: () => readonly HeaderItem[],
+  press: Pressing,
+  byPerson: boolean,
+  mint: (binding: OptionBinding) => Promise<string | null>,
+  name: string,
+  send: (press: Pressing) => Promise<Pressed> | null,
+): Promise<Pressed> {
+  const binding = optionBindingSchema.safeParse(press)
+  if (!byPerson || press.place || !binding.success || pressRefusal(latest(), press)) {
+    return { ok: false, why: 'That option action is unavailable.' }
+  }
+  const pass = await mint(binding.data)
+  if (!pass) return { ok: false, why: 'Could not verify this press. Try again.' }
+  return pressing(latest(), { item: press.item, ...binding.data, pass }, name, send)
 }
 
 /** What became of a press: taken, or not — and then `why` is a sentence a person can read. */
