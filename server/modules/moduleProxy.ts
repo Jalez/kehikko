@@ -1,6 +1,7 @@
-import { MESSAGE_TOOL_NAMES, OLDER_MESSAGE_DOOR, CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
+import { OLDER_MESSAGE_DOOR, CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
+import { filteredMessage } from './moduleDiscovery.ts'
 import { HOLD_MOST, HOLD_MS, HOLD_POLL_MS, SharedLooks, SLOW_MOST } from './holding.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
@@ -711,20 +712,6 @@ export interface ForCaller {
   module?: string
   ask?: boolean
   listed?(tools: readonly { annotations?: unknown }[]): void
-}
-
-/** One JSON-RPC answer with its `result.tools` held to `toolsForCaller`. */
-function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCaller = {}): unknown {
-  if (typeof message !== 'object' || message === null) return message
-  const result = (message as { result?: unknown }).result
-  if (typeof result !== 'object' || result === null || !Array.isArray((result as { tools?: unknown }).tools)) return message
-  const tools = (result as { tools: { name?: unknown; description?: unknown; acts?: unknown; annotations?: unknown }[] }).tools
-  how.listed?.(tools)
-  // Older providers still advertise the protocol forwarders. Keep same-named independent tools
-  // and leave the full list above for permission checks on cached calls.
-  const visible = tools.filter(tool => !(typeof tool?.description === 'string' && tool.description.startsWith(OLDER_MESSAGE_DOOR)
-    && MESSAGE_TOOL_NAMES.some(name => name === tool.name)))
-  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(visible, place as Parameters<typeof toolsForCaller>[1], how.module) } }
 }
 
 /**
