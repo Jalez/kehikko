@@ -4,9 +4,8 @@ import { Badge } from '@/components/ui/badge.tsx'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu.tsx'
 import { Loading, Skeleton, useSlow } from '@/components/ui/loading.tsx'
 import { cachedFeedback, FeedbackRefused, fetchFeedback, type Listing, type Status } from '@/host/feedback.ts'
-import type { FeedbackDialogProps, FeedbackState } from './feedbackProps.ts'
+import type { FeedbackState } from './feedbackProps.ts'
 import { AddItem } from './Menu.tsx'
-import { lazyWindow, windowSaid } from './lazyPage.tsx'
 
 export type { FeedbackState } from './feedbackProps.ts'
 
@@ -171,13 +170,4 @@ function StatusBadge({ status }: { status: Status }) {
       {status}
     </Badge>
   )
-}
-
-const WriteFeedback = lazyWindow(
-  () => import('./Windows.ts').then(windows => windows.WriteFeedback),
-  windowSaid('Feedback'),
-)
-
-export function FeedbackDialog(props: FeedbackDialogProps) {
-  return <WriteFeedback {...props} open={props.feedback.writing} onOpenChange={props.feedback.write} />
 }
