@@ -96,4 +96,12 @@ Feature: Space agents and legacy primary agent settings
     Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
     When Build holds only Alpha and Review holds only Beta
     Then neither can take Auth’s work or shared news until I choose
+
+  @UC-AGENT-4
+  Scenario: Warn only when every assigned agent is missing from this kehikko
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Root assigns Alpha and Beta while Auth assigns neither
+    Then loading and unassigned Auth show no missing agents
+    And Root names both on an unrelated layout and clears on switching to Beta alone
+    And adding either assigned agent clears the warning before settings refresh
 ```
