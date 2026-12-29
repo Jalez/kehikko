@@ -50,7 +50,7 @@ function GeneralSection({ kehikko, onRename }: { kehikko: KehikkoRef; onRename(i
         </Button>
       </div>
       <p className="text-muted-foreground text-xs" aria-live="polite">
-        {said ?? 'What this kehikko is called in the kehikko menu.'}
+        {said ?? 'What this kehikko is called in the footer.'}
       </p>
     </form>
   )

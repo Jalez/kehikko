@@ -2,7 +2,7 @@ import '@/index.css'
 
 import { createRoot } from 'react-dom/client'
 
-import { Canvases } from '@/canvas/Canvases.tsx'
+import { KehikkoFooter } from '@/canvas/KehikkoReel.tsx'
 import { AgentsSection, PrimaryAgentDialog } from '@/canvas/KehikkoSettings.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
 import type { AgentChoice, KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
@@ -12,8 +12,7 @@ import type { AgentChoice, KehikkoSettingsAnswer } from '@/shared/kehikkoSetting
  * (`dev/visual/primary-agent.shots.mjs`, `.github/workflows/visual.yml`): `?state=menu|zero|choose|question`, and
  * `&theme=light` for the light theme.
  *
- *  - `menu`: the kehikko menu in the header, opened: the open kehikko's row with its gear always shown (no separate
- *    "kehikko settings…" item; it only opened that same gear's settings).
+ *  - `menu`: the footer entry’s Settings action.
  *  - `zero`: Kehikko settings › Agents with no agent module on the kehikko.
  *  - `choose`: Kehikko settings › Agents with three and none primary.
  *  - `question`: the question that asks by itself (`PrimaryAgentDialog`).
@@ -34,8 +33,8 @@ const canvas = (id: number, name: string, placed: number) => ({ id, key: `k${id}
 
 const shown =
   state === 'menu' ? (
-    <div className="flex h-8 items-center border-b px-2" data-shot-bar>
-      <Canvases canvases={[canvas(1, 'Journey', 1), canvas(2, 'Review', 4), canvas(3, 'Writing', 2)]} open={canvas(1, 'Journey', 1)} onOpen={() => {}} onCreate={() => {}} onDelete={() => {}} onSettings={() => {}} />
+    <div className="flex min-h-[480px] flex-col justify-end" data-shot-bar>
+      <KehikkoFooter canvases={[canvas(1, 'Journey', 1), canvas(2, 'Review', 4), canvas(3, 'Writing', 2)]} open={canvas(1, 'Journey', 1)} onOpen={() => {}} onCreate={() => {}} onDelete={() => {}} />
     </div>
   ) : state === 'question' ? (
     <PrimaryAgentDialog open kehikkoName="Journey" agents={three} onConfirm={() => {}} onLater={() => {}} />

@@ -46,3 +46,9 @@ Feature: One space, one kehikko
       | Root                  |
       | Auth                  |
       | Auth › Login › Errors |
+
+  @UC-KEH-1
+  Scenario: Organizing the footer without losing arrangements
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When I reopen my footer with named sections
+    Then switching follows the rows and removing a section keeps every kehikko

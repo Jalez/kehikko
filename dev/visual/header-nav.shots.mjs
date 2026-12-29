@@ -65,7 +65,7 @@ try {
             last: last ? { left: last.left, right: last.right, width: last.width } : null,
             nav: nav ? nav.width : 0,
             /* The kehikko switcher is the footer's (`KehikkoReel.tsx`), never the bar's: the crumbs have its room. */
-            overlaps: Boolean(bar.querySelector('[data-tour="kehikko"], [aria-label="switch kehikko"]')),
+            overlaps: Boolean(bar.querySelector('[data-tour="kehikko"], [data-kehikko-menu]')),
             mode: document.querySelector('[data-place-crumbs]')?.getAttribute('data-place-crumbs'),
             /* Its name is begun, not cut to nothing beside its chevron. */
             named: document.querySelector('[data-crumb-current] [data-crumb-name]')?.getBoundingClientRect().width ?? 0,
@@ -190,7 +190,7 @@ try {
            menu, the copy's name offered at once. */
         if (state === 'deep') {
           await page.waitForTimeout(200)
-          await page.locator('[aria-label="switch kehikko"]').click()
+          await page.locator('[data-tour="kehikko"]').click()
           await page.locator('[data-duplicate-kehikko-item]').waitFor({ state: 'visible', timeout: 5000 })
           await inside(page, '[data-slot="dropdown-menu-content"]', width, `${name}-kehikko-menu`)
           await page.screenshot({ path: join(OUT, `${name}-kehikko-menu.png`), clip: { x: 0, y: 0, width, height: 420 } })

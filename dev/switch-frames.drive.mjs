@@ -246,7 +246,7 @@ async function switches(page) {
   const done = []
   placing.length = 0
   const one = async (what, open, item, then = async () => {}) => {
-    await pressAt(page, open)
+    if (open) await pressAt(page, open)
     await then()
     await item.waitFor({ state: 'visible' })
     await page.waitForTimeout(500)
@@ -259,7 +259,7 @@ async function switches(page) {
     placing.push({ what, ...placed })
     done.push(what)
   }
-  await one('kehikko', page.locator('button[aria-label="switch kehikko"]'), page.locator('[role="menuitem"]', { hasText: 'Tall' }).first())
+  await one('kehikko', null, page.locator('[data-kehikko-id]', { hasText: 'Tall' }).first())
   /* A space switch, from the space picker that where you are opens (`bar-controls.mjs`), at its top level. */
   const [slug, title] = (await hereName(page)).includes('Results') ? ['methods', 'Methods'] : ['results', 'Results']
   const up = async () => {
@@ -275,7 +275,7 @@ async function switches(page) {
   await page.waitForTimeout(800)
   /* And the kehikko switch the other way, read like the first: every page glides back, the one that moves farthest
      (Gamma, across the canvas) included. */
-  await one('kehikko back', page.locator('button[aria-label="switch kehikko"]'), page.locator('[role="menuitem"]', { hasText: 'Wide' }).first())
+  await one('kehikko back', null, page.locator('[data-kehikko-id]', { hasText: 'Wide' }).first())
   await page.waitForTimeout(800)
   return done
 }
@@ -350,11 +350,9 @@ async function sharpness(kind, browserType, url) {
     return file
   }
   const before = await shot('at-rest')
-  await pressAt(page, page.locator('button[aria-label="switch kehikko"]'))
-  await pressAt(page, page.locator('[role="menuitem"]', { hasText: 'Tall' }).first())
+  await pressAt(page, page.locator('[data-kehikko-id]', { hasText: 'Tall' }).first())
   await page.waitForTimeout(900)
-  await pressAt(page, page.locator('button[aria-label="switch kehikko"]'))
-  await pressAt(page, page.locator('[role="menuitem"]', { hasText: 'Wide' }).first())
+  await pressAt(page, page.locator('[data-kehikko-id]', { hasText: 'Wide' }).first())
   await page.waitForTimeout(900)
   const after = await shot('after-a-switch')
   let differ = 0

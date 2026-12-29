@@ -1,12 +1,12 @@
 /*
- * Screenshots of where a person chooses a kehikko's primary agent (#632): the kehikko menu with the open kehikko's gear,
+ * Screenshots of where a person chooses a kehikko's primary agent (#632): the kehikko menu with the Settings action,
  * Kehikko settings › Agents with no agent on the kehikko and with three and none primary, and the question that asks by
  * itself — at 380, 280 and 200 pixels, light and dark. Drawn by Vite from `dev/visual/primary-agent.html`, with the real
  * theme and components; run in GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact
  * to be looked at.
  *
- * At every width it also fails when the page scrolls sideways, when the open kehikko's gear is not shown or a button is
- * cut off, or when the menu still has a separate "kehikko settings…" item.
+ * At every width it also fails when the page scrolls sideways, when the Settings action is not shown or a button is
+ * cut off, or when the menu repeats the primary agent.
  *
  *     node dev/visual/primary-agent.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
@@ -44,15 +44,15 @@ try {
           : state === 'question' ? '[data-primary-confirm]'
           : state === 'zero' ? '[data-settings-target="primary-agent"]'
           : '[data-agent-cubes]'
-        if (state === 'menu') await page.locator('[aria-label="switch kehikko"]').click()
+        if (state === 'menu') await page.locator('[data-tour="kehikko"]').click()
         await page.locator(must).waitFor({ state: 'visible', timeout: 5000 })
         const name = `${state}-${width}-${theme}`
         const fit = await page.evaluate((selector) => {
-          const rights = [...document.querySelectorAll(`${selector}, [data-shot-page] button, [role="dialog"] button`)].map((one) => one.getBoundingClientRect().right)
+          const rights = [...document.querySelectorAll(`${selector}, [data-shot-page] button:not([data-kehikko-reel-track] button), [data-kehikko-reel-track], [role="dialog"] button`)].map((one) => one.getBoundingClientRect().right)
           return { scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth, right: Math.max(0, ...rights) }
         }, must)
         if (fit.scrolls || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)
-        if (state === 'menu' && (await page.locator('[data-kehikko-settings-item]').count())) failures.push(`${name}: the menu still has a separate "kehikko settings…" item`)
+        if (state === 'menu' && (await page.locator('[data-kehikko-primary]').count())) failures.push(`${name}: the menu repeats the primary agent`)
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
         shots += 1
       }

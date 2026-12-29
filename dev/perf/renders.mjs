@@ -286,9 +286,8 @@ for (let run = 0; run < RUNS; run += 1) {
   await page.waitForTimeout(1500)
 
   const kehikko = async (name) => {
-    await page.locator('button[aria-label="switch kehikko"]').click()
-    await page.locator('[role="menuitem"]', { hasText: name }).first().click()
-    await page.waitForFunction((want) => document.querySelector('button[aria-label="switch kehikko"]')?.textContent?.includes(want), name, { timeout: CEILING }).catch(() => {})
+    await page.locator('[data-kehikko-id]', { hasText: name }).first().click()
+    await page.waitForFunction((want) => document.querySelector('button[data-kehikko-current-name]')?.textContent?.includes(want), name, { timeout: CEILING }).catch(() => {})
     await settled(page)
   }
   await phase(page, 'kehikko switch', () => kehikko('Tall'), one)

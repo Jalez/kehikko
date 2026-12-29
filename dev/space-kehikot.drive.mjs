@@ -58,18 +58,17 @@ async function drive(kind) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
 
-  const text = (label) => page.locator(`button[aria-label="${label}"]`).innerText().then((said) => said.trim())
-  const standing = async () => `${(await projectName(page)).trim()} / ${(await hereName(page)).trim()} / ${await text('switch kehikko')}`
+  const text = () => page.locator(`[data-kehikko-current-name]`).innerText().then((said) => said.trim())
+  const standing = async () => `${(await projectName(page)).trim()} / ${(await hereName(page)).trim()} / ${await text()}`
   const settled = () =>
     page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING, polling: 50 }).catch(() => {})
-  const until = (label, want) =>
-    page.waitForFunction(([label, want]) => document.querySelector(`button[aria-label="${label}"]`)?.textContent?.includes(want), [label, want], { timeout: CEILING }).then(() => true, () => false)
+  const until = (want) =>
+    page.waitForFunction((want) => document.querySelector(`[data-kehikko-current-name]`)?.textContent?.includes(want), want, { timeout: CEILING }).then(() => true, () => false)
   const choose = async (kind, row) => {
     if (kind === 'project') await openProjects(page)
-    else await page.locator(`button[aria-label="switch ${kind}"]`).click()
-    await page.locator('[role="menuitem"]', { hasText: row }).first().click()
+    await page.locator(kind === 'kehikko' ? '[data-kehikko-id]' : '[role="menuitem"]', { hasText: row }).first().click()
     if (kind === 'project') await untilProject(page, row, CEILING).catch(() => {})
-    else await until(`switch ${kind}`, row)
+    else await until(row)
     await settled()
   }
   const toSpace = async (slug, title) => {
@@ -123,7 +122,7 @@ async function drive(kind) {
   /* A reload: the kehikko last looked at in the space it stands in. */
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
-  await until('switch kehikko', 'Tall')
+  await until('Tall')
   await settled()
   expect((await standing()) === 'project-a / Methods / Tall', `${kind}: a reload opens Tall on Methods (${await standing()})`)
 

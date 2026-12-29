@@ -1,10 +1,13 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+import { footerRows, verticalTarget } from '@/host/footerSections.ts'
+import { FooterRows } from './FooterRows.tsx'
+import { useFooterSections } from './useFooterSections.ts'
 import { onMac } from '@/host/openSettings.ts'
 import { heldOrder, reelChord, REEL_CHORD, reelSaid, steppedTo } from '@/host/kehikkoReel.ts'
 import type { Canvas } from '@/shared/canvases.ts'
-import { Canvases, useKehikkoOrder } from './Canvases.tsx'
+import { KehikkoMenu, useKehikkoOrder } from './Canvases.tsx'
 import { IconButton } from './IconButton.tsx'
 import { useFooterGesture } from './useFooterGesture.ts'
 
@@ -28,7 +31,8 @@ export function KehikkoFooter({
   /* While the menu is open the reel is held as it is, whatever changes (a new kehikko, the sort, a visit read again):
      the names beside the menu never move under it (`menu-no-layout-shift`, docs/ui-rules.md). It is taken again as the
      menu closes. */
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuId, setMenuId] = useState<number | null>(null)
+  const menuOpen = canvases.some((one) => one.id === menuId)
   const ids = listed.map((one) => one.id)
   const kept = menuOpen && held ? held : heldOrder(held, sort, ids, false)
   useEffect(() => {
@@ -40,7 +44,11 @@ export function KehikkoFooter({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retake])
   const byId = new Map(canvases.map((one) => [one.id, one]))
-  const order = kept.ids.map((id) => byId.get(id)).filter((one): one is Canvas => one !== undefined)
+  const original = kept.ids.map((id) => byId.get(id)).filter((one): one is Canvas => one !== undefined)
+  const { state } = useFooterSections(canvases[0]?.project ?? null)
+  const rows = footerRows(state, original)
+  const grouped = rows.length > 0
+  const order = grouped ? rows.flatMap(row => row.items) : original
   // React may still be rendering the previous transition when another step arrives.
   const cursor = useRef(open?.id ?? null)
   const choose = (id: number) => {
@@ -57,19 +65,11 @@ export function KehikkoFooter({
     goRef.current = go
   })
   useFooterGesture(strip, goRef, !menuOpen && order.length > 1)
+  useReveal(track, open?.id, kept.ids, state)
   useLayoutEffect(() => {
     cursor.current = open?.id ?? null
-    const row = track.current
-    const active = row?.querySelector<HTMLButtonElement>('[aria-current="true"]')
-    if (!row || !active) return
-    const reveal = () => active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    if (row.contains(document.activeElement)) active.focus({ preventScroll: true })
-    reveal()
-    const observer = new ResizeObserver(reveal)
-    observer.observe(row)
-    observer.observe(active)
-    return () => observer.disconnect()
-  }, [open?.id, kept.ids])
+  }, [open?.id])
+
 
   /* Alt+Shift+[ and Alt+Shift+]; not from a field of the host page, where the keys are its own. */
   useEffect(() => {
@@ -92,7 +92,7 @@ export function KehikkoFooter({
   const nextLabel = next ? reelSaid.next(next.name) : reelSaid.none
 
   return (
-    <footer ref={strip} data-testid="app-footer" className="touch-pan-y touch-pinch-zoom app-edge bg-background flex h-7 shrink-0 items-center justify-center px-2 max-[300px]:px-1">
+    <footer ref={strip} data-testid="app-footer" className={`app-edge bg-background flex shrink-0 items-center justify-center px-2 max-[300px]:px-1 ${grouped ? 'touch-auto' : 'touch-pinch-zoom touch-pan-y h-7'}`}>
       <div role="group" aria-label="Kehikot" data-kehikko-reel="" className="flex min-w-0 max-w-full items-center gap-0.5">
         <IconButton
           label={previousLabel}
@@ -108,10 +108,20 @@ export function KehikkoFooter({
         <div
           ref={track}
           data-kehikko-reel-track=""
-          className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+          className={grouped
+            ? 'flex max-h-[max(1.75rem,min(25vh,7rem))] min-w-0 flex-col overflow-y-auto overscroll-contain'
+            : 'flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]'}
           onKeyDown={(event) => {
+            if (!event.currentTarget.contains(event.target as Node)) return
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
             switch (event.key) {
+              case 'ArrowUp':
+              case 'ArrowDown': {
+                if (!grouped) return
+                const id = verticalTarget(rows, cursor.current, event.key === 'ArrowUp' ? -1 : 1)
+                if (id !== undefined) choose(id)
+                break
+              }
               case 'ArrowLeft': go(-1); break
               case 'ArrowRight': go(1); break
               case 'Home': choose(order[0]!.id); break
@@ -121,24 +131,34 @@ export function KehikkoFooter({
             event.preventDefault()
           }}
         >
+          <FooterRows rows={rows}>
           {order.map((one, index) => {
             const current = one.id === open?.id
             return (
-              <button
-                key={one.id}
-                type="button"
-                title={one.name}
-                data-kehikko-id={one.id}
-                data-kehikko-current-name={current ? '' : undefined}
-                aria-current={current || undefined}
-                tabIndex={current || (!open && index === 0) ? 0 : -1}
-                onClick={() => choose(one.id)}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground focus-visible:outline-ring h-6 max-w-[min(13rem,100%)] shrink-0 truncate rounded-md px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
-              >
-                {one.name}
-              </button>
+              <div key={one.id} className="flex min-w-0 max-w-full shrink-0 items-center">
+                <button
+                  aria-describedby={current ? said : undefined}
+                  type="button"
+                  title={one.name}
+                  data-kehikko-id={one.id}
+                  data-kehikko-current-name={current ? '' : undefined}
+                  aria-current={current || undefined}
+                  tabIndex={current || (!open && index === 0) ? 0 : -1}
+                  onClick={() => choose(one.id)}
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground focus-visible:outline-ring h-6 min-w-0 max-w-52 truncate rounded-md px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  {one.name}
+                </button>
+                <KehikkoMenu canvas={one} current={current} alone={canvases.length < 2}
+                  shown={menuId === one.id} onDelete={onDelete}
+                  onMenu={(shown) => {
+                    setMenuId(shown ? one.id : null)
+                    if (!shown) setRetake((n) => n + 1)
+                  }} />
+              </div>
             )
           })}
+          </FooterRows>
         </div>
         <IconButton
           label={nextLabel}
@@ -151,20 +171,11 @@ export function KehikkoFooter({
         >
           <ChevronRight className="size-3.5" />
         </IconButton>
-        <Canvases
-          canvases={canvases}
-          open={open}
-          onOpen={choose}
-          onCreate={onCreate}
-          onDelete={onDelete}
-          onMenu={(shown) => {
-            setMenuOpen(shown)
-            if (!shown) setRetake((n) => n + 1)
-          }}
-          describedBy={said}
-        />
+        <IconButton label="New kehikko" side="top" data-tour="new-kehikko" className="size-6 shrink-0" onClick={onCreate}>
+          <Plus className="size-4" />
+        </IconButton>
       </div>
-      {/* Which kehikko this is, for the menu's button; and the change, said once when it happens. */}
+      {/* Which kehikko this is, for the current button; and the change, said once when it happens. */}
       <span id={said} className="sr-only">
         {open ? reelSaid.current(open.name) : 'No kehikko'}
       </span>
@@ -173,4 +184,27 @@ export function KehikkoFooter({
       </span>
     </footer>
   )
+}
+
+/** Keep the ellipsis with its name. Reordering after Escape must leave the trigger in view. */
+function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | undefined, ids: readonly number[], sections: object) {
+  const previous = useRef(openId)
+  useLayoutEffect(() => {
+    const switched = previous.current !== openId
+    previous.current = openId
+    const row = track.current
+    const active = row?.querySelector<HTMLButtonElement>('[aria-current="true"]')
+    if (!row || !active) return
+    const reveal = () => {
+      const focused = document.activeElement
+      const item = focused && row.contains(focused) && focused.hasAttribute('data-kehikko-menu') ? focused : active
+      item.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    if (row.contains(document.activeElement) && (switched || !document.activeElement?.hasAttribute('data-kehikko-menu'))) active.focus({ preventScroll: true })
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(row)
+    observer.observe(active)
+    return () => observer.disconnect()
+  }, [openId, ids, sections])
 }

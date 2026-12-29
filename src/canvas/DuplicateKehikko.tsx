@@ -12,16 +12,16 @@ import type { Canvas } from '@/shared/canvases.ts'
 import { TAKE_DEFAULT } from '@/shared/fromProject.ts'
 
 /**
- * "Duplicate this kehikko…" in the kehikko menu: a version of the open kehikko to change while the
+ * "Duplicate this kehikko…" in the footer: a version of the chosen kehikko to change while the
  * original stays as it was. The person's words: "different versions of existing kehikkos" to switch
- * between — and the kehikko menu already switches a space between kehikot.
+ * between — and the footer already switches a space between kehikot.
  *
  * The copy is the server's (`copyKehikko`, the writer `create_kehikko` with `from` and the New kehikko
- * dialog use, through the page-only `/host/kehikot/copy`), in the open kehikko's own project: every
+ * dialog use, through the page-only `/host/kehikot/copy`), in the chosen kehikko's own project: every
  * container, where it was and as it was (pins, filters, version pins), its connection choices, skills
  * and primary agent, named "<name> (copy)". The original is read and never written. The page then
  * takes the person to the copy, which makes it the space's kehikko by the usual rule; the original is
- * still listed in the kehikko menu, and picking it switches back.
+ * still listed in the footer, and picking it switches back.
  *
  * What a module keeps for a container belongs to the space (protocol 2.133.0), not to a kehikko, so the
  * copy shows the same module state the original showed here: the window says so rather than promising
@@ -30,7 +30,7 @@ import { TAKE_DEFAULT } from '@/shared/fromProject.ts'
  * The window says it was copied and offers the copy's name to change at once; Enter keeps what is typed.
  */
 export const DUPLICATE_SAYS = {
-  copied: (original: string) => `Copied. “${original}” is still in the kehikko menu.`,
+  copied: (original: string) => `Copied. “${original}” is still in the footer.`,
   shared: (original: string) => `Its modules show what they keep for this space, the same as on “${original}”: that belongs to the space, not to a kehikko.`,
   failed: (why: string) => `Nothing was copied: ${why}`,
 } as const
@@ -38,27 +38,25 @@ export const DUPLICATE_SAYS = {
 type DuplicateKehikkoProps = {
   /** The open project, where the copy is made beside the original. */
   project: number | null
-  /** The open kehikko: the one duplicated. */
-  open: Canvas | null
   /** Put the copy in the list and go to it; again with its new name after a rename. */
   onMade(canvas: Canvas): void
   copy?: typeof copyKehikko
   rename?: typeof editCanvas
 }
 
-function useDuplicate({ project, open, onMade, copy = copyKehikko, rename = editCanvas }: DuplicateKehikkoProps) {
+function useDuplicate({ project, onMade, copy = copyKehikko, rename = editCanvas }: DuplicateKehikkoProps) {
   const [made, setMade] = useState<{ copy: Canvas; original: string } | null>(null)
   const [name, setName] = useState('')
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   /* The kehikko and project at the moment of the press, read from the listener. */
-  const now = useRef({ project, open, onMade })
-  now.current = { project, open, onMade }
+  const now = useRef({ project, onMade })
+  now.current = { project, onMade }
 
   useEffect(
     () =>
-      onDuplicateKehikko(() => {
-        const { project: into, open: from } = now.current
+      onDuplicateKehikko((from) => {
+        const { project: into } = now.current
         if (into === null || !from) return
         setBusy(true)
         void copy({ from: from.id, into, name: '', take: TAKE_DEFAULT })

@@ -6,13 +6,8 @@ import type { KehikkoSettingsAnswer } from '../shared/kehikkoSettings.ts'
 export const AgentSpace = createContext('')
 
 /**
- * A kehikko's agents and its primary, read ONCE for the page and shared by everything that shows it: the kehikko menu
- * (`useOpenPrimary` in `Canvases.tsx`) and the crown in each container's header (`PrimaryCrown.tsx`). The reading is
- * `fetchKehikkoSettings` (`space_agents` in `frame.sqlite`, per project and space, with placement availability per layout); there is no second one.
- *
- * It is read again when the kehikko is opened, when what is placed on it changes (`placed`, said by the kehikko menu,
- * which knows the placements), and set at once from the answer when its settings change on this page — so the crown
- * moves the moment a press makes another agent primary, with no reload. A read that fails keeps what was known.
+ * CanvasGrid refreshes this space’s agents when the open kehikko or its placements change.
+ * Module frames share the reading and update their crowns when a choice changes.
  */
 
 interface Entry {

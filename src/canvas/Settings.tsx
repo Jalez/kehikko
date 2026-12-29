@@ -1,3 +1,4 @@
+import { FooterSectionSettings } from './FooterSectionSettings.tsx'
 import { ConnectedAppsPage } from './ConnectedApps.tsx'
 import { Bell, Blocks, CircleDot, FolderGit2, Hammer, Laptop, MessagesSquare, Network, Palette, Plug, PlugZap, LayoutGrid, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ComponentProps } from 'react'
@@ -79,7 +80,7 @@ const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { titl
   development: { title: 'Development', icon: Hammer },
   appearance: { title: 'Appearance', icon: Palette },
   about: { title: 'About', icon: KehikotMark },
-  project: { title: 'Base branch', icon: FolderGit2 },
+  project: { title: 'Base branch & footer', icon: FolderGit2 },
   /* The limits for work spaces start, short enough for the nav's 208 pixels (#700). */
   runs: { title: 'Sub-space runs', icon: Network },
   trackers: { title: PROJECT_TRACKERS_PAGE, icon: CircleDot },
@@ -383,6 +384,7 @@ function PageView({ page, shown, answer, trouble, onChange, onClose, project, ba
       return project ? (
         <>
           <ProjectSettings project={project} door={baseBranch} />
+          <FooterSectionSettings key={project.id} project={project} />
           <ProjectModules project={project} answer={answer} onChange={onChange} />
           <CheckoutCareSettings answer={answer} onChange={onChange} />
         </>
