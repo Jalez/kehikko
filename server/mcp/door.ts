@@ -57,7 +57,7 @@ export interface OrchestrationDoor {
   startInSpace(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Promise<Answer>
   watch(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   readOrchestration(here: Here | null | undefined, caller: ParentCaller): Promise<Answer>
-  closeRun(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
+  closeRun(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>, clearing?: Door['clearing']): Answer
   followRun?(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
   /** `cancel_start` (#744): one of the parent's own queued starts taken out of its queue. */
   cancelStart(here: Here | null | undefined, caller: ParentCaller, args: Record<string, unknown>): Answer
@@ -290,7 +290,7 @@ export interface Door {
    * An agent clearing Inbox items (`server/inbox/clearing.ts`): `close_my_items` closes only what its own
    * conversation raised, `propose_clearing` only files a proposal for the person. Absent: the tools say so.
    */
-  clearing?: Pick<ClearingDesk, 'close' | 'propose'>
+  clearing?: Pick<ClearingDesk, 'close' | 'propose' | 'retire'>
   /**
    * Adopting the tracker items no space names (`read_unadopted`, `adopt_item`; the `/kehikko-spaces` skill):
    * the list, and each one placed in a space or not tracked, through the same writers as the person's own

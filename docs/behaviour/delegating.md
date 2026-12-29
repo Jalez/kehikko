@@ -93,4 +93,39 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     When I choose “Plan the release” there with the watch it names
     Then “Plan the release” hands out the work of Auth and has the watch
     And the header of Auth asks me nothing
+
+  @UC-AGENT-6
+  Scenario: Only the originating parent can retire an obsolete child request
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    And the child has no host connection
+    When the parent retires the obsolete child request after reassigning the work
+    Then only the terminal request is put away without an answer and I can undo it
+    And a new question in the retired slot appears again
+
+  @UC-AGENT-6
+  Scenario: An obsolete child request key expires when Login asks again
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    When Login replaces the obsolete child request with the same timestamp
+    Then the old revision cannot retire the new question or a permission prompt
+
+  @UC-AGENT-6
+  Scenario: A successor does not inherit authority over an obsolete child request
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    When Alpha says it is out of usage
+    Then Beta can read the run but cannot retire Alpha’s decision
 ```

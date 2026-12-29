@@ -71,6 +71,7 @@ export interface ClearingDeps {
 
 /** One item a record names, as it was when named. `by` is who said it, `label` its words. */
 interface Held {
+  start?: number
   module: string
   id: string
   entered: number
@@ -195,7 +196,8 @@ function proposalItem(record: Record): ActivityItem {
 /** What a closing or an accepted proposal put away, said once, low, with Undo (`clearingAfter`). */
 function clearedItem(record: Record): ActivityItem {
   const closed = record.kind === 'closed'
-  const label = closed ? `${record.name} closed ${itemsWord(record.cleared)} its conversation raised` : `Cleared ${itemsWord(record.cleared)} ${record.name} proposed`
+  const start = record.items[0]?.start
+  const label = start ? `${record.name} retired a request from start ${start}` : closed ? `${record.name} closed ${itemsWord(record.cleared)} its conversation raised` : `Cleared ${itemsWord(record.cleared)} ${record.name} proposed`
   const left = `${itemsWord(record.left)} needed you again since it was proposed, and ${record.left === 1 ? 'was' : 'were'} left in your Inbox.`
   const detail = closed && record.why ? `Its reason: ${quote(record.why, CLEARING_LIMITS.WHY)}` : !closed && record.left ? left : 'Earlier lists which.'
   return {
@@ -342,6 +344,24 @@ export class Clearings {
     }
     if (refused.length) return { refused: `${refusals(refused)}. Only items your own conversation raised are closed here; propose_clearing proposes the rest to the person. Nothing was closed.` }
     return own.filter((one) => keys.has(keyText(one)))
+  }
+
+  /** Only after the orchestrator verified the exact parent, start and decision. */
+  retire(here: Here | null | undefined, start: number, entry: Entry, reason: unknown) {
+    const caller = this.#caller(here)
+    const why = whyOf(reason, true, 'Nothing was retired.')
+    if ('why' in caller || 'refused' in why || !plainText(why.why, CLEARING_LIMITS.WHY).trim())
+      return { failed: true, text: 'Give a short reason in why. Nothing was retired.' }
+    const held = [{ ...heldFrom(entry), start }]
+    const out = this.#db.transaction(() => {
+      const result = this.#inbox.clearFor(caller.project, held, CLEARING_ACTS.retired, caller.name)
+      if (result.cleared.length) this.#file(caller, 'closed', held, why.why, 'done', 1)
+      return result
+    })()
+    if (!out.cleared.length) return { failed: true, text: 'Request changed. Nothing was retired.' }
+    this.#deps.changed(caller.project, out.rev)
+    this.say(caller.project)
+    return { failed: false, text: 'Retired one request. The person can undo it. No answer was sent and the run was left alone.' }
   }
 
   /** `close_my_items`: put away the open items the calling conversation itself raised; `ids` narrows to some of them. */

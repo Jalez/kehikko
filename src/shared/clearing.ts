@@ -36,6 +36,7 @@ export const CLEARING_LIMITS = {
 
 /** The acts in an entry's timeline (`inbox_moves.act`): what Earlier reads. */
 export const CLEARING_ACTS = {
+  retired: 'retired by its parent',
   closed: 'closed by its conversation',
   cleared: 'cleared on a proposal',
   /** A needs-decision item put away by the host because its conversation started a new turn: it got its answer (`server/inbox/wentOn.ts`). */
@@ -44,7 +45,7 @@ export const CLEARING_ACTS = {
 } as const
 export type ClearingAct = (typeof CLEARING_ACTS)[keyof typeof CLEARING_ACTS]
 export const isClearingAct = (act: string | null | undefined): act is Exclude<ClearingAct, typeof CLEARING_ACTS.back> =>
-  act === CLEARING_ACTS.closed || act === CLEARING_ACTS.cleared || act === CLEARING_ACTS.wentOn
+  act === CLEARING_ACTS.retired || act === CLEARING_ACTS.closed || act === CLEARING_ACTS.cleared || act === CLEARING_ACTS.wentOn
 
 /** The choices of a proposal, exactly. */
 export const CLEARING_CHOICES = { yes: 'Clear them', no: 'Keep them' } as const
@@ -95,6 +96,7 @@ export const clearingAfter = (entry: { module: string; id: string; origin?: stri
 
 /** An Earlier row of an item an agent put away, in words: how and who (`by`, the agent's registered name). */
 export const clearedWords = (act: string | undefined, by: string | undefined): string =>
+  act === CLEARING_ACTS.retired ? `retired by its parent (${by || 'an agent'})` :
   act === CLEARING_ACTS.cleared
     ? `cleared: ${by || 'an agent'} proposed it, you accepted`
     : act === CLEARING_ACTS.wentOn

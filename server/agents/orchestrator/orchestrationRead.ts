@@ -1,3 +1,5 @@
+import { childRequests } from './obsolete.ts'
+import type { Here } from '../../messages/doorPlaces.ts'
 import { stackLines } from '../stackRead.ts'
 import { ORCHESTRATION, type ActivityItem, type OrchestratorWatch, type SpaceNode } from 'kehikot-module-protocol'
 
@@ -23,12 +25,13 @@ import type { ParentRow, ParentStore } from './store.ts'
 
 export interface ReadDeps {
   store: ParentStore
-  starts: Pick<AgentStarts, 'startedBy' | 'cutOff' | 'now'>
+  starts: Pick<AgentStarts, 'since' | 'startedBy' | 'cutOff' | 'now'>
   tree(root: string): readonly SpaceNode[]
   entries(project: number): readonly Entry[]
 }
 
 export interface ReadAsk {
+  here: Here | null | undefined
   project: { id: number; path: string }
   row: ParentRow
   /** Its space's names, joined. */
@@ -86,6 +89,8 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
     ...(ask.never ? [PARENT_SAYS.never] : []),
     `Runs this space started (${runs.length}${cut.size ? `, ${cut.size} of them not seen at work since their module restarted` : ''}); to message one run alone, send_message with to { "session": { "module": <module>, "session": <session> } } as its line names them:`,
     ...runs.slice(-12).map((one) => runLine(store, entries, row.id, one, cut.has(one.id) ? { since: cut.get(one.id)!, now } : null)),
+    ...childRequests(starts, entries, ask.here, row.id)
+      .map(({ start, entry, revision }) => `Decision ${JSON.stringify(entry.module + '/' + entry.id)}: start ${start}, retire ${revision}`),
     `Queued (${queued.length} of ${ORCHESTRATION.QUEUED}); cancel_start with queued: <n> takes one out before it starts:`,
     ...queued.map((one) => `- queued ${one.id}: “${clip(one.start.title, 60)}” in ${one.start.space.join('/')}`),
     `Open watches (${watches.length} of ${ORCHESTRATION.WATCHES}):`,
