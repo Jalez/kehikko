@@ -1,3 +1,4 @@
+import { moveBeside } from './moveBeside.ts'
 import { epicPartsOf, nodeAt, spaceFromEpicParts, spaceIdsById, type SpaceNode } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
@@ -246,9 +247,7 @@ export function movedOnto(ids: readonly number[], id: number, onto: number): num
   const from = ids.indexOf(id)
   const to = ids.indexOf(onto)
   if (from < 0 || to < 0 || from === to) return [...ids]
-  const out = ids.filter((one) => one !== id)
-  out.splice(to, 0, id)
-  return out
+  return moveBeside(ids, id, onto, from < to)
 }
 
 /** What is known about the place a stored pin names, now. Null for what is not there. */

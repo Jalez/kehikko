@@ -47,3 +47,10 @@ Feature: Switching kehikkos from the footer
     Then the row scrolls without changing my kehikko
     When I scroll sideways over the section label
     Then the first Review entry opens and the last entry’s menu targets only that entry
+
+  @UC-KEH-1
+  Scenario: Keeping a manual footer order
+    Given I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    When I drag the inactive name past the middle of its neighbour
+    Then the new order survives reload without switching or opening a menu
+    And I can restore the order with Alt and an arrow
