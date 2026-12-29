@@ -1,3 +1,4 @@
+import { placeSpaceIds } from 'kehikot-module-protocol'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -127,7 +128,7 @@ function useArmed(after: number): boolean {
   return armed
 }
 
-export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = ARMED_AFTER_MS, makePrimary = (id, module) => postKehikkoSettings(id, { primary: module }) }: StartDialogProps) {
+export function StartDialog({ asking, kept, news, onOpen, onClose, armedAfter = ARMED_AFTER_MS, makePrimary = (id, module) => postKehikkoSettings(id, { primary: module }, asking.offer.agentSpace ?? placeSpaceIds(asking.from).join('/')) }: StartDialogProps) {
   const { offer } = asking
   const { state, busy, begin } = useStart({ asking, news, makePrimary })
   const armed = useArmed(armedAfter)

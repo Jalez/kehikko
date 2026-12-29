@@ -64,7 +64,7 @@ export class Pilot {
 /* The breadcrumbs (`src/canvas/PlaceCrumbs.tsx`): the project first, where the page stands last. */
 const CRUMBS = 'nav[data-place-crumbs]'
 const HERE = '[data-crumb-current]'
-const KEHIKKO_BUTTON = 'button[aria-label="switch kehikko"]'
+const CURRENT_KEHIKKO = 'button[data-kehikko-current-name]'
 const words = (text: string) => text.replace(/[\s›]+/g, '')
 
 /** The bar across the top: which project, space and kehikko I am on. */
@@ -84,7 +84,7 @@ export class Bar {
   }
 
   async saysKehikko(name: string): Promise<void> {
-    await this.pilot.order('until', { selector: KEHIKKO_BUTTON, want: name })
+    await this.pilot.order('until', { selector: CURRENT_KEHIKKO, want: name })
   }
 }
 
@@ -262,7 +262,7 @@ export class ContainerScreen {
 const CONTAINER = (module: string) => `[data-module="${module}"]`
 const CROWN = '[data-primary-crown]'
 const BADGE = '[data-primary-badge]'
-const CROWN_WORDS = 'Primary agent of this kehikko'
+const CROWN_WORDS = 'Primary agent of this space'
 /* The Container menu's trigger: its own, or the one "⋯" under 220 px. */
 const FRAME_MENU = (module: string) => `${CONTAINER(module)} header :is([data-menu="frame"], [data-menu="more"])`
 
@@ -308,7 +308,7 @@ export class Crowns {
     await this.pilot.order('wait', { selector, state: where === 'none' ? 'detached' : 'visible' })
     if (where === 'none') return
     if (await this.pilot.order('count', { selector: badge }) !== 1) throw new Error('Expected one secondary crown')
-    if (await this.pilot.order('attr', { selector, name: 'aria-label' }) !== 'Secondary agent of this kehikko') throw new Error('Missing secondary label')
+    if (await this.pilot.order('attr', { selector, name: 'aria-label' }) !== 'Secondary agent of this space') throw new Error('Missing secondary label')
   }
 
   /** "Make primary agent" in `module`'s Container menu. */

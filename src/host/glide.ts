@@ -22,8 +22,8 @@ import type { Framing, Rect } from './framing.ts'
  * ## What is done instead
  *
  * As the switch stops preparing — the kehikko arriving is drawn and settled, out of sight — the pages
- * that glide are known (`gliders`): seen on the kehikko left, shown on the one arriving, in the same
- * project (`Framing.slot`, protocol 2.133.0; another space of it glides too). When there is one, the switch skips its fade out (`leaving`) and `arriving` is a glide of `glideMs`:
+ * that glide are known (`canGlide`): seen on the kehikko left, shown on the one arriving, in the same
+ * project (`Framing.slot`, protocol 2.133.0; another space of it glides too). Within a project the switch skips its fade out (`leaving`) and `arriving` is a glide of `glideMs`:
  *
  *   - a page that glides stays drawn, and its box moves and resizes from where it was to where it is
  *     going (`boxKeyframes`, in `canvas/Frames.tsx`), told the new context once as it is released;
@@ -36,8 +36,7 @@ import type { Framing, Rect } from './framing.ts'
  *     one on only the kehikko arriving fades in, with its chrome.
  *
  * Under `prefers-reduced-motion` nothing moves: what glides is put in its place at once, never faded,
- * and what comes and goes fades (`STILL`). A switch with nothing on both kehikot, or into another
- * project, is the crossfade it was.
+ * and what comes and goes fades (`STILL`). Disjoint layouts fade in their own footprints. A change of project keeps the separate leaving and arriving phases.
  *
  * Animations are the Web Animations API's: they run on the compositor where they can, need no timer of
  * ours, and leave the inline styles React wrote alone — when one ends, what is drawn is what React put
@@ -60,26 +59,19 @@ export function toldAt(framings: readonly Framing[]): Map<string, Told & { slot:
 }
 
 /**
- * The pages that glide: seen on the kehikko left (`seen`), shown on the one arriving (`framings`, as
- * they are now), and in the same project on both, as when the switch began (`was`).
- *
- * A switch of SPACE glides too. The person's words: "why does switching space re-render the whole space
- * when many modules are the same and only move?" A module on the kehikot of two spaces is one page
- * (`canvas/Frames.tsx` keys it by module, never by space), so it is the same document whichever space it
- * shows: it moves to its place and is told the new space as it is released, and shows what it showed
- * until its answer to that is drawn. Only another project is another set of pages for the person, and
- * crosses as it did. A slot not known on either side (`null`) is the project's alone.
+ * Pages and chrome share one animation clock, including when every page changes.
+ * Never blend projects. Even one retained page changing its project slot rules
+ * out a glide for the entire layer, including pages with no instance slot.
  */
-export function gliders(seen: ReadonlyMap<string, Rect> | null, was: Snapshot | null, framings: readonly Framing[]): Set<string> {
-  const ids = new Set<string>()
-  if (!seen || !was) return ids
+export function canGlide(left: number | null, current: number | null, seen: ReadonlyMap<string, Rect> | null, was: Snapshot | null, framings: readonly Framing[]): boolean {
+  if (left === null || left !== current || !seen || !was) return false
   for (const one of framings) {
     const id = one.module.id
-    if (!one.shown || !seen.has(id) || !was.has(id)) continue
-    if (projectOfSlot(one.slot ?? null) !== projectOfSlot(was.get(id)!.slot)) continue
-    ids.add(id)
+    if (!one.shown || !seen.has(id)) continue
+    const before = was.get(id)
+    if (!before || projectOfSlot(one.slot ?? null) !== projectOfSlot(before.slot)) return false
   }
-  return ids
+  return true
 }
 
 /** The project part of an instance slot (`project|space`, `shared/instances.ts`); `null` for none. */
@@ -159,9 +151,12 @@ export function chromeKeyframes(from: Rect, to: Rect, base = ''): Keyframe[] {
   ]
 }
 
-/** A fade, in or out. */
+/** Let departures clear first so overlapping text spends little time superimposed.
+ * Opacity alone keeps each page and its chrome inside the same footprint. */
 export function fadeKeyframes(into: boolean): Keyframe[] {
-  return into ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }]
+  return into
+    ? [{ opacity: 0 }, { opacity: 0, offset: 0.3, easing: 'ease-out' }, { opacity: 1 }]
+    : [{ opacity: 1, easing: 'ease-in' }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
 }
 
 /** Whether two boxes differ by a pixel or more. */

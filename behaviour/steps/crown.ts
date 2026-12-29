@@ -75,7 +75,7 @@ export const crownSteps = defineSteps<Screens>((define) => {
   })
 
   /* As Kehikko settings writes it, once the host counts both agents on the kehikko (it looks at modules as they come). */
-  define('Alpha is this kehikko’s primary agent', async (w) => {
+  define('Alpha is this space’s primary agent', async (w) => {
     const kehikko = await shownKehikko(w)
     const until = Date.now() + 30_000
     for (;;) {
@@ -87,14 +87,14 @@ export const crownSteps = defineSteps<Screens>((define) => {
     const done = await w.host.fetch('/host/kehikko-settings', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
-      body: JSON.stringify({ kehikko: kehikko.id, primary: ALPHA }),
+      body: JSON.stringify({ kehikko: kehikko.id, space: '', primary: ALPHA }),
     })
     if (!done.ok) throw new Error(`Alpha could not be made primary: ${done.status}`)
   })
 
   define('the page opens', (w) => w.openPage())
 
-  define('Alpha’s header wears a crown beside its name that says “Primary agent of this kehikko”', (w) => w.crowns.onName(ALPHA))
+  define('Alpha’s header wears a crown beside its name that says “Primary agent of this space”', (w) => w.crowns.onName(ALPHA))
   define('Beta’s and Notes’s headers wear none', async (w) => {
     await w.crowns.none(BETA)
     await w.crowns.none(NOTES)
@@ -120,7 +120,7 @@ export const crownSteps = defineSteps<Screens>((define) => {
     await w.crowns.none(BETA)
   })
 
-  define('Alpha’s icon wears a small crown that says “Primary agent of this kehikko”', (w) => w.crowns.onIcon(ALPHA))
+  define('Alpha’s icon wears a small crown that says “Primary agent of this space”', (w) => w.crowns.onIcon(ALPHA))
   define('Beta wears none', (w) => w.crowns.none(BETA))
 
   secondarySteps(define)

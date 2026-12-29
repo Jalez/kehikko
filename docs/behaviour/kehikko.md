@@ -11,6 +11,12 @@ Feature: One space, one kehikko
   A kehikko is only an arrangement. What a module holds in a space belongs to the space, so changing the kehikko loses nothing.
 
   @UC-KEH-1
+  Scenario: I swipe through the footer without coasting past my choice
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When I swipe along the footer and let the trackpad coast
+    Then I advance once, can reverse immediately and can keep moving through several kehikot
+
+  @UC-KEH-1
   Scenario Outline: I change which kehikko a space uses, and it stays after a restart
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And the project has a kehikko "Review"

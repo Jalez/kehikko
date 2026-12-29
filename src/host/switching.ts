@@ -96,8 +96,8 @@ export interface Timing {
   /** How blurred the incoming chrome starts as it fades in, in pixels. 0: no blur. */
   blurInPx: number
   /**
-   * How long a glide takes (`host/glide.ts`): a switch within one project and space where modules are
-   * on both kehikot. Their pages and containers move to their new places; the rest fade out or in.
+   * How long a glide takes (`host/glide.ts`): a switch within one project. Shared pages and
+   * containers move to their new places while the rest fade out or in.
    */
   glideMs: number
   /** Whether the pages and containers of a glide MOVE, or are put in their new places at once (reduced motion). */
@@ -208,7 +208,7 @@ export function step(state: Switch, now: number, layout: string | null, timing: 
   }
 }
 
-/** The switch as it stops preparing: gliding when there is a kehikko to leave and `glide` says pages are on both. */
+/** The switch as it stops preparing: gliding when there is a kehikko to leave and `glide` confirms the project is unchanged. */
 function glided(state: Switch, glide: () => boolean): Switch {
   return state.outgoing && glide() ? { ...state, glide: true } : state
 }

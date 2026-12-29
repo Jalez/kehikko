@@ -1,10 +1,11 @@
+import { placeSpaceIds } from 'kehikot-module-protocol'
 import type { Database } from 'bun:sqlite'
 import { INBOX_VIA, type AgentSessionRef, type SessionAt } from 'kehikot-module-protocol'
 import { shownPrimary } from '../../src/shared/kehikkoSettings.ts'
 import type { Inbox } from '../inbox/inbox.ts'
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import { HOST_ID } from '../projects/kehikot.ts'
-import { readKehikkoSettings } from '../projects/kehikkoSettings.ts'
+import { routingSettings } from '../projects/kehikkoSettings.ts'
 import { listProjects, projectById } from '../projects/projects.ts'
 import { spaceStepsOf } from '../projects/spaceSteps.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
@@ -74,7 +75,7 @@ export function wireDecisions(deps: Wiring) {
       return (await deps.recipients(project)).flatMap(({ module, session, place }) => {
         if (!place || !answering(module)) return []
         const key = place.kehikko
-        const primary = key && shownPrimary(agentModulesOn(project, key), readKehikkoSettings(db, project, key))
+        const primary = key && shownPrimary(agentModulesOn(project, key), routingSettings(db, project, key, placeSpaceIds({ ...place, space: place.space ?? undefined }).join('/'), agentModulesOn))
         return [{ module, session, primary: primary === module, space: place.space ? [...place.space] : null }]
       })
     },

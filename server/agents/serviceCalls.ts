@@ -36,7 +36,7 @@ import {
 } from 'kehikot-module-protocol'
 import { mintServerPass, relayServiceCall, type Relayed } from 'kehikot-module-protocol/serve'
 
-import { startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
+import { agentSpace, startAgentRefusal, type Agent, type TaskAgentPicked } from './taskAgent.ts'
 import { hold } from '../../src/shared/grants.ts'
 import {
   ORCHESTRATOR_START_SAYS,
@@ -122,7 +122,7 @@ export interface ServiceCallDeps {
   /** The kehikko a key names; with none, the kehikko of `space` (none: the root space's), else the project's first (`kehikkoOf`). */
   kehikkoAt(project: number, key: string | null, space?: readonly string[]): { id: number; key: string; name: string } | null
   /** Which agent does it on a kehikko (`taskAgentOn`); `asker`, the asking conversation's module, takes it when none is primary. */
-  taskAgent(project: number, root: string, kehikko: string | null, asker?: string | null): TaskAgentPicked | null
+  taskAgent(project: number, root: string, kehikko: string | null, asker?: string | null, space?: readonly string[]): TaskAgentPicked | null
   providers(service: string, root: string): ServiceProvider[]
   originOf(module: string): Promise<string | null>
   /** Bring a module up that is not running (`agentWake.ts`), for at most so long. */
@@ -358,7 +358,7 @@ export class ServiceCalls {
     }
     const { title, brief } = bodyOf(read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
-    const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null)
+    const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null, null, agentSpace(read.target, placeSpaceIds(ask.from ?? null)))
     /* Protocol 2.126.0: one that only reads goes only to an agent that can be held to reading; said at once, before any dialog. */
     const cannot = picked?.agent ? this.#cannotPrepare(read.root, read.call, picked.agent) : null
     if (cannot) return { result: callDeclined(cannot) }
@@ -373,6 +373,7 @@ export class ServiceCalls {
         op: read.call.op,
         title,
         brief,
+        agentSpace: agentSpace(target, placeSpaceIds(ask.from ?? null)).join('/'),
         agent: picked?.agent ?? null,
         choose: (picked?.choose ?? []).slice(0, LIMITS.SERVICE_PROVIDERS),
         update: (picked?.update ?? []).slice(0, LIMITS.SERVICE_PROVIDERS),
@@ -396,7 +397,7 @@ export class ServiceCalls {
     if (!read.ok) return failed(read.result.why)
     if (isStop(read.call)) return this.#stopPressed(ask.project, ask.module, read.call)
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko)
-    const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null)
+    const picked = this.deps.taskAgent(ask.project, read.root, at?.key ?? null, null, agentSpace(read.target, placeSpaceIds(ask.from ?? null)))
     const offered = [...(picked?.agent ? [picked.agent] : []), ...(picked?.choose ?? [])]
     const agent = ask.agent ? offered.find((one) => one.module === ask.agent) : picked?.agent
     if (!agent) return failed(offered.length ? `${ask.agent ? this.deps.nameOf(ask.agent) : 'No agent'} cannot start it on this kehikko now. Open it again to choose another.` : START_SAYS.noAgent)
@@ -435,7 +436,7 @@ export class ServiceCalls {
     const root = this.deps.pathOf(ask.project)
     if (!root) return { ok: false, why: START_SAYS.noProject }
     const at = this.deps.kehikkoAt(ask.project, ask.kehikko, ask.space)
-    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, null, ask.space)
     const agent = picked?.agent
     if (!agent) return { ok: false, why: START_SAYS.unpicked(picked) }
     const space = [...ask.space]
@@ -509,7 +510,7 @@ export class ServiceCalls {
     if (!target.ok) return target.result
     const outside = this.#outside(root, own, target.at)
     if (outside) return callDeclined(outside)
-    const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null, by.module)
+    const picked = this.deps.taskAgent(by.project.id, root, this.deps.kehikkoAt(by.project.id, by.key)?.key ?? null, by.module, agentSpace(target.at, own))
     if (!picked?.agent) return picked?.choose.length ? callDeclined(START_SAYS.unpicked(picked)) : callUnavailable(START_SAYS.noAgent)
     const cannot = this.#cannotPrepare(root, call, picked.agent)
     if (cannot) return callDeclined(cannot)
@@ -663,7 +664,7 @@ export class ServiceCalls {
     if (outside) return declined(outside)
     /* One space has one kehikko: the work starts on the sub-space's own. */
     const at = this.deps.kehikkoAt(ask.project, null, ask.space)
-    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module)
+    const picked = this.deps.taskAgent(ask.project, root, at?.key ?? null, ask.who.module, ask.space)
     if (!picked?.agent || !picked.placed) return declined(startAgentRefusal(picked, at, ask.space) ?? START_SAYS.noAgent)
     const place = conversationPlaceSchema.safeParse({ epic: ask.space[0], parts: ask.space.length > 1 ? [ask.space[1]] : [], kehikko: at?.key ?? null, space: [...ask.space] })
     if (!place.success) return declined('Nothing was started: the exact sub-space could not be verified. Check its placement before retrying.')

@@ -41,7 +41,7 @@ date. Each feature has a page of its own:
 - [A sub-space's question wakes the idle conversation of the space above it](behaviour/parent-wakes.md) — on every pull request
 - [Recording performance](behaviour/performance.md) — on every pull request
 - [A space's own kehikko, and pinned places drawn as spaces are](behaviour/pinned.md) — in a real browser
-- [Each kehikko has its own primary agent](behaviour/primary.md) — on every pull request
+- [Space agents and legacy primary agent settings](behaviour/primary.md) — on every pull request
 - [Updating a module from a private repository](behaviour/private-modules.md) — on every pull request
 - [Opening a project](behaviour/projects.md) — on every pull request
 - [Kehikot says the module protocol it has](behaviour/protocol.md) — on every pull request
@@ -55,6 +55,7 @@ date. Each feature has a page of its own:
 - [A shown page proves the person showed it](behaviour/shown.md) — on every pull request
 - [Spaces at every depth](behaviour/spaces.md) — on every pull request
 - [I start and stop a space running its sub-spaces from its header](behaviour/subspaces.md) — on every pull request
+- [Switching kehikkos from the footer](behaviour/switching.md) — in a real browser
 - [My issues stay current without using up my GitHub limit](behaviour/tracker.md) — on every pull request
 - [Reading module updates from Kehikot's signed feed](behaviour/update-feed.md) — on every pull request
 - [An agent shows me a web page on the kehikko](behaviour/web.md) — in a real browser

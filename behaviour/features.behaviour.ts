@@ -69,6 +69,7 @@ import { recoverySteps } from './steps/recovery.ts'
 import { reportsSteps } from './steps/reports.ts'
 import { restartSteps } from './steps/restart.ts'
 import { screensSteps } from './steps/screens.ts'
+import { switchingSteps } from './steps/switching.ts'
 import { securitySteps } from './steps/security.ts'
 import { shownSteps } from './steps/shown.ts'
 import { spacesSteps } from './steps/spaces.ts'
@@ -140,6 +141,7 @@ const STEPS = [
   optionActionSteps,
   shownSteps,
   screensSteps,
+  switchingSteps,
   crownSteps,
   pinnedSteps,
   findingSteps,
