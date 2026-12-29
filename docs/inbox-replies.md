@@ -29,3 +29,16 @@ known to the host in that project. Older readers ignore the field. Omit the
 action when it is absent. Never derive an address from a thread key or item id.
 Use the enclosing project's id for items elsewhere. On a press, `inbox.say`
 checks the address again in that project. A message leaves the item open.
+
+## Dismissing an item
+
+When you press Dismiss, the host privately tells the reporting conversation which
+item IDs you dismissed. It asks the agent to resend only if it still needs an
+answer. Dismissal grants no approval, answers nothing and resends nothing.
+
+The host checks the state, entry time and session captured at the press. It
+groups items by exact module and session within the project. Without a known
+reporting session, or if a reply address conflicts, dismissal stays local.
+Delivery uses normal host report limits. Undo restores visibility only. Repeating
+a dismissal of the same revision, even after restart, sends no second report.
+Answers, automatic clearing and agent or parent cleanup send none.

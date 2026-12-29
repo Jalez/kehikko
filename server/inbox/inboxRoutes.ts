@@ -1,3 +1,4 @@
+import { dismissFromPage } from './dismissal.ts'
 import { z } from 'zod'
 import { INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type AgentSessionRef, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
@@ -129,6 +130,8 @@ const wentSchema = z
   .min(1)
   .max(512)
 
+const dismissSchema = z.array(wentSchema.element.extend({ state: z.string(), session: z.string().nullable() })).max(512)
+
 const lineSchema = z.object({
   epic: z.string().max(200).default(''),
   message: z.string().min(1).max(2000),
@@ -154,10 +157,31 @@ function narrowingIn(scope: unknown, space: unknown): Narrowing | null {
   return { scope: 'here' as Scope, at: { space: parsed?.success ? parsed.data : null } }
 }
 
+function actReply(deps: InboxDeps, project: number, body: Record<string, unknown>): Response {
+  const { inbox } = deps
+  const changed = pageAct(deps, project, body)
+  if (typeof changed === 'string') return reply({ ok: false, why: changed }, 400)
+  if (changed) deps.changed(project, inbox.rev(project))
+  return listedReply(deps, project, { ok: true, changed, ...inbox.snapshot(project) })
+}
+
+function pageAct(deps: InboxDeps, project: number, body: Record<string, unknown>): number | string {
+  if (body.do === 'dismiss') {
+    const keys = dismissSchema.safeParse(body.keys)
+    return keys.success ? dismissFromPage(deps, project, keys.data) : 'Dismiss needs the items as shown.'
+  }
+  if (body.do === 'went') {
+    const keys = wentSchema.safeParse(body.keys)
+    return keys.success ? deps.inbox.went(project, keys.data).changed : 'went names the items it went to: keys of { module, id, entered }.'
+  }
+  const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
+  if (keys && !keys.success) return 'keys is a list of { module, id }.'
+  return acted(deps.inbox, project, body.do, keys ? keys.data : null, narrowingIn(body.scope, body.space))
+}
+
 /** The person's acts on named items, and what each is said to name. */
 const NAMED_ACTS = {
   seen: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.see(project, keys).changed },
-  dismiss: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.dismiss(project, keys).changed },
   undismiss: { what: 'items', run: (inbox: Inbox, project: number, keys: Keys) => inbox.undismiss(project, keys).changed },
   took: { what: 'offers', run: (inbox: Inbox, project: number, keys: Keys) => inbox.took(project, keys).changed },
 }
@@ -376,24 +400,7 @@ export function inboxDesk(deps: InboxDeps) {
       return listedReply(deps, project, { ok: true, rev: out.rev, open: out.open, earlier: out.earlier })
     }
 
-    if (url.pathname === INBOX_ROUTES.act.path) {
-      const act = body.do
-      /* Protocol 2.120.0: Go to it landed in the conversation; the entries captured at the press, each with the `entered` it had then. */
-      if (act === 'went') {
-        const keys = wentSchema.safeParse(body.keys)
-        if (!keys.success) return reply({ ok: false, why: 'went names the items it went to: keys of { module, id, entered }.' }, 400)
-        const changed = inbox.went(project, keys.data).changed
-        if (changed) deps.changed(project, inbox.rev(project))
-        return listedReply(deps, project, { ok: true, changed, ...inbox.snapshot(project) })
-      }
-      const narrowing = narrowingIn(body.scope, body.space)
-      const keys = body.keys === undefined ? null : keysSchema.safeParse(body.keys)
-      if (keys && !keys.success) return reply({ ok: false, why: 'keys is a list of { module, id }.' }, 400)
-      const changed = acted(inbox, project, act, keys ? keys.data : null, narrowing)
-      if (typeof changed === 'string') return reply({ ok: false, why: changed }, 400)
-      if (changed) deps.changed(project, inbox.rev(project))
-      return listedReply(deps, project, { ok: true, changed, ...inbox.snapshot(project) })
-    }
+    if (url.pathname === INBOX_ROUTES.act.path) return actReply(deps, project, body)
 
     /*
      * The person's answer to a question an item asks. No module's grant applies: this page is the
