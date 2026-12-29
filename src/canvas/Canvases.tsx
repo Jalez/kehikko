@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, LayoutTemplate, Settings, Trash2 } from 'lucide-react'
+import { ChevronUp, Copy, LayoutTemplate, Settings, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import {
@@ -53,11 +53,12 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
           label={`Actions for ${canvas.name}`}
           data-kehikko-menu={canvas.id}
           data-tour={current ? 'kehikko' : undefined}
-          className="size-6 shrink-0"
+          look="bare"
+          className="focus-visible:outline-ring grid size-6 shrink-0 place-items-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2"
           onKeyDown={renameKey(settings)}
           {...tap}
         >
-          <Ellipsis aria-hidden className="size-4" />
+          <ChevronUp aria-hidden className="size-3.5 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/kehikko:opacity-100 group-has-[:focus-visible]/kehikko:opacity-100 group-has-[[aria-expanded=true]]/kehikko:opacity-100" />
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" aria-label={canvas.name}
@@ -107,7 +108,7 @@ export function KehikkoMenu({ canvas, current, alone, shown, onMenu, onDelete }:
   )
 }
 
-/** Wait for a tap so a swipe starting on ⋯ can still move through the reel. */
+/** Wait for a tap so a swipe starting on the caret can still move through the reel. */
 function useMenuTap(open: () => void) {
   const touch = useRef(false)
   return {

@@ -39,6 +39,7 @@ export const switchingSteps = defineSteps<Screens>((define) => {
     })
   })
   for (const [sentence, op] of Object.entries({
+    'each name and its up chevron share one highlight without resizing on hover': 'footerCaret',
     'I start deleting the second arrangement and cancel with Escape': 'cancelDelete',
     'both arrangements remain and focus returns to the second menu button': 'menuReturned',
     'I open Settings for the second arrangement': 'secondSettings',
