@@ -22,3 +22,19 @@ Feature: Switching kehikkos from the footer
     Then the last kehikko is selected and in view
     When I press Right from the last kehikko
     Then the first kehikko is selected and in view
+
+  @UC-KEH-1
+  Scenario: Managing another kehikko without switching
+    Given I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    When I start deleting the second arrangement and cancel with Escape
+    Then both arrangements remain and focus returns to the second menu button
+    When I open Settings for the second arrangement
+    Then I can rename the second arrangement while the first stays selected
+
+  @UC-KEH-1
+  Scenario: Copying an inactive arrangement
+    Given I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    When I open Save as layout for the second arrangement
+    Then the layout takes the second name while the first stays selected
+    When I cancel saving and duplicate the second arrangement
+    Then the copy takes the second name and both originals remain

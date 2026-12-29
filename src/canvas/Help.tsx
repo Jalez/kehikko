@@ -28,7 +28,7 @@ import { IconButton } from './IconButton.tsx'
  *
  * "Continue tour" is here only while the tour is paused, and picks it up at the step it was paused
  * on; "Restart tour" starts it from the first thing not yet done. Its own control, beside and apart
- * from the Settings gear. Layouts are not here: they are the kehikko menu's (new kehikko…).
+ * from the Settings gear. Layouts are not here: they are under + New kehikko in the footer.
  * Feedback is filed in the host's own repository (`server/git/feedback.ts`), as a container's is filed
  * in its module's.
  */

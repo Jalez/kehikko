@@ -158,9 +158,8 @@ function movesIn(samples, from = 0) {
 }
 
 async function press(kind, row) {
-  const trigger = kind === 'project' ? page.locator(PROJECT_MENU).first() : page.locator(`button[aria-label="switch ${kind}"]`)
-  await trigger.click()
-  const item = page.locator('[role="menuitem"]', { hasText: row }).first()
+  if (kind === 'project') await page.locator(PROJECT_MENU).first().click()
+  const item = page.locator(kind === 'kehikko' ? '[data-kehikko-id]' : '[role="menuitem"]', { hasText: row }).first()
   await item.waitFor()
   await armPages(page)
   await page.evaluate(ARM)
@@ -195,7 +194,7 @@ let failed = false
    somewhere already visited in this run is held to zero; a first visit is
    reported, not judged — its pages load for the first time, and a module that
    asks to grow when it is first greeted is making a change of its own. */
-const visited = new Set([`kehikko ${await page.locator('button[aria-label="switch kehikko"]').innerText()}`, `project ${await projectName(page)}`])
+const visited = new Set([`kehikko ${await page.locator('button[data-kehikko-current-name]').innerText()}`, `project ${await projectName(page)}`])
 for (const [kind, row] of STEPS) {
   const again = visited.has(`${kind} ${row}`)
   visited.add(`${kind} ${row}`)

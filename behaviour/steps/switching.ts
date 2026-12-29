@@ -31,6 +31,14 @@ export const switchingSteps = defineSteps<Screens>((define) => {
     await w.pilot.order('narrowFooter')
   })
   for (const [sentence, op] of Object.entries({
+    'I start deleting the second arrangement and cancel with Escape': 'cancelDelete',
+    'both arrangements remain and focus returns to the second menu button': 'menuReturned',
+    'I open Settings for the second arrangement': 'secondSettings',
+    'I can rename the second arrangement while the first stays selected': 'secondName',
+    'I open Save as layout for the second arrangement': 'saveSecond',
+    'the layout takes the second name while the first stays selected': 'secondLayout',
+    'I cancel saving and duplicate the second arrangement': 'duplicateSecond',
+    'the copy takes the second name and both originals remain': 'secondCopy',
     'I click the second arrangement in the footer': 'clickSecond',
     'Alpha glides across with its page intact and Gamma takes over from Beta': 'glided',
     'I return to the first arrangement and immediately reverse': 'reverseSwitch',

@@ -91,6 +91,45 @@ export function switching(page, standin) {
       assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
       await alpha.evaluate(() => { window.keptThroughSwitch = true })
     },
+    cancelDelete: async () => {
+      await track.locator(`[data-kehikko-menu="${second}"]`).press('Enter')
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+      await page.getByRole('menuitem', { name: /Confirm delete/ }).waitFor()
+      await page.keyboard.press('Escape')
+    },
+    menuReturned: async () => {
+      await page.waitForFunction((id) => document.activeElement?.dataset.kehikkoMenu === String(id), second)
+      assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
+      assert.equal(await track.locator(button(second)).count(), 1)
+    },
+    secondSettings: async () => {
+      await track.locator(`[data-kehikko-menu="${second}"]`).click()
+      await page.getByRole('menuitem', { name: /^Settings/ }).click()
+    },
+    secondName: async () => {
+      const field = page.locator('#kehikko-settings-name')
+      assert.equal(await field.inputValue(), await track.locator(button(second)).textContent())
+      assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
+    },
+    saveSecond: async () => {
+      await track.locator(`[data-kehikko-menu="${second}"]`).click()
+      await page.locator('[data-save-layout-item]').click()
+    },
+    secondLayout: async () => {
+      await page.waitForFunction(() => document.getElementById('save-layout-name')?.value === 'Review')
+      assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
+    },
+    duplicateSecond: async () => {
+      await page.keyboard.press('Escape')
+      await page.locator('[data-save-layout]').waitFor({ state: 'hidden' })
+      await track.locator(`[data-kehikko-menu="${second}"]`).click()
+      await page.locator('[data-duplicate-kehikko-item]').click()
+    },
+    secondCopy: async () => {
+      assert.equal(await page.locator('#duplicate-name').inputValue(), 'Review (copy)')
+      assert.equal(await track.locator(button(first)).count(), 1)
+      assert.equal(await track.locator(button(second)).count(), 1)
+    },
     clickSecond: async () => {
       await page.evaluate(watchSwitch)
       await track.locator(button(second)).click()

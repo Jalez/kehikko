@@ -19,7 +19,7 @@ import { useGuide } from './useGuide.ts'
  * Everything a person meets on their way in: the introduction (shown by
  * itself once), the tour, the layout picker and "save as a layout". Each is
  * opened from anywhere by an event (`src/shared/onboarding.ts`) — the "?" menu,
- * the kehikko menu, the empty canvas, the introduction's last slide — and
+ * the footer’s + button, the empty canvas, the introduction's last slide — and
  * held here, once, beside the rest of the app's windows.
  *
  * The tour is a `Guide` (`Tour.ts`, `useGuide.ts`) held for the page's life, told the app's
@@ -72,7 +72,7 @@ export function OnboardingHost({
   /* Whether the Introduction open now starts on "Introducing: Spaces". */
   const [news, setNews] = useState(false)
   const [picker, setPicker] = useState<LayoutsMode | null>(null)
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState<Canvas | null>(null)
   const [installing, setInstalling] = useState<ReadonlySet<string>>(new Set())
   const stateRef = useRef(state)
   stateRef.current = state
@@ -127,7 +127,7 @@ export function OnboardingHost({
       /* After whatever menu opened it has closed and given focus back. */
       onOpenTour((from) => setTimeout(() => tour(from), 0)),
       onOpenLayouts((mode) => setPicker(mode)),
-      onOpenSaveLayout(() => setSaving(true)),
+      onOpenSaveLayout(setSaving),
     ]
     return () => off.forEach((one) => one())
   }, [tour, stopGuide])
@@ -221,8 +221,8 @@ export function OnboardingHost({
         onUse={use}
         onCopy={copy}
       />
-      <SaveLayoutDialog open={saving} onOpenChange={setSaving} kehikko={open} />
-      <DuplicateKehikko project={project} open={open} onMade={onMade} />
+      <SaveLayoutDialog open={saving !== null} onOpenChange={(show) => { if (!show) setSaving(null) }} kehikko={saving && saving.id === open?.id ? open : saving} />
+      <DuplicateKehikko project={project} onMade={onMade} />
       <WindowMissing open={missing} onOpenChange={setMissing} said={TOUR_SAID} />
     </>
   )

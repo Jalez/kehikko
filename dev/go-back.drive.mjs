@@ -79,7 +79,7 @@ async function drive(kind, colorScheme) {
   await page.waitForSelector('[data-frame]', { state: 'attached', timeout: 30000 })
   const at = async () => ({
     project: await projectName(page),
-    kehikko: await page.locator('button[aria-label="switch kehikko"]').innerText(),
+    kehikko: await page.locator('button[data-kehikko-current-name]').innerText(),
     subject: await (await fetch(`${api}/host/canvases`)).json().then((got) => got.subjects),
   })
   const standing = async () => {
@@ -89,8 +89,8 @@ async function drive(kind, colorScheme) {
     return `${project.trim()} / ${kehikko.trim()} / ${row?.epic ?? ''} / ${(row?.selection ?? []).join(',')}`
   }
   const pick = async (button, row) => {
-    await page.locator(button === 'project' ? PROJECT_MENU : `button[aria-label="${button}"]`).first().click()
-    await page.locator('[role="menuitem"]', { hasText: row }).first().click()
+    if (button === 'project') await page.locator(PROJECT_MENU).first().click()
+    await page.locator(button === 'kehikko' ? '[data-kehikko-id]' : '[role="menuitem"]', { hasText: row }).first().click()
     await page.waitForTimeout(1500)
   }
   const shot = async (name) => {
@@ -107,7 +107,7 @@ async function drive(kind, colorScheme) {
   const said = async () => ((await mark.count()) ? (await mark.first().innerText()).replace(/\s+/g, ' ') : '')
 
   if ((await at()).project.includes('project-b')) await pick('project', 'project-a')
-  if (!(await at()).kehikko.includes('Wide')) await pick('switch kehikko', 'Wide')
+  if (!(await at()).kehikko.includes('Wide')) await pick('kehikko', 'Wide')
   let frame = await inbox()
   await frame.waitForFunction(() => document.getElementById('greeted')?.textContent === 'greeted', null, { timeout: 30000 })
   await page.waitForTimeout(1500)
@@ -129,7 +129,7 @@ async function drive(kind, colorScheme) {
   await shot('go-back')
   const back = page.locator('[data-jump-back]')
   let reached = false
-  await page.locator('button[aria-label="switch kehikko"]').focus()
+  await page.locator('button[data-kehikko-current-name]').focus()
   for (let press = 0; press < 80 && !reached; press += 1) {
     await page.keyboard.press(kind === 'webkit' ? 'Alt+Tab' : 'Tab')
     reached = await back.evaluate((element) => element === document.activeElement).catch(() => false)
@@ -149,7 +149,7 @@ async function drive(kind, colorScheme) {
   expect((await mark.count()) === 0, `${kind}: a go to where they are leaves none`)
 
   /* Alt+Shift+N moves at once, and leaves the mark. */
-  await page.locator('button[aria-label="switch kehikko"]').focus()
+  await page.locator('button[data-kehikko-current-name]').focus()
   await page.keyboard.press('Alt+Shift+KeyN')
   await page.waitForTimeout(1500)
   expect((await standing()).startsWith('project-a / Tall / results'), `${kind}: Alt+Shift+N went at once (${await standing()})`)
@@ -179,11 +179,11 @@ async function drive(kind, colorScheme) {
   await frame.locator('[data-item="same"]').click()
   await page.waitForTimeout(1500)
   expect((await mark.count()) === 1, `${kind}: a mark again`)
-  await pick('switch kehikko', 'Tall')
+  await pick('kehikko', 'Tall')
   expect((await mark.count()) === 0, `${kind}: the person's own move takes it away`)
 
   /* The kehikko of the way back, deleted meanwhile (from another window, which an agent's new one lets this page hear of). */
-  await pick('switch kehikko', 'Draft')
+  await pick('kehikko', 'Draft')
   frame = await inbox()
   await frame.locator('[data-item="row"]').click()
   await page.waitForTimeout(1500)

@@ -14,7 +14,7 @@ import { whenNoDialog } from '@/host/dialogs.ts'
 /**
  * Kehikko settings: one kehikko's own settings, drawn as that kehikko's settings window —
  * General (its name), Skills (the person's skills for it) and Agents (which agent module is the
- * primary one). Opened from the gear on each row of the kehikko menu, or by
+ * primary one). Opened from Settings in each kehikko’s ⋯ menu, or by
  * `openKehikkoSettings(section, target, kehikko)` from anywhere; `AgentSettingsHost` hears it.
  *
  * And the question that comes by itself: when a kehikko has two or more agent modules and none is
@@ -107,7 +107,7 @@ export function AgentCubes({
             ) : null}
             <ModuleIcon id={agent.id} icon={agent.icon} name={agent.name} className="text-foreground size-8 shrink-0" />
             <span data-agent-name="" className="w-full truncate text-xs font-medium">{agent.name}</span>
-            {current === agent.id ? <span className="text-muted-foreground text-[11px]">primary now</span> : null}
+            {current === agent.id && !on ? <span className="text-muted-foreground text-[11px]">primary now</span> : null}
           </button>
         )
       })}

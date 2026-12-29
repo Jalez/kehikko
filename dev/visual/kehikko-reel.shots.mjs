@@ -99,8 +99,8 @@ try {
           shots += 1
           await page.keyboard.press('Escape')
           /* The kehikko menu, opened above the footer. */
-          await page.locator('[aria-label="switch kehikko"]').click()
-          await page.locator('[data-tour="new-kehikko"]').waitFor({ state: 'visible', timeout: 5000 })
+          await page.locator('[data-tour="kehikko"]').click()
+          await page.locator('[data-duplicate-kehikko-item]').waitFor({ state: 'visible', timeout: 5000 })
           await inside(page, '[role="menu"]', width, `${name}-menu`)
           await page.screenshot({ path: join(OUT, `${name}-menu.png`) })
           shots += 1
