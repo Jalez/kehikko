@@ -54,14 +54,17 @@ export function deliveryWiring(
           e.named?.id === STALLED_EVENT && e.state !== 'done')) return 'stalled'
     },
     eligible(project, parent, to, m, preview) {
-      const row = orchestratorStore.get(parent)
+      const row = parent === null ? null : orchestratorStore.get(parent)
       if (
-        !row ||
+        (parent !== null && !row) ||
         readStartsRule(db) === 'never' ||
         orchestration.withheld(project, to.module, to.session) ||
         orchestration.withheld(project, m.from.module, m.from.session!)
       )
         return 'running or delivery stopped'
+      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
+      if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
+      if (!row) return true
       /* A question names its conversation, and that conversation asked for it with its own token: the parent's record says
          whether it is the one, not whether the Inbox still shows its last turn. Seen, put away or no longer listed, an idle
          conversation is still there (#1169). A report keeps to a live one: it is no reason for a turn of its own. */
@@ -69,8 +72,6 @@ export function deliveryWiring(
       if (at.module !== to.module || at.session !== to.session) return 'parent changed'
       const live = m.kind === 'question' ? (at.token ? to : null) : orchestration.conversationOf(at)
       if (live?.module !== to.module || live.session !== to.session) return 'parent unavailable'
-      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
-      if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
       return true
     },
   })

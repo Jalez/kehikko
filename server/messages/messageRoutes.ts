@@ -267,7 +267,7 @@ export function messageDesk(given: MessageDeps) {
         asked.data.thread ?? null,
         extrasOf(asked.data),
       )
-      if (sent.ok) deps.changed(project.id, whomFor(asked.data.to))
+      if (sent.ok) deps.changed(project.id, whomFor(asked.data.to), sent.id)
       return sent.ok ? { ok: true, data: messageSendResult.parse({ outcome: 'sent', id: sent.id }) } : declined(sent.why)
     },
 

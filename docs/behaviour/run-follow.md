@@ -106,4 +106,9 @@ Feature: Follow a single child start
     And rechecks at expiry and can reconsider a stalled recipient on a later turn
     And aliases cannot widen a wake to a module or overflow the session limit
     And overdue wake posts only the original session and its token alias to its provider
+
+  @UC-SPACE-4
+  Scenario: Direct session delivery recovers without widening the audience
+    Then direct notes, reports and questions wait through work and a decision and can be claimed once
+    And a forwarded reply recovers only its sender after provider downtime
 ```

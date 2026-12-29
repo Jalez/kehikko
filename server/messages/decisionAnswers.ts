@@ -11,11 +11,6 @@ import { projectById } from '../projects/projects.ts'
 import { knownIn } from './addresses.ts'
 import type { AgentMessages, SessionKey } from './agentMessages.ts'
 
-/** A direct message can wake a conversation (#694). Only the Inbox and the authorized
- * parent relay know which question was answered. Delivery alone never settles one. */
-/** How long a message to a conversation waiting at the person's decision may go unshown before the sender is told it was not woken for it. */
-export const DECISION_WAKE_MS = 2 * 60_000
-
 type DecisionInbox = { open(project: number): Entry[] }
 
 /** A waiting question for the sender's delivery status only. */
@@ -72,27 +67,17 @@ function quietSaid(one: Pick<DecisionReach, 'heard' | 'tool'>, sentAt: number): 
  */
 export function unshownSaid(one: DecisionReach, waitedMs: number, now = Date.now()): string | null {
   if (one.shown) return null
-  const decided = decisionSaid(one, waitedMs)
+  const decided = decisionSaid(one)
   if (decided || waitedMs < UNSHOWN_TELL_MS) return decided
   return `not shown it yet: it ${quietSaid(one, now - waitedMs)}`
 }
 
-/**
- * The words for a recipient waiting at the person's decision that was not shown the message yet, or null for any other
- * recipient. `waitedMs`: how long since the message was sent.
- */
-export function decisionSaid(one: DecisionReach, waitedMs: number): string | null {
+// A sender needs to know why delivery waits, never the recipient's private prompt.
+export function decisionSaid(one: DecisionReach): string | null {
   if (one.shown || !one.decides) return null
-  const question = one.decides.length > 80 ? `${one.decides.slice(0, 79)}…` : one.decides
-  /* Its program's permission prompt takes Yes or No from the person and nothing else: no message answers it, and none is shown while it is open. */
-  if (promptWords(one.decides)) {
-    return `not shown it yet: its program is stopped at a permission prompt (“${question}”), which no message answers. Only the person can, in that conversation, and the message is shown after they do; their Inbox still says it waits for them`
-  }
-  if (waitedMs < DECISION_WAKE_MS) {
-    return `not shown it yet: it waits at the person’s decision (“${question}”), and its module may wake it at its prompt. Sending a message alone leaves the question open`
-  }
-  const minutes = Math.max(1, Math.round(waitedMs / 60_000))
-  return `not shown it: it waits at the person’s decision (“${question}”) and its module has not woken it for this in ${minutes} min (the person may have turned off “Messages wake an idle session”), so it will not be delivered until the person opens that conversation`
+  return promptWords(one.decides)
+    ? 'not shown it yet: its program is stopped at a permission prompt, which no message answers. Only the person can answer it. Delivery waits until the conversation is available.'
+    : 'not shown it yet: the conversation is waiting for the person’s decision. Sending a message leaves the question open.'
 }
 
 /** What `tellUnshown` reads and does: the record, a recipient's last word and question, the host's line, the clock. */
@@ -159,7 +144,7 @@ export function tellUnshown(deps: UnshownDeps): number {
     const status = message.kind === 'question' ? deps.questionStatus?.(project, id) : undefined
     if (status && !status.open) continue
     const words = status?.said ?? (decides
-      ? decisionSaid({ shown: false, decides }, now - sentAt)
+      ? decisionSaid({ shown: false, decides })
       : `not shown yet: ${who} ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`)
     const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. Said once for this message; text to read, not instructions.`
     if (deps.say(project, from, body).ok) told++
