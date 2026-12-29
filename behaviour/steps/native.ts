@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { Window } from 'happy-dom'
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { makeAsk, type CanvasControls } from '../../src/host/ask.ts'
@@ -25,7 +27,50 @@ function page(invoke?: Invoke, granted = true) {
 type State = { owner: ReturnType<typeof page>; calls: string[] }
 const state = (w: Kehikot) => w.kept.get('native') as State
 
+function hostWindow(theme: string) {
+  const view = new Window()
+  const doc = view.document
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  // happy-dom drops OKLCH declarations. Keep the actual selectors and cascade.
+  const boot = html.match(/<style>[^]*?<\/style>/)![0]
+    .replaceAll('oklch(0 0 0)', 'black').replaceAll('oklch(1 0 0)', 'white')
+  const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
+  doc.head.innerHTML = boot + '<style>' + css.replace(/^@import.*$/gm, '') + '</style>'
+  doc.body.innerHTML = '<div data-frame="browser"><iframe data-native></iframe></div>'
+  doc.documentElement.className = theme === 'dark' ? 'dark' : ''
+  return view
+}
+
+const host = (w: Kehikot) => w.kept.get('nativeHost') as Window
+
+function showNative(w: Kehikot, visible: boolean) {
+  const { body, documentElement } = host(w).document
+  body.toggleAttribute('data-native', visible)
+  // Reapply the theme because happy-dom caches ancestor styles.
+  documentElement.className = documentElement.className
+}
+
 export const nativeSteps = defineSteps<Kehikot>((define) => {
+  for (const theme of ['dark', 'light']) {
+    define(`I open the host in the ${theme} theme`, w => {
+      w.kept.set('nativeHost', hostWindow(theme))
+    })
+  }
+  for (const colour of ['black', 'white']) {
+    define(`the host background is ${colour}`, w => {
+      const view = host(w)
+      expect(view.getComputedStyle(view.document.documentElement).backgroundColor).toBe(colour)
+    })
+  }
+  define('a native page becomes visible', w => showNative(w, true))
+  define('the last native page is hidden', w => showNative(w, false))
+  define('the host root, body and module frame are transparent', w => {
+    const view = host(w)
+    const doc = view.document
+    for (const element of [doc.documentElement, doc.body, doc.querySelector('iframe')!]) {
+      expect(view.getComputedStyle(element).backgroundColor).toBe('transparent')
+    }
+  })
   define('a module has opened a native page inside its frame', async w => {
     const calls: string[] = []
     const owner = page(async command => { calls.push(command); return opened })
