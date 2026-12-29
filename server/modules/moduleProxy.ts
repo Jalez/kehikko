@@ -1,7 +1,7 @@
 import { OLDER_MESSAGE_DOOR, CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
-import { filteredMessage } from './moduleDiscovery.ts'
+import { filteredMessage, type CallerPlace, type ForCaller } from './moduleDiscovery.ts'
 import { HOLD_MOST, HOLD_MS, HOLD_POLL_MS, SharedLooks, SLOW_MOST } from './holding.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
@@ -237,21 +237,12 @@ export interface ProxyDeps {
   httpDoor?(id: string): boolean
 }
 
-/** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
-export interface CallerPlace {
-  step: unknown
-  /** Protocol 2.138.0: the space this host started the caller in (`DoorPlace.startedIn`), which lists caller-space tools. */
-  startedIn?: string[] | null
-  prepare?: boolean
-  draft?: { module: string; id: string; epic: string | null } | null
-}
-
 /** The part of Bun's server a handshake is upgraded with. */
 export interface Upgrader {
   upgrade(request: Request, options: { data: SocketData; headers?: Record<string, string> }): boolean
 }
 
-export type { Identity }
+export type { Identity, CallerPlace, ForCaller }
 
 /** What reaching a module came to: the target, or a refusal and whether it was for being slow. */
 type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response; slow?: true; origin?: string }
@@ -705,13 +696,6 @@ export function listsTools(body: string): boolean {
   } catch {
     return false
   }
-}
-
-/** How a door's `tools/list` answer is read for its caller (2.126.0): the door's module, whether to ask the place whatever is listed, and what to keep of the listing. */
-export interface ForCaller {
-  module?: string
-  ask?: boolean
-  listed?(tools: readonly { annotations?: unknown }[]): void
 }
 
 /**

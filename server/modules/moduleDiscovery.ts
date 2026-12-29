@@ -1,6 +1,20 @@
 import { MESSAGE_TOOL_NAMES, OLDER_MESSAGE_DOOR, toolsForCaller } from 'kehikot-module-protocol'
 
-import type { CallerPlace, ForCaller } from './moduleProxy.ts'
+/** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
+export interface CallerPlace {
+  step: unknown
+  /** Protocol 2.138.0: the space this host started the caller in (`DoorPlace.startedIn`), which lists caller-space tools. */
+  startedIn?: string[] | null
+  prepare?: boolean
+  draft?: { module: string; id: string; epic: string | null } | null
+}
+
+/** How a door's `tools/list` answer is read for its caller (2.126.0): the door's module, whether to ask the place whatever is listed, and what to keep of the listing. */
+export interface ForCaller {
+  module?: string
+  ask?: boolean
+  listed?(tools: readonly { annotations?: unknown }[]): void
+}
 
 /** One JSON-RPC answer with its `result.tools` held to `toolsForCaller`. */
 export function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCaller = {}): unknown {
