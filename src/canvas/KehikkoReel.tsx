@@ -11,6 +11,12 @@ import { KehikkoMenu, useKehikkoOrder } from './Canvases.tsx'
 import { IconButton } from './IconButton.tsx'
 import { useFooterGesture } from './useFooterGesture.ts'
 
+function itemColors(current: boolean, menuOpen: boolean) {
+  if (current) return 'bg-primary text-primary-foreground'
+  if (menuOpen) return 'bg-muted text-foreground'
+  return 'text-muted-foreground hover:bg-muted hover:text-foreground'
+}
+
 export function KehikkoFooter({
   canvases,
   open,
@@ -136,11 +142,7 @@ export function KehikkoFooter({
             const current = one.id === open?.id
             return (
               <div key={one.id} data-kehikko-item={one.id}
-                className={`group/kehikko flex min-w-0 max-w-full shrink-0 items-center rounded-md ${current
-                  ? 'bg-primary text-primary-foreground'
-                  : menuId === one.id
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+                className={`group/kehikko flex min-w-0 max-w-full shrink-0 items-center rounded-md ${itemColors(current, menuId === one.id)}`}>
                 <button
                   aria-describedby={current ? said : undefined}
                   type="button"
