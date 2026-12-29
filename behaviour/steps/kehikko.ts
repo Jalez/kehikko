@@ -2,12 +2,13 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
-import { available, changeName, footerRows, readSections, storageKey, verticalTarget, type Sections } from '../../src/host/footerSections.ts'
+import { available, changeName, manualOrder, positionItem, footerRows, readSections, storageKey, verticalTarget, type Sections } from '../../src/host/footerSections.ts'
 import { footerGesture, steppedTo } from '../../src/host/kehikkoReel.ts'
 import { AT_EVERY_DEPTH, type Kehikot } from '../harness/world.ts'
 import { atEach } from './places.ts'
 
 export const kehikkoSteps = defineSteps<Kehikot>((define) => {
+  define('a move updates the section and keeps the saved order as new names arrive', checkPosition)
   define('I reopen my footer with named sections', w => {
     expect(storageKey(1)).not.toBe(storageKey(2))
     expect(readSections(null).enabled).toBe(false)
@@ -78,3 +79,19 @@ export const kehikkoSteps = defineSteps<Kehikot>((define) => {
     expect(await w.person.containerSetUp(['billing'], 'kehikot.alpha')).toBeNull()
   })
 })
+
+function checkPosition(w: Kehikot) {
+  const state = w.kept.get('sections') as Sections
+  const a = { id: 1, name: 'A' }
+  const b = { id: 2, key: 'main', name: 'B' }
+  const c = { id: 3, name: 'C' }
+  const initial = manualOrder(state, [a, b])
+  const moved = positionItem(state, initial, b, a, false)
+  const saved = readSections(JSON.stringify(moved))
+  const items = manualOrder(saved, [c, a, b])
+  expect(items).toEqual([b, a, c])
+  expect(footerRows(saved, items)[0]).toEqual({ name: 'Plan', items: [b, a] })
+  const after = positionItem(saved, items, b, c, true)
+  expect(after.membership['key:main']).toBeUndefined()
+  expect(manualOrder(after, [b, c, a])).toEqual([a, c, b])
+}

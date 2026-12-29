@@ -39,6 +39,9 @@ export const switchingSteps = defineSteps<Screens>((define) => {
     })
   })
   for (const [sentence, op] of Object.entries({
+    'I drag the inactive name past the middle of its neighbour': 'dragName',
+    'the new order survives reload without switching or opening a menu': 'savedNames',
+    'I can restore the order with Alt and an arrow': 'restoreNames',
     'each name and its up chevron share one highlight without resizing on hover': 'footerCaret',
     'I start deleting the second arrangement and cancel with Escape': 'cancelDelete',
     'both arrangements remain and focus returns to the second menu button': 'menuReturned',
