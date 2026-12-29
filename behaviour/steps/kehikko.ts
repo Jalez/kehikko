@@ -2,10 +2,26 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { footerGesture, steppedTo } from '../../src/host/kehikkoReel.ts'
 import { AT_EVERY_DEPTH, type Kehikot } from '../harness/world.ts'
 import { atEach } from './places.ts'
 
 export const kehikkoSteps = defineSteps<Kehikot>((define) => {
+  define('I swipe along the footer and let the trackpad coast', (w) => {
+    const push = footerGesture()
+    const order = [1, 2, 3, 4].map((id) => ({ id }))
+    let current = 1
+    const travel = [12, 16, 24, 20, 15, 8, 3, -60, 80, 80, 80, 80, 80].map((dx, i) => {
+      const by = push(dx, i * 16)
+      if (by) current = steppedTo(order, current, by)!.id
+      return current
+    })
+    w.kept.set('footer travel', travel)
+  })
+  define('I advance once, can reverse immediately and can keep moving through several kehikot', (w) => {
+    expect(w.kept.get('footer travel')).toEqual([1, 1, 2, 2, 2, 2, 2, 1, 2, 2, 3, 3, 4])
+  })
+
   atEach(define, 'I choose "Review" for <space>', AT_EVERY_DEPTH, (w, { path }) => w.person.useKehikko(path, 'Review'))
   atEach(define, '<space> uses "Review"', AT_EVERY_DEPTH, async (w, { path }) => {
     expect(await w.person.kehikkoOf(path)).toBe('Review')

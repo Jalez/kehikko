@@ -152,7 +152,7 @@ for (const kind of BROWSERS) {
   })
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-frame] iframe', { state: 'attached', timeout: 30000 })
-  const kehikko = () => page.locator('button[aria-label="switch kehikko"]').innerText().then((name) => name.trim())
+  const kehikko = () => page.locator('button[data-kehikko-current-name]').innerText().then((name) => name.trim())
   const pick = async (name) => {
     await clearOver(page)
     await page.locator('button[aria-label="switch kehikko"]').click()
@@ -166,7 +166,8 @@ for (const kind of BROWSERS) {
     await (await pick(name)).click()
     await page.waitForTimeout(2500)
   }
-  if (!(await kehikko()).includes('Wide')) failures.push(`${kind}: not on Wide to start (${await kehikko()})`)
+  const initial = await kehikko()
+  if (initial !== 'Wide') failures.push(`${kind}: not on Wide to start (${initial})`)
   let from = 'Wide'
   for (const to of STEPS) {
     const item = await pick(to)

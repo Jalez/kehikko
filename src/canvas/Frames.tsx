@@ -225,6 +225,7 @@ export function Frames({
              document rather than the old one pointed somewhere else. */
           key={`${module.id}|${module.entry}|${generation}`}
           data-frame={module.id}
+          data-gliding={glide ? '' : undefined}
           {...revealHandlers(reveals, module.id, 'frame')}
           /* Held while a switch hands over (`still`): the page being left,
              fading out where it was, is no more a target than a hidden one. */

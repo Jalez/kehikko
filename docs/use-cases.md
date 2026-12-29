@@ -26,7 +26,7 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 
 ## Kehikko
 
-- **UC-KEH-1** I choose, swap, duplicate and set up a space's kehikko.
+- **UC-KEH-1** I choose, swap, duplicate and set up a space's kehikko. I can switch with a click, the keyboard or a horizontal wheel gesture. Modules I keep move and resize without restarting. Others fade in or out in place. With reduced motion, nothing slides.
 - **UC-CONT-1** I place, move and resize containers.
 - **UC-CONT-2** I fold, expand and focus a container.
 - **UC-CONT-3** A kehikko fits the app with no scrolling, on a narrow canvas too.

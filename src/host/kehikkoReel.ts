@@ -1,37 +1,3 @@
-/**
- * The kehikko reel in the app's footer (`canvas/KehikkoReel.tsx`): the kehikko before the open one, the open one,
- * and the one after, in the kehikko menu's own order; ‹ and ›, or Alt+Shift+[ and Alt+Shift+], step through them.
- * Pure: every rule the footer follows is here, and `test/kehikko-reel.test.ts` holds them.
- *
- * The person: "would it be better if it was at the app footer instead? With arrow keys on both sides of the dropdown
- * that lets user to switch to the next kehikko in the list. I think even better it it looks like a reel where you can
- * see both the previous and the current one in a slightly opace and smaller text to which you can also click to switch
- * to them?"
- */
-
-/** What the reel shows: the open one between its neighbours. A neighbour is null where there is none to show. */
-export interface Reel<T> {
-  previous: T | null
-  current: T | null
-  next: T | null
-}
-
-/**
- * The reel WRAPS at the ends: after the last kehikko comes the first again. A reel goes round, the arrows never go
- * dead in the middle of a list the person is stepping through, and Previous and Next are always the same two presses
- * apart. With two kehikot the other one is both neighbours, so it is shown once, as the next.
- */
-export function reelOf<T extends { id: number }>(order: readonly T[], openId: number | null): Reel<T> {
-  const at = order.findIndex((one) => one.id === openId)
-  if (at < 0) return { previous: null, current: null, next: order[0] ?? null }
-  const n = order.length
-  return {
-    previous: n > 2 ? order[(at - 1 + n) % n]! : null,
-    current: order[at]!,
-    next: n > 1 ? order[(at + 1) % n]! : null,
-  }
-}
-
 /** The kehikko a step lands on (‹ is -1, › is 1), wrapping; null when there is nothing else to go to. */
 export function steppedTo<T extends { id: number }>(order: readonly T[], openId: number | null, by: -1 | 1): T | null {
   const n = order.length
@@ -67,11 +33,6 @@ export function reelChord(event: Pick<KeyboardEvent, 'code' | 'altKey' | 'shiftK
   return null
 }
 
-/** Under 300 pixels the footer shows the open one and the arrows only: the neighbours' names would be cut to nothing. */
-export const REEL_NARROW = 300
-export type ReelMode = 'full' | 'current'
-export const reelMode = (width: number): ReelMode => (width > 0 && width < REEL_NARROW ? 'current' : 'full')
-
 /** The words: the arrows' and neighbours' names, and what a screen reader is told when the kehikko changes. */
 export const reelSaid = {
   previous: (name: string) => `Previous kehikko: ${name}`,
@@ -81,14 +42,34 @@ export const reelSaid = {
   moved: (name: string) => `Now on kehikko ${name}`,
 }
 
-/** Which way the reel slides when the open kehikko changes: from the side it came from, or not at all. */
-export function slideOf(order: readonly number[], from: number | null, to: number | null): 'left' | 'right' | null {
-  if (from === null || to === null || from === to) return null
-  const n = order.length
-  const a = order.indexOf(from)
-  const b = order.indexOf(to)
-  if (a < 0 || b < 0) return null
-  /* The way round that is shorter, wrapping as the reel does: the next one slides in from the right. */
-  const forward = (b - a + n) % n
-  return forward <= n - forward ? 'right' : 'left'
+/** A burst can travel several stops under sustained pressure. Ignore its coasting tail
+ * until a fresh push, reversal or pause. One large packet can never skip a stop. */
+export function footerGesture() {
+  let last = -Infinity
+  let direction = 0
+  let distance = 0
+  let peak = 0
+  let previous = 0
+  let stepped = false
+  return (dx: number, time: number): -1 | 1 | null => {
+    const size = Math.abs(dx)
+    const by = dx > 0 ? 1 : -1
+    if (time - last > 150 || by !== direction || (stepped && size > previous * 1.6 && size >= 10)) {
+      distance = peak = 0
+      stepped = false
+    }
+    last = time
+    direction = by
+    previous = size
+    peak = Math.max(peak, size)
+    if (stepped && size < peak * 0.85) {
+      distance = 0
+      return null
+    }
+    distance += size
+    if (distance < (stepped ? 160 : 48)) return null
+    distance = 0
+    stepped = true
+    return by
+  }
 }
