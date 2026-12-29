@@ -159,7 +159,7 @@ const unkeyedSteps = defineSteps<Kehikot>((define) => {
 })
 
 /* What only the person's page may change (UC-SEC-2), and what a module declared (UC-SEC-3). */
-const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
+const pageSteps = defineSteps<Kehikot>((define) => {
   define('another site, a module’s page and a program each send a change to {word}', async (w, said_) => {
     const path = String(said_)
     const answers: Record<string, Said> = {}
@@ -180,7 +180,9 @@ const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
     const page = kept(w, 'page')
     expect([401, 403, 415], words(page)).not.toContain(page.status)
   })
+})
 
+const concurrentGrantSteps = defineSteps<Kehikot>((define) => {
   define('two grant checks retry together after Alpha’s manifest was unavailable', async (w) => {
     const id = 'kehikot.alpha'
     const book = new ModuleBook()
@@ -225,7 +227,9 @@ const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
   define('Alpha can send messages but still cannot read traffic', (w) => {
     expect(w.kept.get('held')).toEqual([false, true])
   })
+})
 
+const grantSteps = defineSteps<Kehikot>((define) => {
   define('a module that declared only that it sends messages', (w) => w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_NOTICES: '1' }))
   define('a module that declared that it reads the app’s traffic', (w) => w.host.addModule('kehikot.beta', 'Beta', { STANDIN_NOTICES: '1', STANDIN_TRAFFIC: w.host.api }))
   define('{word}’s server asks the app for its record of traffic', async (w, said_) => {
@@ -328,4 +332,4 @@ const nameSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const securitySteps = [...launchSteps, ...passSteps, ...unkeyedSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
+export const securitySteps = [...launchSteps, ...passSteps, ...unkeyedSteps, ...pageSteps, ...grantSteps, ...concurrentGrantSteps, ...fenceSteps, ...nameSteps]
