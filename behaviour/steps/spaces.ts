@@ -12,6 +12,16 @@ const pathOf = (w: Kehikot): Path => named<{ path: Path }>(w).path
 const summaryOf = async (w: Kehikot, path: readonly string[]) => ((await w.node([...path])) as { summary?: string | null }).summary ?? null
 
 export const spacesSteps = defineSteps<Kehikot>((define) => {
+  define('an older agent creates Archive and adds Notes with the original space tools', async (w) => {
+    const project = w.host.project
+    w.kept.set('created', await w.agent.must('create_epic', { project, title: 'Archive', summary: 'Past work' }))
+    w.kept.set('added', await w.agent.must('set_parts', { project, epic: 'archive', add: { name: 'Notes', summary: 'Past notes' } }))
+  })
+  define('Archive contains Notes and both edits appear in the answers', async (w) => {
+    expect(w.kept.get('created')).toContain('Archive')
+    expect(w.kept.get('added')).toContain('Notes')
+    expect(await summaryOf(w, ['archive', 'notes'])).toBe('Past notes')
+  })
   atEach(define, 'an agent makes a space "Notes" in <space>', AT_EVERY_DEPTH, (w, { path }) =>
     w.agent.must('edit_space', { project: w.host.project, create: { parent: path, name: 'Notes', summary: 'Loose notes while working' } }),
   )

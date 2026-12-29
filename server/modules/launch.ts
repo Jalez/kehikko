@@ -441,11 +441,6 @@ export function originEnv(
   return { KEHIKOT_ORIGINS: all, KEHIKOT_ORIGIN: all }
 }
 
-/**
- * `exited` is told once, with the script's exit code (null when a signal ended
- * it), when the process this call created ends. It is how the host learns that
- * a module it started has died without asking its port on a timer.
- */
 /** The whole environment a module is started with, as a process or as a Worker (`moduleHost/shared.ts`). */
 export function moduleEnv(run: Runnable, token: string): Record<string, string> {
   const env: Record<string, string | undefined> = {
@@ -457,6 +452,8 @@ export function moduleEnv(run: Runnable, token: string): Record<string, string> 
     ...restartEnvFor(run.id),
     /* Last, so nothing inherited or registered can name another host or another process's token. */
     [HOST_ENV]: ownHost ?? '',
+    // Only this host can vouch for the canonical pair. Older hosts leave provider discovery intact.
+    KEHIKOT_MESSAGE_DOOR: ownHost ?? '',
     ...secretEnv(),
     [START_TOKEN_ENV]: token,
   }

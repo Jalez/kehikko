@@ -1,0 +1,1 @@
+- Use `send_message` on the kehikko door. In module sessions, direct messages arrive automatically. Use `read_messages` only for history or recovery. Existing calls through a module still forward.

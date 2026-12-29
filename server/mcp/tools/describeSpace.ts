@@ -23,7 +23,7 @@ export const SUMMARY_SAID =
   + 'before summaries has none: when you work in a space whose sub-spaces lack one (my_place says which), describe each. '
   + 'Summaries have no owner: you, the person and any module may change one.'
 
-/** The JSON schema of `summary` in a create (edit_space, create_epic, set_parts add). */
+/** The JSON schema of `summary` in edit_space create. */
 export const SUMMARY_PROPERTY = { type: 'string', description: SUMMARY_IS } as const
 
 /** The JSON schema of `describe` in edit_space's arguments. */

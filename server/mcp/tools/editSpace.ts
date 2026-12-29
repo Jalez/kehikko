@@ -38,8 +38,7 @@ export const editSpace = kehikkoTool({
   schema: {
     description:
       'Make ONE edit to the tree of spaces of the project a kehikko is standing in: create a space, rename one, '
-      + 'describe one, move one, or remove one — at any depth. This is the tool for spaces; create_epic and set_parts are older '
-      + 'names for the same edits at the top two levels. A space can hold spaces to any depth. One space has one '
+      + 'describe one, move one, or remove one — at any depth. A space can hold spaces to any depth. One space has one '
       + 'kehikko: create chooses the new space’s with kehikko — { use } one of the project’s kehikot (key, exact name or '
       + 'id), { from: { project?, kehikko }, take?, name? } a new one made from another (as create_kehikko with from), or '
       + '{ name? } a new empty one; left out, it uses the kehikko of the space above it, as a space with none of its own does. Later, only a parent space’s conversation '
@@ -164,37 +163,13 @@ function reorganizationCompleteAt(canvas: Canvas, args: Record<string, unknown>,
   return { text: `Done. Told ${told.length} conversation${told.length === 1 ? '' : 's'}: ${told.map((one) => `${one.module} ${one.session} (${one.space})`).join('; ')}.`, failed: false }
 }
 
+/* Direct calls from older clients. unknownArguments reads the keys in order.
+   The handlers below still parse the values and apply the same edits. */
 export const createEpicTool = kehikkoTool({
   name: 'create_epic',
   schema: {
-    description:
-      'Create a top-level space in the project a kehikko is standing in (older name: an epic). The same edit as '
-      + 'edit_space with create: { parent: [], name, summary }, which is preferred: the same writer, and the same answer — the new '
-      + 'space uses its parent’s kehikko (the project’s Root one) and the spaces it changed are told the same way. '
-      + 'The id is derived from the title (lowercase, dashes) unless you give one as slug. The person sees the space appear '
-      + 'in their picker at once. It does NOT open the space on the kehikko: which space somebody is looking at is theirs '
-      + 'to change, so if you want them to look at it, say so to them. An id that is already a top-level space here is '
-      + 'refused, never overwritten. Pass project to make it in any project this host knows; never write the file by hand.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...KEHIKKO_PROPERTY,
-        title: {
-          type: 'string',
-          description: 'What the space is called: one line, at most 200 characters.',
-        },
-        summary: SUMMARY_PROPERTY,
-        slug: {
-          type: 'string',
-          description:
-            'The top-level space’s id (older name: its slug), if not the one derived from the title: lowercase letters, digits and '
-            + 'dashes, at most 80, starting with a letter or a digit. This is its identity — every module keys '
-            + 'its own material by it — and it cannot be changed afterwards, so choose it as a name and not a '
-            + 'sentence.',
-        },
-      },
-      required: ['title', 'summary'],
-    },
+    description: 'Legacy direct call',
+    inputSchema: { type: 'object', properties: { ...KEHIKKO_PROPERTY, title: {}, summary: {}, slug: {} } },
   },
   run: ({ door, canvas }, args) => createEpicAt(canvas, args, door),
 })
@@ -202,67 +177,8 @@ export const createEpicTool = kehikkoTool({
 export const setParts = kehikkoTool({
   name: 'set_parts',
   schema: {
-    description:
-      'Make ONE edit to the direct sub-spaces of a top-level space (older name: the parts of an epic) in the '
-      + 'project a kehikko is standing in: add one, rename one, move one, or remove one. The same edit as edit_space, '
-      + 'which is preferred: it does the same at any depth, by path. A sub-space is named here by the id of its top-level '
-      + 'space (older name: epic) and its own id, wherever it now sits, and the edit is made by edit_space’s writer and '
-      + 'answered as edit_space answers: the whole tree as it then stands. Name exactly one of add, rename, move, remove. The id of a new '
-      + 'sub-space is made from its name and never changes: rename changes the name only, move the order among its '
-      + 'siblings only. remove marks it deleted, as edit_space does: it leaves the tree and goes under Deleted, everything '
-      + 'filed under it kept, restored with one press; without confirm: true the answer only says what is filed under it, '
-      + 'so ask the person first. It does not pick or unpick one: what somebody is looking at is theirs. read_canvas '
-      + 'prints the ids. Pass project to edit any project this host knows; never edit the file by hand.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...KEHIKKO_PROPERTY,
-        epic: {
-          type: 'string',
-          description: 'Older name, still accepted: the top-level space’s id (an epic’s slug). Leave it out for the top-level space this conversation or the project is in, which read_canvas prints.',
-        },
-        add: {
-          type: 'object',
-          description: 'A new sub-space. after: the id it goes right after; null for first; left out for last.',
-          properties: { name: { type: 'string' }, summary: SUMMARY_PROPERTY, after: { type: ['string', 'null'] } },
-          required: ['name', 'summary'],
-        },
-        rename: {
-          type: 'object',
-          description: 'Another name for the sub-space with this id. Its id and its place stay.',
-          properties: { id: { type: 'string' }, name: { type: 'string' } },
-          required: ['id', 'name'],
-        },
-        move: {
-          type: 'object',
-          description: 'Put the sub-space with this id right after another: after is that id, null for first, left out for last.',
-          properties: { id: { type: 'string' }, after: { type: ['string', 'null'] } },
-          required: ['id'],
-        },
-        remove: {
-          type: 'object',
-          description: 'Delete the sub-space with this id: marked deleted, restored with one press. Without confirm: true, only what would go is said.',
-          properties: { id: { type: 'string' }, confirm: { type: 'boolean' } },
-          required: ['id'],
-        },
-      },
-      required: [],
-    },
-    annotations: {
-      title: 'Edit a space’s sub-spaces',
-      /* It writes the project's spaces. */
-      readOnlyHint: false,
-      /* One tool, four edits, and a hint cannot vary by argument: `remove`
-         marks a space deleted and `rename` writes over a name, so the tool as
-         a whole is not additive-only and says so. What it cannot do is
-         lose anybody's material — a removed sub-space is restored with one
-         press, and what modules filed under it stays theirs. */
-      destructiveHint: true,
-      /* `add` twice is two parts. */
-      idempotentHint: false,
-      /* A file in the project, on this machine. */
-      openWorldHint: false,
-    },
+    description: 'Legacy direct call',
+    inputSchema: { type: 'object', properties: { ...KEHIKKO_PROPERTY, epic: {}, add: {}, rename: {}, move: {}, remove: {} } },
   },
   run: ({ door, canvas }, args) => setPartsAt(canvas, args, door),
 })

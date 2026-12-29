@@ -36,7 +36,7 @@ import { moduleVersions, pinVersion } from './tools/versions.ts'
 import { myWorktreeTool } from './tools/myWorktree.ts'
 
 /**
- * Every tool of the host's door, each in a module of its own under `tools/` (one per tool or per small
+ * Every advertised tool of the host's door, each in a module of its own under `tools/` (one per tool or per small
  * group) that says its name, what `tools/list` says of it, and what answers a call.
  *
  * The order is the order `tools/list` gives them in, which agents have always been given; a new tool
@@ -80,8 +80,6 @@ const REGISTERED: readonly Tool[] = [
   tidyWorktrees,
   /* A space's worktree, made the first time its conversation asks: a start works in the project folder. `myWorktree.ts`. */
   myWorktreeTool,
-  createEpicTool,
-  setParts,
   markDisposition,
   readUnadopted,
   adoptItem,
@@ -104,7 +102,7 @@ const REGISTERED: readonly Tool[] = [
   moveSessionTool,
 ]
 
-const BY_NAME: ReadonlyMap<string, Tool> = new Map(REGISTERED.map((tool) => [tool.name, tool]))
+const BY_NAME: ReadonlyMap<string, Tool> = new Map([...REGISTERED, createEpicTool, setParts].map((tool) => [tool.name, tool]))
 
 /** The tool of that name, if this door has one. */
 export function registered(name: string): Tool | undefined {

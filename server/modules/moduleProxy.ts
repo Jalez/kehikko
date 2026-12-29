@@ -1,6 +1,7 @@
-import { CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict, toolsForCaller } from 'kehikot-module-protocol'
+import { OLDER_MESSAGE_DOOR, CALLER_DRAFT, CALLER_SPACE, CALLER_STEP, PLACE_PARAM, PREPARE_SAYS, onlyReads, START_HEADER, startVerdict } from 'kehikot-module-protocol'
 
 import { isMcpDoor, wakesModule, whenSent } from './doorUse.ts'
+import { filteredMessage, type CallerPlace, type ForCaller } from './moduleDiscovery.ts'
 import { HOLD_MOST, HOLD_MS, HOLD_POLL_MS, SharedLooks, SLOW_MOST } from './holding.ts'
 import { refusedConnect, sendAgain, type Again } from './sendAgain.ts'
 import { askManifest, ownAsker, sawLine, type Asker, type Identity } from './identifyProbe.ts'
@@ -236,21 +237,12 @@ export interface ProxyDeps {
   httpDoor?(id: string): boolean
 }
 
-/** A door caller's place, as far as the door's tools care: its step (2.124.0), and whether it only reads and its draft (2.126.0). */
-export interface CallerPlace {
-  step: unknown
-  /** Protocol 2.138.0: the space this host started the caller in (`DoorPlace.startedIn`), which lists caller-space tools. */
-  startedIn?: string[] | null
-  prepare?: boolean
-  draft?: { module: string; id: string; epic: string | null } | null
-}
-
 /** The part of Bun's server a handshake is upgraded with. */
 export interface Upgrader {
   upgrade(request: Request, options: { data: SocketData; headers?: Record<string, string> }): boolean
 }
 
-export type { Identity }
+export type { Identity, CallerPlace, ForCaller }
 
 /** What reaching a module came to: the target, or a refusal and whether it was for being slow. */
 type Reached = { ok: true; target: ProxyTarget; real: URL } | { ok: false; response: Response; slow?: true; origin?: string }
@@ -706,23 +698,6 @@ export function listsTools(body: string): boolean {
   }
 }
 
-/** How a door's `tools/list` answer is read for its caller (2.126.0): the door's module, whether to ask the place whatever is listed, and what to keep of the listing. */
-export interface ForCaller {
-  module?: string
-  ask?: boolean
-  listed?(tools: readonly { annotations?: unknown }[]): void
-}
-
-/** One JSON-RPC answer with its `result.tools` held to `toolsForCaller`. */
-function filteredMessage(message: unknown, place: CallerPlace | null, how: ForCaller = {}): unknown {
-  if (typeof message !== 'object' || message === null) return message
-  const result = (message as { result?: unknown }).result
-  if (typeof result !== 'object' || result === null || !Array.isArray((result as { tools?: unknown }).tools)) return message
-  const tools = (result as { tools: { acts?: unknown; annotations?: unknown }[] }).tools
-  how.listed?.(tools)
-  return { ...(message as object), result: { ...(result as object), tools: toolsForCaller(tools, place as Parameters<typeof toolsForCaller>[1], how.module) } }
-}
-
 /**
  * A door's answer to `tools/list`, with every tool marked `acts: 'caller-step'` left out unless the caller's place has
  * a step (protocol 2.124.0, `toolsForCaller`): the host's own proxied doors filter as the protocol's doors do. JSON
@@ -734,7 +709,7 @@ export async function forCaller(answer: Response, placeOf: () => Promise<CallerP
   const text = await answer.text()
   /* 2.126.0: a caller-draft tool (2.138.0: or caller-space), or a caller that may only read (`how.ask`), is asked about too; the listing is kept either way. */
   const asks = text.includes(CALLER_STEP) || text.includes(CALLER_DRAFT) || text.includes(CALLER_SPACE) || how.ask === true
-  if (!asks) {
+  if (!asks && !text.includes(OLDER_MESSAGE_DOOR)) {
     /* Nothing to filter: the listing is only kept, and passes as it came. */
     if (how.listed) for (const raw of (answer.headers.get('content-type') ?? '').includes('text/event-stream') ? text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()) : [text]) {
       try {
@@ -746,7 +721,7 @@ export async function forCaller(answer: Response, placeOf: () => Promise<CallerP
     }
     return text
   }
-  const place = await placeOf().catch(() => null)
+  const place = asks ? await placeOf().catch(() => null) : null
   const json = (raw: string): string | null => {
     try {
       const said = JSON.parse(raw) as unknown
