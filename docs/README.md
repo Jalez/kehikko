@@ -30,6 +30,11 @@ the arrangement as a layout or sort the list by recent visits or name.
 **Delete** asks for a second press to confirm. Escape cancels, and the last
 kehikko cannot be deleted.
 
+In project settings, enable **Show named sections on this device** under
+**Kehikko footer** to group entries into rows. Up and Down move between rows.
+Scroll sideways within a crowded row to see more entries, or over a section
+name to switch kehikkos. Removing a section leaves its entries in Ungrouped.
+
 Everything runs on your own machine. Nothing is hosted, nothing phones home, and
 your data lives in your project as plain JSON.
 

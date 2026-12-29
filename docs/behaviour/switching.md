@@ -45,4 +45,12 @@ Feature: Switching kehikkos from the footer
     Then the layout takes the second name while the first stays selected
     When I cancel saving and duplicate the second arrangement
     Then the copy takes the second name and both originals remain
+
+  @UC-KEH-1
+  Scenario: Switching and managing entries in a crowded section
+    Given more kehikkos than fit in my narrow footer
+    When I group the other kehikkos in a Review row and scroll it sideways
+    Then the row scrolls without changing my kehikko
+    When I scroll sideways over the section label
+    Then the first Review entry opens and the last entry’s menu targets only that entry
 ```

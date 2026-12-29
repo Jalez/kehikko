@@ -1,6 +1,9 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+import { footerRows, verticalTarget } from '@/host/footerSections.ts'
+import { FooterRows } from './FooterRows.tsx'
+import { useFooterSections } from './useFooterSections.ts'
 import { onMac } from '@/host/openSettings.ts'
 import { heldOrder, reelChord, REEL_CHORD, reelSaid, steppedTo } from '@/host/kehikkoReel.ts'
 import type { Canvas } from '@/shared/canvases.ts'
@@ -41,7 +44,11 @@ export function KehikkoFooter({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retake])
   const byId = new Map(canvases.map((one) => [one.id, one]))
-  const order = kept.ids.map((id) => byId.get(id)).filter((one): one is Canvas => one !== undefined)
+  const original = kept.ids.map((id) => byId.get(id)).filter((one): one is Canvas => one !== undefined)
+  const { state } = useFooterSections(canvases[0]?.project ?? null)
+  const rows = footerRows(state, original)
+  const grouped = rows.length > 0
+  const order = grouped ? rows.flatMap(row => row.items) : original
   // React may still be rendering the previous transition when another step arrives.
   const cursor = useRef(open?.id ?? null)
   const choose = (id: number) => {
@@ -58,10 +65,11 @@ export function KehikkoFooter({
     goRef.current = go
   })
   useFooterGesture(strip, goRef, !menuOpen && order.length > 1)
-  useReveal(track, open?.id, kept.ids)
+  useReveal(track, open?.id, kept.ids, state)
   useLayoutEffect(() => {
     cursor.current = open?.id ?? null
   }, [open?.id])
+
 
   /* Alt+Shift+[ and Alt+Shift+]; not from a field of the host page, where the keys are its own. */
   useEffect(() => {
@@ -84,7 +92,7 @@ export function KehikkoFooter({
   const nextLabel = next ? reelSaid.next(next.name) : reelSaid.none
 
   return (
-    <footer ref={strip} data-testid="app-footer" className="touch-pan-y touch-pinch-zoom app-edge bg-background flex h-7 shrink-0 items-center justify-center px-2 max-[300px]:px-1">
+    <footer ref={strip} data-testid="app-footer" className={`app-edge bg-background flex shrink-0 items-center justify-center px-2 max-[300px]:px-1 ${grouped ? 'touch-auto' : 'touch-pinch-zoom touch-pan-y h-7'}`}>
       <div role="group" aria-label="Kehikot" data-kehikko-reel="" className="flex min-w-0 max-w-full items-center gap-0.5">
         <IconButton
           label={previousLabel}
@@ -100,11 +108,20 @@ export function KehikkoFooter({
         <div
           ref={track}
           data-kehikko-reel-track=""
-          className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+          className={grouped
+            ? 'flex max-h-[max(1.75rem,min(25vh,7rem))] min-w-0 flex-col overflow-y-auto overscroll-contain'
+            : 'flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]'}
           onKeyDown={(event) => {
             if (!event.currentTarget.contains(event.target as Node)) return
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
             switch (event.key) {
+              case 'ArrowUp':
+              case 'ArrowDown': {
+                if (!grouped) return
+                const id = verticalTarget(rows, cursor.current, event.key === 'ArrowUp' ? -1 : 1)
+                if (id !== undefined) choose(id)
+                break
+              }
               case 'ArrowLeft': go(-1); break
               case 'ArrowRight': go(1); break
               case 'Home': choose(order[0]!.id); break
@@ -114,6 +131,7 @@ export function KehikkoFooter({
             event.preventDefault()
           }}
         >
+          <FooterRows rows={rows}>
           {order.map((one, index) => {
             const current = one.id === open?.id
             return (
@@ -140,6 +158,7 @@ export function KehikkoFooter({
               </div>
             )
           })}
+          </FooterRows>
         </div>
         <IconButton
           label={nextLabel}
@@ -168,7 +187,7 @@ export function KehikkoFooter({
 }
 
 /** Keep the ellipsis with its name. Reordering after Escape must leave the trigger in view. */
-function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | undefined, ids: readonly number[]) {
+function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | undefined, ids: readonly number[], sections: object) {
   const previous = useRef(openId)
   useLayoutEffect(() => {
     const switched = previous.current !== openId
@@ -187,5 +206,5 @@ function useReveal(track: RefObject<HTMLDivElement | null>, openId: number | und
     observer.observe(row)
     observer.observe(active)
     return () => observer.disconnect()
-  }, [openId, ids])
+  }, [openId, ids, sections])
 }

@@ -57,6 +57,8 @@ export function switching(page, standin) {
   const buttons = track.locator('button[data-kehikko-id]')
   const current = track.locator('button[aria-current="true"]')
   const button = (id) => 'button[data-kehikko-id="' + id + '"]'
+  const review = track.getByRole('group', { name: 'Review', exact: true })
+  const reviewRow = review.locator('[data-footer-scroll-row]')
   let first, second, alpha
 
   async function settled(reverse = false) {
@@ -129,6 +131,36 @@ export function switching(page, standin) {
       assert.equal(await page.locator('#duplicate-name').inputValue(), 'Review (copy)')
       assert.equal(await track.locator(button(first)).count(), 1)
       assert.equal(await track.locator(button(second)).count(), 1)
+    },
+    groupFooter: async ({ key, keys }) => {
+      first = await current.getAttribute('data-kehikko-id')
+      const membership = Object.fromEntries(keys.filter(([id]) => id !== first).map(([, item]) => [item, 'Review']))
+      await page.evaluate(({ key, membership }) => {
+        localStorage.setItem(key, JSON.stringify({ enabled: true, names: ['Review'], membership }))
+      }, { key, membership })
+      await page.reload()
+      await reviewRow.waitFor()
+      await reviewRow.hover()
+      await page.mouse.wheel(160, 0)
+    },
+    scrolledRow: async () => {
+      await page.waitForFunction(() => document.querySelector('[data-footer-scroll-row]')?.scrollLeft > 0)
+      assert.equal(await current.getAttribute('data-kehikko-id'), first)
+      assert.equal(await footer.evaluate(node => node.scrollWidth <= node.clientWidth), true)
+    },
+    wheelLabel: async () => {
+      second = await review.locator('[data-kehikko-id]').first().getAttribute('data-kehikko-id')
+      await review.locator('[title="Review"]').hover()
+      await page.mouse.wheel(80, 0)
+    },
+    groupedMenu: async () => {
+      await track.locator(button(second) + '[aria-current="true"]').waitFor()
+      const trigger = review.locator('[data-kehikko-menu]').last()
+      const id = await trigger.getAttribute('data-kehikko-menu')
+      assert.notEqual(id, second)
+      await trigger.click()
+      await page.locator(`[data-kehikko-settings-row="${id}"]`).waitFor()
+      assert.equal(await current.getAttribute('data-kehikko-id'), second)
     },
     clickSecond: async () => {
       await page.evaluate(watchSwitch)

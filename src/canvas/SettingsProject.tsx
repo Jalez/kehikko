@@ -1,3 +1,4 @@
+import type { FooterItem } from '@/host/footerSections.ts'
 import { ORCHESTRATOR_SETTINGS } from 'kehikot-module-protocol'
 import { useEffect, useId, useRef, useState } from 'react'
 
@@ -41,7 +42,7 @@ export const KEEP_RUNNING = {
 } as const
 
 /** The open project, as the Project section needs it. */
-export type SettingsProject = Pick<Project, 'id' | 'name' | 'git' | 'home' | 'missing'>
+export type SettingsProject = Pick<Project, 'id' | 'name' | 'git' | 'home' | 'missing'> & { footerItems?: readonly FooterItem[] }
 
 /** How the Project section reads and sets the base branch; injectable for tests. */
 export interface BaseBranchDoor {
