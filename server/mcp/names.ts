@@ -1,14 +1,12 @@
 /**
- * Every tool the host's door answers, by name. The order is the one a refusal for an unknown tool
+ * Every advertised host tool, by name. The order is the one a refusal for an unknown tool
  * lists them in (`mcp` in `server/mcp/mcp.ts`); the order `tools/list` gives them in is the registry's
  * (`registry.ts`).
  */
-export const TOOL_NAMES = [
+export const LISTED_NAMES = [
   'read_canvas',
   'select_modules',
   'place_modules',
-  'create_epic',
-  'set_parts',
   'edit_space',
   'link_spaces',
   'reorganization_complete',
@@ -61,4 +59,8 @@ export const TOOL_NAMES = [
   'follow_run',
   'move_session',
 ] as const
+
+/* Direct calls still need reserved names and an orchestrator policy. */
+export const TOOL_NAMES = [...LISTED_NAMES, 'create_epic', 'set_parts'] as const
+
 export type ToolName = (typeof TOOL_NAMES)[number]
