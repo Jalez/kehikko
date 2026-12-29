@@ -52,3 +52,9 @@ Feature: One space, one kehikko
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When I reopen my footer with named sections
     Then switching follows the rows and removing a section keeps every kehikko
+
+  @UC-KEH-1
+  Scenario: Remembering positions across visits and section changes
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When I reopen my footer with named sections
+    Then a move updates the section and keeps the saved order as new names arrive
