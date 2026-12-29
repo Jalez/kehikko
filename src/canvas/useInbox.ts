@@ -1,3 +1,4 @@
+import { dismissing } from './dismissing.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityItem } from 'kehikot-module-protocol'
 
@@ -118,12 +119,12 @@ const GUESSES: Partial<Record<Act, (one: Entry) => Entry[]>> = {
   undismiss: (one) => [isDismissed(one) ? { ...one, dismissed: null } : one],
 }
 
-/** The keys of those a dismissal puts away now: not what it may not, and not what was away already. */
-function dismissing(entries: readonly Entry[], keys: readonly { module: string; id: string }[]): { module: string; id: string }[] {
+function guessed(keys: readonly { module: string; id: string }[], guess: (one: Entry) => Entry[]) {
   const wanted = new Set(keys.map(rowKey))
-  return entries
-    .filter((one) => wanted.has(rowKey(one)) && isDismissable(one) && !isDismissed(one))
-    .map(({ module, id }) => ({ module, id }))
+  return (was: Snapshot | undefined) => {
+    const base = was ?? { rev: 0, open: [], earlier: 0 }
+    return { rev: base.rev, earlier: base.earlier, open: base.open.flatMap(one => wanted.has(rowKey(one)) ? guess(one) : [one]) }
+  }
 }
 
 /** Another project's live entries, for the Inbox to show under that project's name. */
@@ -491,24 +492,22 @@ export function useInbox(options: {
       narrowing?: Narrowing | null,
       /** Another project's record; the open one's when absent. */
       inProject?: number,
+      shown?: readonly Entry[],
     ) => {
       const id = inProject ?? projectRef.current
       if (id === null) return
-      const have = snapsRef.current[id]?.open ?? NONE
-      const keys = named && (what === 'seen' || what === 'dismiss') ? withNameless(unmuted(have, mutedRef.current), named) : named
+      const current = snapsRef.current[id]?.open ?? NONE
+      const have = shown ?? current
+      let keys = named && (what === 'seen' || what === 'dismiss') ? withNameless(unmuted(have, mutedRef.current), named) : named
       if (keys && what === 'dismiss') {
-        const going = dismissing(have, keys)
-        if (going.length) dismissed.current.set(id, going)
+        const going = dismissing(have, current, keys)
+        if (!going.length) return
+        keys = going
+        dismissed.current.set(id, going)
       }
       /* The guess, so the dot goes at once. */
       const guess = GUESSES[what]
-      if (keys && guess) {
-        const wanted = new Set(keys.map(rowKey))
-        setSnap(id, (was) => {
-          const base = was ?? { rev: 0, open: [], earlier: 0 }
-          return { rev: base.rev, earlier: base.earlier, open: base.open.flatMap((one) => (wanted.has(rowKey(one)) ? guess(one) : [one])) }
-        })
-      }
+      if (keys && guess) setSnap(id, guessed(keys, guess))
       void queue(id, () => postAct({ project: id, do: what, ...(keys ? { keys } : {}), narrowing: narrowing ?? null })).then((got) =>
         adopt(id, got),
       )
@@ -538,7 +537,7 @@ export function useInbox(options: {
   }, [act])
   const dismiss = useCallback(
     (entries: readonly Entry[], inProject?: number) => {
-      if (entries.length) act('dismiss', entries.map((one) => ({ module: one.module, id: one.id })), null, inProject)
+      if (entries.length) act('dismiss', entries, null, inProject, entries)
     },
     [act],
   )
@@ -682,5 +681,5 @@ export function useInbox(options: {
     [takeMuted],
   )
 
-  return useMemo(() => ({ open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh }), [shown, open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh]) // one object until a part changes: `CanvasGrid.tsx`
+  return useMemo(() => ({ snapshotOf: (id: number) => snaps[id]?.open ?? NONE, open: shown, all: open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh }), [snaps, shown, open, live, others, rev, earlier, muted, use, receive, greeted, notice, see, dismiss, undismiss, act, answer, refresh]) // one object until a part changes: `CanvasGrid.tsx`
 }
