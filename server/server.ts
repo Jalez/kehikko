@@ -1847,7 +1847,7 @@ const placeRoutes = placeDesk({
  */
 /* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
 const messageKeys = new MessageKeys(db)
-const { delivery, options: deliveryOptions } = deliveryWiring(orchestratorStore, orchestration, agentMessages, inbox, (project) => wakes.messagesChanged(project))
+const { delivery, providersChanged, issuersIn, options: deliveryOptions } = deliveryWiring(orchestratorStore, orchestration, agentMessages, inbox, (project) => wakes.messagesChanged(project))
 const messageRoutes = messageDesk({
   ...deliveryOptions,
   keys: messageKeys,
@@ -2036,10 +2036,7 @@ const knocker = deliveryKnocker({
   ledger: delivery,
   aliases: (to) => byToken(db, [to]) ?? [to],
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
-  issuersIn: (project) => {
-    const uid = projectById(db, project)?.uid
-    return uid ? [...new Set(tokensOf(db, uid).map((one) => one.module))] : []
-  },
+  issuersIn,
   pathOf: (project) => projectById(db, project)?.path ?? null,
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   saysNotices: (module) => noticeBoard.saysBoard(module),
@@ -2061,12 +2058,7 @@ const servicesHere = (service: string, root: string | null, kehikko: string | nu
   return providersOf(service, ready, kehikko ? (placedOn ?? (() => false)) : null)
 }
 
-let readyDeliverers = new Set<string>()
-deliveryProvidersChanged = () => {
-  const ready = new Set(servicesHere(AGENT_DELIVERY, null, null).map(provider => provider.module))
-  for (const module of ready) if (!readyDeliverers.has(module)) delivery.ready(module, knocker.wakeSession)
-  readyDeliverers = ready
-}
+deliveryProvidersChanged = () => providersChanged(servicesHere(AGENT_DELIVERY, null, null), knocker.wakeSession)
 deliveryProvidersChanged()
 
 /** Restart the app now for `why`: saved for the next host; a plain restart is this host's to do, an update the page's (it applies it). */

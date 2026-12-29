@@ -5,6 +5,8 @@ import type { Orchestration } from './orchestration.ts'
 import type { AgentMessages } from '../../messages/agentMessages.ts'
 import type { MessageDeps } from '../../messages/messageAddressing.ts'
 import type { Inbox } from '../../inbox/inbox.ts'
+import { projectById } from '../../projects/projects.ts'
+import { tokensOf } from '../../messages/doorPlaces.ts'
 import { deliveryClaims } from '../../messages/deliveryClaims.ts'
 import { heldMessages } from '../../messages/heldMessages.ts'
 import { questionDelivery } from '../../messages/questionDelivery.ts'
@@ -23,6 +25,20 @@ function holds(entry: Entry, preview: boolean): boolean {
   return !(entry.named?.id === DECISION_EVENT && isDismissed(entry))
 }
 
+function batchedRefresh(changed: (project: number) => void) {
+  // A single preview can update several reasons. Refresh the page once
+  // after the transaction, without knocking on any delivery provider.
+  const dirty = new Set<number>()
+  return function refresh(project: number) {
+    if (dirty.has(project)) return
+    dirty.add(project)
+    queueMicrotask(() => {
+      dirty.delete(project)
+      changed(project)
+    })
+  }
+}
+
 export function deliveryWiring(
   orchestratorStore: ParentStore,
   orchestration: Pick<Orchestration, 'conversationOf' | 'withheld'> & { delegating: Pick<Orchestration['delegating'], 'settle'> },
@@ -31,17 +47,7 @@ export function deliveryWiring(
   changed: (project: number) => void,
 ) {
   const db = orchestratorStore.db
-  // A single preview can update several reasons. Refresh the page once
-  // after the transaction, without knocking on any delivery provider.
-  const dirty = new Set<number>()
-  function refresh(project: number) {
-    if (dirty.has(project)) return
-    dirty.add(project)
-    queueMicrotask(() => {
-      dirty.delete(project)
-      changed(project)
-    })
-  }
+  const refresh = batchedRefresh(changed)
   const delivery = questionDelivery({
     store: orchestratorStore,
     messages: agentMessages,
@@ -76,8 +82,18 @@ export function deliveryWiring(
     },
   })
   const heldDesk = heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session))
+  let readyDeliverers = new Set<string>()
   return {
     delivery,
+    issuersIn(project: number) {
+      const uid = projectById(db, project)?.uid
+      return uid ? [...new Set(tokensOf(db, uid).map((one) => one.module))] : []
+    },
+    providersChanged(providers: readonly { module: string }[], wake: Parameters<typeof delivery.ready>[1]) {
+      const ready = new Set(providers.map(provider => provider.module))
+      for (const module of ready) if (!readyDeliverers.has(module)) delivery.ready(module, wake)
+      readyDeliverers = ready
+    },
     options: {
       messages: heldDesk,
       questionStatus: delivery.questionStatus,
