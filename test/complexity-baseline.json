@@ -22,7 +22,6 @@
   {"file":"src/app/useTrackerReading.ts","name":"useTrackerReading","score":61},
   {"file":"src/canvas/AppearancePreview.tsx","name":"Example","score":62},
   {"file":"src/canvas/HeaderMenus.tsx","name":"HeaderMenus","score":64},
-  {"file":"src/canvas/HeaderRow.tsx","name":"Row","score":63},
   {"file":"src/canvas/Layouts.tsx","name":"LayoutPicker","score":92},
   {"file":"src/canvas/Modules.tsx","name":"ModuleList","score":97},
   {"file":"src/canvas/SpacePicker.tsx","name":"SpacePicker","score":171},

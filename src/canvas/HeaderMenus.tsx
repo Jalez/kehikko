@@ -298,7 +298,7 @@ export function HeaderMenus({
       /* A jump and a run close the menu, and where focus goes then depends on
          what becomes of this press — see `focusAfter`. */
       const nth = ++sent.current
-      if (!action && !staysOpen(item.kind)) closing.current = 'pressed'
+      if (!staysOpen(item.kind, action?.optionAction)) closing.current = 'pressed'
       /* Full screen FIRST and synchronously, in this click handler: nothing is
          awaited before the request, so the browser still has the person's
          activation, and the press does not wait for it. The press goes either

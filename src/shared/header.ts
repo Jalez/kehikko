@@ -191,7 +191,8 @@ export function nested(item: HeaderItem, alone: boolean): boolean {
  * standing over: it closes, as a shadcn menu does on an ordinary item. A run
  * being ARMED is the exception and is the menu's own business.
  */
-export function staysOpen(kind: HeaderItem['kind']): boolean {
+export function staysOpen(kind: HeaderItem['kind'], optionAction?: Pressing['optionAction']): boolean {
+  if (optionAction) return true
   return kind === 'toggle' || kind === 'switch'
 }
 

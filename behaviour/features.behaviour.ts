@@ -50,6 +50,7 @@ import { developmentSteps } from './steps/development.ts'
 import { familySteps } from './steps/family.ts'
 import { fitsSteps } from './steps/fits.ts'
 import { feedbackSteps } from './steps/feedback.ts'
+import { optionActionSteps } from './steps/option-actions.ts'
 import { headerSignalSteps } from './steps/header-signal.ts'
 import { inboxSteps } from './steps/inbox.ts'
 import { kehikkoSteps } from './steps/kehikko.ts'
@@ -136,6 +137,7 @@ const STEPS = [
   trackerSteps,
   reviewAgainSteps,
   headerSignalSteps,
+  optionActionSteps,
   shownSteps,
   screensSteps,
   crownSteps,
