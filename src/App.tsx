@@ -472,8 +472,8 @@ export function App() {
    * below it, so that a re-render for any other reason does not look like a
    * context change and re-point every frame.
    */
-  /* The project's tree of spaces (the epics and their parts at the top two levels), and the space it stands in, with names. */
-  const spaceTree = useMemo(() => (held !== null && heldProject === projectId ? treeOf(held) : []), [held, heldProject, projectId])
+  const currentHeld = heldProject === projectId ? held : null
+  const spaceTree = useMemo(() => (currentHeld !== null ? treeOf(currentHeld) : []), [currentHeld])
   const spaceNow = useMemo(() => spaceHere(spaceTree, about), [spaceTree, about])
   const spaceText = JSON.stringify(spaceNow)
   const subject = useMemo<Subject>(
@@ -1313,9 +1313,9 @@ export function App() {
         nav={{ ...history, canReload: placements.length > 0, onReload: () => { placements.forEach((one) => clearReloadMark(one.i)); setGenerations((was) => reloadedAll(was, placements.map((one) => one.i))) } }}
         spaces={{
           tree: spaceTree,
-          unread: held !== null && heldProject === projectId ? (held.unread ?? null) : null,
+          unread: currentHeld?.unread ?? null,
           here: subject.space ?? null,
-          pendingSpace: held !== null && heldProject === projectId ? undefined : heldSpaceOf(about),
+          pendingSpace: currentHeld === null ? heldSpaceOf(about) : undefined,
           all: about.scope === 'project',
           /* With the space's kehikko (`toSpace`). */
           onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } }),
