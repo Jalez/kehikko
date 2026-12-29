@@ -36,7 +36,7 @@ function observeFrame(frame: HTMLIFrameElement, changed: () => void, lost: () =>
   }
   document.addEventListener('pointerdown', prepare, true)
   const observer = new MutationObserver(changed)
-  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert'] })
+  observer.observe(wrapper, { attributes: true, attributeFilter: ['style', 'inert', 'data-gliding'] })
   let measured = false
   const resize = new ResizeObserver(() => {
     if (measured) changed()
@@ -105,12 +105,15 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
   let motion = 0
   let settle = 0
   const place = placements(frame, surface, invoke, () => stopped)
-  const update = (force = false) => place(rect, shown && frame.isConnected && !wrapper.inert && !document.hidden && !still, force)
+  /* The desktop surface cannot follow a compositor transform. Keep the hole
+     closed until the wrapper has landed, including a reversal mid-glide. */
+  const held = () => wrapper.inert || wrapper.hasAttribute('data-gliding')
+  const update = (force = false) => place(rect, shown && frame.isConnected && !held() && !document.hidden && !still, force)
 
   async function snapshot(token: number) {
     try {
       const image = await readStill(surface, invoke, () => !stopped && token === motion && moving)
-      if (!image || stopped || token !== motion || !moving || !shown || wrapper.inert || still) return
+      if (!image || stopped || token !== motion || !moving || !shown || held() || still) return
       showStill(frame, image, rect)
       still = image
     } catch { if (motion === token) moving = false }
@@ -119,13 +122,24 @@ function track(frame: HTMLIFrameElement, surface: string, invoke: Invoke, lost: 
 
   function changed() {
     if (stopped) return
-    if (!moving && shown && !wrapper.inert && holes.has(surface)) {
+    if (held()) {
+      clearTimeout(settle)
+      motion++
+      moving = false
+      still?.remove()
+      retiring?.remove()
+      if (!holes.has(surface) && (still || retiring)) background(frame, surface)
+      still = retiring = undefined
+      void update().catch(lost)
+      return
+    }
+    if (!moving && shown && holes.has(surface)) {
       moving = true
       void snapshot(++motion)
     }
     clearTimeout(settle)
     settle = window.setTimeout(restore, 100)
-    if (!moving || still || wrapper.inert || document.hidden) void update().catch(lost)
+    if (!moving || still || document.hidden) void update().catch(lost)
   }
 
   async function restore() {
