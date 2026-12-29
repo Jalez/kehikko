@@ -33,6 +33,7 @@ Feature: Switching kehikkos from the footer
   @UC-KEH-1
   Scenario: Managing another kehikko without switching
     Given I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    Then each name and its up chevron share one highlight without resizing on hover
     When I start deleting the second arrangement and cancel with Escape
     Then both arrangements remain and focus returns to the second menu button
     When I open Settings for the second arrangement
