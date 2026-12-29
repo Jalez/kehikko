@@ -761,7 +761,7 @@
   for compatibility.
 - What agents read says spaces, like what the person reads: door instructions
   and tool descriptions lead with `space` and call `epic`/`parts` "older name,
-  still accepted"; `create_epic`/`set_parts` point to `edit_space` as preferred
+  still accepted"; only `edit_space` is listed for these edits. Older direct calls still work.
   Places in notes, markers and a
   door's sentences are the protocol's `spaceWords` (`space Auth › Login`).
 - A project's spaces are one tree, to any depth. `.kehikot/host/spaces.json` is

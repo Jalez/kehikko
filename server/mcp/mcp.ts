@@ -2,7 +2,7 @@ import { PLACE_TOKEN_ARG, PREPARE_SAYS, SPACE_ALIASES, onlyReads, spaceArgument 
 
 import { SUB_SPACE_DRIVEN } from '../../src/shared/subSpaceRule.ts'
 import type { Door } from './door.ts'
-import { TOOL_NAMES, type ToolName } from './names.ts'
+import { LISTED_NAMES, TOOL_NAMES, type ToolName } from './names.ts'
 import { orchestratorGuard } from './orchestratorGuard.ts'
 import { registered, toolList } from './registry.ts'
 import { holdsStale, keepListed, LIST_CHANGED, revisionOf } from './toolListChanged.ts'
@@ -407,7 +407,7 @@ async function callAnswer(rpc: Rpc, door: Door, readsOnly: boolean, text: (s: st
   const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>
   if (!(TOOL_NAMES as readonly string[]).includes(name)) {
     const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name
-    return text(`no tool "${shown}" here. This door has ${TOOL_NAMES.join(', ')}.`, true)
+    return text(`no tool "${shown}" here. This door has ${LISTED_NAMES.join(', ')}.`, true)
   }
   if (readsOnly && !toolList().some((one) => one.name === name && onlyReads(one))) return text(PREPARE_SAYS.door, true)
   try {
