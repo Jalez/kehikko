@@ -609,6 +609,8 @@ export function useInboxWiring({
   const hereSpace = about.scope === 'project' ? '' : (heldSpaceOf(about)?.ids.join('/') ?? '')
   const hereKehikko = open?.key ?? null
   const hereAt = useMemo<HereAt>(() => ({ space: hereSpace ? hereSpace.split('/') : [], kehikko: hereKehikko }), [hereSpace, hereKehikko])
+  // The frame returns bare keys. Resolve them against its last read, before a replacement can reuse one.
+  const reads = useRef(new Map<string, { project: number | null; snapshot: typeof inbox.snapshotOf }>())
   const inboxDoorRef = useRef<InboxDoor | null>(null)
   const afters = useAfters(projectId, () => {
     for (const id of inboxModulesRef.current) presses.inbox(id, { kind: 'changed', rev: inboxRevRef.current })
@@ -660,7 +662,18 @@ export function useInboxWiring({
     const door = inboxDoorRef.current
     if (!door) return Promise.resolve({ ok: false, reason: 'failed', error: 'This canvas holds no Inbox to show.' })
     const told = nextToldRef.current && nextToldRef.current.module === from ? nextToldRef.current : null
-    return answerInbox(method, params, pressed, door, told)
+    if (method === 'inbox.read') reads.current.set(from, { project: projectId, snapshot: inbox.snapshotOf })
+    if (method !== 'inbox.act') return answerInbox(method, params, pressed, door, told)
+    const read = reads.current.get(from)
+    return answerInbox(method, params, pressed, {
+      ...door,
+      act(what, keys, scope, inProject) {
+        if (what !== 'dismiss') return door.act(what, keys, scope, inProject)
+        const id = inProject ?? projectId
+        if (!read || id === null || (inProject === undefined && read.project !== projectId)) return
+        inbox.act(what, keys, { scope, space: hereAt.space }, id, read.snapshot(id))
+      },
+    }, told)
   }
 
   return { spaceActivity, inboxCount, messagesMuted, muteMessages, adoptionNews }

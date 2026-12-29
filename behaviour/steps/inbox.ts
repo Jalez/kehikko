@@ -375,4 +375,60 @@ const decisionSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const inboxSteps = [...singleDecisionSteps, ...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps, ...replaySteps]
+const dismissalSteps = defineSteps<Kehikot>((define) => {
+  define('only its conversation gets one dismissal report even after Undo and another press', async w => {
+    const second = await w.person.inbox().item('Second file')
+    const { id: project } = await w.person.project()
+    const keys = [second, second].map(({ module, id, entered, state, session }) => ({ module, id, entered, state, session }))
+    for (const [act, changed] of [['dismiss', 0], ['undismiss', 1], ['dismiss', 1]]) {
+      const response = await w.host.fetch('/host/inbox/act', {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+        body: JSON.stringify({ project, do: act, keys }),
+      })
+      expect(await response.json()).toMatchObject({ ok: true, changed })
+    }
+    const { messages } = await (await w.host.fetch('/host/messages?project=' + project)).json()
+    const notices = messages.filter((m: { body: string }) => m.body.includes('Resend only'))
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({ kind: 'report', to: { session: { module: ALPHA, session: CONVERSATION } } })
+    expect(notices[0].body).toContain(second.id)
+    expect(notices[0].body).not.toContain(decisions[0]!.id)
+    expect(await new Agent(w.host, KEY).must('read_messages', { unread: true })).toContain('no answer or approval')
+  })
+  const other = 'conversation-2'
+  const otherKey = 'inbox-' + '8'.repeat(26)
+  define('I dismiss a group including a stale item and an unknown conversation', async w => {
+    await w.host.placeConversation(ALPHA, otherKey, other, [])
+    // As at a live door, each agent has identified its token to the host before the press.
+    for (const key of [KEY, otherKey]) await new Agent(w.host, key).must('read_messages', { unread: true })
+    const { id: project } = await w.person.project()
+    const extras = [other, 'missing', other].map((session, i) => ({
+      id: 'group-' + i, label: 'Group ' + i, session, state: 'attention' as const, since: 3000 + i,
+    }))
+    await w.person.inbox().moduleSays(ALPHA, 'Alpha', [...decisions, ...extras])
+    const keys = (await w.person.inbox().items()).map(({ module, id, entered, state, session }) =>
+      ({ module, id, entered: id === 'group-2' ? 1 : entered, state, session }))
+    const response = await w.host.fetch('/host/inbox/act', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: w.host.pageOrigin },
+      body: JSON.stringify({ project, do: 'dismiss', keys: [...keys, ...keys] }),
+    })
+    expect(await response.json()).toMatchObject({ ok: true, changed: 4 })
+    expect((await w.person.inbox().item('Group 2')).dismissed).toBeNull()
+  })
+  define('each known conversation gets one private report for its own dismissed items', async w => {
+    const read = (key: string) => new Agent(w.host, key).must('read_messages', { unread: true })
+    const first = await read(KEY)
+    const second = await read(otherKey)
+    for (const { id } of decisions) {
+      expect(first).toContain(id)
+      expect(second).not.toContain(id)
+    }
+    expect(first).not.toContain('group-')
+    expect(second).toContain('group-0')
+    expect(second).not.toContain('group-1')
+    expect(second).not.toContain('group-2')
+    for (const text of [first, second]) expect(text.match(/Resend only/g)).toHaveLength(1)
+  })
+})
+
+export const inboxSteps = [...dismissalSteps, ...singleDecisionSteps, ...parentReplySteps, ...planDecisionSteps, ...conversationSteps, ...recordSteps, ...replySteps, ...resolutionSteps, ...decisionSteps, ...replaySteps]

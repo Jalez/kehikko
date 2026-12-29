@@ -300,6 +300,7 @@ export class SubSpaces {
 }
 
 export interface InboxItem {
+  session?: string
   writeTo?: { module: string; session: string }
   module: string
   id: string
@@ -322,10 +323,10 @@ export class Inbox {
     private readonly person: Person,
   ) {}
 
-  private async act(what: string, module: string, id: string): Promise<void> {
+  private async act(what: string, module: string, id: string, item?: InboxItem): Promise<void> {
     const project = await this.person.project()
     const done = await body(
-      await this.host.fetch('/host/inbox/act', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, do: what, keys: [{ module, id }] }) }),
+      await this.host.fetch('/host/inbox/act', { method: 'POST', headers: { ...JSON_HEADERS, origin: this.host.pageOrigin }, body: JSON.stringify({ project: project.id, do: what, keys: [{ module, id, entered: item?.entered, state: item?.state, session: item?.session ?? null }] }) }),
     )
     expect(done.ok).toBe(true)
     expect(done.changed).toBe(1)
@@ -378,7 +379,7 @@ export class Inbox {
   /** Dismiss on an item. */
   async dismiss(label: string): Promise<void> {
     const item = await this.item(label)
-    await this.act('dismiss', item.module, item.id)
+    await this.act('dismiss', item.module, item.id, item)
   }
 }
 
