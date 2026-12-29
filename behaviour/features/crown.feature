@@ -4,6 +4,15 @@ Feature: The primary agent wears a crown
   Where the header shrinks to the module’s icon, the icon wears a small crown. I can make another agent primary from its container, and the crown moves at once.
 
   @UC-AGENT-4
+  Scenario: Restore a missing primary from the warning
+    Given the agent modules Alpha and Beta, and Notes, which is no agent, are on the kehikko I look at
+    And Alpha is this space’s primary agent
+    And Beta is secondary and only Notes remains on the kehikko
+    When the page opens
+    And I press Add module in the warning naming Alpha and Beta
+    Then I can add Alpha from its open row and the warning disappears
+
+  @UC-AGENT-4
   Scenario: The primary agent wears a crown that says so, and no other container does
     Given the agent modules Alpha and Beta, and Notes, which is no agent, are on the kehikko I look at
     And Alpha is this space’s primary agent
