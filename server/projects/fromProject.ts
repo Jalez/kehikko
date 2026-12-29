@@ -4,7 +4,7 @@ import { containersOf } from '../../src/shared/layouts.ts'
 import { copiedPlacements, copyName, takeIn, type CopyTake, type ElsewhereKehikko, type ElsewhereProject } from '../../src/shared/fromProject.ts'
 import { projectVisitKey } from '../../src/shared/pickerOrder.ts'
 import { createCanvas, editCanvas, listCanvases, type Canvas } from './canvases.ts'
-import { editKehikkoSettings, readKehikkoSettings } from './kehikkoSettings.ts'
+
 import { listKehikkoSkills, saveKehikkoSkill } from './kehikkoSkills.ts'
 import { keep, shared } from './kehikot.ts'
 import { readVisits } from './pickerOrder.ts'
@@ -18,12 +18,10 @@ import { listProjects, projectById } from './projects.ts'
  * Everything read here is the frame's (`frame.sqlite`: the kehikot, their settings, the visits) and
  * the source kehikko's skill files; nothing of the other project's data is read, and nothing is
  * written into it. What is written is the new kehikko (its row and, through `keep`, the project's
- * `kehikot.json`), its skills in this project, and its primary agent in the frame.
+ * `kehikot.json`), its skills in this project. Agent roles stay with the destination space.
  */
 
-function kehikkoOf(db: Database, canvas: Canvas, path: string | null): ElsewhereKehikko {
-  const settings = canvas.project === null ? null : readKehikkoSettings(db, canvas.project, canvas.key)
-  const on = new Set(canvas.placements.map((p) => p.i))
+function kehikkoOf(canvas: Canvas, path: string | null): ElsewhereKehikko {
   return {
     id: canvas.id,
     key: canvas.key,
@@ -32,7 +30,7 @@ function kehikkoOf(db: Database, canvas: Canvas, path: string | null): Elsewhere
     containers: containersOf(shared(canvas.placements)),
     folded: canvas.placements.filter((p) => p.collapsed || p.tiled).length,
     skills: path ? listKehikkoSkills(path, canvas.key).map((one) => one.name) : [],
-    primary: settings?.primary && on.has(settings.primary) ? settings.primary : null,
+    primary: null,
     connections: canvas.connections.off.length > 0 || canvas.connections.only.length > 0,
   }
 }
@@ -49,7 +47,7 @@ export function elsewhere(db: Database, except: number | null): ElsewhereProject
       path: one.path,
       visited: visits[projectVisitKey(one.id)] ?? null,
       missing: one.missing === true,
-      kehikot: canvases.filter((c) => c.project === one.id).map((c) => kehikkoOf(db, c, one.missing ? null : one.path)),
+      kehikot: canvases.filter((c) => c.project === one.id).map((c) => kehikkoOf(c, one.missing ? null : one.path)),
     }))
     .sort((a, b) => (b.visited ?? 0) - (a.visited ?? 0) || a.name.localeCompare(b.name))
 }
@@ -103,15 +101,7 @@ export function copyKehikko(
     }
   }
 
-  let primary: string | null = null
-  if (take.agents && source.project !== null) {
-    const was = readKehikkoSettings(db, source.project, source.key).primary
-    if (was && placements.some((p) => p.i === was)) {
-      const set = editKehikkoSettings(db, into.id, canvas.key, { primary: was }, [was])
-      if (set.ok) primary = was
-    }
-  }
-
+  const primary = null
   keep(db, into.id)
   return {
     ok: true,

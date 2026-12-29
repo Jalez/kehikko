@@ -7,7 +7,7 @@ import { editKehikkoSettings, type KehikkoSettingsEdit } from './kehikkoSettings
 import { listKehikkoSkills, removeKehikkoSkill, saveKehikkoSkill, skillsRel } from './kehikkoSkills.ts'
 import { projectById } from './projects.ts'
 import type { SpaceKehikot } from './spaceKehikot.ts'
-import { spaceKehikkoOf } from '../../src/shared/spaceKehikot.ts'
+import { isSpaceKey, spaceKehikkoOf } from '../../src/shared/spaceKehikot.ts'
 import { instanceView } from '../../src/shared/instances.ts'
 import { keepInstanceView } from './instanceState.ts'
 import { MODULE_ID, SPACE_ID } from 'kehikot-module-protocol'
@@ -40,7 +40,7 @@ export interface KehikkoRouteDeps extends ProjectPrimaryDeps {
   spaceKehikot: SpaceKehikot
 }
 
-type SettingsBody = { kehikko?: unknown; primary?: unknown; secondary?: unknown; later?: unknown }
+type SettingsBody = { space?: unknown; kehikko?: unknown; primary?: unknown; secondary?: unknown; later?: unknown }
 
 function settingsEdit(body: SettingsBody, agents: string[]): KehikkoSettingsEdit | null {
   if ('secondary' in body) {
@@ -102,10 +102,12 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
     /* A kehikko's own settings (`server/projects/kehikkoSettings.ts`): which agent module is primary. The
        GET is the page's; the POST is in `PAGE_ONLY`, and no MCP tool reads or changes them. */
     settings: (_request, url) => {
+      const space = url.searchParams.get('space') ?? ''
+      if (!isSpaceKey(space)) return json({error: 'Invalid space'}, 400)
       const canvas = listCanvases(db).find((one) => one.id === Number(url.searchParams.get('kehikko')))
       if (!canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
       if (canvas.project === null) return json({ settings: { primary: null, later: [] }, agents: [], primary: null, due: false })
-      return json(kehikkoSettingsAnswer(canvas, canvas.project))
+      return json(kehikkoSettingsAnswer(canvas, canvas.project, space))
     },
     editSettings: async (request) => {
       const body = (await request.json().catch(() => null)) as SettingsBody | null
@@ -113,12 +115,14 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       if (!body || !canvas) return json({ error: 'There is no kehikko with that id.' }, 404)
       if (canvas.project === null) return json({ error: 'That kehikko stands in no project.' }, 409)
       if ('projectPrimary' in body) return projectPrimary(deps, canvas.project, body.projectPrimary)
+      const space = body.space
+      if (!isSpaceKey(space)) return json({error: 'Invalid space'}, 400)
       const agents = agentModulesOfCanvas(canvas)
       const edit = settingsEdit(body, agents)
       if (!edit) return json({ error: 'Say primary or secondary (a module id or null) or later: true.' }, 400)
-      const done = editKehikkoSettings(db, canvas.project, canvas.key, edit, agents)
+      const done = editKehikkoSettings(db, canvas.project, canvas.key, edit, agents, undefined, space)
       if (!done.ok) return json({ error: done.why }, done.status)
-      return json(kehikkoSettingsAnswer(canvas, canvas.project))
+      return json(kehikkoSettingsAnswer(canvas, canvas.project, space))
     },
 
     /* The kehikko each space uses (`server/projects/spaceKehikot.ts`): what going back to a

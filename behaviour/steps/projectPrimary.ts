@@ -1,3 +1,5 @@
+import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
+import { taskAgentOn } from '../../server/agents/taskAgent.ts'
 import { showSettingsOrder } from '../../src/host/showSettingsOrder.ts'
 import { jumpToSettings } from '../../server/mcp/tools/jumpSettings.ts'
 import type { Door } from '../../server/mcp/door.ts'
@@ -20,8 +22,8 @@ async function request(w: TwoKehikot, apply?: string) {
     db: w.db, agentModulesOfCanvas, spaceKehikot: w.spaces,
     wakes: { woke() { throw new Error('Unexpected wake') } },
     taskAgents: () => [{ module: BETA, name: 'Beta' }, { module: ALPHA, name: 'Alpha' }],
-    kehikkoSettingsAnswer(canvas, project) {
-      const settings = readKehikkoSettings(w.db, project, canvas.key)
+    kehikkoSettingsAnswer(canvas, project, space) {
+      const settings = readKehikkoSettings(w.db, project, canvas.key, space)
       const ids = agentModulesOfCanvas(canvas)
       return { settings, primary: shownPrimary(ids, settings), due: false, agents: ids.map(id => ({ id, name: id, icon: null })) }
     },
@@ -32,7 +34,7 @@ async function request(w: TwoKehikot, apply?: string) {
 }
 
 const snapshot = (p: ProjectPrimary) => JSON.stringify([p.project, p.target, p.rows])
-const settings = (w: TwoKehikot) => w.db.query('select * from kehikko_settings order by key').all()
+const settings = (w: TwoKehikot) => w.db.query('select * from space_agents order by key').all()
 
 export function projectSteps(define: Define<TwoKehikot>) {
   define('Checkout shares Build and other kehikot already use Beta, lack it, are full or keep it secondary', w => {
@@ -49,6 +51,11 @@ export function projectSteps(define: Define<TwoKehikot>) {
       }) as unknown as PlacementInput)
       editCanvas(w.db, canvas.id, { placements })
     }
+    w.spaces.remember(w.project, '', w.key('Build'))
+    for (const canvas of listCanvases(w.db)) if (['Full','Missing','Ready','Silver'].includes(canvas.name)) {
+      w.spaces.remember(w.project, canvas.name.toLowerCase(), canvas.key)
+    }
+    migrateSpaceAgents(w.db, w.spaces)
     w.kept.set('layout', listCanvases(w.db))
     w.kept.set('before', settings(w))
   })
@@ -97,31 +104,35 @@ function applySteps(define: Define<TwoKehikot>) {
     expect(refusal(asked, self)).toBeNull()
     const preview = projectPrimarySchema.parse(await (await request(w)).json())
     w.kept.set('preview', snapshot(preview))
-    w.kept.set('rows', preview.rows.map(row => [row.name, row.status]).sort())
+    w.kept.set('rows', preview.rows.map(row => [row.space, row.status]).sort())
   })
-  define('each kehikko appears once with its exceptions and starts still use the old choices', w => {
+  define('each space appears once with its exceptions and starts still use the old choices', w => {
     expect(w.kept.get('rows')).toEqual([
-      ['Build', 'change'], ['Full', 'full'], ['Missing', 'missing'], ['Ready', 'already'], ['Review', 'change'], ['Silver', 'secondary'], ['kehikko', 'missing'],
+      ['', 'change'], ['auth', 'change'], ['billing', 'change'], ['checkout', 'change'],
+      ['full', 'full'], ['missing', 'missing'], ['ready', 'already'], ['silver', 'secondary'],
     ])
     expect(w.kept.get('before')).toEqual(settings(w))
-    expect(w.startIn(['checkout'])).toBe('Alpha')
-    expect(w.startIn(['auth'])).toBe('asked: Alpha, Beta')
+    expect(taskAgentOn(w.deps, w.project, w.root, w.key('Build'), null, ['checkout'])?.agent?.module).toBe(ALPHA)
+    expect(taskAgentOn(w.deps, w.project, w.root, w.key('Review'), null, ['auth'])?.choose.length).toBe(2)
   })
   define('I apply the preview and repeat the operation', async w => {
     const apply = String(w.kept.get('preview'))
     expect((await request(w, 'stale')).status).toBe(409)
     expect(w.kept.get('before')).toEqual(settings(w))
     const result = projectPrimarySchema.parse(await (await request(w, apply)).json())
-    expect(result.applied.map(one => one.answer.primary)).toEqual([BETA, BETA])
+    expect(result.applied.map(one => one.answer.primary)).toEqual([BETA, BETA, BETA, BETA])
     w.kept.set('after', settings(w))
     expect((await request(w, apply)).status).toBe(409)
     const next = projectPrimarySchema.parse(await (await request(w)).json())
     expect(projectPrimarySchema.parse(await (await request(w, snapshot(next))).json()).applied).toEqual([])
   })
   define('new work in Checkout, Billing and Auth routes to Beta with no repeat writes or layout changes', w => {
-    for (const space of ['checkout', 'billing', 'auth']) expect(w.startIn([space, 'child'])).toBe('Beta')
+    for (const space of [[], ['checkout'], ['billing'], ['auth']]) {
+      const key = w.kehikkoAt(w.project, null, space)?.key ?? null
+      expect(taskAgentOn(w.deps, w.project, w.root, key, null, space)?.agent?.module).toBe(BETA)
+    }
     expect(w.pressStart('Silver')).toBe('Alpha')
-    expect(readKehikkoSettings(w.db, w.project, w.key('Silver')).secondary).toBe(BETA)
+    expect(readKehikkoSettings(w.db, w.project, w.key('Silver'), 'silver').secondary).toBe(BETA)
     expect(w.kept.get('after')).toEqual(settings(w))
     expect(w.kept.get('layout')).toEqual(listCanvases(w.db))
   })

@@ -1,22 +1,12 @@
+import { listCanvases, type Canvas } from './canvases.ts'
 import type { Database } from 'bun:sqlite'
 
 import { NO_SETTINGS, takesPlaceNews, type KehikkoSettings } from '../../src/shared/kehikkoSettings.ts'
 
 /**
- * A kehikko's own settings (`src/shared/kehikkoSettings.ts`): today, which agent module is the
- * primary one, and whether the person put that choice off.
- *
- * ## Where they live, and why there
- *
- * In `frame.sqlite`, per project id and kehikko key (`Canvas.key`, the kehikko's identity that
- * survives a re-add), never in the project. Which agent modules a person has installed is a fact
- * about this computer; a teammate's clone may have others, and a file in the repository that
- * routed news would be a way for a pulled branch to choose who hears what.
- *
- * ## Who writes
- *
- * The person, from the page: `POST /host/kehikko-settings` is in `PAGE_ONLY` (`guard.ts`). No MCP
- * tool reads or changes them; routing reads them (`AgentMessages`' `takesNews`).
+ * Local frame.sqlite only. An explicit space (including '' for Root) uses space_agents.
+ * Omitted space addresses the legacy layout store for migration and compatibility tests.
+ * Person-only routes validate the space and available modules before applying a choice.
  */
 
 const ready = new WeakSet<Database>()
@@ -54,12 +44,30 @@ const strings = (text: string): string[] => {
 }
 
 /** One kehikko's settings; the defaults when nothing was kept. */
-export function readKehikkoSettings(db: Database, project: number, key: string): KehikkoSettings {
+export function readKehikkoSettings(db: Database, project: number, key: string, space?: string): KehikkoSettings {
   ensureKehikkoSettings(db)
   const row = db
-    .query<{ primary_module: string | null; secondary_module: string | null; later: string }, [number, string]>('select primary_module, secondary_module, later from kehikko_settings where project = ? and key = ?')
-    .get(project, key)
-  return row ? { primary: row.primary_module, secondary: row.secondary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
+    .query<{ primary_module: string | null; secondary_module: string | null; later: string; conflict?: number }, [number, string]>(space === undefined ? 'select * from kehikko_settings where project = ? and key = ?' : 'select * from space_agents where project = ? and key = ?')
+    .get(project, space ?? key)
+  if (!row && space !== undefined && db.query('select 1 from pending_space_agents where project=?').get(project)) {
+    return { primary: null, later: [], conflict: true }
+  }
+  return row ? { ...(row.conflict ? { conflict: true } : {}), primary: row.primary_module, secondary: row.secondary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
+}
+
+// Two different sole agents cannot both implicitly own the same space.
+export function routingSettings(db: Database, project: number, key: string, space: string | undefined,
+  agentsOn: (project: number, key: string, canvas?: Canvas) => readonly string[]): KehikkoSettings {
+  const settings = readKehikkoSettings(db, project, key, space)
+  if (space === undefined || settings.primary || settings.conflict) return settings
+  const candidates = new Set<string>()
+  for (const canvas of listCanvases(db)) {
+    if (canvas.project !== project) continue
+    const agents = agentsOn(project, canvas.key, canvas)
+    if (agents.length === 1) candidates.add(agents[0]!)
+    if (candidates.size > 1) return { ...settings, conflict: true }
+  }
+  return settings
 }
 
 export type KehikkoSettingsEdit = { primary: string | null } | { secondary: string | null } | { later: readonly string[] }
@@ -76,10 +84,12 @@ export function editKehikkoSettings(
   edit: KehikkoSettingsEdit,
   agents: readonly string[],
   clock: () => number = () => Date.now(),
+  space?: string,
 ): { ok: true; settings: KehikkoSettings } | { ok: false; why: string; status: number } {
   ensureKehikkoSettings(db)
   if (!KEY.test(key)) return { ok: false, why: 'That is not a kehikko this host keeps settings for.', status: 400 }
-  const was = readKehikkoSettings(db, project, key)
+  const was = readKehikkoSettings(db, project, key, space)
+  if (was.conflict && (!('primary' in edit) || !edit.primary)) return { ok: false, why: 'Choose a primary to resolve the old layout settings.', status: 409 }
   let next: KehikkoSettings
   if ('primary' in edit) {
     const primary = edit.primary
@@ -97,9 +107,9 @@ export function editKehikkoSettings(
     next = { ...was, later: [...new Set(edit.later)].filter((one) => MODULE.test(one)).slice(0, 64) }
   }
   db.query(
-    `insert into kehikko_settings (project, key, primary_module, secondary_module, later, at) values (?, ?, ?, ?, ?, ?)
-     on conflict (project, key) do update set primary_module = excluded.primary_module, secondary_module = excluded.secondary_module, later = excluded.later, at = excluded.at`,
-  ).run(project, key, next.primary, next.secondary ?? null, JSON.stringify(next.later), clock())
+    `insert into ${space === undefined ? "kehikko_settings" : "space_agents"} (project, key, primary_module, secondary_module, later, at) values (?, ?, ?, ?, ?, ?)
+     on conflict (project, key) do update set primary_module = excluded.primary_module, secondary_module = excluded.secondary_module, later = excluded.later, at = excluded.at${space === undefined ? "" : ", conflict = 0"}`,
+  ).run(project, space ?? key, next.primary, next.secondary ?? null, JSON.stringify(next.later), clock())
   return { ok: true, settings: next }
 }
 
@@ -107,9 +117,11 @@ export function editKehikkoSettings(
  * Whether a session of `module`, at kehikko `key` in `project`, is handed news to a place. A session
  * at no kehikko is handed it, as before; at one, only the primary's sessions when one is chosen.
  */
-export function takesNewsAt(db: Database, project: number, key: string | null, module: string, agentsOn: (project: number, key: string) => readonly string[]): boolean {
-  if (key === null) return true
-  const settings = readKehikkoSettings(db, project, key)
+export function takesNewsAt(db: Database, project: number, key: string | null, module: string, agentsOn: (project: number, key: string, canvas?: Canvas) => readonly string[], space?: string): boolean {
+  if (key === null && space === undefined) return true
+  key ??= ""
+  const settings = routingSettings(db, project, key, space, agentsOn)
+  if (space !== undefined) return !settings.conflict && (!settings.primary || settings.primary === module)
   if (settings.primary === null) return true
   return takesPlaceNews(module, agentsOn(project, key), settings)
 }

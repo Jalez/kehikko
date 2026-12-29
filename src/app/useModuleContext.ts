@@ -1,3 +1,4 @@
+import { spaceKeyOf } from '../shared/spaceKehikot.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicPart, ModuleContext, ShowingManifest } from 'kehikot-module-protocol'
 
@@ -268,7 +269,7 @@ function usePointing({ projectId, open, registry, subjects, about }: ModuleConte
   const placedIds = (open?.placements ?? []).map((p) => p.i).join('\n')
   /* The open kehikko's agent (`context.agent`, protocol 2.148.0): re-read when what is placed, or how
      those modules answer, changes — an agent module that comes up says how it spells a skill. By value. */
-  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences))
+  const agent = useKehikkoAgent(open?.id ?? null, placedStanding(placedIds, registry?.presences), spaceKeyOf(about))
   /* The host's own pointing counts too: "Open the file" in a module's settings points a module that opens files
      at it (see `App.tsx`), and that is the host's word, not a module's. */
   const passage = useMemo(

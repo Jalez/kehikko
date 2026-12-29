@@ -1,0 +1,1 @@
+- Root and each space keep their own primary and secondary agent choices across layout switches. If the chosen primary is absent, ask the person to restore it or choose another agent for that space. A layout switch does not authorize a different module to take the work.

@@ -1,3 +1,4 @@
+import { spaceKeyOf } from '../shared/spaceKehikot.ts'
 import { memo, useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { ComponentProps } from 'react'
 import type { Layout } from 'react-grid-layout'
@@ -266,7 +267,7 @@ const CanvasContainer = memo(CanvasContainerNow, (was, now) => {
  * writes through the one writer of the setting (`POST /host/kehikko-settings`, the page's own); the answer moves the
  * crown on every container at once.
  */
-function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoSettingsAnswer | null): PrimaryParts | undefined {
+function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoSettingsAnswer | null, space: string): PrimaryParts | undefined {
   const offer = kehikko === null ? null : primaryOffer(module, answer)
   if (!offer || !answer || kehikko === null) return undefined
   const agents = answer.agents.map((one) => one.id)
@@ -275,10 +276,10 @@ function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoS
     ...offer,
     secondary,
     onSecondary: !offer.crowned && answer.primary && agents.includes(answer.primary) ? () => {
-      postKehikkoSettings(kehikko, { secondary: secondary ? null : module }).catch((error: unknown) => console.warn('[kehikot] the secondary agent was not changed:', error))
+      postKehikkoSettings(kehikko, { secondary: secondary ? null : module }, space).catch((error: unknown) => console.warn('[kehikot] the secondary agent was not changed:', error))
     } : undefined,
     onMake: (id) => {
-      makePrimary(kehikko, id ?? module).catch((error: unknown) => console.warn('[kehikot] the primary agent was not changed:', error))
+      makePrimary(kehikko, id ?? module, space).catch((error: unknown) => console.warn('[kehikot] the primary agent was not changed:', error))
     },
   }
 }
@@ -413,7 +414,7 @@ function CanvasContainerNow({ placement, wiring, primary }: { placement: Placeme
       space={heldSpaceOf(about)?.ids.join('/') || null}
       oneEpic={!waiting && coveredForScope(about.scope, presence.module, placement.pinned, placement.scope)}
       canvas={open?.id ?? null}
-      primary={primaryPartsOf(presence.id, open?.id ?? null, primary)}
+      primary={primaryPartsOf(presence.id, open?.id ?? null, primary, spaceKeyOf(wiring.about))}
       version={placement.version ?? null}
       current={waiting ? null : (presence.module?.version ?? null)}
       /* The server has written the pin and woken this page for the

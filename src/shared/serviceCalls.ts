@@ -139,6 +139,7 @@ export interface StartState {
 
 /** What the page is told before it shows its dialog: what would be sent, whole, and who would do it. */
 export interface StartOffer {
+  agentSpace?: string
   /** Who asks, by its registered name. */
   from: { module: string; name: string }
   service: string

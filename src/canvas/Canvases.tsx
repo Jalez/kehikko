@@ -37,9 +37,8 @@ export function useKehikkoOrder(canvases: readonly Canvas[]): { listed: Canvas[]
  * with no agent on it, or before the first answer; a read that fails says nothing.
  */
 export function useOpenPrimary(open: Canvas | null): string | null {
-  const placed = open ? open.placements.map((one) => one.i).join('\n') : ''
-  /* The one reading of it, shared with the crown on the primary's container (`host/primaryStore.ts`). */
-  const answer = usePrimaryAnswer(open?.id ?? null, placed)
+  // CanvasGrid supplies placements and agent availability to the shared reading.
+  const answer = usePrimaryAnswer(open?.id ?? null)
   return answer ? primaryLine(answer) : null
 }
 
@@ -188,7 +187,7 @@ export function Canvases({
             data-kehikko-primary=""
           >
             <Bot className="text-muted-foreground size-3 shrink-0" />
-            <span className="min-w-0 truncate">{primary} on {open.name}</span>
+            <span className="min-w-0 truncate">{primary} in this space</span>
           </DropdownMenuItem>
         ) : null}
         {open && others.length === 0 ? <NoOthers>No other kehikko to use here.</NoOthers> : null}

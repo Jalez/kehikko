@@ -3,17 +3,12 @@ import type { Database } from 'bun:sqlite'
 import { keyOf } from '../../src/shared/spaces.ts'
 import type { SpaceKehikot as Remembered } from '../../src/shared/spaceKehikot.ts'
 import { listCanvases, type Canvas } from '../projects/canvases.ts'
-import { readKehikkoSettings } from '../projects/kehikkoSettings.ts'
+import { routingSettings } from '../projects/kehikkoSettings.ts'
 import { shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.ts'
 import { kehikkoOf } from './adoption.ts'
 import type { TaskAgentDeps } from './taskAgent.ts'
 
-/*
- * The two reads every start makes about a kehikko, spelled once (`agentsWiring.ts`), and walked by the scenario
- * "Each kehikko has its own primary agent" (`behaviour/primary.behaviour.ts`). A primary is ONE kehikko's
- * (`kehikko_settings`, keyed by project and kehikko key): which kehikko a start or a piece of news is about decides
- * whose primary it is, and nothing here looks at another kehikko's choice.
- */
+/** The layout supplies candidates. The target space supplies the saved roles. */
 
 /**
  * Which kehikko work is about: the one a key names; with none, the kehikko of `space` (one space has one kehikko);
@@ -31,12 +26,13 @@ export function kehikkoAtIn(db: Database, memory: () => Remembered, shown: () =>
 }
 
 /** The agent modules placed on that kehikko, in order, its name, and ITS primary (Kehikko settings), as `taskAgentOn` reads them. */
-export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null } {
-  return (project, key) => {
+export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string, space?: readonly string[]) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null } {
+  return (project, key, space) => {
     const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
     const agents = canvas ? agentModulesOf(canvas) : []
     const names = Object.fromEntries(agents.map((id) => [id, nameOf(id)]))
-    const { primary, secondary = null } = readKehikkoSettings(db, project, key)
+    const { primary, secondary = null, conflict } = routingSettings(db, project, key, space && keyOf(space), (_, __, other) => other ? agentModulesOf(other) : [])
+    if (conflict) return { agents: [], primary: null, secondary: null, blocked: true, names, kehikko: canvas?.name ?? null }
     return { agents, primary, secondary, names, kehikko: canvas?.name ?? null }
   }
 }
@@ -45,4 +41,9 @@ export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => str
 export const rolesOn = (on: { agents: readonly string[]; primary: string | null; secondary: string | null }): { primary: string | null; secondary: string | null } => {
   const settings = { primary: on.primary, secondary: on.secondary, later: [] }
   return { primary: shownPrimary(on.agents, settings), secondary: shownSecondary(on.agents, settings) }
+}
+
+export function whileOut(on: ReturnType<ReturnType<typeof agentsOnIn>>, outSince: (module: string) => number | null) {
+  const { primary, secondary } = rolesOn(on)
+  return primary && secondary && outSince(primary) !== null && outSince(secondary) === null ? { ...on, primary: secondary } : on
 }

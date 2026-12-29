@@ -7,10 +7,10 @@ export const projectPrimarySchema = z.object({
   choices: z.array(z.object({ module: z.string(), name: z.string() })),
   target: z.string().nullable(),
   rows: z.array(z.object({
-    id: z.number(), key: z.string(), name: z.string(),
+    id: z.number(), space: z.string(), key: z.string(), name: z.string(),
     primary: z.string().nullable(), secondary: z.string().nullable(),
     status: z.enum(['change', 'already', 'missing', 'full', 'secondary', 'unavailable']),
   })),
-  applied: z.array(z.object({ id: z.number(), answer: kehikkoSettingsAnswerSchema })),
+  applied: z.array(z.object({ id: z.number(), space: z.string(), answer: kehikkoSettingsAnswerSchema })),
 })
 export type ProjectPrimary = z.infer<typeof projectPrimarySchema>

@@ -262,7 +262,7 @@ export class ContainerScreen {
 const CONTAINER = (module: string) => `[data-module="${module}"]`
 const CROWN = '[data-primary-crown]'
 const BADGE = '[data-primary-badge]'
-const CROWN_WORDS = 'Primary agent of this kehikko'
+const CROWN_WORDS = 'Primary agent of this space'
 /* The Container menu's trigger: its own, or the one "⋯" under 220 px. */
 const FRAME_MENU = (module: string) => `${CONTAINER(module)} header :is([data-menu="frame"], [data-menu="more"])`
 
@@ -308,7 +308,7 @@ export class Crowns {
     await this.pilot.order('wait', { selector, state: where === 'none' ? 'detached' : 'visible' })
     if (where === 'none') return
     if (await this.pilot.order('count', { selector: badge }) !== 1) throw new Error('Expected one secondary crown')
-    if (await this.pilot.order('attr', { selector, name: 'aria-label' }) !== 'Secondary agent of this kehikko') throw new Error('Missing secondary label')
+    if (await this.pilot.order('attr', { selector, name: 'aria-label' }) !== 'Secondary agent of this space') throw new Error('Missing secondary label')
   }
 
   /** "Make primary agent" in `module`'s Container menu. */

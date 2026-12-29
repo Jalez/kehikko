@@ -164,8 +164,8 @@ export function taskAgentFor(onKehikko: readonly string[], providers: readonly s
 export const TASK_AGENT_SAID = {
   lede: 'More than one agent on this kehikko can, and none of them is its primary agent.',
   becomes:
-    'Making it the primary agent means you are not asked again here, and that it also gets the kehikko’s shared news, such as tracker news about the space. You can change it in Kehikko settings.',
-  primary: 'Make it this kehikko’s primary agent',
+    'Making it the primary agent means you are not asked again here, and that it also gets the space’s shared news, such as tracker news about the space. You can change it in Kehikko settings.',
+  primary: 'Make it this space’s primary agent',
   /** None of them is on the kehikko: it has no primary to choose. */
   elsewhere: 'No agent is on this kehikko. These are installed, and can still do it.',
 } as const

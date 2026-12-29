@@ -1,3 +1,5 @@
+import { AgentSpace } from '@/host/primaryStore.ts'
+import { useContext } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { projectPrimaryRequest } from '@/host/kehikkoSettingsClient.ts'
@@ -9,7 +11,7 @@ const reasons = {
   missing: 'Module missing. Add it first.',
   full: 'Module missing. Make room first.',
   secondary: 'Secondary here. Choose separately to change its role.',
-  unavailable: 'Placed but unavailable as an agent.',
+  unavailable: 'Unavailable or awaiting a choice in this space.',
 }
 
 export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
@@ -18,6 +20,7 @@ export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
   kehikko: number
   onChanged(answer: KehikkoSettingsAnswer): void
 }) {
+  const space = useContext(AgentSpace)
   const [preview, setPreview] = useState<ProjectPrimary | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -27,7 +30,7 @@ export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
     try {
       const result = await projectPrimaryRequest(kehikko, project, target, apply)
       setPreview(result)
-      const local = result.applied.find(one => one.id === kehikko)
+      const local = result.applied.find(one => one.id === kehikko && (one.space ?? '') === space)
       if (local) onChanged(local.answer)
     } catch (problem) {
       setError((problem as Error).message)
@@ -48,7 +51,7 @@ export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
   return (
     <section data-settings-target="project-primary" className="mt-4 flex flex-col gap-2 border-t pt-4 text-sm">
       <h3 className="font-medium">Project primary agent{preview && ' · ' + preview.name}</h3>
-      <p>Only you can approve this change. New work and shared news in every space using a changed kehikko go to the selected agent. Running sessions, layouts and secondary agents stay as they are.</p>
+      <p>Only you can approve this change. New work and shared news in each changed space go to the selected agent. Spaces without a known layout are skipped. Running sessions, layouts and secondary agents stay as they are.</p>
       {!preview ? (
         <Button size="sm" variant="outline" disabled={busy} onClick={() => request(null)}>Choose for this project</Button>
       ) : (
@@ -63,7 +66,7 @@ export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
             <p className="font-medium">{name(preview.target)} · {preview.applied.length ? 'Changed ' + preview.applied.length : count + ' to change'}</p>
             <ul className="divide-y">
               {preview.rows.map(row => (
-                <li key={row.id} className="py-2">
+                <li key={row.space ?? row.id} className="py-2">
                   <strong>{row.name}</strong> ({row.key}) · {name(row.primary)} · {row.status === 'change'
                     ? (preview.applied.length ? 'Changed to ' : 'Will change to ') + name(preview.target)
                     : reasons[row.status]}

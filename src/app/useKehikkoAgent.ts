@@ -22,8 +22,9 @@ export function placedStanding(placedIds: string, presences: readonly { id: stri
  * module then shows both spellings); a read that fails leaves what is held. Kept by value, so an equal
  * answer is not a new context.
  */
-export function useKehikkoAgent(kehikko: number | null, placed: string): ContextAgent | null {
-  const [agent, setAgent] = useState<ContextAgent | null>(null)
+export function useKehikkoAgent(kehikko: number | null, placed: string, space = ''): ContextAgent | null {
+  const [result, setAgent] = useState<{ key: string; agent: ContextAgent | null } | null>(null)
+  const key = JSON.stringify([kehikko, space])
   const [heard, setHeard] = useState(0)
   useEffect(() => onKehikkoSettingsChanged((changed) => (changed === kehikko ? setHeard((was) => was + 1) : undefined)), [kehikko])
   useEffect(() => {
@@ -32,11 +33,11 @@ export function useKehikkoAgent(kehikko: number | null, placed: string): Context
       return
     }
     const stop = new AbortController()
-    fetchKehikkoSettings(kehikko, stop.signal).then(
-      (answer) => setAgent((was) => (JSON.stringify(was) === JSON.stringify(answer.agent) ? was : answer.agent)),
+    fetchKehikkoSettings(kehikko, stop.signal, space).then(
+      (answer) => setAgent((was) => (was?.key === key && JSON.stringify(was.agent) === JSON.stringify(answer.agent) ? was : { key, agent: answer.agent })),
       () => undefined,
     )
     return () => stop.abort()
-  }, [kehikko, placed, heard])
-  return agent
+  }, [kehikko, placed, heard, space])
+  return result?.key === key ? result.agent : null
 }
