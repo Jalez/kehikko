@@ -3,7 +3,7 @@ import { spaceKeyOf } from './shared/spaceKehikot.ts'
 import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
-import { spaceHere } from './shared/spaces.ts'
+import { heldSpaceOf, spaceHere } from './shared/spaces.ts'
 import { reloadedAll } from './host/kehikkoReload.ts'
 
 import { Bar } from './canvas/Bar.tsx'
@@ -1315,6 +1315,7 @@ export function App() {
           tree: spaceTree,
           unread: held !== null && heldProject === projectId ? (held.unread ?? null) : null,
           here: subject.space ?? null,
+          pendingSpace: held !== null && heldProject === projectId ? undefined : heldSpaceOf(about),
           all: about.scope === 'project',
           /* With the space's kehikko (`toSpace`). */
           onPick: (ids, picked) => toSpace({ space: { ids, picked: picked ?? [] } }),

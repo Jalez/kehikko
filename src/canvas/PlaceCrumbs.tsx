@@ -1,5 +1,6 @@
+import type { HeldSpace } from '@/shared/spaces.ts'
 import { ChevronDown, Link2, MoreHorizontal } from 'lucide-react'
-import { useMemo, useRef, useState, type ComponentProps, type MutableRefObject, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MutableRefObject, type ReactNode } from 'react'
 
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -7,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { cn } from '@/lib/utils'
 import { focusIsInModule } from '@/host/headerFocus.ts'
 import { useVisits } from '@/host/pickerStore.ts'
-import { crumbModeFor, crumbsOf, laidOut, type CrumbMode } from '@/host/placeCrumbs.ts'
+import { returningCrumbs, crumbModeFor, crumbsOf, laidOut, type CrumbMode } from '@/host/placeCrumbs.ts'
 import { spaceLives, worstElsewhere } from '@/host/spaceRecency.ts'
 import { keyOf, type Crumb } from '@/shared/spaces.ts'
 import { ActivityDot } from './Activity.tsx'
@@ -44,7 +45,7 @@ export interface PlaceCrumbsProps {
   /** The projects menu's own (`Projects.tsx`): every project, the open one, and what it does to them. */
   projects: Omit<ComponentProps<typeof Projects>, 'onCloseAutoFocus'>
   /** The project's spaces and what may be done to them (`SpacePicker.tsx`). */
-  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'startAt' | 'trigger'>
+  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'startAt' | 'trigger'> & { pendingSpace?: HeldSpace | null }
   /** The bar's width, which decides how many parts show (`crumbModeFor`). */
   width: number
 }
@@ -91,7 +92,14 @@ const floorOf = (before: number, folds: boolean, width: number) =>
 
 function useCrumbs({ projects: projectsMenu, spaces, width }: PlaceCrumbsProps) {
   const project = projectsMenu.open
-  const crumbs = crumbsOf(spaces.here, spaces.all)
+  // Keep only the last confirmed breadcrumb per project. The picker still uses the live tree.
+  const seen = useRef(new Map<number, ReturnType<typeof crumbsOf>>())
+  const current = useMemo(() => crumbsOf(spaces.here, spaces.all), [spaces.here, spaces.all])
+  const id = project?.id
+  useLayoutEffect(() => {
+    if (id !== undefined && spaces.pendingSpace === undefined) seen.current.set(id, current)
+  }, [id, current, spaces.pendingSpace])
+  const crumbs = returningCrumbs(current, spaces.pendingSpace, id === undefined ? undefined : seen.current.get(id))
   const mode: CrumbMode = crumbModeFor(width, crumbs.path.length)
   const { before, folded, last } = laidOut(crumbs.path, mode)
   /* The space picker, open: at where you are (null), or at the level an ancestor's chevron asked for. */

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { join } from 'node:path'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { crumbsOf, returningCrumbs } from '../../src/host/placeCrumbs.ts'
 import { Agent } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
 
@@ -15,6 +16,18 @@ async function placeOfANewConversation(w: Kehikot): Promise<string> {
 }
 
 export const projectsSteps = defineSteps<Kehikot>((define) => {
+  define('the bar keeps Methods only while waiting for that same space and follows the refreshed path', () => {
+    const pending = { ids: ['methods'], picked: [] }
+    const root = crumbsOf(null, false)
+    const methods = crumbsOf({ id: 'methods', path: [{ id: 'methods', name: 'Methods' }], picked: [] }, false)
+    expect(returningCrumbs(root, pending, methods)).toEqual(methods)
+    expect(returningCrumbs(root, pending)).toEqual(root)
+    expect(returningCrumbs(root, { ids: ['results'], picked: [] }, methods)).toEqual(root)
+    expect(returningCrumbs(root, null, methods)).toEqual(root)
+    expect(returningCrumbs(root, { ...pending, picked: ['a', 'b'] }, methods).picked).toBe(2)
+    expect(returningCrumbs(root, undefined, methods)).toEqual(root)
+  })
+
   for (const sentence of ['I open the app on my project', 'I have opened the app on my project']) {
     define(sentence, async (w) => {
       const kehikko = await w.person.openProject(w.host.project)

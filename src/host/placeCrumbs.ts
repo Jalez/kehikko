@@ -1,6 +1,6 @@
 import type { Space } from 'kehikot-module-protocol'
 
-import { ROOT_SPACE_NAME, type Crumb } from '../shared/spaces.ts'
+import { ROOT_SPACE_NAME, type Crumb, type HeldSpace } from '../shared/spaces.ts'
 
 /**
  * The breadcrumbs in the bar: `Project ▾ › Root › Space › Where you are ▾`, the same at every depth.
@@ -81,4 +81,12 @@ export const NAV_MENU_UNDER = 480
 
 export function navModeFor(width: number): NavMode {
   return width < NAV_MENU_UNDER ? 'menu' : 'buttons'
+}
+
+/** A project read can outlast the switch cap. Avoid showing Root between two views of the same path. */
+export function returningCrumbs(current: PlaceCrumbs, pending: HeldSpace | null | undefined, previous?: PlaceCrumbs): PlaceCrumbs {
+  const ids = previous?.path.at(-1)?.ids
+  if (!previous || !pending || !ids?.length || ids.length !== pending.ids.length) return current
+  if (!ids.every((id, i) => id === pending.ids[i])) return current
+  return { ...previous, picked: pending.picked.length }
 }
