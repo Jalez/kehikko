@@ -1,0 +1,24 @@
+@world:screens
+Feature: Switching kehikkos from the footer
+  @UC-KEH-1
+  Scenario: A shared module moves with me and survives a quick change of mind
+    Given I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    When I click the second arrangement in the footer
+    Then Alpha glides across with its page intact and Gamma takes over from Beta
+    When I return to the first arrangement and immediately reverse
+    Then only Alpha and Gamma take input and Alpha still has the same page
+
+  @UC-KEH-1
+  Scenario: Horizontal trackpad switching respects reduced motion
+    Given I prefer reduced motion
+    And I have two arrangements sharing Alpha with Beta in the first and Gamma in the second
+    When I scroll horizontally towards the second arrangement
+    Then Gamma takes over from Beta without moving Alpha through intermediate positions
+
+  @UC-KEH-1
+  Scenario: Navigating a crowded footer by keyboard
+    Given more kehikkos than fit in my narrow footer
+    When I go to the last kehikko with End
+    Then the last kehikko is selected and in view
+    When I press Right from the last kehikko
+    Then the first kehikko is selected and in view

@@ -10,6 +10,7 @@
  * hands them over: a scenario fails on those too.
  */
 import { createInterface } from 'node:readline'
+import { switching } from './switching.mjs'
 
 const kind = process.argv[2] ?? 'chromium'
 const pw = await import('playwright-core')
@@ -44,6 +45,7 @@ function outside(box, { width, height }) {
 }
 
 const ops = {
+  ...switching(page, standin),
   goto: async ({ url }) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     /* The bar is drawn once the page has heard from its host; a kehikko with nothing on it has no frames. */
