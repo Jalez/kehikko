@@ -59,7 +59,7 @@ export function switching(page, standin) {
   const button = (id) => 'button[data-kehikko-id="' + id + '"]'
   const review = track.getByRole('group', { name: 'Review', exact: true })
   const reviewRow = review.locator('[data-footer-scroll-row]')
-  let first, second, alpha
+  let first, second, alpha, original
 
   async function settled(reverse = false) {
     await ready(page, true, reverse)
@@ -92,6 +92,30 @@ export function switching(page, standin) {
       await ready(page, false)
       assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
       await alpha.evaluate(() => { window.keptThroughSwitch = true })
+    },
+    dragName: async () => {
+      original = await buttons.allTextContents()
+      const before = original[0] === await current.textContent()
+      const box = await current.boundingBox()
+      await track.locator(button(second)).hover()
+      await page.mouse.down()
+      await page.mouse.move(box.x + (before ? 3 : box.width - 3), box.y + box.height / 2, { steps: 8 })
+      await track.locator('[data-insert="' + (before ? 'before' : 'after') + '"]').waitFor()
+      await page.mouse.up()
+    },
+    savedNames: async () => {
+      const expected = [...original].reverse()
+      assert.deepEqual(await buttons.allTextContents(), expected)
+      assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
+      assert.equal(await page.getByRole('menu').count(), 0)
+      await page.reload()
+      await track.locator(button(second)).waitFor()
+      assert.deepEqual(await buttons.allTextContents(), expected)
+    },
+    restoreNames: async () => {
+      await current.press(original[0] === await current.textContent() ? 'Alt+ArrowLeft' : 'Alt+ArrowRight')
+      assert.deepEqual(await buttons.allTextContents(), original)
+      assert.equal(await current.getAttribute('data-kehikko-id'), String(first))
     },
     footerCaret: async () => {
       for (const id of [first, second]) {

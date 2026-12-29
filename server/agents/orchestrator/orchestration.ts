@@ -757,7 +757,9 @@ export class Orchestration {
     const name = this.#said(project, row.space)
     const session = sessionIdOf(who.conversation, who.token).slice(0, LIMITS.SHOW_ID)
     const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Keep progress local unless asked. Use send_message to that session, never your own place, for one brief final handoff, direct questions or persistent blockers needing help. It asks the person to decide.`
-    return `${line}\n\n${brief}`.slice(0, AGENT_TASK_CALL_BRIEF_MAX)
+    const reminder = ' Keep operational issues with that session. On resolution and before handoff, check read_inbox. Use close_my_items with exact ids and why only for resolved or superseded requests you raised. Keep unanswered decisions open. Dismissal is no answer. Re-ask only if still needed.'
+    const full = `${line}${reminder}\n\n${brief}`
+    return full.length <= AGENT_TASK_CALL_BRIEF_MAX ? full : `${line}\n\n${brief}`.slice(0, AGENT_TASK_CALL_BRIEF_MAX)
   }
 
   /** The words a start in `space` is refused with while another parent's run holds it (`spaceHold.ts`), or null. */

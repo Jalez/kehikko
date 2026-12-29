@@ -1,7 +1,7 @@
 ---
 name: kehikko-spaces-work
 description: Work through a Kehikot project's tree of spaces in both directions — hand a piece of work DOWN to the sub-space it fits (pick it or create one, write a task-specific brief, start it with start_in_space, wait for its report) instead of doing it here or with your own subagents, and report UP to your parent space's conversation once on completion, a persistent blocker or a genuine question. Use when the person types /kehikko-spaces-work (or $kehikko-spaces-work, where an agent spells skills with $), when work in front of you fits one of this space's sub-spaces, or when your part is done or stuck — at Root or at any depth.
-allowed-tools: mcp__kehikko__my_place, mcp__kehikko__read_canvas, mcp__kehikko__read_orchestration, mcp__kehikko__read_messages
+allowed-tools: mcp__kehikko__my_place, mcp__kehikko__read_canvas, mcp__kehikko__read_orchestration, mcp__kehikko__read_messages, mcp__kehikko__read_inbox
 ---
 
 Spaces form a tree, and a conversation works through it the same at Root and at every depth. Down, it delegates: work that fits one of its sub-spaces goes to that sub-space's conversation, which then has the context for just that task — its own place, its own record, and its own worktree once it needs one. Up, it reports: when its part is done, remains blocked or needs a decision, it tells its parent space's conversation. Only a conversation with no parent conversation asks the person directly.
@@ -27,6 +27,9 @@ You start in the project folder. Call `my_worktree` only when you are about to c
 ## Up — report
 
 1. **When.** Send one handoff on completion. Ask a real question as soon as a decision is needed. Report a persistent blocker once when help is needed. Keep starts, progress, test runs, retries and transient permission waits local. Give progress or more detail only on explicit request. Leave the permission request in the original conversation.
+
+   **Check your Inbox requests** as you resolve them and before handoff. In `read_inbox`, look for “raised by this conversation”. Call `close_my_items` only for resolved or superseded requests, with their exact `ids` and a short reason in `why`. Never omit `ids`. Leave genuine unanswered decisions open. Dismissal is no answer. Re-ask only if the decision is still essential. Keep routine coordination and operational issues between agents. Take persistent blockers to the starting session or parent.
+
 2. **Done means no worktrees left.** Before you report done, every worktree your work made is gone: yours, and those your own subagents made (`git worktree list` in each repository you touched). A worktree whose work is merged and holds nothing uncommitted: `git worktree remove <folder>`, then delete its branch. One holding work: commit it and get it merged, or say in your report that it waits, with its folder and branch. `finish_space` removes the merged ones and refuses while any holds work, listing each with why: deal with those, then call it again. Spaces finished earlier: `tidy_worktrees`.
 3. **To whom.** Use `send_message` to the starting session named in your brief, otherwise the live parent in `my_place` (`to: { session: { module, session } }`). A message to your own place misses the parent. With no live parent or when the person switched parent running off, work with the person directly.
 4. **What.** In at most three short sentences give the outcome and ref, remaining work (including any standing worktree), and any action needed. Keep logs, private details and transcripts out of the message.

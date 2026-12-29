@@ -1,3 +1,4 @@
+import { moveBeside } from '@/shared/moveBeside.ts'
 import { z } from 'zod'
 
 export type FooterItem = { id: number; key?: string; name: string }
@@ -5,6 +6,7 @@ export const itemKey = (item: FooterItem) => item.key ? 'key:' + item.key : 'id:
 export const storageKey = (project: number) => 'kehikot.footer.v1.' + project
 const schema = z.object({
   enabled: z.boolean(),
+  order: z.array(z.string()).optional(),
   names: z.array(z.string().trim().min(1).max(48)),
   membership: z.record(z.string(), z.string()),
 })
@@ -52,4 +54,26 @@ export function verticalTarget(rows: { items: FooterItem[] }[], id: number | nul
   if (at < 0 || !next) return
   const column = rows[at]!.items.findIndex(item => item.id === id)
   return next[Math.min(column, next.length - 1)]?.id
+}
+
+export function manualOrder<T extends FooterItem>(state: Sections, seed: readonly T[]) {
+  const remaining = new Map(seed.map(item => [itemKey(item), item]))
+  const items: T[] = []
+  for (const key of state.order ?? []) {
+    const item = remaining.get(key)
+    if (item) items.push(item)
+    remaining.delete(key)
+  }
+  return items.concat([...remaining.values()])
+}
+
+export function positionItem(state: Sections, items: FooterItem[], source: FooterItem, target: FooterItem, after: boolean) {
+  const key = itemKey(source)
+  const membership = { ...state.membership }
+  if (state.enabled && state.names.length) {
+    const section = membership[itemKey(target)]
+    if (section && state.names.includes(section)) membership[key] = section
+    else delete membership[key]
+  }
+  return { ...state, membership, order: moveBeside(items.map(itemKey), key, itemKey(target), after) }
 }
