@@ -141,7 +141,7 @@ export function FromProject(props: FromProjectProps) {
             <legend className="mb-1 text-xs font-medium">
               Also take its settings <span className="text-muted-foreground font-normal">— the arrangement always comes; nothing of {open?.name ?? 'the other project'}’s own does</span>
             </legend>
-            {(['general', 'skills', 'agents'] as const).map((group) => (
+            {(['general', 'skills'] as const).map((group) => (
               <label key={group} className="flex min-w-0 items-start gap-2 text-sm">
                 <input
                   type="checkbox"

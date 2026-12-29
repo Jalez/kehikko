@@ -147,11 +147,11 @@ const setupSteps = defineSteps<Kehikot>((define) => {
     const placed = await w.host.fetch(`/host/canvases/${kehikko.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', origin: w.host.pageOrigin }, body: JSON.stringify({ placements }) })
     expect(placed.ok).toBe(true)
     /* The host counts a module among the agents once it has read its manifest. */
-    await eventually('Alpha is primary', async () => (await w.person.post('/host/kehikko-settings', { kehikko: kehikko.id, primary: ALPHA })).ok)
+    for (const space of ['auth', 'auth/login']) await eventually('Alpha is primary', async () => (await w.person.post('/host/kehikko-settings', { space, kehikko: kehikko.id, primary: ALPHA })).ok)
     await eventually('Beta is an agent there', async () => ((await (await w.host.fetch(`/host/kehikko-settings?kehikko=${kehikko.id}`)).json()) as { agents: unknown[] }).agents.length === 2)
   })
   define('Beta is the secondary agent', async (w) => {
-    expect((await w.person.post('/host/kehikko-settings', { kehikko: w.kept.get('kehikko'), secondary: BETA })).ok).toBe(true)
+    for (const space of ['auth', 'auth/login']) expect((await w.person.post('/host/kehikko-settings', { space, kehikko: w.kept.get('kehikko'), secondary: BETA })).ok).toBe(true)
   })
   define('Beta has a conversation in Auth, which hands out its work', async (w) => {
     await (await chat(w, BETA, 'beta-1', 'Sort out sign-in')).must('read_orchestration')
@@ -293,7 +293,7 @@ const questionSteps = defineSteps<Kehikot>((define) => {
   })
   define('I let Beta take over', async (w) => {
     const { kehikko, agents } = (await asked(w))!.takeOver!
-    expect((await w.person.post('/host/kehikko-settings', { kehikko: kehikko.id, secondary: agents[0]!.module })).ok).toBe(true)
+    for (const space of ['auth', 'auth/login']) expect((await w.person.post('/host/kehikko-settings', { space, kehikko: kehikko.id, secondary: agents[0]!.module })).ok).toBe(true)
   })
   define('the header of Auth asks no more who takes over', async (w) => expect((await asked(w))?.takeOver).toBeUndefined())
 

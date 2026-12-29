@@ -1,3 +1,5 @@
+import { AgentSpace } from './host/primaryStore.ts'
+import { spaceKeyOf } from './shared/spaceKehikot.ts'
 import { TRACKER_NEWS_FROM } from '@/shared/trackerNews.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ModuleScope, Space } from 'kehikot-module-protocol'
@@ -1285,6 +1287,7 @@ export function App() {
   })
 
   return (
+    <AgentSpace.Provider value={spaceKeyOf(about)}>
     <div className="flex h-screen flex-col overflow-hidden" data-shell="">
       <Bar
         registry={registry}
@@ -1572,12 +1575,13 @@ export function App() {
       {/* The question of which agent is primary when a kehikko has more than one
           (a kehikko's own settings are its own settings window, above).
           See `KehikkoSettings.tsx`. */}
-      <KehikkoSettingsHost open={open} />
+      <KehikkoSettingsHost key={spaceKeyOf(about)} open={open} />
 
       {/* "What's new": it never opens by itself — Help, the Inbox and a
           module's notes open it (`openWhatsNew`). See `WhatsNew.tsx`. */}
       <WhatsNewHost project={projectId} />
 
     </div>
+    </AgentSpace.Provider>
   )
 }

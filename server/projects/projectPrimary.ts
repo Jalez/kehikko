@@ -1,3 +1,5 @@
+import { agentSpaceKeys } from './spaceAgents.ts'
+import { kehikkoOfSpace, type SpaceKehikot } from '../../src/shared/spaceKehikot.ts'
 import { z } from 'zod'
 import { place } from '../../src/shared/canvases.ts'
 import { shownPrimary } from '../../src/shared/kehikkoSettings.ts'
@@ -29,7 +31,7 @@ function status(canvas: Canvas, agents: string[], target: string, primary: strin
 }
 
 /** Only from the page-only settings POST. Compare the entire preview under the write lock.
- * Enumerate project canvases once, independently of how many spaces inherit each one. */
+ * The host previews each space separately, including spaces sharing a layout. */
 export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input: unknown): Response {
   const parsed = request.safeParse(input)
   const { db, agentModulesOfCanvas, kehikkoSettingsAnswer } = deps
@@ -42,14 +44,21 @@ export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input:
 
   return db.transaction(() => {
     const canvases = listCanvases(db).filter(one => one.project === project)
-    const plan = canvases.map(canvas => {
+    const memory = deps.spaceKehikot.all()
+    const targets = agentSpaceKeys(owner.path, memory[project]).flatMap(space => {
+          const canvas = kehikkoOfSpace(memory, project, space, canvases) ?? (canvases.length === 1 ? canvases[0] : null)
+          return canvas ? [{ canvas, space }] : []
+        })
+
+    const plan = targets.map(({ canvas, space }) => {
       const agents = agentModulesOfCanvas(canvas)
-      const settings = readKehikkoSettings(db, project, canvas.key)
-      const primary = shownPrimary(agents, settings)
+      const settings = readKehikkoSettings(db, project, canvas.key, space)
+      const primary = settings.primary ?? shownPrimary(agents, settings)
       const secondary = settings.secondary ?? null
+      // Keep the schema field order for the serialized approval snapshot.
       const row: Row = {
-        id: canvas.id, key: canvas.key, name: canvas.name, primary, secondary,
-        status: status(canvas, agents, target, primary, secondary),
+        id: canvas.id, space, key: canvas.key, name: (space || 'Root') + ' · ' + canvas.name, primary, secondary,
+        status: settings.conflict ? 'unavailable' : status(canvas, agents, target, primary, secondary),
       }
       return { canvas, agents, row }
     })
@@ -59,9 +68,9 @@ export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input:
       if (apply !== JSON.stringify([project, target, rows])) return json({ error: 'The preview changed. Preview again before applying.' }, 409)
       for (const { canvas, agents, row } of plan) {
         if (row.status !== 'change') continue
-        const done = editKehikkoSettings(db, project, canvas.key, { primary: target }, agents)
+        const done = editKehikkoSettings(db, project, canvas.key, { primary: target }, agents, undefined, row.space)
         if (!done.ok) throw new Error(done.why)
-        applied.push({ id: canvas.id, answer: kehikkoSettingsAnswer(canvas, project) })
+        applied.push({ id: canvas.id, space: row.space, answer: kehikkoSettingsAnswer(canvas, project, row.space) })
       }
     }
     return json({ project, name: owner.name, choices, target, rows, applied })
@@ -69,8 +78,9 @@ export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input:
 }
 
 export interface ProjectPrimaryDeps {
+  spaceKehikot: { all(): SpaceKehikot }
   db: Database
   agentModulesOfCanvas(canvas: Canvas): string[]
   taskAgents(root: string): readonly { module: string; name: string }[]
-  kehikkoSettingsAnswer(canvas: Canvas, project: number): unknown
+  kehikkoSettingsAnswer(canvas: Canvas, project: number, space?: string): unknown
 }

@@ -8,12 +8,7 @@ import { shownPrimary, shownSecondary } from '../../src/shared/kehikkoSettings.t
 import { kehikkoOf } from './adoption.ts'
 import type { TaskAgentDeps } from './taskAgent.ts'
 
-/*
- * The two reads every start makes about a kehikko, spelled once (`agentsWiring.ts`), and walked by the scenario
- * "Each kehikko has its own primary agent" (`behaviour/primary.behaviour.ts`). A primary is ONE kehikko's
- * (`kehikko_settings`, keyed by project and kehikko key): which kehikko a start or a piece of news is about decides
- * whose primary it is, and nothing here looks at another kehikko's choice.
- */
+/** The layout supplies candidates. The target space supplies the saved roles. */
 
 /**
  * Which kehikko work is about: the one a key names; with none, the kehikko of `space` (one space has one kehikko);
@@ -31,12 +26,13 @@ export function kehikkoAtIn(db: Database, memory: () => Remembered, shown: () =>
 }
 
 /** The agent modules placed on that kehikko, in order, its name, and ITS primary (Kehikko settings), as `taskAgentOn` reads them. */
-export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null } {
-  return (project, key) => {
+export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string, space?: readonly string[]) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null } {
+  return (project, key, space) => {
     const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)
     const agents = canvas ? agentModulesOf(canvas) : []
     const names = Object.fromEntries(agents.map((id) => [id, nameOf(id)]))
-    const { primary, secondary = null } = readKehikkoSettings(db, project, key)
+    const { primary, secondary = null, conflict } = readKehikkoSettings(db, project, key, space && keyOf(space))
+    if (conflict) return { agents: [], primary: null, secondary: null, blocked: true, names, kehikko: canvas?.name ?? null }
     return { agents, primary, secondary, names, kehikko: canvas?.name ?? null }
   }
 }

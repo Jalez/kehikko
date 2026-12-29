@@ -217,8 +217,8 @@ export function agentsWiring(deps: AgentsWiringDeps) {
   const agentsOn = agentsOnIn(db, agentModulesOfCanvas, (id) => lastPresences.get(id)?.module?.name ?? lastPresences.get(id)?.name ?? knownName(id) ?? nameFromId(id))
   const taskAgentDeps: TaskAgentDeps = {
     providers: (service, root) => servicesHere(service, root, null),
-    agentsOn: (project, kehikko) => {
-      const on = agentsOn(project, kehikko)
+    agentsOn: (project, kehikko, space) => {
+      const on = agentsOn(project, kehikko, space ?? [])
       const { primary, secondary } = rolesOn(on)
       return primary && secondary && outSince(primary) !== null && outSince(secondary) === null ? { ...on, primary: secondary } : on
     },
@@ -272,7 +272,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       return at && !at.missing && !isReadOnlyRoot(at.path) ? at.path : null
     },
     kehikkoAt,
-    taskAgent: (project, root, kehikko, asker) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker),
+    taskAgent: (project, root, kehikko, asker, space) => taskAgentOn(taskAgentDeps, project, root, kehikko, asker, space),
     providers: (service, root) => servicesHere(service, root, null),
     originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
     wake: (module, within) => wakeAgent(module, 'it is being started for work a module asked for', within),
@@ -324,8 +324,9 @@ export function agentsWiring(deps: AgentsWiringDeps) {
     agents: (project, space) => {
       const at = kehikkoAt(project, null, space)
       if (!at) return null
-      const on = agentsOn(project, at.key)
-      return { kehikko: { id: at.id, name: at.name }, ...rolesOn(on), agents: on.agents }
+      const on = agentsOn(project, at.key, space)
+      const roles = rolesOn(on)
+      return { kehikko: { id: at.id, name: at.name }, primary: on.primary ?? roles.primary, secondary: roles.secondary, agents: on.agents }
     },
     out: outSince,
     projectById: (id) => projectById(db, id),

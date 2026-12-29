@@ -192,7 +192,7 @@ export function Canvases({
             data-kehikko-primary=""
           >
             <Bot className="text-muted-foreground size-3 shrink-0" />
-            <span className="min-w-0 truncate">{primary} on {open.name}</span>
+            <span className="min-w-0 truncate">{primary} in this space</span>
           </DropdownMenuItem>
         ) : null}
         {open && others.length === 0 ? <NoOthers>No other kehikko to use here.</NoOthers> : null}

@@ -1,6 +1,6 @@
 @world:primary
-Feature: Each kehikko has its own primary agent
-  When a kehikko has more than one agent on it, I choose which one is its primary: work started there and the news to that place go to it. Another kehikko of the same project keeps its own choice, or none.
+Feature: Space agents and legacy primary agent settings
+  The first scenarios describe the layout choices the host must preserve when migrating. Root and each space then keep their own choices.
 
   @UC-AGENT-4
   Scenario: Each start and each piece of news goes to its own kehikko’s primary agent
@@ -57,6 +57,21 @@ Feature: Each kehikko has its own primary agent
     When Root requests the Beta project preview twice at my direction
     Then one preview reaches my page without changing settings
     When I preview Beta across the project
-    Then each kehikko appears once with its exceptions and starts still use the old choices
+    Then each space appears once with its exceptions and starts still use the old choices
     When I apply the preview and repeat the operation
     Then new work in Checkout, Billing and Auth routes to Beta with no repeat writes or layout changes
+
+  @UC-AGENT-4
+  Scenario: Root and Auth keep independent agents through a layout switch and restart
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    When Root and Auth migrate from Build and Auth chooses Beta
+    Then switching Auth to Review and back preserves both spaces after restart
+    And hiding Beta cannot give Auth’s work or shared news to Alpha
+
+  @UC-AGENT-4
+  Scenario: Conflicting legacy choices pause Root routing until I choose
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    When Root has no remembered layout and I migrate the old settings
+    Then Root needs a choice and both original layouts keep their agents

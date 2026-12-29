@@ -26,6 +26,7 @@ import { SpaceMap } from './answers/spaceMap.ts'
 import { spaceMapDesk } from './answers/spaceMapRoutes.ts'
 import { agentViews, agentViewsDesk } from './agents/agentViews.ts'
 import { SpaceCheckoutRows } from './projects/spaceCheckoutRows.ts'
+import { migrateSpaceAgents } from './projects/spaceAgents.ts'
 import { SpaceKehikot } from './projects/spaceKehikot.ts'
 import { Arranging, arrangingRoute } from './page/arranging.ts'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -399,12 +400,13 @@ const inbox = new Inbox(db)
 /* Messages between agent sessions (protocol 2.41.0): one record per project, beside the Inbox. `agentMessages.ts`. */
 /* News to a place goes to the primary agent module's sessions on a kehikko that has one chosen (`kehikkoSettings.ts`). */
 ensureKehikkoSettings(db)
-const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn))
+const agentMessages = new AgentMessages(db, undefined, (project, reader) => takesNewsAt(db, project, reader.kehikko, reader.module, agentModulesOn, (reader.space ?? (reader.epic ? [reader.epic, ...(reader.parts?.length === 1 ? reader.parts : [])] : [])).join('/')))
 const watchedMessages = messagesForWatch(agentMessages)
 /* The worktree each space has, made when work starts in it. What is kept of it follows the space. `spaceCheckout.ts`. */
 const spaceCheckoutRows = new SpaceCheckoutRows(db)
 /* The kehikko each space uses follows the space too. `spaceKehikot.ts`. */
 const spaceKehikot = new SpaceKehikot(db)
+migrateSpaceAgents(db, spaceKehikot)
 /* The space made for each step a start was for follows the space too. `spacePlanKeys.ts`. */
 const stepSpaces = new SpacePlanKeys(db)
 /* Which agent conversation made each link between spaces (protocol 2.121.0). `linkMarks.ts`. */
@@ -1312,9 +1314,9 @@ function agentModulesOn(project: number, key: string): string[] {
   return canvas ? agentModulesOfCanvas(canvas) : []
 }
 /** What `GET /host/kehikko-settings` answers for one kehikko: its settings, its agent modules, who is primary, and whether to ask. */
-function kehikkoSettingsAnswer(canvas: Canvas, project: number) {
+function kehikkoSettingsAnswer(canvas: Canvas, project: number, space?: string) {
   const agents = agentModulesOfCanvas(canvas)
-  const settings = readKehikkoSettings(db, project, canvas.key)
+  const settings = readKehikkoSettings(db, project, canvas.key, space)
   const choices = agents.map((id) => {
     const presence = lastPresences.get(id)
     return { id, name: presence?.module?.name ?? presence?.name ?? knownName(id) ?? nameFromId(id), icon: presence?.icon ?? null }

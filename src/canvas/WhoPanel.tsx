@@ -13,9 +13,9 @@ import type { ParentsView } from '@/shared/orchestrator.ts'
  */
 export interface WhoDoor {
   choose: ParentsDoor['choose']
-  secondary(kehikko: number, module: string): Promise<unknown>
+  secondary(kehikko: number, module: string, space: string): Promise<unknown>
 }
-const DOOR: WhoDoor = { choose: PARENTS_DOOR.choose, secondary: (kehikko, module) => postKehikkoSettings(kehikko, { secondary: module }) }
+const DOOR: WhoDoor = { choose: PARENTS_DOOR.choose, secondary: (kehikko, module, space) => postKehikkoSettings(kehikko, { secondary: module }, space) }
 
 function What({ waiting }: { waiting: Waiting }) {
   return (
@@ -101,7 +101,7 @@ export function WhoPanel({ project, space, name, asks, onView, onDone, door = DO
           {takeOver.agents.length === 0 ? <p className="text-muted-foreground text-xs">{W.nobody(takeOver.out)}</p> : null}
           {takeOver.agents.map((one) => (
             <Button key={one.module} size="sm" variant="secondary" className="h-auto min-h-8 w-full whitespace-normal" disabled={busy} data-who-pick={one.module}
-              onClick={() => void press(async () => (await door.secondary(takeOver.kehikko.id, one.module), { ok: true }), W.picked(one.name, takeOver.out))}>
+              onClick={() => void press(async () => (await door.secondary(takeOver.kehikko.id, one.module, space.join('/')), { ok: true }), W.picked(one.name, takeOver.out))}>
               {W.pick(one.name)}
             </Button>
           ))}

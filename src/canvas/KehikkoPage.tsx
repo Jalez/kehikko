@@ -1,3 +1,6 @@
+import { ProjectPrimaryPanel } from './ProjectPrimaryPanel.tsx'
+import { AgentSpace } from '@/host/primaryStore.ts'
+import { useContext } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { type KehikkoSection, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
 import { AgentsSection, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
@@ -7,7 +10,7 @@ import { Label } from '@/components/ui/label.tsx'
 import { DELIVERY_SAID } from '@/host/kehikkoSkills.ts'
 import { fetchKehikkoSettings, postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { KehikkoSkillsPanel } from './KehikkoSkills.tsx'
-import { ProjectPrimaryPanel } from './ProjectPrimaryPanel.tsx'
+
 
 /**
  * Kehikko settings › General: what the kehikko is called. It says "Renamed." only after the host has
@@ -60,6 +63,7 @@ function GeneralSection({ kehikko, onRename }: { kehikko: KehikkoRef; onRename(i
  */
 export function KehikkoPage({
   proposal,
+
   kehikko,
   section,
   active,
@@ -81,6 +85,7 @@ export function KehikkoPage({
 }) {
   const [answer, setAnswer] = useState<KehikkoSettingsAnswer | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const space = useContext(AgentSpace)
   const id = kehikko.id
   const forSkills = useMemo(() => ({ id: kehikko.id, name: kehikko.name }), [kehikko.id, kehikko.name])
   const agents = section === 'agents' && active
@@ -90,14 +95,14 @@ export function KehikkoPage({
     let alive = true
     setAnswer(null)
     setTrouble(null)
-    load(id).then(
+    load(id, undefined, space).then(
       (got) => alive && setAnswer(got),
       (error: Error) => alive && setTrouble(error.message),
     )
     return () => {
       alive = false
     }
-  }, [agents, id, load])
+  }, [agents, id, load, space])
 
   if (section === 'general') return <GeneralSection kehikko={kehikko} onRename={onRename} />
   if (section === 'skills')
@@ -109,19 +114,27 @@ export function KehikkoPage({
     )
   return (
     <>
+      <p>Agents for {space || "Root"} across all layouts</p>
       <AgentsSection
         answer={answer}
         trouble={trouble}
+        onSecondary={async secondary => {
+          try {
+            setAnswer(await save(kehikko.id, { secondary }, space))
+          } catch (error) {
+            setTrouble((error as Error).message)
+          }
+        }}
         onChoose={async (primary) => {
           try {
-            setAnswer(await save(kehikko.id, { primary }))
+            setAnswer(await save(kehikko.id, { primary }, space))
           } catch (error) {
             setTrouble((error as Error).message)
           }
         }}
       />
       {agents && kehikko.project !== null ? (
-        <ProjectPrimaryPanel key={id + '/' + proposal} proposal={proposal} project={kehikko.project} kehikko={id} onChanged={setAnswer} />
+        <ProjectPrimaryPanel key={id + '/' + space + '/' + proposal} proposal={proposal} project={kehikko.project} kehikko={id} onChanged={setAnswer} />
       ) : null}
     </>
   )

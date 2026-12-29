@@ -114,6 +114,19 @@ export class SpaceKehikot {
     const within = (space: string, above: string): boolean => above !== '' && (space === above || space.startsWith(`${above}/`))
     const drop = this.db.query('delete from space_kehikot where project = ? and space = ?')
     this.db.transaction(() => {
+      // Preserve displaced settings for review without letting a new space inherit them.
+      if (this.db.query("select 1 from sqlite_master where type='table' and name='space_agents'").get()) {
+        const old = 'removed' in change ? null : keyOf(change.moved.from)
+        const dest = 'removed' in change ? keyOf(change.removed) : keyOf(change.moved.to)
+        const records = this.db.query<{ key: string }, [number]>('select key from space_agents where project = ?').all(project)
+        const update = this.db.query('update space_agents set key = ? where project = ? and key = ?')
+        if (old !== dest) {
+          for (const { key } of records) if (within(key, dest) && !(old && within(key, old))) {
+            update.run('@archive/' + crypto.randomUUID(), project, key)
+          }
+          if (old) for (const { key } of records) if (within(key, old)) update.run(dest + key.slice(old.length), project, key)
+        }
+      }
       if ('removed' in change) {
         const gone = keyOf(change.removed)
         for (const row of rows) if (within(row.space, gone)) drop.run(project, row.space)

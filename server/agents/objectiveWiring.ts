@@ -1,3 +1,4 @@
+import { placeSpaceIds } from 'kehikot-module-protocol'
 import { closedRuns } from './runCloses.ts'
 import { neverStarted } from './startPhase.ts'
 import { stackDesk } from './stackDesk.ts'
@@ -150,7 +151,7 @@ export function wireObjectives(deps: Dependencies) {
         const primary = (s: SessionAt) =>
           Number(
             !!s.place?.kehikko &&
-              shownPrimary(deps.agentModulesOn(project, s.place.kehikko), readKehikkoSettings(db, project, s.place.kehikko)) === s.module,
+              shownPrimary(deps.agentModulesOn(project, s.place.kehikko), readKehikkoSettings(db, project, s.place.kehikko, placeSpaceIds({ ...s.place, space: s.place.space ?? undefined }).join('/'))) === s.module,
           )
         return (await deps.recipients(project)).sort((a, b) => primary(b) - primary(a))
       },

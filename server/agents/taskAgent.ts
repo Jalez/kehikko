@@ -17,7 +17,7 @@ export interface TaskAgentDeps {
    * The agent modules placed on a kehikko of the project, in order, and its chosen primary (Kehikko
    * settings; null when none). Which of them does a task is `taskAgentFor`.
    */
-  agentsOn(project: number, kehikko: string): { agents: string[]; primary: string | null; names?: Readonly<Record<string, string>>; kehikko?: string | null }
+  agentsOn(project: number, kehikko: string, space?: readonly string[]): { blocked?: boolean; agents: string[]; primary: string | null; names?: Readonly<Record<string, string>>; kehikko?: string | null }
   /** The modules known to provide `agent.tasks` that are not answering now: they can, once brought up. */
   resting?(): readonly { module: string; name: string }[]
 }
@@ -48,14 +48,18 @@ export interface TaskAgentPicked {
  * for a setting they did not know they needed (#632). A primary, when there is one, still wins: that is the person's
  * explicit word for this kehikko. A start the person presses on a page has no asker; its dialog asks them.
  */
-export function taskAgentOn(deps: TaskAgentDeps, project: number, root: string, kehikko: string | null, asker?: string | null): TaskAgentPicked | null {
+export function taskAgentOn(deps: TaskAgentDeps, project: number, root: string, kehikko: string | null, asker?: string | null, space?: readonly string[]): TaskAgentPicked | null {
   if (!kehikko) return null
   const named = new Map<string, Agent>()
   for (const one of deps.resting?.() ?? []) named.set(one.module, { module: one.module, name: one.name })
   for (const one of deps.providers(AGENT_TASKS, root)) named.set(one.module, { module: one.module, name: one.name })
   const able = [...named.keys()]
-  const on = deps.agentsOn(project, kehikko)
+  const on = deps.agentsOn(project, kehikko, space)
   const placed = on.agents.length > 0
+  // An explicit choice never authorizes another provider, even if the layout is empty.
+  if (on.blocked || (on.primary && (!on.agents.includes(on.primary) || !named.has(on.primary)))) {
+    return { agent: null, choose: [], update: [], placed, kehikko: on.kehikko ?? null }
+  }
   const found = placed ? taskAgentFor(on.agents, able, on.primary) : taskAgentFor(able, able, null)
   const pick = !found.agent && asker && found.choose.includes(asker) ? { agent: asker, choose: [] } : found
   /* No agent there can: the ones that might after an update (an older version, before `agent.tasks`). */
