@@ -84,7 +84,7 @@ async function drive(kind) {
   await switchTo('project-a')
   /* Past the door's pace, should an earlier browser's jump be recent. */
   await page.waitForTimeout(2600)
-  const before = { project: await project(), space: await space(), kehikko: await page.evaluate(() => document.querySelector('button[aria-label="switch kehikko"]')?.textContent ?? '') }
+  const before = { project: await project(), space: await space(), kehikko: await page.evaluate(() => document.querySelector('button[data-kehikko-current-name]')?.textContent ?? '') }
   expect(before.project.includes('project-a') && before.space.trim() === 'Methods', `${kind}: standing in project-a on Methods before the jump (${before.project} / ${before.space})`)
 
   await page.evaluate(SAMPLER)
@@ -109,7 +109,7 @@ async function drive(kind) {
   expect(back, `${kind}: Go back switched to project-a again`)
   await page.waitForTimeout(1500)
   expect((await space()).trim() === 'Methods', `${kind}: Go back put the person on Methods again (${await space()})`)
-  const kehikko = await page.evaluate(() => document.querySelector('button[aria-label="switch kehikko"]')?.textContent ?? '')
+  const kehikko = await page.evaluate(() => document.querySelector('button[data-kehikko-current-name]')?.textContent ?? '')
   expect(kehikko === before.kehikko, `${kind}: on the kehikko they had (${kehikko} / ${before.kehikko})`)
   expect((await page.locator('[data-jump-mark]').count()) === 0, `${kind}: the mark is gone after Go back`)
 

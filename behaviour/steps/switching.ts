@@ -1,4 +1,5 @@
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
+import { storageKey, itemKey } from '../../src/host/footerSections.ts'
 import type { Screens } from '../harness/page.ts'
 
 export const switchingSteps = defineSteps<Screens>((define) => {
@@ -30,7 +31,25 @@ export const switchingSteps = defineSteps<Screens>((define) => {
     await w.openPage()
     await w.pilot.order('narrowFooter')
   })
+  define('I group the other kehikkos in a Review row and scroll it sideways', async (w) => {
+    const items = await w.person.kehikot()
+    await w.pilot.order('groupFooter', {
+      key: storageKey((await w.person.project()).id),
+      keys: items.map(item => [String(item.id), itemKey(item)]),
+    })
+  })
   for (const [sentence, op] of Object.entries({
+    'I start deleting the second arrangement and cancel with Escape': 'cancelDelete',
+    'both arrangements remain and focus returns to the second menu button': 'menuReturned',
+    'I open Settings for the second arrangement': 'secondSettings',
+    'I can rename the second arrangement while the first stays selected': 'secondName',
+    'I open Save as layout for the second arrangement': 'saveSecond',
+    'the layout takes the second name while the first stays selected': 'secondLayout',
+    'I cancel saving and duplicate the second arrangement': 'duplicateSecond',
+    'the copy takes the second name and both originals remain': 'secondCopy',
+    'the row scrolls without changing my kehikko': 'scrolledRow',
+    'I scroll sideways over the section label': 'wheelLabel',
+    'the first Review entry opens and the last entry’s menu targets only that entry': 'groupedMenu',
     'I click the second arrangement in the footer': 'clickSecond',
     'Alpha glides across with its page intact and Gamma takes over from Beta': 'glided',
     'I return to the first arrangement and immediately reverse': 'reverseSwitch',

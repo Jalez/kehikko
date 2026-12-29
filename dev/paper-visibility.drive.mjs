@@ -204,11 +204,9 @@ async function fold(page) {
 
 async function chooseKehikko(page, name) {
   /* The open one is no choice in its menu: already there. */
-  if ((await page.locator('button[aria-label="switch kehikko"]').innerText()).trim() === name) return
-  await pressHost(page, page.locator('button[aria-label="switch kehikko"]'))
-  const item = page.locator('[role="menuitem"]', { hasText: name }).first()
+  if ((await page.locator('button[data-kehikko-current-name]').innerText()).trim() === name) return
+  const item = page.locator('[data-kehikko-id]', { hasText: name }).first()
   await item.waitFor({ state: 'visible', timeout: CEILING })
-  await page.waitForFunction(() => document.querySelector('[data-menu-content], [role="menu"]')?.contains(document.activeElement), null, { timeout: CEILING }).catch(() => {})
   await painted(page)
   await pressHost(page, item)
   await page.waitForFunction(() => (document.querySelector('[data-switch]')?.getAttribute('data-switch') ?? 'shown') === 'shown', null, { timeout: CEILING })

@@ -27,6 +27,9 @@ covered by at least one scenario in `behaviour/features/`, or is in `behaviour/u
 ## Kehikko
 
 - **UC-KEH-1** I choose, swap, duplicate and set up a space's kehikko. I can switch with a click, the keyboard or a horizontal wheel gesture. Modules I keep move and resize without restarting. Others fade in or out in place. With reduced motion, nothing slides.
+  Choose a kehikko by name in the footer. The arrows, horizontal swipe or wheel, and Alt+Shift+[ and Alt+Shift+] cycle through the list. Use **+ New kehikko** to create one. Open **⋯** beside any name without switching to it. **Settings** (F2) lets you rename it, edit its skills and choose agents for this space under **Agents**. **Duplicate** opens a new copy. You can also save the arrangement as a layout or sort the list by recent visits or name. **Delete** asks for a second press to confirm. Escape cancels, and the last kehikko cannot be deleted.
+  In project settings under **Base branch & footer**, I can turn on **Show named sections on this device**, add or rename sections and choose one for each kehikko. Nonempty rows appear in creation order, with Ungrouped last. Removing a section returns its kehikkos to Ungrouped. Turning sections off restores the compact row and remembers my choices.
+  Left and Right step across rows and wrap. Up and Down move between rows. Horizontal gestures scroll a crowded row and switch kehikkos elsewhere. Home and End reach the first and last kehikko. Each row scrolls horizontally, and the footer scrolls vertically after four rows or a quarter of the window. Preferences live in this browser profile by project ID and kehikko key (local ID for older entries). Clearing site data or changing origin resets them. No project file or database migration is needed.
 - **UC-CONT-1** I place, move and resize containers.
 - **UC-CONT-2** I fold, expand and focus a container.
 - **UC-CONT-3** A kehikko fits the app with no scrolling, on a narrow canvas too.

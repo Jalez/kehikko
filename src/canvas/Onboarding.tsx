@@ -19,7 +19,7 @@ import { useGuide } from './useGuide.ts'
  * Everything a person meets on their way in: the introduction (shown by
  * itself once), the tour, the layout picker and "save as a layout". Each is
  * opened from anywhere by an event (`src/shared/onboarding.ts`) — the "?" menu,
- * the kehikko menu, the empty canvas, the introduction's last slide — and
+ * the footer’s + button, the empty canvas, the introduction's last slide — and
  * held here, once, beside the rest of the app's windows.
  *
  * The tour is a `Guide` (`Tour.ts`, `useGuide.ts`) held for the page's life, told the app's
@@ -72,7 +72,6 @@ export function OnboardingHost({
   /* Whether the Introduction open now starts on "Introducing: Spaces". */
   const [news, setNews] = useState(false)
   const [picker, setPicker] = useState<LayoutsMode | null>(null)
-  const [saving, setSaving] = useState(false)
   const [installing, setInstalling] = useState<ReadonlySet<string>>(new Set())
   const stateRef = useRef(state)
   stateRef.current = state
@@ -127,7 +126,6 @@ export function OnboardingHost({
       /* After whatever menu opened it has closed and given focus back. */
       onOpenTour((from) => setTimeout(() => tour(from), 0)),
       onOpenLayouts((mode) => setPicker(mode)),
-      onOpenSaveLayout(() => setSaving(true)),
     ]
     return () => off.forEach((one) => one())
   }, [tour, stopGuide])
@@ -221,9 +219,22 @@ export function OnboardingHost({
         onUse={use}
         onCopy={copy}
       />
-      <SaveLayoutDialog open={saving} onOpenChange={setSaving} kehikko={open} />
-      <DuplicateKehikko project={project} open={open} onMade={onMade} />
+      <SaveLayoutHost active={open} />
+      <DuplicateKehikko project={project} onMade={onMade} />
       <WindowMissing open={missing} onOpenChange={setMissing} said={TOUR_SAID} />
     </>
+  )
+}
+
+/** Keep the requested source even when another entry is active. */
+function SaveLayoutHost({ active }: { active: Canvas | null }) {
+  const [source, setSource] = useState<Canvas | null>(null)
+  useEffect(() => onOpenSaveLayout(setSource), [])
+  return (
+    <SaveLayoutDialog
+      open={source !== null}
+      onOpenChange={(show) => { if (!show) setSource(null) }}
+      kehikko={source && source.id === active?.id ? active : source}
+    />
   )
 }

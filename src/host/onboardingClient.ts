@@ -1,3 +1,4 @@
+import type { Canvas } from '../shared/canvases.ts'
 import { forgetRead, hostRead, keepRead } from './hostRead.ts'
 import { onboardingSchema, type LayoutsMode, type Onboarding, type OnboardingEdit, type TourStart } from '../shared/onboarding.ts'
 
@@ -75,24 +76,26 @@ export function onOpenLayouts(then: (mode: LayoutsMode) => void): () => void {
 
 const OPEN_SAVE_LAYOUT = 'kehikot:open-save-layout'
 
-/** "Save this kehikko as a layout…", for the kehikko that is open. */
-export function openSaveLayout(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_SAVE_LAYOUT))
+/** "Save this kehikko as a layout…", for the chosen entry. */
+export function openSaveLayout(canvas: Canvas): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SAVE_LAYOUT, { detail: canvas }))
 }
 
-export function onOpenSaveLayout(then: () => void): () => void {
-  window.addEventListener(OPEN_SAVE_LAYOUT, then)
-  return () => window.removeEventListener(OPEN_SAVE_LAYOUT, then)
+export function onOpenSaveLayout(then: (canvas: Canvas) => void): () => void {
+  const receive = (event: Event) => then((event as CustomEvent<Canvas>).detail)
+  window.addEventListener(OPEN_SAVE_LAYOUT, receive)
+  return () => window.removeEventListener(OPEN_SAVE_LAYOUT, receive)
 }
 
 const DUPLICATE = 'kehikot:duplicate-kehikko'
 
-/** "Duplicate this kehikko…", for the kehikko that is open (`DuplicateKehikko.tsx`). */
-export function duplicateKehikko(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(DUPLICATE))
+/** "Duplicate this kehikko…", for the chosen entry (`DuplicateKehikko.tsx`). */
+export function duplicateKehikko(canvas: Canvas): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DUPLICATE, { detail: canvas }))
 }
 
-export function onDuplicateKehikko(then: () => void): () => void {
-  window.addEventListener(DUPLICATE, then)
-  return () => window.removeEventListener(DUPLICATE, then)
+export function onDuplicateKehikko(then: (canvas: Canvas) => void): () => void {
+  const receive = (event: Event) => then((event as CustomEvent<Canvas>).detail)
+  window.addEventListener(DUPLICATE, receive)
+  return () => window.removeEventListener(DUPLICATE, receive)
 }

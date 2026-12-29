@@ -166,14 +166,14 @@ const steps: Record<(typeof TOUR_ORDER)[number], Omit<TourStep, 'id'>> = {
       {
         selectors: ['[data-tour="new-kehikko"]'],
         title: 'Create your first kehikko',
-        body: 'Choose new kehikko… and start it from a suggested layout.',
+        body: 'Press + New kehikko and choose a suggested layout.',
         side: 'right',
         align: 'center',
       },
       {
         selectors: ['[data-tour="kehikko"]'],
         title: 'Your kehikot live here',
-        body: 'A kehikko is a set of modules side by side, all on this project and space; each space has its own. It is in the footer. Open this menu.',
+        body: 'A kehikko is a set of modules side by side, all on this project and space; each space has its own. It is in the footer. Press + to make one.',
         side: 'top',
         align: 'center',
       },
@@ -222,10 +222,10 @@ const steps: Record<(typeof TOUR_ORDER)[number], Omit<TourStep, 'id'>> = {
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="kehikko"]', 'button[aria-label="switch kehikko"]'],
+        selectors: ['[data-tour="kehikko"]'],
         title: 'This space’s kehikko',
         body:
-          'Each space has one kehikko: its arrangement of modules. The footer names it between the one before and after; ‹ and › (Alt+Shift+[ and ]) switch, and its menu swaps it or makes a new one.',
+          'Each space has one kehikko: its arrangement of modules. Choose a name in the footer or use ‹ and › (Alt+Shift+[ and ]) to switch. Press + for a new kehikko.',
         side: 'top',
         align: 'center',
       },
@@ -235,9 +235,9 @@ const steps: Record<(typeof TOUR_ORDER)[number], Omit<TourStep, 'id'>> = {
     kind: 'show',
     frames: [
       {
-        selectors: ['[data-tour="kehikko"]', 'button[aria-label="switch kehikko"]'],
+        selectors: ['[data-tour="kehikko"]'],
         title: 'Kehikko settings',
-        body: 'The gear on a kehikko’s row in this menu opens its settings: its name, skills of your own that every agent on it follows, and which agent is primary when it has more than one.',
+        body: 'Open ⋯ beside a name and choose Settings to rename the kehikko, edit skills or choose a primary agent for this space under Agents.',
         side: 'top',
         align: 'center',
       },
