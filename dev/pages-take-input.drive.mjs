@@ -333,10 +333,10 @@ async function menuSettled(page) {
 
 async function choose(page, kind, row, label) {
   /* The projects menu is the breadcrumbs' project chevron since the header's breadcrumbs (`bar-controls.mjs`). */
-  await pressHost(page, kind === 'project' ? page.locator(PROJECT_MENU).first() : page.locator(`button[aria-label="switch ${kind}"]`))
-  const item = page.locator('[role="menuitem"]', { hasText: row }).first()
+  if (kind === 'project') await pressHost(page, page.locator(PROJECT_MENU).first())
+  const item = page.locator(kind === 'kehikko' ? '[data-kehikko-id]' : '[role="menuitem"]', { hasText: row }).first()
   await item.waitFor({ state: 'visible', timeout: CEILING })
-  await menuSettled(page)
+  if (kind === 'project') await menuSettled(page)
   await watched(page, label, () => pressHost(page, item))
 }
 

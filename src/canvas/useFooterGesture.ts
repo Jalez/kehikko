@@ -2,13 +2,19 @@ import { useEffect, type RefObject } from 'react'
 
 import { footerGesture } from '@/host/kehikkoReel.ts'
 
+// Leave horizontal movement to a section that can scroll under the pointer.
+function scrollingRow(event: Event) {
+  const row = event.target instanceof Element && event.target.closest('[data-footer-scroll-row]')
+  return row && row.scrollWidth > row.clientWidth
+}
+
 export function useFooterGesture(strip: RefObject<HTMLElement | null>, go: RefObject<(by: -1 | 1) => void>, enabled: boolean) {
   useEffect(() => {
     const footer = strip.current
     if (!footer || !enabled) return
     const push = footerGesture()
     const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.25) return
+      if (scrollingRow(event) || event.ctrlKey || event.metaKey || event.altKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.25) return
       event.preventDefault()
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? footer.clientWidth : 1
       const by = push(event.deltaX * unit, event.timeStamp)
@@ -16,7 +22,7 @@ export function useFooterGesture(strip: RefObject<HTMLElement | null>, go: RefOb
     }
     let start: Touch | undefined
     const begin = (event: TouchEvent) => {
-      start = event.touches.length === 1 ? event.touches[0] : undefined
+      start = !scrollingRow(event) && event.touches.length === 1 ? event.touches[0] : undefined
     }
     const move = (event: TouchEvent) => {
       const touch = event.touches[0]

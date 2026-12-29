@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { FIRST_PAGE, type HostScope, SECTION_SCOPE, type SettingsSection } from '@/shared/agentSettings.ts'
 import { isSettingsChord, onMac, onOpenModuleSettings, onOpenProjectSettings, onOpenSettings } from '@/host/openSettings.ts'
@@ -101,6 +101,9 @@ export function AgentSettingsHost({
   const shownKehikko = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
   /* Another project's window has its Project page only: the Trackers page reads the open project's trackers. */
   const shownProject = (namedProject !== null ? projects.find((one) => one.id === namedProject) : null) ?? project
+  const withFooter = useMemo(() => shownProject && ({
+    ...shownProject, footerItems: kehikot.filter(item => item.project === shownProject.id),
+  }), [shownProject, kehikot])
   const shownTrackers = shownProject?.id === project?.id ? trackers : null
 
   return (
@@ -115,7 +118,7 @@ export function AgentSettingsHost({
       scope={scope}
       section={pages[scope]}
       onSection={(page) => setPages((was) => ({ ...was, [SECTION_SCOPE[page]]: page }))}
-      project={shownProject}
+      project={withFooter}
       modules={modules}
       trackers={shownTrackers}
       kehikko={shownKehikko}

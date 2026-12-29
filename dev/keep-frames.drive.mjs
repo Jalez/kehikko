@@ -155,8 +155,7 @@ for (const kind of BROWSERS) {
   const kehikko = () => page.locator('button[data-kehikko-current-name]').innerText().then((name) => name.trim())
   const pick = async (name) => {
     await clearOver(page)
-    await page.locator('button[aria-label="switch kehikko"]').click()
-    const item = page.locator('[role="menuitem"]', { hasText: name }).first()
+    const item = page.locator('[data-kehikko-id]', { hasText: name }).first()
     await item.waitFor()
     return item
   }

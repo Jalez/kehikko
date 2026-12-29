@@ -2,11 +2,39 @@
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { available, changeName, footerRows, readSections, storageKey, verticalTarget, type Sections } from '../../src/host/footerSections.ts'
 import { footerGesture, steppedTo } from '../../src/host/kehikkoReel.ts'
 import { AT_EVERY_DEPTH, type Kehikot } from '../harness/world.ts'
 import { atEach } from './places.ts'
 
 export const kehikkoSteps = defineSteps<Kehikot>((define) => {
+  define('I reopen my footer with named sections', w => {
+    expect(storageKey(1)).not.toBe(storageKey(2))
+    expect(readSections(null).enabled).toBe(false)
+    expect(readSections('{').enabled).toBe(false)
+    expect(available(['Review'], ' review ')).toBe(false)
+    expect(available([], 'Ungrouped')).toBe(false)
+    const saved = { enabled: true, names: ['Review', 'Empty', 'Plan'], membership: {
+      'key:main': 'Review', 'id:1': 'Plan', 'id:3': 'Missing', 'id:99': 'Plan',
+    } }
+    w.kept.set('sections', readSections(JSON.stringify(saved)))
+  })
+  define('switching follows the rows and removing a section keeps every kehikko', w => {
+    const order = [{ id: 1, name: 'A' }, { id: 2, key: 'main', name: 'B' }, { id: 3, name: 'C' }, { id: 4, name: 'D' }]
+    const state = changeName(w.kept.get('sections') as Sections, 'Plan', 'Work')
+    const rows = footerRows(state, order)
+    expect(rows.map(row => row.name)).toEqual(['Review', 'Work', 'Ungrouped'])
+    expect(verticalTarget(rows, 4, -1)).toBe(1)
+    expect(verticalTarget(rows, 2, -1)).toBeUndefined()
+    expect(verticalTarget(rows, 1, 1)).toBe(3)
+    const items = rows.flatMap(row => row.items)
+    expect(items.map(item => item.id)).toEqual([2, 1, 3, 4])
+    expect(steppedTo(items, 4, 1)?.id).toBe(2)
+    const remaining = changeName(state, 'Review', null)
+    expect(footerRows(remaining, order).flatMap(row => row.items)).toEqual(order)
+    expect(footerRows({ ...state, enabled: false }, order)).toEqual([])
+    expect(footerRows({ ...state, names: [] }, order)).toEqual([])
+  })
   define('I swipe along the footer and let the trackpad coast', (w) => {
     const push = footerGesture()
     const order = [1, 2, 3, 4].map((id) => ({ id }))

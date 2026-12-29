@@ -435,9 +435,8 @@ async function menus(page) {
 }
 
 async function pick(page, kind, row, test) {
-  const trigger = kind === 'project' ? page.locator('[data-crumb-beside=""]').first() : page.locator(`button[aria-label="switch ${kind}"]`)
-  await trigger.click({ timeout: 10_000 })
-  const item = page.locator('[role="menuitem"]', { hasText: row }).first()
+  if (kind === 'project') await page.locator('[data-crumb-beside=""]').first().click()
+  const item = page.locator(kind === 'kehikko' ? '[data-kehikko-id]' : '[role="menuitem"]', { hasText: row }).first()
   await item.waitFor({ timeout: 10_000 })
   /* Timed from the press on the row, not the opening of the menu. */
   return timed(page, `${kind} ${row} ${Math.random()}`, () => item.click({ timeout: 10_000 }), test)
@@ -455,7 +454,7 @@ async function space(page, slug, title, test) {
 async function switches(page, ids) {
   const shows = (list) => `() => document.querySelector('[data-switch]')?.getAttribute('data-switch') !== 'preparing' && ${JSON.stringify(list)}.every((id) => [...document.querySelectorAll('[data-module="' + id + '"]')].some((el) => el.getBoundingClientRect().width > 0)) && ${JSON.stringify(list)}.every((id) => window.__perf.greeted[id] !== undefined)`
   const test = (list, name = null) =>
-    new Function(`return () => ${name ? `(document.querySelector('button[aria-label="switch kehikko"]')?.textContent ?? '').includes(${JSON.stringify(name)}) && ` : ''}(${shows(list)})()`)()
+    new Function(`return () => ${name ? `(document.querySelector('button[data-kehikko-current-name]')?.textContent ?? '').includes(${JSON.stringify(name)}) && ` : ''}(${shows(list)})()`)()
   const inProject = (list, name) =>
     new Function(`return () => (document.querySelector('nav[data-place-crumbs]')?.getAttribute('data-project') ?? '').includes(${JSON.stringify(name)}) && (${shows(list)})()`)()
   const out = {}

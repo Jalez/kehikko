@@ -193,9 +193,7 @@ async function press(page, selector, text = null) {
 }
 
 async function switchTo(page, name) {
-  await press(page, 'button[aria-label="switch kehikko"]')
-  await rest(250)
-  await press(page, '[role="menuitem"]', name)
+  await press(page, '[data-kehikko-id]', name)
   await rest(400)
 }
 
@@ -242,7 +240,7 @@ try {
     await pull(page, corner, { x: corner.x - 60, y: 980 })
   })
   await scene('after a menu closed with Escape', async () => {
-    await press(page, 'button[aria-label="switch kehikko"]')
+    await press(page, '[data-tour="kehikko"]')
     await rest(250)
     await page.key('\u001b', 53)
     await rest(300)

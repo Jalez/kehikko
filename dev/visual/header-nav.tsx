@@ -82,7 +82,6 @@ function Harness() {
       {/* The kehikko menu's "duplicate this kehikko…", answered as the host would: a copy named "(copy)". */}
       <DuplicateKehikko
         project={1}
-        open={canvas as never}
         onMade={nothing}
         copy={async () => ({ canvas: { ...canvas, id: 2, key: 'drafting-copy', name: 'Drafting board (copy)' } as never, said: '' })}
       />

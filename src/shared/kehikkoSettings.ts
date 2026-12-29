@@ -118,19 +118,6 @@ export const kehikkoSettingsAnswerSchema = z.object({
 })
 export type KehikkoSettingsAnswer = z.infer<typeof kehikkoSettingsAnswerSchema>
 
-/**
- * What the kehikko menu says of THIS kehikko's primary agent (`Canvases.tsx`), so a person sees on the kehikko itself
- * which agent its starts and its news go to: the chosen one, or the only one there; "none chosen" with two or more and
- * none picked. Null with no agent module on it: nothing to say. Each kehikko of a project has its own.
- */
-export function primaryLine(answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> & { settings?: KehikkoSettings }): string | null {
-  if (answer.settings?.conflict) return 'Choose this space’s primary agent'
-  if (answer.settings?.primary && !answer.primary) return `Saved primary unavailable here · ${answer.settings.primary}`
-  if (!answer.agents.length) return null
-  const name = answer.primary === null ? null : (answer.agents.find((one) => one.id === answer.primary)?.name ?? answer.primary)
-  return `primary agent: ${name ?? 'none chosen'}`
-}
-
 /* ------------------------------------------------------------ the crown */
 
 /** Each role has a tooltip and accessible name (`PrimaryCrown.tsx`). */
@@ -148,7 +135,7 @@ export function switchPrimarySaid(name: string): string {
 }
 
 /**
- * Whether `module`'s container wears the crown: it is the primary agent the kehikko menu names (`primaryLine`) — the
+ * Whether `module`'s container wears the crown: it is this space’s primary agent — the
  * one chosen, or the only agent there — and is on this kehikko. With two or more and none chosen, none is crowned.
  */
 export function crowned(module: string, answer: Pick<KehikkoSettingsAnswer, 'agents' | 'primary'> | null): boolean {
