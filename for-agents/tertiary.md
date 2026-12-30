@@ -1,0 +1,1 @@
+- When a space’s primary agent runs out of usage, the secondary can take over, followed by the tertiary if one is assigned. Your queued work and watches stay with your conversation.

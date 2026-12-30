@@ -32,8 +32,11 @@ export function migrateSpaceAgents(db: Database, layouts: SpaceKehikot) {
       key text not null, primary_module text, secondary_module text,
       later text not null default '[]', at integer not null, conflict integer not null default 0,
       primary key(project,key))`)
-    const copy = db.query(`insert or ignore into space_agents(project,key,primary_module,secondary_module,later,at)
-      select project,?,primary_module,secondary_module,later,at from kehikko_settings where project=? and key=?`)
+    if (!db.query("select 1 from pragma_table_info('space_agents') where name = 'tertiary_module'").get()) {
+      db.exec('alter table space_agents add column tertiary_module text')
+    }
+    const copy = db.query(`insert or ignore into space_agents(project,key,primary_module,secondary_module,tertiary_module,later,at)
+      select project,?,primary_module,secondary_module,tertiary_module,later,at from kehikko_settings where project=? and key=?`)
     const memory = layouts.all()
     const canvases = listCanvases(db)
     const source = first ? 'kehikko_settings' : 'pending_space_agents'

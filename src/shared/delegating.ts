@@ -28,7 +28,7 @@ export interface Waiting {
 
 export interface DelegateAsks {
   /** Several conversations of the agent whose turn it is: which one? */
-  which?: { agent: string; role: 'primary' | 'secondary'; chats: DelegateChat[]; owner: Address | null; waiting: Waiting }
+  which?: { agent: string; role: 'primary' | 'secondary' | 'tertiary'; chats: DelegateChat[]; owner: Address | null; waiting: Waiting }
   /** Work that waits with a conversation that does not hand out the space's work now. */
   left?: { to: DelegateChat; waiting: Waiting; returns: boolean }
   /** The primary is out of usage and nobody takes over: who? */
@@ -48,7 +48,7 @@ export const waits = (waiting: Pick<Waiting, 'queued' | 'watches'>): number => w
 export const WHICH_WORDS = {
   open: WHO_ASKS,
   which: (space: string, n: number, agent: string) => `${space} has ${n} ${agent} conversations. Which one hands out its work and gets the reports?`,
-  role: (agent: string, role: 'primary' | 'secondary') => `${agent}, ${role} agent`,
+  role: (agent: string, role: 'primary' | 'secondary' | 'tertiary') => `${agent}, ${role} agent`,
   use: 'Use this one',
   used: (title: string) => `“${title}” hands out the work now.`,
   move: (said: string, n: number) => `${said} ${n === 1 ? 'moves' : 'move'} to the one you choose. Private messages stay where they are.`,

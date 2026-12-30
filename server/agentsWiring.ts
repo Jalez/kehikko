@@ -325,7 +325,7 @@ export function agentsWiring(deps: AgentsWiringDeps) {
       if (!at) return null
       const on = agentsOn(project, at.key, space)
       const roles = rolesOn(on)
-      return { kehikko: { id: at.id, name: at.name }, primary: on.primary ?? roles.primary, secondary: roles.secondary, agents: on.agents }
+      return { kehikko: { id: at.id, name: at.name }, primary: on.primary ?? roles.primary, secondary: roles.secondary, tertiary: roles.tertiary, agents: on.agents }
     },
     out: outSince,
     projectById: (id) => projectById(db, id),

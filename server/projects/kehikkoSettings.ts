@@ -28,6 +28,9 @@ export function ensureKehikkoSettings(db: Database): void {
   if (!db.query("select 1 from pragma_table_info('kehikko_settings') where name = 'secondary_module'").get()) {
     db.exec('alter table kehikko_settings add column secondary_module text')
   }
+  if (!db.query("select 1 from pragma_table_info('kehikko_settings') where name = 'tertiary_module'").get()) {
+    db.exec('alter table kehikko_settings add column tertiary_module text')
+  }
   ready.add(db)
 }
 
@@ -47,12 +50,12 @@ const strings = (text: string): string[] => {
 export function readKehikkoSettings(db: Database, project: number, key: string, space?: string): KehikkoSettings {
   ensureKehikkoSettings(db)
   const row = db
-    .query<{ primary_module: string | null; secondary_module: string | null; later: string; conflict?: number }, [number, string]>(space === undefined ? 'select * from kehikko_settings where project = ? and key = ?' : 'select * from space_agents where project = ? and key = ?')
+    .query<{ primary_module: string | null; secondary_module: string | null; tertiary_module: string | null; later: string; conflict?: number }, [number, string]>(space === undefined ? 'select * from kehikko_settings where project = ? and key = ?' : 'select * from space_agents where project = ? and key = ?')
     .get(project, space ?? key)
   if (!row && space !== undefined && db.query('select 1 from pending_space_agents where project=?').get(project)) {
     return { primary: null, later: [], conflict: true }
   }
-  return row ? { ...(row.conflict ? { conflict: true } : {}), primary: row.primary_module, secondary: row.secondary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
+  return row ? { ...(row.conflict ? { conflict: true } : {}), primary: row.primary_module, secondary: row.secondary_module, tertiary: row.tertiary_module, later: strings(row.later) } : { ...NO_SETTINGS, later: [] }
 }
 
 // Two different sole agents cannot both implicitly own the same space.
@@ -70,7 +73,7 @@ export function routingSettings(db: Database, project: number, key: string, spac
   return settings
 }
 
-export type KehikkoSettingsEdit = { primary: string | null } | { secondary: string | null } | { later: readonly string[] }
+export type KehikkoSettingsEdit = { primary: string | null } | { secondary: string | null } | { tertiary: string | null } | { later: readonly string[] }
 
 /**
  * The person's act: choose a primary (one of `agents`, the agent modules on the kehikko now), clear
@@ -96,20 +99,29 @@ export function editKehikkoSettings(
     if (primary !== null && (!MODULE.test(primary) || !agents.includes(primary))) {
       return { ok: false, why: 'That module is not an agent on this kehikko, so it cannot be its primary agent.', status: 400 }
     }
-    next = { primary, secondary: primary && primary !== was.secondary ? was.secondary : null, later: primary === null ? was.later : [] }
+    const secondary = primary && primary !== was.secondary ? was.secondary : null
+    next = { primary, secondary, tertiary: secondary && primary !== was.tertiary ? was.tertiary : null, later: primary === null ? was.later : [] }
   } else if ('secondary' in edit) {
     const secondary = edit.secondary
     if (secondary !== null && (!was.primary || !agents.includes(was.primary) || secondary === was.primary || !MODULE.test(secondary) || !agents.includes(secondary))) {
       return { ok: false, why: 'Choose a primary agent and a different secondary agent on this kehikko.', status: 400 }
     }
-    next = { ...was, secondary }
+    next = { ...was, secondary, tertiary: secondary && secondary !== was.tertiary ? was.tertiary : null }
+  } else if ('tertiary' in edit) {
+    const { tertiary } = edit
+    const { primary, secondary } = was
+    if (tertiary !== null && (!primary || !secondary || new Set([primary, secondary, tertiary]).size !== 3 ||
+      ![primary, secondary, tertiary].every(id => MODULE.test(id) && agents.includes(id)))) {
+      return { ok: false, why: 'Choose three different agents on this kehikko.', status: 400 }
+    }
+    next = { ...was, tertiary }
   } else {
     next = { ...was, later: [...new Set(edit.later)].filter((one) => MODULE.test(one)).slice(0, 64) }
   }
   db.query(
-    `insert into ${space === undefined ? "kehikko_settings" : "space_agents"} (project, key, primary_module, secondary_module, later, at) values (?, ?, ?, ?, ?, ?)
-     on conflict (project, key) do update set primary_module = excluded.primary_module, secondary_module = excluded.secondary_module, later = excluded.later, at = excluded.at${space === undefined ? "" : ", conflict = 0"}`,
-  ).run(project, space ?? key, next.primary, next.secondary ?? null, JSON.stringify(next.later), clock())
+    `insert into ${space === undefined ? "kehikko_settings" : "space_agents"} (project, key, primary_module, secondary_module, tertiary_module, later, at) values (?, ?, ?, ?, ?, ?, ?)
+     on conflict (project, key) do update set primary_module = excluded.primary_module, secondary_module = excluded.secondary_module, tertiary_module = excluded.tertiary_module, later = excluded.later, at = excluded.at${space === undefined ? "" : ", conflict = 0"}`,
+  ).run(project, space ?? key, next.primary, next.secondary ?? null, next.tertiary ?? null, JSON.stringify(next.later), clock())
   return { ok: true, settings: next }
 }
 

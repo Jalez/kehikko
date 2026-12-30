@@ -1,3 +1,4 @@
+import { tertiarySteps } from './tertiary.ts'
 import { AgentMessages } from '../../server/messages/agentMessages.ts'
 import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
 import { takesNewsAt } from '../../server/projects/kehikkoSettings.ts'
@@ -117,6 +118,7 @@ function availabilitySteps(define: Define<TwoKehikot>) {
 }
 
 function secondarySteps(define: Define<TwoKehikot>) {
+  tertiarySteps(define)
   define('I make Beta secondary on Build', (w) => {
     expect(editKehikkoSettings(w.db, w.project, w.key('Build'), { secondary: BETA }, [ALPHA, BETA]).ok).toBe(true)
   })

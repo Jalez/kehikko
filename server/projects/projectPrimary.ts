@@ -19,7 +19,7 @@ const request = z.object({
 
 type Row = ProjectPrimary['rows'][number]
 
-function status(canvas: Canvas, agents: string[], target: string, primary: string | null, secondary: string | null): Row['status'] {
+function status(canvas: Canvas, agents: string[], target: string, primary: string | null, secondary: string | null, tertiary: string | null): Row['status'] {
   if (!agents.includes(target)) {
     const before = canvas.placements
     if (before.some(one => one.i === target)) return 'unavailable'
@@ -27,6 +27,7 @@ function status(canvas: Canvas, agents: string[], target: string, primary: strin
   }
   if (primary === target) return 'already'
   if (secondary === target) return 'secondary'
+  if (tertiary === target) return 'tertiary'
   return 'change'
 }
 
@@ -55,10 +56,11 @@ export function projectPrimary(deps: ProjectPrimaryDeps, project: number, input:
       const settings = routingSettings(db, project, canvas.key, space, (_, __, layout) => layout ? agentModulesOfCanvas(layout) : [])
       const primary = settings.primary ?? shownPrimary(agents, settings)
       const secondary = settings.secondary ?? null
+      const tertiary = settings.tertiary ?? null
       // Keep the schema field order for the serialized approval snapshot.
       const row: Row = {
-        id: canvas.id, space, key: canvas.key, name: (space || 'Root') + ' · ' + canvas.name, primary, secondary,
-        status: settings.conflict ? 'unavailable' : status(canvas, agents, target, primary, secondary),
+        id: canvas.id, space, key: canvas.key, name: (space || 'Root') + ' · ' + canvas.name, primary, secondary, tertiary,
+        status: settings.conflict ? 'unavailable' : status(canvas, agents, target, primary, secondary, tertiary),
       }
       return { canvas, agents, row }
     })

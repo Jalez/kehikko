@@ -344,7 +344,7 @@ export const PARENT_INBOX_BY = 'Kehikot'
 export const PARENT_WORDS = {
   heading: 'Limits for work spaces start',
   lead:
-    'A space’s primary agent hands out its work and gets the reports; its secondary does while the primary is out of usage. You choose both in an agent container’s menu. These limits hold for every space of this project, on this computer only.',
+    'A space’s primary agent hands out its work and gets the reports; its secondary and then tertiary can take over when usage runs out. You choose them in an agent container’s menu. These limits hold for every space of this project, on this computer only.',
   atWork: { label: 'At work at once', about: (min: number, max: number, d: number) => `Runs spaces started in their sub-spaces, counted for each space and everything under it. ${min} to ${max}; ${d} unless you change it.` },
   startsAnHour: { label: 'Starts an hour', about: (min: number, max: number, d: number) => `By spaces in their sub-spaces, counted the same way. ${min} to ${max}; ${d} unless you change it.` },
   depth: { label: 'How deep', about: (min: number, max: number, d: number) => `1: only the space’s own conversation starts. 2: what it started may start once more. ${min} to ${max}; ${d} unless you change it.` },

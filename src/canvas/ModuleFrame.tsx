@@ -190,7 +190,8 @@ export function ModuleFrame({
     () => ({
       ...readableBy(context, builtWith),
       appearance: pageAppearance(background),
-      agentRole,
+      // Protocol 2.218 only understands primary and secondary. Clear any earlier role.
+      agentRole: agentRole === 'tertiary' ? null : agentRole,
       pinned,
       prompt,
       filters: JSON.parse(filtersKey) as FilterChoice,
