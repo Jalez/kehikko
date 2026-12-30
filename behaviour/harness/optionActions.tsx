@@ -8,7 +8,8 @@ const { flushSync } = await import('react-dom')
 const { MenuGroups } = await import('../../src/canvas/HeaderRow.tsx')
 const { menusOf } = await import('../../src/shared/header.ts')
 const { keepOptionMenu } = await import('../../src/canvas/OptionRow.tsx')
-const { Root, Trigger, Content } = await import('@radix-ui/react-dropdown-menu')
+const { DropdownMenuContent: Content } = await import('../../src/components/ui/dropdown-menu.tsx')
+const { Root, Trigger } = await import('@radix-ui/react-dropdown-menu')
 const { TooltipProvider } = await import('../../src/components/ui/tooltip.tsx')
 const option = { id: 'b', label: 'Second', token: 'rev', edit: { text: ' First ' }, remove: { confirm: 'Keep history.' } }
 const calls: unknown[] = []
@@ -21,8 +22,9 @@ const rows: Pressable = {
   },
 }
 const root = createRoot(document.body.appendChild(document.createElement('div')))
-function draw(token = 'rev', pending: string[] = []) {
-  const menu = menusOf([{ kind: 'switch', id: 'view', label: 'View', agents: false, value: 'a', options: [
+function draw(token = 'rev', pending: string[] = [], go = false) {
+  const kind = go ? { kind: 'go' as const } : { kind: 'switch' as const, value: 'a' }
+  const menu = menusOf([{ ...kind, id: 'view', label: 'View', agents: false, options: [
     { ...option, id: 'a', label: 'First', token: 'other' }, { ...option, token },
   ] }])[0]!
   flushSync(() => root.render(<TooltipProvider><Root open><Trigger>Menu</Trigger><Content onEscapeKeyDown={keepOptionMenu}>
@@ -31,6 +33,15 @@ function draw(token = 'rev', pending: string[] = []) {
 }
 const get = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const click = (selector: string) => flushSync(() => get(selector).click())
+function pointerClick(selector: string) {
+  flushSync(() => get(selector).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+}
+function pointer(selector: string, type: 'pointerdown' | 'pointerup') {
+  const target = get(selector)
+  flushSync(() => target.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+  })))
+}
 function key(selector: string, key: string, shiftKey = false) {
   const target = get(selector)
   target.focus()
@@ -68,9 +79,51 @@ draw()
 flushSync(() => finish?.({ ok: true, why: '' }))
 key(second, 'Delete')
 assert.ok(get('[role=alert]').textContent?.includes('Delete Second? Keep history.'))
-click('form button')
+pointer('form button', 'pointerdown')
+pointer('form button', 'pointerup')
+pointerClick('form button')
+assert.equal(document.querySelector('form'), null)
 assert.equal(calls.length, 2)
-click('[aria-label="Delete Second"]')
-click('form button[aria-describedby]')
+const remove = '[aria-label="Delete Second"]'
+// A fresh item has no pointerdown when the gesture started elsewhere.
+draw('fresh')
+pointer(remove, 'pointerup')
+assert.equal(calls.length, 2, 'release over Delete selected the row')
+pointer(remove, 'pointerdown')
+pointer(second, 'pointerup')
+pointerClick(second)
+assert.equal(calls.length, 2, 'drag off Delete clicked its parent')
+pointer(remove, 'pointerdown')
+draw('rev')
+pointer(remove, 'pointerup')
+pointerClick(second)
+assert.equal(calls.length, 2, 'replacement row took the release')
+pointer(remove, 'pointerdown')
+pointer(remove, 'pointerup')
+pointerClick(remove)
+assert.equal(calls.length, 2)
+pointer('form button[aria-describedby]', 'pointerdown')
+draw('new')
+assert.equal(document.querySelector('form'), null)
+pointer(second, 'pointerup')
+pointerClick(second)
+assert.equal(calls.length, 2, 'withdrawn confirmation selected its replacement')
+draw()
+click(remove)
+pointer('form button[aria-describedby]', 'pointerdown')
+pointer('form button[aria-describedby]', 'pointerup')
+pointerClick('form button[aria-describedby]')
 assert.deepEqual(calls.slice(2), [{ item: 'view', value: 'b', token: 'rev', optionAction: 'delete' }])
+flushSync(() => finish?.({ ok: true, why: '' }))
+pointer(second, 'pointerdown')
+pointer(second, 'pointerup')
+pointerClick(second)
+key(second, 'Enter')
+assert.deepEqual(calls.slice(3), Array(2).fill({ item: 'view', value: 'b' }))
+draw('go', [], true)
+pointer(remove, 'pointerup')
+pointer('[aria-label="Edit Second"]', 'pointerup')
+assert.equal(calls.length, 5)
+pointer(second, 'pointerup')
+assert.deepEqual(calls.slice(5), [{ item: 'view', value: 'b' }])
 root.unmount()

@@ -69,6 +69,37 @@ function shutByTheTour(): boolean {
   return true
 }
 
+// Radix clicks an item on pointerup if it missed pointerdown. A nested
+// button's click handler is too late to stop that. Remember the gesture on
+// the menu so replacing an option or its confirmation cannot redirect it.
+function useRowActionGestures() {
+  const action = React.useRef<number | null>(null)
+  const suppressRowClick = React.useRef(false)
+  function control(event: React.SyntheticEvent) {
+    return event.target instanceof Element && event.target.closest('button,[role="button"],form')
+  }
+  return {
+    onPointerDownCapture(event: React.PointerEvent) {
+      suppressRowClick.current = false
+      action.current = control(event) ? event.pointerId : null
+    },
+    onPointerUpCapture(event: React.PointerEvent) {
+      suppressRowClick.current = !!control(event) || action.current === event.pointerId
+      if (suppressRowClick.current) event.preventDefault()
+      action.current = null
+    },
+    // A press and release on different children can click their common
+    // ancestor. Keep native button clicks and keyboard activation intact.
+    onClickCapture(event: React.MouseEvent) {
+      if (suppressRowClick.current && event.detail > 0 && !control(event)) event.preventDefault()
+      suppressRowClick.current = false
+    },
+    onPointerCancelCapture() {
+      action.current = null
+    },
+  }
+}
+
 function DropdownMenuContent({
   className,
   sideOffset = 4,
@@ -79,6 +110,7 @@ function DropdownMenuContent({
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
+        {...useRowActionGestures()}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
@@ -267,6 +299,7 @@ function DropdownMenuSubContent({
        own scrolling box would be cut off at its edge. */
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.SubContent
+        {...useRowActionGestures()}
         data-slot="dropdown-menu-sub-content"
         collisionPadding={collisionPadding}
         className={cn(
