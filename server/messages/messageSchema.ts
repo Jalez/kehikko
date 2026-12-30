@@ -67,6 +67,7 @@ export function ensureAgentMessages(db: Database): void {
     create index if not exists claims_by_message on agent_delivery_claims(message);
     create index if not exists agent_replies on agent_messages(project,reply_to) where reply_to is not null;
     create index if not exists agent_pending_knocks on agent_messages(project) where dispatch='retry scheduled';
+    create index if not exists agent_unavailable_knocks on agent_messages(at) where dispatch='provider still unavailable';
     create table if not exists agent_message_tells (
       project     integer not null references projects(id) on delete cascade,
       from_module text    not null,

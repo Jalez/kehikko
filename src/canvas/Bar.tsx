@@ -1,3 +1,4 @@
+import type { HeldSpace } from '@/shared/spaces.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { usePrimaryAnswer } from '@/host/primaryStore.ts'
 import { missingSpaceAgents } from '@/shared/kehikkoSettings.ts'
@@ -118,7 +119,7 @@ export function Bar({
   /** Which modules on the open kehikko offer their own storage view (the projects menu's Storage). */
   storageViews?: StorageViews
   /** The project's spaces, at any depth: the breadcrumbs' parts and the list of every space (`PlaceCrumbs.tsx`). */
-  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'naming' | 'anchor'>
+  spaces: Omit<SpacePickerProps, 'project' | 'open' | 'onOpenChange' | 'naming' | 'anchor'> & { pendingSpace?: HeldSpace | null }
   onPlace(id: string): void
   onUnplace(id: string): void
   /** Open the window about the host's own MCP door. See the plug below. */

@@ -1058,6 +1058,7 @@ async function doorOf(id: string): Promise<{ ok: true; door: Door } | NoDoor> {
  * `manifests` is made further down, so it is handed over as a getter, read at each sweep.
  */
 let sourcesTold: ReturnType<typeof setTimeout> | null = null
+let deliveryProvidersChanged = (): void => {}
 const survey = surveyor({
   db,
   book,
@@ -1089,6 +1090,7 @@ const survey = surveyor({
     tellUpdates(presences)
     /* Whether anything the agent sync cares about moved. It runs only when so. `agentSync.ts`. */
     agentSync.saw(seenOf(presences))
+    deliveryProvidersChanged()
   },
 })
 
@@ -1845,7 +1847,7 @@ const placeRoutes = placeDesk({
  */
 /* What a sender's message keys became: `send_message` called again after a reset never sends twice (#795). */
 const messageKeys = new MessageKeys(db)
-const { delivery, options: deliveryOptions } = deliveryWiring(orchestratorStore, orchestration, agentMessages, inbox, (project) => wakes.messagesChanged(project))
+const { delivery, providersChanged, issuersIn, options: deliveryOptions } = deliveryWiring(orchestratorStore, orchestration, agentMessages, inbox, (project) => wakes.messagesChanged(project))
 const messageRoutes = messageDesk({
   ...deliveryOptions,
   keys: messageKeys,
@@ -2034,10 +2036,7 @@ const knocker = deliveryKnocker({
   ledger: delivery,
   aliases: (to) => byToken(db, [to]) ?? [to],
   deliverers: () => servicesHere(AGENT_DELIVERY, null, null),
-  issuersIn: (project) => {
-    const uid = projectById(db, project)?.uid
-    return uid ? [...new Set(tokensOf(db, uid).map((one) => one.module))] : []
-  },
+  issuersIn,
   pathOf: (project) => projectById(db, project)?.path ?? null,
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   saysNotices: (module) => noticeBoard.saysBoard(module),
@@ -2058,6 +2057,9 @@ const servicesHere = (service: string, root: string | null, kehikko: string | nu
   const ready = [...lastPresences.values()].flatMap((presence) => (presence.condition === 'ready' && presence.module ? [presence.module] : []))
   return providersOf(service, ready, kehikko ? (placedOn ?? (() => false)) : null)
 }
+
+deliveryProvidersChanged = () => providersChanged(servicesHere(AGENT_DELIVERY, null, null), knocker.wakeSession)
+deliveryProvidersChanged()
 
 /** Restart the app now for `why`: saved for the next host; a plain restart is this host's to do, an update the page's (it applies it). */
 function restartFor(why: RestartWhy, released = false): { ok: true; page: boolean } | { ok: false; why: string } {

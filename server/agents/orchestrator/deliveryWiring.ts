@@ -5,6 +5,8 @@ import type { Orchestration } from './orchestration.ts'
 import type { AgentMessages } from '../../messages/agentMessages.ts'
 import type { MessageDeps } from '../../messages/messageAddressing.ts'
 import type { Inbox } from '../../inbox/inbox.ts'
+import { projectById } from '../../projects/projects.ts'
+import { tokensOf } from '../../messages/doorPlaces.ts'
 import { deliveryClaims } from '../../messages/deliveryClaims.ts'
 import { heldMessages } from '../../messages/heldMessages.ts'
 import { questionDelivery } from '../../messages/questionDelivery.ts'
@@ -23,6 +25,20 @@ function holds(entry: Entry, preview: boolean): boolean {
   return !(entry.named?.id === DECISION_EVENT && isDismissed(entry))
 }
 
+function batchedRefresh(changed: (project: number) => void) {
+  // A single preview can update several reasons. Refresh the page once
+  // after the transaction, without knocking on any delivery provider.
+  const dirty = new Set<number>()
+  return function refresh(project: number) {
+    if (dirty.has(project)) return
+    dirty.add(project)
+    queueMicrotask(() => {
+      dirty.delete(project)
+      changed(project)
+    })
+  }
+}
+
 export function deliveryWiring(
   orchestratorStore: ParentStore,
   orchestration: Pick<Orchestration, 'conversationOf' | 'withheld'> & { delegating: Pick<Orchestration['delegating'], 'settle'> },
@@ -31,17 +47,7 @@ export function deliveryWiring(
   changed: (project: number) => void,
 ) {
   const db = orchestratorStore.db
-  // A single preview can update several reasons. Refresh the page once
-  // after the transaction, without knocking on any delivery provider.
-  const dirty = new Set<number>()
-  function refresh(project: number) {
-    if (dirty.has(project)) return
-    dirty.add(project)
-    queueMicrotask(() => {
-      dirty.delete(project)
-      changed(project)
-    })
-  }
+  const refresh = batchedRefresh(changed)
   const delivery = questionDelivery({
     store: orchestratorStore,
     messages: agentMessages,
@@ -54,14 +60,17 @@ export function deliveryWiring(
           e.named?.id === STALLED_EVENT && e.state !== 'done')) return 'stalled'
     },
     eligible(project, parent, to, m, preview) {
-      const row = orchestratorStore.get(parent)
+      const row = parent === null ? null : orchestratorStore.get(parent)
       if (
-        !row ||
+        (parent !== null && !row) ||
         readStartsRule(db) === 'never' ||
         orchestration.withheld(project, to.module, to.session) ||
         orchestration.withheld(project, m.from.module, m.from.session!)
       )
         return 'running or delivery stopped'
+      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
+      if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
+      if (!row) return true
       /* A question names its conversation, and that conversation asked for it with its own token: the parent's record says
          whether it is the one, not whether the Inbox still shows its last turn. Seen, put away or no longer listed, an idle
          conversation is still there (#1169). A report keeps to a live one: it is no reason for a turn of its own. */
@@ -69,14 +78,22 @@ export function deliveryWiring(
       if (at.module !== to.module || at.session !== to.session) return 'parent changed'
       const live = m.kind === 'question' ? (at.token ? to : null) : orchestration.conversationOf(at)
       if (live?.module !== to.module || live.session !== to.session) return 'parent unavailable'
-      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
-      if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
       return true
     },
   })
   const heldDesk = heldMessages(agentMessages, (project, module, session) => orchestration.withheld(project, module, session))
+  let readyDeliverers = new Set<string>()
   return {
     delivery,
+    issuersIn(project: number) {
+      const uid = projectById(db, project)?.uid
+      return uid ? [...new Set(tokensOf(db, uid).map((one) => one.module))] : []
+    },
+    providersChanged(providers: readonly { module: string }[], wake: Parameters<typeof delivery.ready>[1]) {
+      const ready = new Set(providers.map(provider => provider.module))
+      for (const module of ready) if (!readyDeliverers.has(module)) delivery.ready(module, wake)
+      readyDeliverers = ready
+    },
     options: {
       messages: heldDesk,
       questionStatus: delivery.questionStatus,

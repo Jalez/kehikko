@@ -44,4 +44,8 @@ Feature: Opening a project
     When I move Other's folder to "Moved" and locate it there
     Then a module that asks whether Other's old folder is a project is told no, and that it moved to "Moved"
     And a module that asks about "Moved" is told it is a project, with the same id
+
+  @UC-PROJ-2
+  Scenario: Returning to a project before its spaces have loaded
+    Then the bar keeps Methods only while waiting for that same space and follows the refreshed path
 ```

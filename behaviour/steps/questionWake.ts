@@ -1,3 +1,4 @@
+import { directRoutes, forwardedReply } from './directDelivery.ts'
 import { expect } from 'bun:test'
 import { questionWake, wakeNames } from '../../server/messages/questionWake.ts'
 
@@ -22,6 +23,8 @@ function fixture() {
 }
 
 export function questionWakeSteps(define: (pattern: string, run: () => void | Promise<void>) => void) {
+  define('direct notes, reports and questions wait through work and a decision and can be claimed once', directRoutes)
+  define('a forwarded reply recovers only its sender after provider downtime', forwardedReply)
   define('startup preserves remaining grace and repeated turns cannot replay a wake', preserveDeadline)
   define('rechecks at expiry and can reconsider a stalled recipient on a later turn', reconsiderStalled)
   define('aliases cannot widen a wake to a module or overflow the session limit', limitAliases)
