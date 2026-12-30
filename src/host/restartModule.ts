@@ -52,9 +52,34 @@ export function restartable(presence: Pick<Presence, 'run' | 'dir' | 'reached'>)
 /** What the server answers a restart with, read as one thing. */
 export type RestartAnswer = { ok: true } | { ok: false; why: string; detail: string[]; busy?: true }
 
-export async function askRestart(id: string, how: { kept?: boolean } = {}): Promise<RestartAnswer> {
+type RequestRestart = (url: string, init: RequestInit) => Promise<Response>
+
+export async function askRestart(
+  id: string,
+  how: { kept?: boolean } = {},
+  request: RequestRestart = fetch,
+  within = 60_000,
+): Promise<RestartAnswer> {
   decide('press', `restart ${id} pressed`)
-  const answer = how.kept ? await keptRestartAsked(id) : await restartAsked(id)
+  // Allow for the server's 30s readiness wait plus stopping and transport.
+  // A lost response must not hold the cover or the per-module lock forever.
+  const controller = new AbortController()
+  const { signal } = controller
+  const timer = setTimeout(() => controller.abort(), within)
+  const send: RequestRestart = (url, init) => {
+    if (signal.aborted) throw new Error('Restart timed out')
+    return request(url, { ...init, signal })
+  }
+  let answer: RestartAnswer
+  try {
+    answer = how.kept ? await keptRestartAsked(id, send) : await restartAsked(id, send)
+    if (signal.aborted) throw new Error('Restart timed out') // JSON decoding can also stall and catch the abort.
+  } catch (error) {
+    if (!signal.aborted) throw error
+    answer = { ok: false, why: 'Kehikot did not confirm the restart in time. The module may still be restarting.', detail: [] }
+  } finally {
+    clearTimeout(timer)
+  }
   decide('press', `restart ${id}: ${answer.ok ? 'done' : `not done: ${answer.why}`}`)
   return answer
 }
@@ -64,9 +89,9 @@ export async function askRestart(id: string, how: { kept?: boolean } = {}): Prom
  * keep does not refuse: the row's two presses are the person's say-so, so the server's arm and its
  * confirm are asked one after the other. The server still names and proves the process it stops.
  */
-async function keptRestartAsked(id: string): Promise<RestartAnswer> {
+async function keptRestartAsked(id: string, send: RequestRestart): Promise<RestartAnswer> {
   const post = async (body: unknown) => {
-    const response = await fetch('/host/restart-anyway', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const response = await send('/host/restart-anyway', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return (await response.json().catch(() => null)) as { ok?: boolean; why?: string; detail?: unknown; armed?: { token?: unknown } } | null
   }
   const armed = await post({ module: id, press: 'arm' })
@@ -81,8 +106,8 @@ async function keptRestartAsked(id: string): Promise<RestartAnswer> {
   }
 }
 
-async function restartAsked(id: string): Promise<RestartAnswer> {
-  const response = await fetch('/host/restart-module', {
+async function restartAsked(id: string, send: RequestRestart): Promise<RestartAnswer> {
+  const response = await send('/host/restart-module', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ module: id }),

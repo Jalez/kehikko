@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect } from 'bun:test'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { checkRestartDeadline } from '../harness/restartDeadline.ts'
 import { AgentClient } from '../harness/agentClient.ts'
 import type { Kehikot } from '../harness/world.ts'
 
@@ -28,6 +29,7 @@ async function answering(w: Kehikot): Promise<{ condition: string; reached: bool
 }
 
 export const recoverySteps = defineSteps<Kehikot>((define) => {
+  define('I get a warning for a stalled restart and the original reason for a refusal', checkRestartDeadline)
   define('Alpha registers during a manifest request whose connection breaks', (w) => {
     w.host.addStartedModule(ALPHA, 'Alpha', 0, 'Alpha', true)
   })

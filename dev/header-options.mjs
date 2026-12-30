@@ -47,6 +47,21 @@ export async function driveHeaderOptions(browser, url, kind) {
       }
       await press(row.getByText('Second', { exact: true }))
       assert.deepEqual(await calls(), [deleted, selected], 'ordinary selection after Delete')
+      await page.goto(new URL('/dev/header-options.html?nested', url).href)
+      await press(page.locator('[data-nested]'))
+      await press(remove)
+      await press(form.getByRole('button', { name: 'Delete' }))
+      const why = page.locator('[data-slot="dropdown-menu-sub-content"] [data-why="view"]')
+      await why.waitFor()
+      assert.equal(await why.innerText(), 'Wait for the previous change to finish.')
+      assert.ok(await why.evaluate(el => new Promise(resolve => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect()
+          resolve(entry.intersectionRatio > 0.95)
+        })
+        observer.observe(el)
+      })), 'refusal visible without scrolling back')
+      assert.deepEqual(await calls(), [deleted], 'refused Delete')
       console.log(`ok  ${kind} ${touch ? 'touch' : 'mouse'}: nested menu actions stay separate from selection`)
     } finally {
       await page.close()

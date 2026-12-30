@@ -126,4 +126,67 @@ pointer('[aria-label="Edit Second"]', 'pointerup')
 assert.equal(calls.length, 5)
 pointer(second, 'pointerup')
 assert.deepEqual(calls.slice(5), [{ item: 'view', value: 'b' }])
+// Agent Kit's grouped conversation switch, long enough to open a submenu.
+const { headerItemsSchema, hostMessageSchema, pressPassResult, MESSAGE } = await import('kehikot-module-protocol')
+const { PressPasses } = await import('../../server/page/pressPasses.ts')
+const { pressMessage } = await import('../../src/host/pressMessage.ts')
+const { pressingOption } = await import('../../src/shared/header.ts')
+const confirm = 'Remove from this space? Conversation history will be kept.'
+const items = headerItemsSchema.parse([{
+  kind: 'switch', id: 'conversation', label: 'Conversations', icon: 'list', value: 'session-0',
+  options: Array.from({ length: 7 }, (_, i) => ({
+    id: 'session-' + i, label: 'Example ' + i, detail: 'Yesterday', token: 'nonce-' + i,
+    group: i ? 'Other conversations here' : 'This kehikko’s conversation',
+    edit: { text: 'Example ' + i }, remove: { confirm },
+  })),
+}, { kind: 'toggle', id: 'resume', label: 'Resume', checked: true }])
+const menu = menusOf(items)[0]!
+const passes = new PressPasses()
+const why = 'Wait for the previous change to finish.'
+let sent = 0
+let result: Promise<void> | undefined
+const nestedRows: Pressable = {
+  ...rows,
+  press(item, value, then, action) {
+    result = pressingOption(() => items, { item: item.id, value, ...action }, true,
+      async binding => passes.issue('kehikot.claude', item.id, binding), 'Example', async press => {
+        sent++
+        const message = hostMessageSchema.parse(pressMessage('p1', press))
+        assert.ok(message.type === MESSAGE.OPTION_PRESS)
+        const expected = { item: 'conversation', value: 'session-6', token: 'nonce-6', optionAction: 'delete' }
+        assert.deepEqual(message, { ...expected, id: 'p1', type: MESSAGE.OPTION_PRESS, protocol: message.protocol, pass: message.pass })
+        assert.deepEqual(pressPassResult.parse(passes.take(message.pass)), { person: true, module: 'kehikot.claude', ...expected })
+        assert.deepEqual(passes.take(message.pass), { person: false })
+        return { ok: false, why }
+      }).then(came => {
+        then?.(came)
+        nestedRows.said = { item: item.id, menu: 'view', tone: 'refused', text: came.why }
+        nestedMenu()
+      })
+  },
+}
+function nestedMenu() {
+  flushSync(() => root.render(<TooltipProvider><Root open><Trigger>Menu</Trigger><Content onEscapeKeyDown={keepOptionMenu}>
+    <MenuGroups menu={menu} alone={menu.count === 1} rows={nestedRows} />
+  </Content></Root></TooltipProvider>))
+}
+nestedMenu()
+key('[data-nested]', 'ArrowRight')
+const trash = '[aria-label="Delete Example 6"]'
+click(trash)
+key('form button', 'Escape')
+await new Promise(requestAnimationFrame)
+assert.ok(document.activeElement === get('[data-option="session-6"]'))
+assert.equal(sent, 0)
+pointer(trash, 'pointerdown')
+pointer(trash, 'pointerup')
+pointerClick(trash)
+await new Promise(requestAnimationFrame)
+assert.ok(get('form [role=alert]').textContent?.includes(confirm))
+assert.ok(document.activeElement === get('form button'))
+assert.equal(sent, 0)
+click('form button[aria-describedby]')
+await result
+assert.equal(sent, 1)
+assert.equal(get('[data-slot=dropdown-menu-sub-content] [data-why]')?.textContent, why)
 root.unmount()
