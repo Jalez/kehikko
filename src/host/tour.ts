@@ -237,7 +237,7 @@ const steps: Record<(typeof TOUR_ORDER)[number], Omit<TourStep, 'id'>> = {
       {
         selectors: ['[data-tour="kehikko"]'],
         title: 'Kehikko settings',
-        body: 'Open ⋯ beside a name and choose Settings to rename the kehikko, edit skills or choose a primary agent for this space under Agents.',
+        body: 'Open ⋯ beside a name and choose Settings to rename the kehikko or edit skills. To choose agents, open the space picker and press the gear beside a space.',
         side: 'top',
         align: 'center',
       },

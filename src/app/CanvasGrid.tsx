@@ -271,11 +271,13 @@ function primaryPartsOf(module: string, kehikko: number | null, answer: KehikkoS
   const offer = kehikko === null ? null : primaryOffer(module, answer)
   if (!offer || !answer || kehikko === null) return undefined
   const agents = answer.agents.map((one) => one.id)
-  const secondary = agentRoleFor(module, answer) === 'secondary'
+  const role = agentRoleFor(module, answer)
+  const secondary = role === 'secondary'
   return {
     ...offer,
     secondary,
-    onSecondary: !offer.crowned && answer.primary && agents.includes(answer.primary) ? () => {
+    tertiary: role === 'tertiary',
+    onSecondary: role !== 'tertiary' && !offer.crowned && answer.primary && agents.includes(answer.primary) ? () => {
       postKehikkoSettings(kehikko, { secondary: secondary ? null : module }, space).catch((error: unknown) => console.warn('[kehikot] the secondary agent was not changed:', error))
     } : undefined,
     onMake: (id) => {

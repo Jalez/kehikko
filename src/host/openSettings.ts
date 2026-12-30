@@ -1,3 +1,4 @@
+import { MODULE_ID, spaceOf, type SpaceNode } from 'kehikot-module-protocol'
 import { OPEN_EVENT, settingsLinkOf, type SettingsSection } from '../shared/agentSettings.ts'
 
 /**
@@ -88,4 +89,37 @@ export function onOpenProjectSettings(then: (project: number) => void): () => vo
   }
   window.addEventListener(PROJECT_OPEN_EVENT, heard)
   return () => window.removeEventListener(PROJECT_OPEN_EVENT, heard)
+}
+
+const SPACE_OPEN = 'kehikot:open-space-settings'
+type SpaceLink = { project: number; layout: number } & ({ path: string[] } | { proposal: string })
+
+export function openSpaceSettings(detail: SpaceLink) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(SPACE_OPEN, { detail }))
+}
+
+export function onOpenSpaceSettings(show: (link: SpaceLink) => void) {
+  if (typeof window === 'undefined') return () => {}
+  const heard = (event: Event) => {
+    const link = (event as CustomEvent<SpaceLink>).detail
+    if (!Number.isSafeInteger(link?.project) || !Number.isSafeInteger(link?.layout)) return
+    if ('proposal' in link) {
+      if (typeof link.proposal === 'string' && MODULE_ID.test(link.proposal)) show(link)
+    } else if (Array.isArray(link.path) && link.path.every(id => typeof id === 'string' && id && !id.includes('/'))) show(link)
+  }
+  window.addEventListener(SPACE_OPEN, heard)
+  return () => window.removeEventListener(SPACE_OPEN, heard)
+}
+
+/** A missing layout, project or path must never redirect an edit to the current space. */
+export function settingsLayout(
+  pinned: { project: number; layout: number; space: string } | null,
+  project: number | undefined, layouts: readonly { project: number | null; id: number; name: string }[], tree: readonly SpaceNode[],
+) {
+  if (!pinned || pinned.project !== project) return null
+  const layout = layouts.find(one => one.id === pinned.layout && one.project === project)
+  if (!layout) return null
+  const node = pinned.space ? spaceOf(tree, pinned.space.split('/'), []) : null
+  if (pinned.space && node?.path.map(one => one.id).join('/') !== pinned.space) return null
+  return { ...layout, spaceName: node?.path.map(one => one.name || one.id).join(' › ') ?? 'Root' }
 }

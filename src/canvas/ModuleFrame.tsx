@@ -2,7 +2,7 @@ import { nativeOnDemand } from '@/host/nativeOnDemand.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import { instanceFor, instanceSpaceOf } from '@/shared/instances.ts'
 import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } from 'kehikot-module-protocol'
-import { agentRoleFor } from '@/shared/kehikkoSettings.ts'
+import { wireAgentRole } from '@/shared/kehikkoSettings.ts'
 import { readableBy } from '@/host/readableBy.ts'
 import { usePrimaryAnswer } from '@/host/primaryStore.ts'
 import { whileAway, whileFrozen } from '@/host/context.ts'
@@ -185,13 +185,12 @@ export function ModuleFrame({
      surface off when it does not (the protocol's client does that). Per frame, like the theme it rides
      with: a pinned or away frame is still told it (`whileFrozen`, `whileAway`). */
   const background = useAppearance().background
-  const agentRole = agentRoleFor(framed.id, usePrimaryAnswer(away ? null : context.kehikko?.id))
+  const agentRole = wireAgentRole(framed.id, usePrimaryAnswer(away ? null : context.kehikko?.id))
   const told: ModuleContext = useMemo(
     () => ({
       ...readableBy(context, builtWith),
       appearance: pageAppearance(background),
-      // Protocol 2.218 only understands primary and secondary. Clear any earlier role.
-      agentRole: agentRole === 'tertiary' ? null : agentRole,
+      agentRole,
       pinned,
       prompt,
       filters: JSON.parse(filtersKey) as FilterChoice,

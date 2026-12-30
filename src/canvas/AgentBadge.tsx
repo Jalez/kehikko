@@ -1,8 +1,8 @@
-import type { ModuleContext } from 'kehikot-module-protocol'
 import { Crown } from 'lucide-react'
-import { PRIMARY_CROWN, SECONDARY_CROWN } from '@/shared/kehikkoSettings.ts'
+import { PRIMARY_CROWN, SECONDARY_CROWN, TERTIARY_CROWN, type agentRoleFor } from '@/shared/kehikkoSettings.ts'
 
-export type AgentRole = NonNullable<ModuleContext['agentRole']>
+export type AgentRole = NonNullable<ReturnType<typeof agentRoleFor>>
+export const roleLabel = { primary: PRIMARY_CROWN, secondary: SECONDARY_CROWN, tertiary: TERTIARY_CROWN }
 
 export function SilverCrown({ className }: { className: string }) {
   return (
@@ -13,12 +13,13 @@ export function SilverCrown({ className }: { className: string }) {
 }
 
 export function AgentBadge({ role, small = false }: { role: AgentRole; small?: boolean }) {
-  const label = role === 'primary' ? PRIMARY_CROWN : SECONDARY_CROWN
+  const label = roleLabel[role]
   return (
     <span role="img" aria-label={label} title={label} data-primary-badge={role === 'primary' ? '' : undefined}
+      data-tertiary-badge={role === 'tertiary' ? '' : undefined}
       data-secondary-badge={role === 'secondary' ? '' : undefined}
       className={`bg-card pointer-events-none inline-flex shrink-0 rounded-sm ${small ? 'size-3' : 'size-4'}`}>
-      {role === 'primary' ? <Crown className="text-gold size-full" fill="currentColor" aria-hidden /> : <SilverCrown className="size-full" />}
+      {role !== 'secondary' ? <Crown className={role === 'primary' ? 'text-gold size-full' : 'size-full text-orange-700 dark:text-orange-400'} fill="currentColor" aria-hidden /> : <SilverCrown className="size-full" />}
     </span>
   )
 }

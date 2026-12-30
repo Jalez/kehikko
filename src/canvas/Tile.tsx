@@ -6,8 +6,7 @@ import type { FooterSource } from '@/host/footerStore.ts'
 import { TILE_INBOX, tileLabel, tileReadouts } from '@/host/tile.ts'
 import { ActivityDot } from './Activity.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
-import { AgentBadge, type AgentRole } from './AgentBadge.tsx'
-import { PRIMARY_CROWN, SECONDARY_CROWN } from '@/shared/kehikkoSettings.ts'
+import { AgentBadge, roleLabel, type AgentRole } from './AgentBadge.tsx'
 
 /**
  * The host's tile: what a container drawn as a tile shows when its module draws no tile of its own
@@ -82,7 +81,7 @@ export function TileFace({
     <button
       type="button"
       data-tile={id}
-      aria-label={`${tileLabel(name)}${agentRole ? `. ${agentRole === 'primary' ? PRIMARY_CROWN : SECONDARY_CROWN}` : ''}${readouts.length ? `. ${readouts.map((one) => one.text).join('. ')}` : ''}${activity ? `. ${TILE_INBOX[activity]}` : ''}`}
+      aria-label={`${tileLabel(name)}${agentRole ? `. ${roleLabel[agentRole]}` : ''}${readouts.length ? `. ${readouts.map((one) => one.text).join('. ')}` : ''}${activity ? `. ${TILE_INBOX[activity]}` : ''}`}
       title={tileLabel(name)}
       className={`${className} hover:bg-accent/40 focus-visible:ring-ring cursor-default focus-visible:ring-2 focus-visible:outline-none`}
       onMouseDown={(event) => event.stopPropagation()}

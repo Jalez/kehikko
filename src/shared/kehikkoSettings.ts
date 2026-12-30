@@ -9,7 +9,7 @@ import { z } from 'zod'
  */
 
 export type KehikkoSection = 'general' | 'skills' | 'agents'
-export const KEHIKKO_SECTIONS: readonly KehikkoSection[] = ['general', 'skills', 'agents']
+export const KEHIKKO_SECTIONS = ['general', 'skills'] as const
 
 /** What is kept for one kehikko. `later` is the agent modules that were there when the person said Later. */
 export interface KehikkoSettings {
@@ -95,9 +95,9 @@ export const PRIMARY_SAID = {
   title: 'Which agent is primary here?',
   lede: 'This kehikko has more than one agent. Choose the one that should get its shared news.',
   implications:
-    'The primary agent gets this space’s shared news: tracker news about the epic, and news modules send to the whole kehikko or epic. '
-    + 'It also does the work started in this space, hands out a space’s work to its sub-spaces and gets their reports. If the primary runs out of usage, the secondary can take new work, followed by the tertiary. Switching layouts keeps your choices. '
-    + 'The other agents still work normally, and still get messages meant for them directly. You can change this in Kehikko settings.',
+    'The primary agent gets this space’s shared news and new work, delegates to sub-spaces and receives their reports. '
+    + 'If it runs out of usage, new work goes to the secondary, then the tertiary. Direct messages keep their recipients. '
+    + 'Use the gear beside a space to change these choices in Space settings.',
   none: 'No primary agent is chosen, so every agent here gets the shared news.',
   later: 'You chose Later: every agent here gets the shared news until you choose a primary one.',
   one: 'Only one agent is on this kehikko, so it gets the shared news. Add another and you will be asked which one is primary.',
@@ -171,6 +171,12 @@ export function agentRoleFor(module: string, answer: KehikkoSettingsAnswer | nul
   return shownTertiary(agents, answer.settings) === module ? 'tertiary' : null
 }
 
+// Protocol 2.218 understands primary and secondary only. Clear a previous badge on promotion to tertiary.
+export function wireAgentRole(module: string, answer: KehikkoSettingsAnswer | null) {
+  const role = agentRoleFor(module, answer)
+  return role === 'tertiary' ? null : role
+}
+
 /* ------------------------------------------------------------ opening it */
 
 export interface KehikkoSettingsLink {
@@ -181,7 +187,7 @@ export interface KehikkoSettingsLink {
   kehikko: number | null
 }
 
-const isSection = (value: unknown): value is KehikkoSection => typeof value === 'string' && (KEHIKKO_SECTIONS as readonly string[]).includes(value)
+const isSection = (value: unknown): value is KehikkoSection => value === 'agents' || (typeof value === 'string' && (KEHIKKO_SECTIONS as readonly string[]).includes(value))
 const TARGET = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /** Read an open event's detail, whatever was put in it. */

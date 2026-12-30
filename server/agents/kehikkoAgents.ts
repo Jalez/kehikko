@@ -25,7 +25,7 @@ export function kehikkoAtIn(db: Database, memory: () => Remembered, shown: () =>
   }
 }
 
-/** The agent modules placed on that kehikko, in order, its name, and ITS primary (Kehikko settings), as `taskAgentOn` reads them. */
+/** The agent modules placed on that kehikko, in order, its name, and the space’s primary (Space settings), as `taskAgentOn` reads them. */
 export function agentsOnIn(db: Database, agentModulesOf: (canvas: Canvas) => string[], nameOf: (module: string) => string): (project: number, key: string, space?: readonly string[]) => ReturnType<TaskAgentDeps['agentsOn']> & { secondary: string | null; tertiary: string | null } {
   return (project, key, space) => {
     const canvas = listCanvases(db).find((one) => one.project === project && one.key === key)

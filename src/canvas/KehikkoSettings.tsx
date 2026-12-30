@@ -6,15 +6,14 @@ import { useCallback, useEffect, useRef, useState, memo } from 'react'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal.tsx'
-import { KEHIKKO_SECTIONS, PRIMARY_SAID, type AgentChoice, type KehikkoSection, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
+import { KEHIKKO_SECTIONS, PRIMARY_SAID, type AgentChoice, type KehikkoSection } from '@/shared/kehikkoSettings.ts'
 import { fetchKehikkoSettings, postKehikkoSettings } from '@/host/kehikkoSettingsClient.ts'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { whenNoDialog } from '@/host/dialogs.ts'
 
 /**
  * Kehikko settings: one kehikko's own settings, drawn as that kehikko's settings window —
- * General (its name), Skills (the person's skills for it) and Agents (which agent module is the
- * primary one). Opened from Settings in each kehikko’s ⋯ menu, or by
+ * General and Skills. Agents are in Space settings. Opened from Settings in each kehikko’s ⋯ menu, or by
  * `openKehikkoSettings(section, target, kehikko)` from anywhere; `AgentSettingsHost` hears it.
  *
  * And the question that comes by itself: when a kehikko has two or more agent modules and none is
@@ -23,6 +22,7 @@ import { whenNoDialog } from '@/host/dialogs.ts'
  */
 
 export interface KehikkoRef {
+  spaceName?: string
   id: number
   name: string
   project: number | null
@@ -169,96 +169,11 @@ export function PrimaryAgentDialog({
 
 /* ------------------------------------------------------------ the window */
 
-/** Kehikko settings › Agents: the same cubes, what they mean, and a quiet reminder after Later. */
-export function AgentsSection({
-  answer,
-  trouble,
-  onChoose,
-  onSecondary,
-}: {
-  answer: KehikkoSettingsAnswer | null
-  trouble: string | null
-  onChoose(id: string): Promise<void>
-  onSecondary?(id: string | null): Promise<void>
-}) {
-  const [picked, setPicked] = useState<string | null>(answer?.primary ?? null)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setPicked(answer?.primary ?? null), [answer?.primary])
-  if (trouble) return <p className="text-destructive text-sm">{trouble}</p>
-  if (!answer) return <p className="text-muted-foreground text-sm">Reading…</p>
-  const { agents, primary, settings } = answer
-  const unavailable = [settings.primary, settings.secondary].filter(id => id && !agents.some(a => a.id === id))
-  const resolve = settings.conflict || (!!settings.primary && !primary)
-  const later = primary === null && agents.length >= 2 && agents.every((one) => settings.later.includes(one.id))
-  return (
-    <div className="flex flex-col gap-4" data-settings-target="primary-agent">
-      <p className="text-sm leading-relaxed">{PRIMARY_SAID.implications}</p>
-      {settings.conflict && <p role="alert">The layouts do not identify one primary agent. Choose this space’s primary agent to resume routing.</p>}
-      {unavailable.length > 0 && <p role="status">Saved but unavailable here — {unavailable.join(', ')}. Switching layouts keeps these choices.
-        {settings.secondary && !primary && ' The secondary agent alone cannot start work assigned to the primary. Add the primary to this kehikko or choose a new primary.'}
-      </p>}
-      {onSecondary && settings.primary && (settings.secondary || agents.length > 1) && (
-        <label className="flex items-center justify-between gap-3 text-sm">
-          Secondary agent
-          <select
-            className="bg-card rounded border p-2"
-            value={settings.secondary ?? ''}
-            disabled={busy}
-            onChange={async event => {
-              setBusy(true)
-              try {
-                await onSecondary(event.target.value || null)
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <option value="">None</option>
-            {settings.secondary && unavailable.includes(settings.secondary) && <option disabled value={settings.secondary}>{settings.secondary} (unavailable)</option>}
-            {agents.filter(a => a.id !== settings.primary).map(a => <option disabled={!primary} key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-      )}
-      {!resolve && agents.length === 0 ? <p className="text-muted-foreground text-sm">{PRIMARY_SAID.zero}</p> : null}
-      {!resolve && agents.length === 1 ? <p className="text-muted-foreground text-sm">{PRIMARY_SAID.one}</p> : null}
-      {!resolve && agents.length >= 2 && primary === null ? (
-        <p className="bg-muted/60 rounded-lg px-3 py-2 text-xs leading-relaxed" data-primary-reminder={later ? 'later' : 'none'}>
-          {later ? PRIMARY_SAID.later : PRIMARY_SAID.none}
-        </p>
-      ) : null}
-      {agents.length >= 2 || (resolve && agents.length > 0) ? (
-        <>
-          <AgentCubes agents={agents} picked={picked} onPick={setPicked} label="Primary agent" current={primary} />
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy || picked === null || picked === primary}
-              data-primary-confirm=""
-              onClick={async () => {
-                if (!picked) return
-                setBusy(true)
-                try {
-                  await onChoose(picked)
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              Confirm selection
-            </Button>
-          </div>
-        </>
-      ) : null}
-    </div>
-  )
-}
-
 /** What the host answered to a rename: done, or why not, in words. */
 export type RenameResult = { ok: true } | { ok: false; why: string }
 
 /** The Kehikko pages a kehikko has: Skills only for a kehikko in a project. */
-export function kehikkoSectionsOf(kehikko: KehikkoRef): readonly KehikkoSection[] {
+export function kehikkoSectionsOf(kehikko: KehikkoRef) {
   return KEHIKKO_SECTIONS.filter((one) => one !== 'skills' || kehikko.project !== null)
 }
 

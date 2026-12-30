@@ -150,7 +150,7 @@ export class Delegating {
     if (!role?.out || role.standIn) return null
     const { nameOf } = this.deps
     const second = role.secondary ? `${nameOf(role.secondary)}, the secondary agent, is out of usage too` : 'no secondary agent is chosen'
-    return `${nameOf(role.primary)}, the primary agent there, is out of usage, and ${second}${role.tertiary ? ` and ${nameOf(role.tertiary)}, the tertiary agent, is also out of usage` : ''}. Nothing was started. The person chooses who takes over in a container’s menu, or it can start once ${nameOf(role.primary)}’s limit resets.`
+    return `${nameOf(role.primary)}, the primary agent there, is out of usage, and ${second}${role.tertiary ? ` and ${nameOf(role.tertiary)}, the tertiary agent, is also out of usage` : ''}. Nothing was started. The person chooses who takes over in Space settings, or it can start once ${nameOf(role.primary)}’s limit resets.`
   }
 
   /** Which agent a start went to and why, for the conversation that asked. */

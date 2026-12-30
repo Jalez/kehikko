@@ -105,7 +105,7 @@ import { HOST_POINTS, useModuleContext } from './app/useModuleContext.ts'
 import { useHeaderPosting, useHeaderPresses } from './app/useHeaders.ts'
 import { useProjectActions } from './app/useProjectActions.ts'
 import { arrivalPending, useAgentArrival, useProjectSwitch } from './app/useProjectSwitch.ts'
-import { kehikkoChoices, kehikkoNamesIn, pinKehikot, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
+import { pickerLayouts, pinKehikot, useSpaceKehikot, useSpaceMoves } from './app/useSpaceKehikot.ts'
 
 /**
  * The canvas.
@@ -1329,10 +1329,7 @@ export function App() {
           finishing: finishDoor,
           /* Deleted spaces: Restore and Delete permanently (`spaceLifecycle.ts`). */
           deleting: spaceLifeDoor,
-          /* The kehikko each space uses, beside its row (`shared/spaceKehikot.ts`), read as the list draws. */
-          kehikkoOf: kehikkoNamesIn(projectId, canvases, open),
-          /* What a new space's kehikko may be chosen from: the project's kehikot. */
-          kehikot: kehikkoChoices(here),
+          ...pickerLayouts(project, here, open),
         }}
         orchestrator={orchestratorBar}
         /* The host's own door. The id the server answers for it comes from
@@ -1545,6 +1542,7 @@ export function App() {
           (the gear on its row in the projects menu) and a kehikko's (the gear on a kehikko menu row).
           A module's own settings are its own window (`ModuleDialogs`). */}
       <AgentSettingsHost
+        tree={spaceTree}
         project={project}
         projects={projects}
         trackers={trackersDoor}

@@ -214,7 +214,7 @@ export function stepRunsSaid(step: StepOffer, agent: { module: string; name: str
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 /** Where the person finds a kehikko's primary agent, in the words of the header they look at (`Canvases.tsx`). */
-export const PRIMARY_AT = 'Kehikko settings › Agents (the kehikko menu at the top: the gear on the kehikko’s row)'
+export const PRIMARY_AT = 'Space settings › Agents (the gear beside the space in the space picker)'
 
 /**
  * Why a start was refused when two or more agents can start work on a kehikko and none is its primary (`taskAgentOn`),

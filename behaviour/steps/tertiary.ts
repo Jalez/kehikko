@@ -4,7 +4,7 @@ import { Delegating } from '../../server/agents/orchestrator/delegating.ts'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { editKehikkoSettings, readKehikkoSettings, type KehikkoSettingsEdit } from '../../server/projects/kehikkoSettings.ts'
 import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
-import { agentRoleFor, missingSpaceAgents } from '../../src/shared/kehikkoSettings.ts'
+import { agentRoleFor, wireAgentRole, missingSpaceAgents } from '../../src/shared/kehikkoSettings.ts'
 import { ALPHA, BETA, type TwoKehikot } from '../harness/primary.ts'
 import type { Define } from './places.ts'
 
@@ -38,7 +38,9 @@ export function tertiarySteps(define: Define<TwoKehikot>) {
     expect(missingSpaceAgents(settings, [])).toEqual(ids)
     expect(missingSpaceAgents(settings, [third])).toEqual([])
     const agents = ids.map(id => ({ id, name: id, icon: null }))
-    expect(agentRoleFor(third, { agents, settings, primary: ALPHA, due: false, agent: null })).toBe('tertiary')
+    const answer = { agents, settings, primary: ALPHA, due: false, agent: null }
+    expect(agentRoleFor(third, answer)).toBe('tertiary')
+    expect(ids.map(id => wireAgentRole(id, answer))).toEqual(['primary', 'secondary', null])
     const on = agentsOnIn(w.db, () => ids, id => id)(w.project, key, space)
     const limited = new Set<string>()
     const out = (id: string) => limited.has(id) ? 1 : null

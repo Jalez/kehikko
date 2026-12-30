@@ -32,7 +32,7 @@ export function settingsJumpIn(raw: unknown): { ok: true; settings: SettingsOrde
   if (said.page === 'project-primary') {
     if (typeof said.field !== 'string' || !MODULE_ID.test(said.field) || Object.keys(raw).length !== 2)
       return { ok: false, why: 'Use only page project-primary and field with the agent module id.' }
-    return { ok: true, settings: { section: 'kehikko-agents', target: said.field }, title: 'Project primary agent', field: null }
+    return { ok: true, settings: { section: 'space-agents', target: said.field }, title: 'Project primary agent', field: null }
   }
   const page = typeof said.page === 'string' && Object.hasOwn(SETTINGS_JUMPS, said.page) ? SETTINGS_JUMPS[said.page as SettingsJumpPage] : null
   if (!page) return { ok: false, why: `settings.page is one of ${names}.` }
@@ -46,9 +46,9 @@ export function settingsJumpIn(raw: unknown): { ok: true; settings: SettingsOrde
 export function settingsOrderIn(raw: unknown): Partial<SettingsOrder> {
   if (!raw || typeof raw !== 'object') return {}
   const { section, target, project } = raw as Record<string, unknown>
-  if (section === 'kehikko-agents' && typeof target === 'string' && MODULE_ID.test(target)
+  if ((section === 'space-agents' || section === 'kehikko-agents') && typeof target === 'string' && MODULE_ID.test(target)
     && typeof project === 'number' && Number.isSafeInteger(project) && project > 0) {
-    return { settings: { section, target, project } }
+    return { settings: { section: 'space-agents', target, project } }
   }
   for (const page of Object.values(SETTINGS_JUMPS)) {
     const known = [page.page, ...Object.values(page.fields)] as string[]

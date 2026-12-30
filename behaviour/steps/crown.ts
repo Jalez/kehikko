@@ -74,7 +74,7 @@ export const crownSteps = defineSteps<Screens>((define) => {
     await arrange(w, { [ALPHA]: shape, [BETA]: { w: WORDS } })
   })
 
-  /* As Kehikko settings writes it, once the host counts both agents on the kehikko (it looks at modules as they come). */
+  /* As Space settings writes it, once the host counts both agents on the kehikko (it looks at modules as they come). */
   define('Alpha is this space’s primary agent', async (w) => {
     const kehikko = await shownKehikko(w)
     const until = Date.now() + 30_000
@@ -137,6 +137,7 @@ export const crownSteps = defineSteps<Screens>((define) => {
   define('Beta wears none', (w) => w.crowns.none(BETA))
 
   secondarySteps(define)
+  spaceSettingsSteps(define)
   visualSteps(define)
 })
 
@@ -183,5 +184,46 @@ function secondarySteps(define: Define<Screens>) {
   define('Beta loses its silver crown and Alpha stays primary', async (w) => {
     await w.crowns.silver(BETA, 'none')
     await w.crowns.onName(ALPHA)
+  })
+}
+
+const GAMMA = 'kehikot.gamma'
+const nested = 'auth/login/errors'
+
+function spaceSettingsSteps(define: Define<Screens>) {
+  define('Gamma joins the layout shared by Root and Auth › Login › Errors', async w => {
+    await w.host.addModule(GAMMA, 'Gamma', { STANDIN_AGENT: '1' })
+    await arrange(w, { [ALPHA]: { w: WORDS }, [BETA]: { w: WORDS }, [GAMMA]: { w: WORDS } })
+    const parent: string[] = []
+    for (const name of ['Auth', 'Login', 'Errors']) {
+      await w.agent.must('edit_space', { project: w.host.project, create: { parent, name, summary: 'Test agent choices' } })
+      parent.push(name.toLowerCase())
+    }
+    await w.lookingAt([])
+  })
+  define('from Root I choose Beta, Alpha and Gamma in order for Errors', async w => {
+    await w.crowns.onName(ALPHA)
+    await w.picker.settings(nested, 'Errors')
+    await w.pilot.order('click', { selector: `[data-agent-cube="${BETA}"]` })
+    await w.pilot.order('click', { selector: '[data-settings="space"] [data-primary-confirm]' })
+    for (const role of ['secondary', 'tertiary']) {
+      const selector = `[data-fallback="${role}"]:enabled`
+      await w.pilot.order('press', { selector, key: 'ArrowDown' })
+      await w.pilot.order('wait', { selector: selector + ':has(option:checked:not([value=""]))' })
+    }
+    await w.pilot.order('click', { selector: '[data-settings="space"] [data-modal-close]' })
+  })
+  define('Root still shows Alpha and only Errors has the three ranked agents', async w => {
+    await w.bar.saysSpace('Root')
+    await w.crowns.onName(ALPHA)
+    const { id } = await shownKehikko(w)
+    const read = async (space: string) => {
+      const reply = await w.host.fetch(`/host/kehikko-settings?kehikko=${id}&space=${space}`)
+      return (await reply.json() as { settings: { primary: string | null; tertiary?: string | null } }).settings
+    }
+    expect(await read(nested)).toMatchObject({ primary: BETA, secondary: ALPHA, tertiary: GAMMA })
+    for (const path of ['', 'auth', 'auth/login']) expect((await read(path)).tertiary).toBeFalsy()
+    await w.picker.settings('', 'Root')
+    await w.pilot.order('wait', { selector: `[data-agent-cube="${ALPHA}"][aria-checked="true"]` })
   })
 }

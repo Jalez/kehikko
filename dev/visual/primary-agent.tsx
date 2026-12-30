@@ -3,7 +3,8 @@ import '@/index.css'
 import { createRoot } from 'react-dom/client'
 
 import { KehikkoFooter } from '@/canvas/KehikkoReel.tsx'
-import { AgentsSection, PrimaryAgentDialog } from '@/canvas/KehikkoSettings.tsx'
+import { AgentsSection } from '@/canvas/SpaceAgents.tsx'
+import { PrimaryAgentDialog } from '@/canvas/KehikkoSettings.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
 import type { AgentChoice, KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
 
@@ -13,8 +14,8 @@ import type { AgentChoice, KehikkoSettingsAnswer } from '@/shared/kehikkoSetting
  * `&theme=light` for the light theme.
  *
  *  - `menu`: the footer entry’s Settings action.
- *  - `zero`: Kehikko settings › Agents with no agent module on the kehikko.
- *  - `choose`: Kehikko settings › Agents with three and none primary.
+ *  - `zero`: Space settings › Agents with no agent module on the kehikko.
+ *  - `choose`: Space settings › Agents with three and none primary.
  *  - `question`: the question that asks by itself (`PrimaryAgentDialog`).
  *
  * Nothing is fetched: what the host would answer is given, and a press answers nothing.
