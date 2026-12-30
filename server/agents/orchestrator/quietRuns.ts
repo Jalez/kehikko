@@ -61,7 +61,7 @@ export const clockSaid = (at: number): string => new Date(at).toISOString().slic
 
 export const QUIET_SAYS = {
   /** Why a run is stalled, after "stalled: " in a parent's read and a refused restart. */
-  why: `its module says it works, but Kehikot has heard of no tool call and no change of it for ${RUN_QUIET_MS / 60_000} minutes or more (it may sit idle at its prompt, or in a call that hangs); it no longer counts at work`,
+  why: `reported working, no tool call or change for ${RUN_QUIET_MS / 60_000} minutes or more (possibly idle or in a hung call). No longer counted at work`,
   label: (title: string, inCall = false) => (inCall ? `“${title}” stalled: in one tool call for ${RUN_IN_CALL_MS / 60_000} min` : `“${title}” stalled: no tool call or change for ${RUN_QUIET_MS / 60_000} min`),
   detail: (heard: number, where: string) =>
     `Its module still says it works, but nothing was heard of it in ${where} since ${clockSaid(heard)}. It no longer counts at work, so a queued start may begin. Go to it to see whether it waits at its prompt or in a call that hangs; anything it does makes it working again.`,

@@ -71,11 +71,11 @@ export function blockedSaid(blocked: Blocked & Partial<Prompt>): string {
 
 /** What a parent can do about a blocked run: nothing itself. */
 export const BLOCKED_TODO =
-  'Only the person can answer it in the original conversation (Go to it in their Inbox). Never recreate it with needs-decision or relay approval. It covers only the operation shown there.'
+  'Only the person can approve the shown operation in the original conversation (Inbox → Go to it). Never recreate it with needs-decision or relay approval.'
 
 /** Beside it in `read_orchestration`, which is asked for; a wake stays short. */
 export const BLOCKED_GO =
-  'No message answers it. Keep the full inbox target including prompt. If it changed, check again.'
+  'Messages cannot approve. Keep the full inbox target with prompt. Recheck changes.'
 
 /* The protocol's digest line for a run that waits for the person's permission (`parentDigest`, `WAITS_WORDS.permission`). */
 const DIGEST_PERMISSION = /^(- the run (\S+) in .*?) waits for the person’s permission, which you cannot give; said once\.$/

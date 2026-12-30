@@ -34,4 +34,4 @@ export const PARENT_SAYS = {
 /** What my_place says under a space's sub-spaces: it delegates (the person's decision; the protocol's `delegateLine`). */
 export const DELEGATE_SAYS =
   SUB_SPACE_DRIVEN
-  + ' Delegate: work that fits one of these sub-spaces goes to its conversation (start_in_space, or send_message to a live one) with a brief for just that task, rather than being done here or by your own subagents; when none fits and the work is substantial, create one with edit_space and start it there; do small glue yourself. Each reports back to you.'
+  + ' Delegate matching work to its sub-space conversation (start_in_space or send_message if live). Brief only that task. Never do it here or via subagents. For unmatched substantial work, edit_space to create a sub-space and start it there. Do small glue here. Each reports back.'

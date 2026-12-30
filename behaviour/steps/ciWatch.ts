@@ -97,6 +97,7 @@ class CiWatch {
     const said = await this.#watches.watch(this.here, { about: { ref: this.ref }, when: 'checks' })
     expect(said.failed, said.text).toBe(false)
     expect(said.text).toContain('running')
+    expect(said.text).toMatch(/^Watch (\w+) until .*Cancel with remove: \1\.$/)
     await this.look()
     expect(this.told).toEqual([])
     this.fixture.reset()

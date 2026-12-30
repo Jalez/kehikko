@@ -33,7 +33,7 @@ const workflowSaid = (run: WorkflowRun): string =>
 
 /** The runs seen going before the one now: newer ones took their place. */
 const earlierSaid = (seen: readonly Run[], now: Run): string[] =>
-  seen.filter((one) => !sameRun(one, now)).map((one) => `Superseded before it: ${runSaid(one)}, going when read at ${one.read}. How it ended was not read.`)
+  seen.filter((one) => !sameRun(one, now)).map((one) => `Superseded before it: ${runSaid(one)}, running at ${one.read}, outcome unknown.`)
 
 /** The run a watch that ends without a verdict last saw going, and those before it, as lines after its sentence. */
 export function goingSaid(seen: readonly Run[]): string {
@@ -58,11 +58,11 @@ type Standing = { superseded: boolean; said: string }
 
 /** Whether the run still counts, by the commits: a newer head, or a relation the tracker does not give. */
 function byCommit({ run, seen, asked, row }: Ended): Standing | null {
-  if (!asked) return { superseded: false, said: 'Unknown whether a newer run or commit took its place: the tracker did not answer just now.' }
-  if (!run.sha || !run.head) return { superseded: false, said: 'Unknown whether it is of the head commit: the tracker did not give both commits.' }
+  if (!asked) return { superseded: false, said: 'Newer run or commit unknown. Tracker unavailable.' }
+  if (!run.sha || !run.head) return { superseded: false, said: 'Head match unknown. Tracker omitted commit data.' }
   if (run.sha === run.head) return null
-  if (seen.some((one) => one.head === run.sha)) return { superseded: true, said: `Superseded: ${row.ref} has a newer head than the commit it ran on, and no run on that head was read. Watch ${row.ref} again for that one.` }
-  return { superseded: false, said: 'Unknown whether it tested the head: its commit is not the head (a pipeline on the merged result has a commit of its own).' }
+  if (seen.some((one) => one.head === run.sha)) return { superseded: true, said: `Superseded: ${row.ref} has a newer head. No run seen for it. Watch ${row.ref} again.` }
+  return { superseded: false, said: 'Unknown whether it tested the head: different commit, possibly a merged result.' }
 }
 
 function byRuns({ run, row, workflows }: Ended, ended: ReturnType<typeof endedRuns>): Standing {
@@ -85,7 +85,7 @@ export function endedSaid(of: Ended): string {
     ? `It was ${ended.ended.slice(0, NAMED).map(workflowSaid).join('; ')}${ended.ended.length > NAMED ? `; and ${ended.ended.length - NAMED} more` : ''}, on ${commit(run.sha)}.${run.url ? ` All checks: ${run.url}` : ''}`
     : `It was ${runSaid(run)}.${run.id ? '' : ' Its id is unknown.'}`
   return [
-    `Your watch ${id} on ${ref} ended: ${PIPELINE_SAID[run.state]} on ${standing.superseded ? `a superseded run of ${ref}, not its current one` : ref}${titled(row)}.`,
+    `Watch ${id} ended: ${PIPELINE_SAID[run.state]} on ${standing.superseded ? `a superseded run of ${ref}, not its current one` : ref}${titled(row)}.`,
     which,
     `Head of ${ref}: ${run.head ?? 'unknown'}, read at ${run.read}.`,
     standing.said,
