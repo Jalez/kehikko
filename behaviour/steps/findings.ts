@@ -104,7 +104,7 @@ async function checkPreview(w: TwoKehikot) {
   expect(sent).toEqual([body])
   expect(sent[0]).toContain(`parent space Root, the root space: Alpha coordinator (module ${ALPHA})`)
   expect(sent[0]).toContain('Keep progress local unless asked.')
-  expect(sent[0]).toContain('Use send_message to that session, never your own place, for one brief final handoff, direct questions or persistent blockers needing help.')
+  expect(sent[0]).toContain('send_message that session, never your own place, for questions, persistent blockers needing help and one brief final handoff.')
 }
 
 export const findingSteps = defineSteps<TwoKehikot>((define) => {
@@ -115,10 +115,10 @@ export const findingSteps = defineSteps<TwoKehikot>((define) => {
   define('only the approved recipient can start with the previewed evidence', checkPreview)
   define('the child brief reminds it to close only its own resolved or superseded requests before handoff', w => {
     const { sent } = w.kept.get('preview') as Awaited<ReturnType<typeof preview>>
-    expect(sent[0]).toContain('Keep operational issues with that session.')
-    expect(sent[0]).toContain('On resolution and before handoff, check read_inbox.')
-    expect(sent[0]).toContain('close_my_items with exact ids and why only for resolved or superseded requests you raised')
-    expect(sent[0]).toContain('Keep unanswered decisions open. Dismissal is no answer. Re-ask only if still needed.')
+    expect(sent[0]).toContain('Keep operational issues there.')
+    expect(sent[0]).toContain('Check read_inbox on resolution and before handoff.')
+    expect(sent[0]).toContain('close_my_items (exact ids, why) only for your resolved or superseded requests')
+    expect(sent[0]).toContain('Leave unanswered decisions open. Dismissal is no answer. Re-ask only if essential.')
   })
   define('the reminder never displaces task text at the brief limit', w => {
     const { host, project, row, here } = w.kept.get('preview') as Awaited<ReturnType<typeof preview>>

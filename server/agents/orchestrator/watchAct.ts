@@ -44,5 +44,5 @@ export function watchBy(deps: WatchDeps, me: { row: ParentRow; space: string[]; 
   const log = store.log(row.id, 'watch', `Watching ${about}: ${ask.when}`, { watch: id })
   store.watch(row.id, id, ask.about, ask.when, ask.why, until, log)
   deps.changed()
-  return { text: `Watch ${id} is open until ${until}: ${about}, when ${ask.when}. It fires once, then ends. The person sees it in their Inbox and may take it back.`, failed: false }
+  return { text: `Watch ${id} until ${until}: ${about}, when ${ask.when}. Fires once. The person can revoke it in Inbox.`, failed: false }
 }

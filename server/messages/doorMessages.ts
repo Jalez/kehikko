@@ -192,10 +192,10 @@ function sessionSaid(one: Reach['sessions'][number], waitedMs: number): string {
   const state = one.shown
     ? 'shown it'
     : unshownSaid(one, waitedMs) ?? (one.working === true
-      ? 'not shown it yet: it is in a turn now and is shown it at its next tool call'
+      ? 'in turn, delivery at next tool call'
       : one.working === false
-        ? 'not shown it yet: it is not in a turn now, so it is shown it when its next turn starts (or when its module wakes it for this)'
-        : 'not shown it yet: it is shown it at its next tool call or turn')
+        ? 'idle, delivery at next turn or module wake'
+        : 'delivery at next tool call or turn')
   return `${addressWords(one)} — ${state}`
 }
 
@@ -209,13 +209,13 @@ export function reachWords(reach: Reach, said = false, now = Date.now()): string
   const where = said ? '' : `In ${reach.project.name} (${reach.project.path}).`
   const { sessions } = reach
   if (!sessions.length) {
-    return `${where}${where ? ' ' : ''}No session it is for was heard from there in the last ${Math.round(LIMITS.MESSAGES_UNREAD_MS / 3_600_000)} hours, so nobody has it yet: it waits for one to read its messages.`
+    return `${where}${where ? ' ' : ''}No recipient active in the last ${Math.round(LIMITS.MESSAGES_UNREAD_MS / 3_600_000)} hours. Unshown until one reads messages.`
   }
   const shown = sessions.filter((one) => one.shown).length
   const head = sessions.length === 1 ? 'To 1 session' : `To ${sessions.length} sessions (${shown} shown it so far)`
   const listed = sessions.slice(0, REACH_LISTED).map((one) => sessionSaid(one, waitedOf(reach, now)))
   const more = sessions.length > REACH_LISTED ? [`and ${sessions.length - REACH_LISTED} more`] : []
-  return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. read_messages says later whether each was shown it.`
+  return `${where}${where ? ' ' : ''}${head}: ${[...listed, ...more].join('; ')}. Status: read_messages.`
 }
 
 /** How many sessions an answer names one by one. */
@@ -251,7 +251,7 @@ function deliveryLines(read: MessageReadResult, project: Project, me: SessionKey
     const shown = reach.sessions.filter((s) => s.shown).length
     return [`- #${one.id}: shown to ${shown} of ${reach.sessions.length}. ${reach.sessions.slice(0, REACH_LISTED).map((s) => sessionSaid(s, waitedOf(reach, Date.now()))).join('; ')}`]
   })
-  return lines.length ? ['What this conversation sent, and who was shown it:', ...lines] : []
+  return lines.length ? ['Sent messages and delivery status:', ...lines] : []
 }
 
 /** The arguments passed on as they came; every other one (a sender, a session, a person) is dropped. */

@@ -107,8 +107,8 @@ export function budgetLines(budget: Budget, limits: { atWork: number; startsAnHo
   }
   return [
     `Budget, counted under ${topName}: ${budget.working.length} at work. ${reservations(budget)} ${n} of ${limits.atWork} slots used (${mine} started by this space). `
-    + `The limit counts runs started by spaces under ${topName} while working, starting or unconfirmed: not conversations the person started, not runs whose turn ended, not runs waiting for the person.${state} `
-    + `${Math.max(0, limits.startsAnHour - hour)} of ${limits.startsAnHour} starts left this hour (only starts that ran count); what you start may start ${limits.depth} deep.`,
+    + `Counts working, starting or unconfirmed space starts only. Excludes runs the person started, ended turns and waits for the person.${state} `
+    + `${Math.max(0, limits.startsAnHour - hour)} of ${limits.startsAnHour} starts left this hour (only starts that ran count); start depth limit ${limits.depth}.`,
     ...(budget.working.length ? ['At work:', ...budget.working.slice(-12).map(run)] : []),
     ...(budget.starting.length ? ['Starting:', ...budget.starting.slice(-12).map(run)] : []),
     ...(budget.unknown.length ? ['Unknown:', ...budget.unknown.slice(-12).map(run)] : []),

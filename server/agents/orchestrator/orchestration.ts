@@ -395,7 +395,7 @@ export class Orchestration {
     if (here.via !== 'token') return [...lines, `${listed} Their parent is a conversation the person or a parent space placed here. ${NOT_PLACED} The kehikko-spaces skill explains how to order sub-spaces.`]
     const parent = this.#asParent(here, 'start_in_space')
     if (!parent.ok) return [...lines, `${listed} ${parent.why}`]
-    lines.push(`${listed} As their parent, this conversation may start work in them (start_in_space), watch them (watch) and read what is open below it (read_orchestration), and is told what they report; it works out with the person what only they decide.`)
+    lines.push(`${listed} Use watch and read_orchestration below you. Ask the person for decisions only they can make.`)
     lines.push(DELEGATE_SAYS)
     return lines
   }
@@ -754,8 +754,8 @@ export class Orchestration {
   briefOf(project: Project, row: ParentRow, who: Pick<Seen, 'module' | 'conversation' | 'token'>, brief: string): string {
     const name = this.#said(project, row.space)
     const session = sessionIdOf(who.conversation, who.token).slice(0, LIMITS.SHOW_ID)
-    const line = `Started by the conversation of your parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Keep progress local unless asked. Use send_message to that session, never your own place, for one brief final handoff, direct questions or persistent blockers needing help. It asks the person to decide.`
-    const reminder = ' Keep operational issues with that session. On resolution and before handoff, check read_inbox. Use close_my_items with exact ids and why only for resolved or superseded requests you raised. Keep unanswered decisions open. Dismissal is no answer. Re-ask only if still needed.'
+    const line = `Started by parent space ${name}${row.space.length ? '' : ', the root space'}: ${this.deps.nameOf(who.module)} ${session} (module ${who.module}). Keep progress local unless asked. send_message that session, never your own place, for questions, persistent blockers needing help and one brief final handoff. It asks the person to decide.`
+    const reminder = ' Keep operational issues there. Check read_inbox on resolution and before handoff. Use close_my_items (exact ids, why) only for your resolved or superseded requests. Leave unanswered decisions open. Dismissal is no answer. Re-ask only if essential.'
     const full = `${line}${reminder}\n\n${brief}`
     return full.length <= AGENT_TASK_CALL_BRIEF_MAX ? full : `${line}\n\n${brief}`.slice(0, AGENT_TASK_CALL_BRIEF_MAX)
   }

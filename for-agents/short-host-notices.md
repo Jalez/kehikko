@@ -1,0 +1,1 @@
+- Shorter sub-space wakes keep the wake number, budget and event details. Use read_orchestration for open work and read_messages for message history.

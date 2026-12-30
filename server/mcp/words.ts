@@ -64,13 +64,11 @@ export function settledWords(here: Here): string {
 
 /** What an answer says to a conversation with no place of its own. */
 export const UNPLACED_LINE =
-  'This conversation is not recorded under any place, so this answer is about what the person has open NOW — which '
-  + 'is not this conversation’s place, only their current view. set_my_place records one.'
+  'No place recorded. Answer uses the person’s current view only. Record your place with set_my_place.'
 
 /** The same, for a call that carried a module's token whose record could not be read. */
 export const unreadLine = (unrecorded: Unrecorded): string =>
-  `This conversation carries a place from ${unrecorded.module}, but ${unrecorded.why}; so this answer is about what `
-  + 'the person has open NOW, not this conversation’s place.'
+  `Place from ${unrecorded.module} unreadable: ${unrecorded.why}. Answer uses the person’s current view only.`
 
 /** A module's own words, for one line of an answer: no line breaks to forge a line with, and in quotes. */
 export function quoted(text: string): string {

@@ -247,9 +247,9 @@ export class RefWatches {
     this.deps.db
       .query('insert into ref_watches (id, project, module, session, ref, at, until, saw, last, runs) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(watch.id, watch.project, watch.module, watch.session, watch.ref, watch.at, watch.until, watch.saw ? 1 : 0, watch.last, JSON.stringify(watch.runs))
-    const reads = run ? ` Its CI reads ${PIPELINE_SAID[run.state].replace(/^CI /, '')} now${watch.saw ? '' : ' — that is the pipeline before your watch, so it waits for the next one'}.` : ''
+    const reads = run ? ` CI: ${PIPELINE_SAID[run.state].replace(/^CI /, '')} now${watch.saw ? '' : ' (predates watch, waiting for next pipeline)'}.` : ''
     return {
-      text: `Watch ${watch.id} is open until ${new Date(watch.until).toISOString()}: ${ref}, when its CI finishes (or it is merged or closed first).${reads} You will get one message when it does, whether your turn is still running, you are at your prompt or put away; end your turn rather than polling. remove: ${watch.id} takes it back.`,
+      text: `Watch ${watch.id} until ${new Date(watch.until).toISOString()}: CI ends or ${ref} merges or closes first.${reads} One message even if idle or put away. End your turn without polling. Cancel with remove: ${watch.id}.`,
       failed: false,
     }
   }
