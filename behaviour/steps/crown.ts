@@ -225,5 +225,15 @@ function spaceSettingsSteps(define: Define<Screens>) {
     for (const path of ['', 'auth', 'auth/login']) expect((await read(path)).tertiary).toBeFalsy()
     await w.picker.settings('', 'Root')
     await w.pilot.order('wait', { selector: `[data-agent-cube="${ALPHA}"][aria-checked="true"]` })
+    await w.pilot.order('click', { selector: '[data-settings="space"] [data-modal-close]' })
+    await w.openPage()
+    await w.crowns.onName(ALPHA)
+    await w.picker.settings(nested, 'Errors')
+    await w.pilot.order('wait', { selector: `[data-agent-cube="${BETA}"][aria-checked="true"]` })
+    for (const [role, id] of [['secondary', ALPHA], ['tertiary', GAMMA]]) {
+      await w.pilot.order('wait', { selector: `[data-fallback="${role}"]:has(option[value="${id}"]:checked)` })
+    }
+    await w.pilot.order('click', { selector: '[data-settings="space"] [data-modal-close]' })
+    await w.bar.saysSpace('Root')
   })
 }
