@@ -1,4 +1,4 @@
-import { LIMITS, meterSaid, type FooterItem, type HeaderItem, type InputFooterItem, type PressValue } from 'kehikot-module-protocol'
+import { LIMITS, meterSaid, type FooterItem, type InputFooterItem, type PressValue } from 'kehikot-module-protocol'
 import { ChevronDown, LoaderCircle, OctagonAlert, TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { carry } from '@/host/carry.ts'
-import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerRow, type FooterPressable } from '@/shared/footer.ts'
+import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerMenuItems, footerRow, type FooterPressable } from '@/shared/footer.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
 import { focusAfter, type Pressed, type Pressing } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
@@ -124,9 +124,11 @@ function useFooterLayout({ items, onPress, onKeyboard, dense = false }: Pick<Foo
       return came.ok
     })
 
+  const confirmation = useFooterConfirmation(row)
   const draw = (item: FooterItem) => (
     <FooterCell
       key={item.id}
+      confirmation={confirmation}
       item={item}
       iconsOnly={row.iconsOnly}
       meterLabels={row.meterLabels}
@@ -167,7 +169,7 @@ export function FooterBar(props: FooterBarProps) {
           {row.overflow.length ? (
             <span data-footer-overflow className="flex items-center">
               <HeaderMenus
-                items={row.overflow as unknown as HeaderItem[]}
+                items={footerMenuItems(row.overflow)}
                 name={name}
                 mode="merged"
                 pinned={false}
@@ -193,7 +195,27 @@ function LevelMark({ level }: { level: 'normal' | 'warn' | 'critical' }) {
 
 const LEVEL_WORD = { normal: '', warn: ' (warning)', critical: ' (critical)' } as const
 
+type Run = Extract<FooterItem, { kind: 'run' }>
+
+/** Only the unchanged button in the visible row can accept a second press. */
+function useFooterConfirmation(row: ReturnType<typeof footerRow>) {
+  const [armed, arm] = useState<Run | null>(null)
+  const current = armed && [...row.start, ...row.center, ...row.end].find(item => item.id === armed.id)
+  const valid = armed !== null && JSON.stringify(current) === JSON.stringify(armed)
+  useEffect(() => {
+    if (!armed) return
+    if (!valid) {
+      arm(null)
+      return
+    }
+    const timer = window.setTimeout(() => arm(null), DISARM_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [armed, valid])
+  return { armed: valid ? current : null, arm }
+}
+
 function FooterCell({
+  confirmation,
   item,
   iconsOnly,
   meterLabels,
@@ -202,6 +224,7 @@ function FooterCell({
   submit,
   said,
 }: {
+  confirmation: ReturnType<typeof useFooterConfirmation>
   item: FooterItem
   iconsOnly: boolean
   meterLabels: boolean
@@ -215,7 +238,7 @@ function FooterCell({
 
   if (item.kind === 'meter') return meterCell(item, tight, meterLabels)
 
-  if (item.kind === 'run') return <FooterRun item={item} iconOnly={iconsOnly} press={press} said={said} />
+  if (item.kind === 'run') return <FooterRun confirmation={confirmation} item={item} iconOnly={iconsOnly} press={press} said={said} />
 
   if (item.kind === 'input') return <FooterField item={item} submit={submit} said={said} />
 
@@ -281,22 +304,19 @@ function FooterCell({
 
 /** A run as a button: words, or its icon alone in the narrow row; armed on the first press of a `confirm` run. */
 function FooterRun({
+  confirmation,
   item,
   iconOnly,
   press,
   said,
 }: {
-  item: Extract<FooterItem, { kind: 'run' }>
+  confirmation: ReturnType<typeof useFooterConfirmation>
+  item: Run
   iconOnly: boolean
   press(item: FooterPressable): void
   said: string | null
 }) {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!armed) return
-    const timer = window.setTimeout(() => setArmed(false), DISARM_AFTER_MS)
-    return () => window.clearTimeout(timer)
-  }, [armed])
+  const armed = confirmation.armed === item
   const busy = item.state === 'busy'
   const failed = item.state === 'failed'
   const inert = item.disabled !== null || busy
@@ -326,13 +346,16 @@ function FooterRun({
         armed ? 'bg-destructive/15 text-destructive ring-destructive ring-1' : failed ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'
       } ${item.disabled !== null ? 'opacity-50' : ''}`}
       onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (item.confirm && event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+      }}
       onClick={() => {
         if (inert) return
         if (item.confirm && !armed) {
-          setArmed(true)
+          confirmation.arm(item)
           return
         }
-        setArmed(false)
+        confirmation.arm(null)
         press(item)
       }}
     >

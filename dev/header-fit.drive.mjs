@@ -37,6 +37,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { driveBetaResize } from './header-fit-beta.mjs'
+import { driveHeaderOptions, foldTooltipGap } from './header-options.mjs'
 import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -355,11 +356,7 @@ async function driveTooltips(page, kind, scheme) {
       await page.locator(`[data-module="${id}"] header.container-grip [data-tour="fold"]`).hover()
       await page.locator('[data-slot="tooltip-content"]').waitFor({ timeout: 6000 })
       await page.waitForTimeout(300)
-      const off = await page.evaluate((id) => {
-        const a = document.querySelector(`[data-module="${id}"] header.container-grip [data-tour="fold"]`).getBoundingClientRect()
-        const b = document.querySelector('[data-slot="tooltip-content"]').getBoundingClientRect()
-        return Math.round(Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom))
-      }, id)
+      const off = await foldTooltipGap(page, id)
       if (off > 16) throw new Error(`the fold button's tooltip is ${off}px from it`)
       say(`ok   ${run}: ${off}px from its button`)
     } catch (error) {
@@ -479,7 +476,11 @@ async function drive(kind, browserType) {
     await driveBar(page, kind, scheme)
     await context.close()
   }
-  await browser.close()
+  try {
+    await driveHeaderOptions(browser, PAGE, kind)
+  } finally {
+    await browser.close()
+  }
 }
 
 let PAGE
