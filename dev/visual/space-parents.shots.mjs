@@ -54,20 +54,25 @@ try {
   for (const [name, path, key] of [
     ['Root', [], 'Enter'],
     ['Web', ['web'], 'Space'],
+    ['Sign in', ['web', 'signin'], 'Enter'],
     ['Sign in', ['web', 'signin'], null],
   ]) {
     await picker.goto(`${origin}/dev/visual/space-parents.html`)
     const gear = picker.getByRole('button', { name: `Settings for ${name}`, exact: true })
     if (key) {
+      if (path.length > 1) await picker.locator('[data-space-row="web"] [data-space-into]').click()
       const grid = picker.getByRole('grid')
       await grid.focus()
       await grid.press('Home')
-      if (path.length) await grid.press('w')
+      if (path.length) await grid.press(name[0].toLowerCase())
       await grid.press('Tab')
       assert.ok(await gear.evaluate((el) => el === document.activeElement))
-      await picker.keyboard.press('Shift+Tab')
-      assert.ok(await grid.evaluate((el) => el === document.activeElement))
-      await picker.keyboard.press('Tab')
+      for (let round = 0; round < 2; round++) {
+        await picker.keyboard.press('Shift+Tab')
+        assert.ok(await grid.evaluate((el) => el === document.activeElement))
+        await picker.keyboard.press('Tab')
+        assert.ok(await gear.evaluate((el) => el === document.activeElement))
+      }
       await picker.keyboard.press(key)
     } else {
       await picker.locator('[data-space-row="mobile"] [data-space-into]').click()

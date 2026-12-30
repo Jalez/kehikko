@@ -313,8 +313,8 @@ const tabToSettings = tabToRowButton('[data-focused] [data-space-settings]')
 
 export function spaceSettingsKey(event: KeyboardEvent<HTMLDivElement>) {
   tabToSettings(event)
-  // Resume grid navigation from the gear. RowButton already handles Enter, Space and Shift+Tab.
-  if (event.key !== 'Tab' && event.target instanceof HTMLElement && event.target.hasAttribute('data-space-settings')) {
+  // Keep Shift on the gear so RowButton receives the Tab that follows.
+  if (event.key !== 'Shift' && event.key !== 'Tab' && event.target instanceof HTMLElement && event.target.hasAttribute('data-space-settings')) {
     event.currentTarget.focus()
   }
 }
