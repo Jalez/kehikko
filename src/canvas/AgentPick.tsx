@@ -7,7 +7,7 @@ import { AgentCubes } from './KehikkoSettings.tsx'
  * Which agent does it, asked by a dialog of the host's when two or more on the kehikko can and none is
  * its primary (`taskAgentFor`): the cubes, and whether the one chosen becomes the kehikko's primary agent
  * (`primary` null: none of them can, since none is on the kehikko). Every dialog that starts an agent asks
- * with this, so there is one choice and one place it is kept (Kehikko settings).
+ * with this, so there is one choice and one place it is kept (Space settings).
  */
 export function AgentPick({
   id,

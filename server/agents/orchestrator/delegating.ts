@@ -1,3 +1,4 @@
+import { availableFallback } from '../kehikkoAgents.ts'
 import { WHICH_WORDS } from '../../../src/shared/delegating.ts'
 import type { Delegate, ParentRow, ParentStore } from './store.ts'
 
@@ -19,6 +20,7 @@ export interface SpaceAgents {
   kehikko: { id: number; name: string } | null
   primary: string | null
   secondary: string | null
+  tertiary?: string | null
   /** Every agent there. */
   agents: readonly string[]
 }
@@ -45,6 +47,10 @@ export interface DelegatingDeps {
 export const sameChat = (a: { module: string | null; session: string | null } | null | undefined, b: Address | null | undefined): boolean =>
   !!a?.module && !!a.session && !!b && a.module === b.module && a.session === b.session
 
+export function roleOf(role: SpaceRole, module: string): 'primary' | 'secondary' | 'tertiary' {
+  return module === role.primary ? 'primary' : module === role.tertiary ? 'tertiary' : 'secondary'
+}
+
 export class Delegating {
   constructor(private readonly deps: DelegatingDeps) {}
 
@@ -56,7 +62,7 @@ export class Delegating {
     const at = this.deps.agents?.(project, space)
     if (!at?.primary) return null
     const since = this.#out(at.primary)
-    const standIn = since !== null && at.secondary && this.#out(at.secondary) === null ? at.secondary : null
+    const standIn = since !== null ? availableFallback(at, id => this.#out(id)) : null
     return { ...at, primary: at.primary, out: since !== null, since: since ?? 0, standIn }
   }
 
@@ -66,7 +72,7 @@ export class Delegating {
     if (!role) return null
     const here = this.deps.attached(project, space)
     if (me && !here.some((one) => sameChat(one, me))) here.push(me)
-    const order = role.standIn ? [role.standIn, role.primary] : [role.primary, role.secondary]
+    const order = role.standIn ? [role.standIn, role.primary] : [role.primary, role.secondary, role.tertiary]
     for (const module of order) {
       const chats = module ? here.filter((one) => one.module === module) : []
       if (module && chats.length) return { module, chats }
@@ -127,7 +133,7 @@ export class Delegating {
     }
     if (role && turn) {
       const does = nameOf(turn.module)
-      const why = role.standIn === turn.module ? `${nameOf(role.primary)}, the primary agent, is out of usage, so ${does}, the secondary agent,` : `${does}, the ${turn.module === role.primary ? 'primary' : 'secondary'} agent,`
+      const why = role.standIn === turn.module ? `${nameOf(role.primary)}, the primary agent, is out of usage, so ${does}, the ${roleOf(role, turn.module)} agent,` : `${does}, the ${roleOf(role, turn.module)} agent,`
       return `Nothing was done: ${why} hands out ${name}’s work and gets its reports, and this is a ${mine} conversation. Ask ${does}’s conversation with send_message, or ask the person to make ${mine} the primary agent in its container’s menu.`
     }
     if (role) {
@@ -144,7 +150,7 @@ export class Delegating {
     if (!role?.out || role.standIn) return null
     const { nameOf } = this.deps
     const second = role.secondary ? `${nameOf(role.secondary)}, the secondary agent, is out of usage too` : 'no secondary agent is chosen'
-    return `${nameOf(role.primary)}, the primary agent there, is out of usage, and ${second}. Nothing was started. The person chooses who takes over in a container’s menu, or it can start once ${nameOf(role.primary)}’s limit resets.`
+    return `${nameOf(role.primary)}, the primary agent there, is out of usage, and ${second}${role.tertiary ? ` and ${nameOf(role.tertiary)}, the tertiary agent, is also out of usage` : ''}. Nothing was started. The person chooses who takes over in Space settings, or it can start once ${nameOf(role.primary)}’s limit resets.`
   }
 
   /** Which agent a start went to and why, for the conversation that asked. */
@@ -152,14 +158,14 @@ export class Delegating {
     const role = this.role(project, space)
     if (!role) return ''
     const { nameOf } = this.deps
-    if (role.standIn === agent) return `${nameOf(agent)}, the secondary agent there, does it while ${nameOf(role.primary)} is out of usage.`
+    if (role.standIn === agent) return `${nameOf(agent)}, the ${roleOf(role, agent)} agent there, does it while ${nameOf(role.primary)} is out of usage.`
     return role.primary === agent ? `${nameOf(agent)} is the primary agent there, which does the work started in that space; the person makes another agent primary in its container’s menu.` : ''
   }
 }
 
 export const TURN_SAYS = {
-  takesOver: (name: string, primary: string) =>
-    `⟦Sub-spaces · you take over⟧ ${primary}, the primary agent in ${name}, is out of usage. You are the secondary agent: until its limit resets, you hand out ${name}’s work to its sub-spaces and get their reports, and what you start runs with you. Read where it stands with read_orchestration. What ${primary}’s conversation queued and watches stays its own unless the person moves it. You are told when it is back.`,
+  takesOver: (name: string, primary: string, rank = 'secondary') =>
+    `⟦Sub-spaces · you take over⟧ ${primary}, the primary agent in ${name}, is out of usage. You are the ${rank} agent: until a higher priority agent is back, you hand out ${name}’s work to its sub-spaces and get their reports, and what you start runs with you. Read where it stands with read_orchestration. What ${primary}’s conversation queued and watches stays its own unless the person moves it. You are told when it is back.`,
   handsBack: (name: string, primary: string) => `⟦Sub-spaces · handed back⟧ ${primary}’s limit has reset: its conversation hands out ${name}’s work and gets the reports again. What you queued and watch stays yours.`,
-  back: (name: string, secondary: string) => `⟦Sub-spaces · yours again⟧ Your usage limit has reset: you hand out ${name}’s work and get its reports again. ${secondary}, the secondary agent, did so meanwhile. Read where it stands with read_orchestration.`,
+  back: (name: string, secondary: string, rank = 'secondary') => `⟦Sub-spaces · yours again⟧ Your usage limit has reset: you hand out ${name}’s work and get its reports again. ${secondary}, the ${rank} agent, did so meanwhile. Read where it stands with read_orchestration.`,
 } as const

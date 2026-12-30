@@ -29,7 +29,7 @@ export { KEEP_RUNNING, ProjectParents, type BaseBranchDoor, type SettingsProject
 export { PROTOCOL_MEANING } from './SettingsAbout.tsx'
 
 /**
- * The host's settings windows: the app's, a project's and one kehikko's, each drawn on the one
+ * The host's settings windows: the app's, a project's, a space's and one kehikko's, each drawn on the one
  * settings window (`SettingsWindow.tsx`) and holding only its own scope's settings
  * (`SettingsScope` in `shared/agentSettings.ts`). The person's words: settings live with what they
  * are about. A setting sits in the window of the scope it is stored at; the window's title says
@@ -70,6 +70,7 @@ export type ModuleRef = {
 
 
 const SECTION_SAID: Record<Exclude<SettingsSection, `kehikko-${string}`>, { title: string; icon: IconLike }> = {
+  'space-agents': KEHIKKO_SECTION_SAID.agents,
   tools: { title: 'Module tools', icon: Plug },
   skills: { title: 'Skills', icon: Sparkles },
   hook: { title: 'Conversations', icon: MessagesSquare },
@@ -112,6 +113,8 @@ export function pagesOf(
       return ['tools', 'skills', 'hook', ...(answer?.notices || answer?.github ? (['notices'] as const) : []), 'modules', 'apps', 'computer', 'development', 'appearance', 'about']
     case 'project':
       return [...(project ? (['project'] as const) : []), ...(project && !project.home && !project.missing ? (['runs'] as const) : []), ...(trackers ? (['trackers'] as const) : [])]
+    case 'space':
+      return kehikko ? ['space-agents'] : []
     case 'kehikko':
       return kehikko ? kehikkoSectionsOf(kehikko).map((one) => `kehikko-${one}` as const) : []
   }
@@ -119,10 +122,11 @@ export function pagesOf(
 
 /** The name a window's title says: the project's or the kehikko's; the app's window has none. */
 function scopeName(scope: HostScope, project: SettingsProject | null, kehikko: KehikkoRef | null): string | null {
+  if (scope === 'space') return kehikko?.spaceName ?? null
   return scope === 'project' ? (project?.name ?? null) : scope === 'kehikko' ? (kehikko?.name ?? null) : null
 }
 
-const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, kehikko: LayoutGrid }
+const SCOPE_ICON: Record<HostScope, IconLike> = { app: KehikotMark, project: FolderGit2, space: Network, kehikko: LayoutGrid }
 
 /** When the settings are read again after a change of them: what the sync finds is in by then. */
 export const SYNC_SETTLES_MS = [1_500, 4_000, 10_000] as const
@@ -170,7 +174,7 @@ export function SettingsDialog({
 }) {
   const scope = givenScope ?? (given ? SECTION_SCOPE[given] : 'app')
   /* The agent setup's answer is read for the windows that show it: the app's and the project's. */
-  const { answer, trouble, busy, saved, read, change } = useAgentSettings(open && scope !== 'kehikko', load, save)
+  const { answer, trouble, busy, saved, read, change } = useAgentSettings(open && scope !== 'kehikko' && scope !== 'space', load, save)
   const [own, setOwn] = useState<SettingsSection>(FIRST_PAGE[scope])
   const section = given ?? own
   const setSection = setGiven ?? setOwn
@@ -205,12 +209,12 @@ export function SettingsDialog({
    * back to the front. Never on a clock while nothing was changed — an open window read every 4 s, answered as before.
    */
   useEffect(() => {
-    if (!open || scope === 'kehikko' || saved === 0) return
+    if (!open || scope === 'space' || scope === 'kehikko' || saved === 0) return
     const after = SYNC_SETTLES_MS.map((ms) => setTimeout(() => void read(), ms))
     return () => after.forEach(clearTimeout)
   }, [open, read, scope, saved])
   useEffect(() => {
-    if (!open || scope === 'kehikko') return
+    if (!open || scope === 'space' || scope === 'kehikko') return
     const back = () => void read()
     window.addEventListener('focus', back)
     return () => window.removeEventListener('focus', back)
@@ -257,6 +261,7 @@ export function SettingsDialog({
 const NOTHING_IN: Record<HostScope, string> = {
   app: '',
   project: 'No project is open, so there are no project settings to show.',
+  space: 'This space is no longer available.',
   kehikko: 'No kehikko is open, so there are no kehikko settings to show.',
 }
 
@@ -332,7 +337,7 @@ export function SettingsBody({
       onPage={(value) => onSection(value as SettingsSection)}
       busy={busy}
       saved={saved}
-      above={trouble && scope !== 'kehikko' ? <SettingTrouble>{trouble}</SettingTrouble> : null}
+      above={trouble && scope !== 'kehikko' && scope !== 'space' ? <SettingTrouble>{trouble}</SettingTrouble> : null}
       empty={<p className="text-muted-foreground text-sm" data-settings-empty={scope}>{NOTHING_IN[scope]}</p>}
       foot={
         scope === 'app' ? (
@@ -368,9 +373,10 @@ interface PageProps {
 
 /** What one page of a window holds. */
 function PageView({ page, shown, answer, trouble, onChange, onClose, project, baseBranch, modules, trackers, kehikko, onRename, open, kehikkoApi }: PageProps) {
-  if (page.startsWith('kehikko-')) {
+  if (page === 'space-agents' || page.startsWith('kehikko-')) {
     if (shown !== page || !kehikko) return null
-    return <KehikkoPage kehikko={kehikko} section={page.slice('kehikko-'.length) as KehikkoSection} active={open} onRename={onRename} {...kehikkoApi} />
+    const section = page === 'space-agents' ? 'agents' : page.slice('kehikko-'.length) as KehikkoSection
+    return <KehikkoPage kehikko={kehikko} section={section} active={open} onRename={onRename} {...kehikkoApi} />
   }
   switch (page) {
     case 'about':

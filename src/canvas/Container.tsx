@@ -169,7 +169,7 @@ export function Container({
   const footed = !tiled && footerRowDrawn(declaredFooter, showing.kind === 'page' && !oneEpic, fold)
   /* A tile shows the module's own tile where its page draws one, else the host's (`host/tile.ts`). */
   const ownTile = tiled && showing.kind === 'page' && !oneEpic && drawsOwnTile(presence.module)
-  const role = primary?.crowned ? 'primary' : primary?.secondary ? 'secondary' : undefined
+  const role = primary?.crowned ? 'primary' : primary?.secondary ? 'secondary' : primary?.tertiary ? 'tertiary' : undefined
   const inTile = tiled && !ownTile && !collapsed && !standing
   /* Everything the header offers, as one list, and where each entry goes at this width
      (`host/headerOffer.ts`): the module's menus, the gear and the Container rows all come from it, so

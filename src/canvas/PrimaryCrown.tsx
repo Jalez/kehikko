@@ -12,8 +12,8 @@ import {
 import { focusIsInModule } from '@/host/headerFocus.ts'
 import type { FrameEntry, MenuMode } from '@/host/headerOffer.ts'
 import { focusAfter, type Closing } from '@/shared/header.ts'
-import { AgentBadge, SilverCrown } from './AgentBadge.tsx'
-import { SECONDARY_CROWN, PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
+import { AgentBadge, roleLabel, SilverCrown } from './AgentBadge.tsx'
+import { PRIMARY_CROWN, makePrimarySaid, switchPrimarySaid } from '@/shared/kehikkoSettings.ts'
 import type { PrimaryParts } from './frameParts.ts'
 import { Hint } from './Hint.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -37,10 +37,11 @@ import { KEYBOARD_RING, modal, returning, useOpen } from './menuFocus.ts'
 
 /** The crown button beside the name, with the menu that switches the primary. */
 export function PrimaryCrown({ name, primary }: { name: string; primary: PrimaryParts }) {
-  if (primary.secondary) {
+  if (primary.secondary || primary.tertiary) {
+    const role = primary.secondary ? 'secondary' : 'tertiary'
     return (
-      <Hint label={SECONDARY_CROWN} side="bottom">
-        <span className="inline-flex shrink-0"><AgentBadge role="secondary" /></span>
+      <Hint label={roleLabel[role]} side="bottom">
+        <span className="inline-flex shrink-0"><AgentBadge role={role} /></span>
       </Hint>
     )
   }
@@ -104,19 +105,20 @@ function PrimaryMenu({ name, primary }: { name: string; primary: PrimaryParts })
  * pushes anything on the right out of the row.
  */
 export function crownFor(primary: PrimaryParts | undefined, mode: MenuMode, collapsed: boolean): 'button' | 'badge' | null {
-  if (primary?.inTile || (!primary?.crowned && !primary?.secondary)) return null
+  if (primary?.inTile || (!primary?.crowned && !primary?.secondary && !primary?.tertiary)) return null
   return mode === 'words' && !collapsed ? 'button' : 'badge'
 }
 
 /** The module's icon, with a small crown in its corner when `crowned` (the compact header). */
-export function CrownedIcon({ crowned = true, secondary, children }: { secondary?: boolean; crowned?: boolean; children: ReactNode }) {
+export function CrownedIcon({ crowned = true, tertiary, secondary, children }: { tertiary?: boolean; secondary?: boolean; crowned?: boolean; children: ReactNode }) {
   if (!crowned) return <>{children}</>
+  const role = tertiary ? 'tertiary' : secondary ? 'secondary' : 'primary'
   return (
-    <Hint label={secondary ? SECONDARY_CROWN : PRIMARY_CROWN} side="bottom" align="start">
+    <Hint label={roleLabel[role]} side="bottom" align="start">
       <span className="relative inline-flex shrink-0 cursor-default">
         {children}
         <span className="absolute -top-2 -right-1 inline-flex">
-          <AgentBadge role={secondary ? 'secondary' : 'primary'} small />
+          <AgentBadge role={role} small />
         </span>
       </span>
     </Hint>
@@ -139,7 +141,7 @@ export function PrimaryRows({ name, primary, entries }: { name: string; primary:
         </DropdownMenuItem>
         {primary.onSecondary ? (
           <DropdownMenuItem className={ROW} data-frame="secondary" data-secondary={primary.secondary ? 'clear' : 'make'}
-            title="Marks this agent only. Starts and shared news still go to the primary agent." onSelect={primary.onSecondary}>
+            title="The secondary can take new work when the primary runs out of usage. Clearing it also clears the tertiary." onSelect={primary.onSecondary}>
             <SilverCrown className="size-3.5" />
             <span className="flex-1">{primary.secondary ? 'Clear secondary agent' : 'Make secondary agent'}</span>
           </DropdownMenuItem>

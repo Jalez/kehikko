@@ -1,5 +1,9 @@
 import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
 import { taskAgentOn } from '../../server/agents/taskAgent.ts'
+import type { SpaceNode } from 'kehikot-module-protocol'
+import { settingsLayout } from '../../src/host/openSettings.ts'
+import { SECTION_SCOPE, settingsLinkOf } from '../../src/shared/agentSettings.ts'
+import { KEHIKKO_SECTIONS } from '../../src/shared/kehikkoSettings.ts'
 import { showSettingsOrder } from '../../src/host/showSettingsOrder.ts'
 import { jumpToSettings } from '../../server/mcp/tools/jumpSettings.ts'
 import type { Door } from '../../server/mcp/door.ts'
@@ -37,6 +41,20 @@ const snapshot = (p: ProjectPrimary) => JSON.stringify([p.project, p.target, p.r
 const settings = (w: TwoKehikot) => w.db.query('select * from space_agents order by key').all()
 
 export function projectSteps(define: Define<TwoKehikot>) {
+  define('Space settings keeps Root and nested targets separate even when a target disappears', w => {
+    const layouts = [...w.kehikot.values()]
+    const layout = w.kehikot.get('Review')!.id
+    const target = { project: w.project, layout, space: 'auth/login' }
+    const tree = [{ id: 'auth', name: 'Auth', children: [{ id: 'login', name: 'Login', children: [] }] }] as SpaceNode[]
+    expect(settingsLinkOf('kehikko-agents').section).toBe('space-agents')
+    expect(SECTION_SCOPE['space-agents']).toBe('space')
+    expect(KEHIKKO_SECTIONS).toEqual(['general', 'skills'])
+    expect(settingsLayout(target, w.project, layouts, tree)).toMatchObject({ id: layout, spaceName: 'Auth › Login' })
+    expect(settingsLayout({ ...target, space: '' }, w.project, layouts, [])?.spaceName).toBe('Root')
+    expect(settingsLayout(target, w.project + 1, layouts, tree)).toBeNull()
+    expect(settingsLayout(target, w.project, layouts.filter(one => one.id !== layout), tree)).toBeNull()
+    expect(settingsLayout(target, w.project, layouts, [])).toBeNull()
+  })
   define('Checkout shares Build and other kehikot already use Beta, lack it, are full or keep it secondary', w => {
     w.spaces.remember(w.project, 'checkout', w.key('Build'))
     w.kehikko('Ready')
@@ -79,7 +97,7 @@ export function projectSteps(define: Define<TwoKehikot>) {
     w.kept.set('orders', orders)
   })
   define('one preview reaches my page without changing settings', w => {
-    const order = { section: 'kehikko-agents' as const, target: BETA, project: w.project }
+    const order = { section: 'space-agents' as const, target: BETA, project: w.project }
     expect(w.kept.get('orders')).toEqual([{ id: 'preview', settings: order }])
     const canvas = w.kehikot.get('Build')!
     const links: unknown[] = []
@@ -88,7 +106,7 @@ export function projectSteps(define: Define<TwoKehikot>) {
     expect(showSettingsOrder(order, w.project, canvas, [], show).ok).toBe(false)
     expect(showSettingsOrder(order, w.project, canvas, [{ ...canvas, project: w.project + 1 }], show).ok).toBe(false)
     expect(showSettingsOrder(order, w.project, canvas, [canvas], show).ok).toBe(true)
-    expect(links).toEqual([['agents', 'project-primary', canvas.id, BETA]])
+    expect(links).toEqual([[{ project: w.project, layout: canvas.id, proposal: BETA }]])
     expect(w.kept.get('before')).toEqual(settings(w))
   })
   applySteps(define)

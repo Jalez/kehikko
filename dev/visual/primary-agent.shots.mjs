@@ -1,6 +1,6 @@
 /*
  * Screenshots of where a person chooses a kehikko's primary agent (#632): the kehikko menu with the Settings action,
- * Kehikko settings › Agents with no agent on the kehikko and with three and none primary, and the question that asks by
+ * Space settings › Agents with no agent on the kehikko and with three and none primary, and the question that asks by
  * itself — at 380, 280 and 200 pixels, light and dark. Drawn by Vite from `dev/visual/primary-agent.html`, with the real
  * theme and components; run in GitHub Actions (`.github/workflows/visual.yml`), which keeps the pictures as an artifact
  * to be looked at.

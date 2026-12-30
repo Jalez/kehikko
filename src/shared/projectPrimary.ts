@@ -8,8 +8,8 @@ export const projectPrimarySchema = z.object({
   target: z.string().nullable(),
   rows: z.array(z.object({
     id: z.number(), space: z.string(), key: z.string(), name: z.string(),
-    primary: z.string().nullable(), secondary: z.string().nullable(),
-    status: z.enum(['change', 'already', 'missing', 'full', 'secondary', 'unavailable']),
+    primary: z.string().nullable(), secondary: z.string().nullable(), tertiary: z.string().nullable().optional(),
+    status: z.enum(['change', 'already', 'missing', 'full', 'secondary', 'tertiary', 'unavailable']),
   })),
   applied: z.array(z.object({ id: z.number(), space: z.string(), answer: kehikkoSettingsAnswerSchema })),
 })

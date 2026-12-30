@@ -40,9 +40,13 @@ export interface KehikkoRouteDeps extends ProjectPrimaryDeps {
   spaceKehikot: SpaceKehikot
 }
 
-type SettingsBody = { space?: unknown; kehikko?: unknown; primary?: unknown; secondary?: unknown; later?: unknown }
+type SettingsBody = { space?: unknown; kehikko?: unknown; primary?: unknown; secondary?: unknown; tertiary?: unknown; later?: unknown }
 
 function settingsEdit(body: SettingsBody, agents: string[]): KehikkoSettingsEdit | null {
+  if ('tertiary' in body) {
+    if ('primary' in body || 'secondary' in body || 'later' in body) return null
+    return body.tertiary === null || typeof body.tertiary === 'string' ? { tertiary: body.tertiary } : null
+  }
   if ('secondary' in body) {
     if ('primary' in body || 'later' in body) return null
     return body.secondary === null || typeof body.secondary === 'string' ? { secondary: body.secondary } : null
@@ -119,7 +123,7 @@ export function kehikkoDesk(deps: KehikkoRouteDeps): Desk {
       if (!isSpaceKey(space)) return json({error: 'Invalid space'}, 400)
       const agents = agentModulesOfCanvas(canvas)
       const edit = settingsEdit(body, agents)
-      if (!edit) return json({ error: 'Say primary or secondary (a module id or null) or later: true.' }, 400)
+      if (!edit) return json({ error: 'Say primary, secondary or tertiary (a module id or null) or later: true.' }, 400)
       const done = editKehikkoSettings(db, canvas.project, canvas.key, edit, agents, undefined, space)
       if (!done.ok) return json({ error: done.why }, done.status)
       return json(kehikkoSettingsAnswer(canvas, canvas.project, space))

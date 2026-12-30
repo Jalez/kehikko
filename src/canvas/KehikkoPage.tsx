@@ -3,7 +3,8 @@ import { AgentSpace } from '@/host/primaryStore.ts'
 import { useContext } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { type KehikkoSection, type KehikkoSettingsAnswer } from '@/shared/kehikkoSettings.ts'
-import { AgentsSection, type KehikkoRef, type RenameResult } from './KehikkoSettings.tsx'
+import { AgentsSection } from './SpaceAgents.tsx'
+import type { KehikkoRef, RenameResult } from './KehikkoSettings.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Label } from '@/components/ui/label.tsx'
@@ -58,7 +59,7 @@ function GeneralSection({ kehikko, onRename }: { kehikko: KehikkoRef; onRename(i
 
 /**
  * One page of a kehikko's own settings, as its settings window draws it: General (its name),
- * Skills (the person's skills for it) or Agents (which agent module is primary). Each page reads
+ * Skills, or the linked space’s Agents page. Each page reads
  * what it needs itself, while it is shown.
  */
 export function KehikkoPage({
@@ -104,6 +105,14 @@ export function KehikkoPage({
     }
   }, [agents, id, load, space])
 
+  async function update(edit: Parameters<typeof save>[1]) {
+    try {
+      setAnswer(await save(id, edit, space))
+    } catch (error) {
+      setTrouble((error as Error).message)
+    }
+  }
+
   if (section === 'general') return <GeneralSection kehikko={kehikko} onRename={onRename} />
   if (section === 'skills')
     return (
@@ -114,24 +123,12 @@ export function KehikkoPage({
     )
   return (
     <>
-      <p>Agents for {space || "Root"} across all layouts</p>
+      <h2 className="font-medium">Agents on {kehikko.name}</h2>
       <AgentsSection
         answer={answer}
         trouble={trouble}
-        onSecondary={async secondary => {
-          try {
-            setAnswer(await save(kehikko.id, { secondary }, space))
-          } catch (error) {
-            setTrouble((error as Error).message)
-          }
-        }}
-        onChoose={async (primary) => {
-          try {
-            setAnswer(await save(kehikko.id, { primary }, space))
-          } catch (error) {
-            setTrouble((error as Error).message)
-          }
-        }}
+        onFallback={(role, value) => update(role === 'secondary' ? { secondary: value } : { tertiary: value })}
+        onChoose={primary => update({ primary })}
       />
       {agents && kehikko.project !== null ? (
         <ProjectPrimaryPanel key={id + '/' + space + '/' + proposal} proposal={proposal} project={kehikko.project} kehikko={id} onChanged={setAnswer} />

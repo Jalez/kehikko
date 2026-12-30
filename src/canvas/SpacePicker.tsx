@@ -17,7 +17,7 @@ import { useMoving } from './SpaceMove.tsx'
 import type { SpaceEditAnswer, SpaceEditAsked } from './spaceEdits.ts'
 import { namingAsked, namingAt, NewSpaceKehikkoSelect, summaryOf, SummaryBox, type Naming } from './NewSpaceForm.tsx'
 import { describedBy, LooseCheckouts, useCheckoutRows, useCheckouts, type ReadCheckouts } from './SpaceCheckouts.tsx'
-import { SpaceRow, type SpaceRowActions } from './SpaceRow.tsx'
+import { SpaceRow, spaceSettingsButton, spaceSettingsKey, type SpaceRowActions } from './SpaceRow.tsx'
 import type { RowKehikko } from './KehikkoMark.tsx'
 import type { ParentsDoor } from '@/host/parentsClient.ts'
 import { useParents } from './SubSpaces.tsx'
@@ -72,6 +72,7 @@ export interface SpacePickerProps {
   project: { id: number; name: string } | null
   onPick(ids: string[], picked?: string[]): void
   onPickAll(): void
+  onSpaceSettings?(path: string[]): void
   /** Null when the spaces cannot be edited here (no project, or one nothing may be written into). */
   onEdit: ((edit: SpaceEditAsked) => Promise<SpaceEditAnswer>) | null
   /** Whether the list starts open (a test, or a tour step that shows it). */
@@ -122,7 +123,6 @@ export interface SpacePickerProps {
 
 export { newSpaceKehikkoOf } from './NewSpaceForm.tsx'
 
-
 const NO_KEHIKOT: readonly { key: string; name: string }[] = []
 const NO_ACTIVITY: readonly SpaceActivity[] = []
 const REGROUP_MS = 15_000
@@ -152,6 +152,7 @@ export function SpacePicker({
   project,
   onPick,
   onPickAll,
+  onSpaceSettings,
   onEdit,
   defaultOpen = false,
   open: openAsked,
@@ -176,6 +177,13 @@ export function SpacePicker({
   const setOpen = (next: boolean) => {
     if (openAsked === undefined) setOpenHere(next)
     onOpenChange?.(next)
+    if (!next) {
+      setFilter('')
+      setNaming(null)
+      setArming(null)
+      moving.close()
+      setTrouble('')
+    }
   }
   /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
      plain state, the person's alone. */
@@ -336,6 +344,7 @@ export function SpacePicker({
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (naming) return
+    spaceSettingsKey(event)
     if (event.key === 'F2') {
       const row = rows[focus]
       const rename = row ? actionsOf(row, !filtering && focus === 0)?.rename : undefined
@@ -458,6 +467,7 @@ export function SpacePicker({
         describedBy={describedBy(headingIds.get(index), checkoutRows, row.ids)}
         kehikko={kehikkoOf?.(key) ?? null}
         checkouts={checkoutRows}
+        tools={spaceSettingsButton(row, onSpaceSettings, () => setOpen(false))}
         actions={actionsOf(row, head)}
         editor={doing === 'rename' ? nameBox(undefined, "the space's name", false, 'h-6 flex-1 text-xs') : null}
         after={
@@ -487,19 +497,7 @@ export function SpacePicker({
   }
 
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) {
-          setFilter('')
-          setNaming(null)
-          setArming(null)
-          moving.close()
-          setTrouble('')
-        }
-      }}
-    >
+    <Popover open={isOpen} onOpenChange={setOpen}>
       {/* Opened by where you are in the breadcrumbs, and placed against it (`PlaceCrumbs.tsx`). */}
       {trigger ? <PopoverTrigger asChild>{trigger}</PopoverTrigger> : <PopoverAnchor asChild><span data-space-anchor="" className="inline-block h-6 w-0" /></PopoverAnchor>}
       <PopoverContent

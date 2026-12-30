@@ -9,6 +9,7 @@
  *
  *     node dev/visual/space-parents.shots.mjs     # SHOTS_DIR=<dir>, else a temporary directory
  */
+import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -49,6 +50,39 @@ const browser = await chromium.launch()
 const failures = []
 let shots = 0
 try {
+  const picker = await browser.newPage()
+  for (const [name, path, key] of [
+    ['Root', [], 'Enter'],
+    ['Web', ['web'], 'Space'],
+    ['Sign in', ['web', 'signin'], 'Enter'],
+    ['Sign in', ['web', 'signin'], null],
+  ]) {
+    await picker.goto(`${origin}/dev/visual/space-parents.html`)
+    const gear = picker.getByRole('button', { name: `Settings for ${name}`, exact: true })
+    if (key) {
+      if (path.length > 1) await picker.locator('[data-space-row="web"] [data-space-into]').click()
+      const grid = picker.getByRole('grid')
+      await grid.focus()
+      await grid.press('Home')
+      if (path.length) await grid.press(name[0].toLowerCase())
+      await grid.press('Tab')
+      assert.ok(await gear.evaluate((el) => el === document.activeElement))
+      for (let round = 0; round < 2; round++) {
+        await picker.keyboard.press('Shift+Tab')
+        assert.ok(await grid.evaluate((el) => el === document.activeElement))
+        await picker.keyboard.press('Tab')
+        assert.ok(await gear.evaluate((el) => el === document.activeElement))
+      }
+      await picker.keyboard.press(key)
+    } else {
+      await picker.locator('[data-space-row="mobile"] [data-space-into]').click()
+      await picker.locator('[data-space-row="web/signin"]').hover()
+      await gear.click()
+    }
+    await picker.locator('[data-space-picker]').waitFor({ state: 'hidden', timeout: 3000 })
+    assert.equal(await picker.locator('body').getAttribute('data-actions'), JSON.stringify(['settings', ...path]))
+  }
+  await picker.close()
   for (const theme of THEMES) {
     for (const width of WIDTHS) {
       const page = await browser.newPage({ viewport: { width, height: 480 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
@@ -59,7 +93,7 @@ try {
         const name = `${state}-${width}-${theme}`
         /* Nothing scrolls sideways, and every button of a row is drawn whole inside the window. */
         const fit = await page.evaluate(() => {
-          const rights = [...document.querySelectorAll('[data-space-row] button')].map((one) => one.getBoundingClientRect().right)
+          const rights = [...document.querySelectorAll('[data-space-row] button, [data-space-settings]')].map((one) => one.getBoundingClientRect().right)
           return { scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth, right: Math.max(0, ...rights) }
         })
         if (fit.scrolls || fit.right > width) failures.push(`${name}: ${JSON.stringify(fit)}`)

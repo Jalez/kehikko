@@ -29,7 +29,7 @@ export async function jumpToSettings(args: Record<string, unknown>, door: Door):
   if (!which.ok) return { text: `${which.why} jump opens the settings of the page on screen. Nothing moved.`, failed: true }
   const screen = listCanvases(door.db).find((c) => c.id === which.id)
   if (!screen || screen.project === null) return { text: 'The page on screen has no project open. Nothing moved.', failed: true }
-  const preview = asked.settings.section === 'kehikko-agents'
+  const preview = asked.settings.section === 'space-agents'
   if (preview && door.here?.project.id !== screen.project) {
     return { text: 'Open this conversation’s project before requesting a primary preview. Nothing moved.', failed: true }
   }
@@ -43,9 +43,9 @@ export async function jumpToSettings(args: Record<string, unknown>, door: Door):
   if (came.held) return { text: came.why, failed: false }
   if (!came.ok) return { text: `Nothing moved: ${came.why}`, failed: true }
   jumps.set(0, now)
-  ;(door.log ?? ((said: string) => console.info(said)))(`jump: an agent opened the project settings at ${asked.settings.target}`)
+  ;(door.log ?? ((said: string) => console.info(said)))(`jump: an agent opened ${preview ? 'space' : 'project'} settings at ${asked.settings.target}`)
   if (preview) return {
-    text: `Requested a project preview for ${asked.settings.target}. Only the person can press Apply because this redirects new work and news. Nothing changed or started.`,
+    text: `Requested a project preview for ${asked.settings.target} in Space settings. Only the person can press Apply because this redirects new work and news. Nothing changed or started.`,
     failed: false,
   }
   return {

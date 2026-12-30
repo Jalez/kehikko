@@ -7,6 +7,7 @@ import { placeOf, type PinnedPlace } from '@/shared/pinnedPlaces.ts'
 import type { RowKehikko } from '@/canvas/KehikkoMark.tsx'
 import { subjectOf, withEdit, type ProjectSubject, type SubjectEdit, type Subjects } from '@/shared/subject.ts'
 import { loadSpaceKehikot, rememberSpaceKehikko, spaceKehikotNow } from '@/host/spaceKehikotStore.ts'
+import { openSpaceSettings } from '@/host/openSettings.ts'
 import { chooseOpen } from '@/host/canvasesClient.ts'
 
 /**
@@ -37,6 +38,18 @@ export function kehikkoNamesIn(project: number | null, canvases: readonly Canvas
   return (space) => {
     const found = kehikkoOfSpace(spaceKehikotNow(), project, space, canvases)
     return found ? { name: found.name, own: true, current: found.id === open?.id } : null
+  }
+}
+
+// Resolve the same inherited layout that the picker shows without making a visit.
+export function pickerLayouts(project: { id: number; missing?: boolean } | null, here: readonly Canvas[], open: Canvas | null) {
+  return {
+    kehikkoOf: kehikkoNamesIn(project?.id ?? null, here, open),
+    kehikot: kehikkoChoices(here),
+    onSpaceSettings: project && !project.missing ? (path: string[]) => {
+      const layout = kehikkoOfSpace(spaceKehikotNow(), project.id, path.join('/'), here) ?? open
+      if (layout?.project === project.id) openSpaceSettings({ project: project.id, layout: layout.id, path })
+    } : undefined,
   }
 }
 

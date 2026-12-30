@@ -104,4 +104,16 @@ Feature: Space agents and legacy primary agent settings
     Then loading and unassigned Auth show no missing agents
     And Root names both on an unrelated layout and clears on switching to Beta alone
     And adding either assigned agent clears the warning before settings refresh
+
+  @UC-AGENT-4
+  Scenario: A tertiary agent takes over after the secondary and yields when usage returns
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    And Alpha is Build’s primary agent, and Beta is Review’s
+    When I assign three distinct agents to Auth › Login
+    Then work and delegation follow their order across layouts without changing Root
+
+  @UC-AGENT-4
+  Scenario: A stale settings target never redirects to the active space
+    Given a project with the kehikot Build and Review, each with the agents Alpha and Beta on it
+    Then Space settings keeps Root and nested targets separate even when a target disappears
 ```

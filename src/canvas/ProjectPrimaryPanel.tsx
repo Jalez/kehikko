@@ -10,6 +10,7 @@ const reasons = {
   already: 'Already primary',
   missing: 'Module missing. Add it first.',
   full: 'Module missing. Make room first.',
+  tertiary: 'Tertiary here. Choose separately to change its role.',
   secondary: 'Secondary here. Choose separately to change its role.',
   unavailable: 'Unavailable or awaiting a choice in this space.',
 }
@@ -51,7 +52,7 @@ export function ProjectPrimaryPanel({ project, kehikko, proposal, onChanged }: {
   return (
     <section data-settings-target="project-primary" className="mt-4 flex flex-col gap-2 border-t pt-4 text-sm">
       <h3 className="font-medium">Project primary agent{preview && ' · ' + preview.name}</h3>
-      <p>Only you can approve this change. New work and shared news in each changed space go to the selected agent. Spaces without a known layout are skipped. Running sessions, layouts and secondary agents stay as they are.</p>
+      <p>Only you can approve this change. New work and shared news in each changed space go to the selected agent. Spaces without a known layout are skipped. Running sessions, layouts and fallback agents stay as they are.</p>
       {!preview ? (
         <Button size="sm" variant="outline" disabled={busy} onClick={() => request(null)}>Choose for this project</Button>
       ) : (

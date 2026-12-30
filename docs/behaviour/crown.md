@@ -71,4 +71,13 @@ Feature: The primary agent wears a crown
     Then Beta’s centered icon wears one silver crown
     When I clear the secondary agent from Beta’s Container menu
     Then Beta loses its silver crown and Alpha stays primary
+
+  @UC-AGENT-4
+  Scenario: Edit ranked agents for an inactive nested space from Root
+    Given the agent modules Alpha and Beta, and Notes, which is no agent, are on the kehikko I look at
+    And Alpha is this space’s primary agent
+    And Gamma joins the layout shared by Root and Auth › Login › Errors
+    When the page opens
+    And from Root I choose Beta, Alpha and Gamma in order for Errors
+    Then Root still shows Alpha and only Errors has the three ranked agents
 ```

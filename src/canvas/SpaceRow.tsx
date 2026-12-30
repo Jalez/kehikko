@@ -1,5 +1,5 @@
-import { Check, ChevronRight, FileText, FolderInput, Link2, Pencil, Plus, Unlink, Workflow, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, ChevronRight, FileText, FolderInput, Link2, Pencil, Plus, Settings, Unlink, Workflow, X } from 'lucide-react'
+import type { KeyboardEvent, ReactNode } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox.tsx'
 import { BUCKET_WORDS, lifeWords, type Bucket, type SpaceLife } from '@/host/spaceRecency.ts'
@@ -7,6 +7,7 @@ import { PARENT_WORDS } from '@/shared/orchestrator.ts'
 import { keyOf, type LevelRow } from '@/shared/spaces.ts'
 import { ActivityDot } from './Activity.tsx'
 import { KehikkoMark, type RowKehikko } from './KehikkoMark.tsx'
+import { RowButton, tabToRowButton } from './Menu.tsx'
 import { MenuRow, type MenuRowProps } from './MenuRow.tsx'
 import { RowCheckouts, type CheckoutRows } from './SpaceCheckouts.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -291,4 +292,29 @@ function ParentsMark({ row }: { row: LevelRow }) {
       {said}
     </span>
   )
+}
+
+export function spaceSettingsButton(row: LevelRow, open: ((path: string[]) => void) | undefined, close: () => void) {
+  if (!open) return null
+  return (
+    <RowButton
+      label={`Settings for ${row.name}`}
+      icon={Settings}
+      data-space-settings={keyOf(row.ids)}
+      onPress={() => {
+        close()
+        open(row.ids)
+      }}
+    />
+  )
+}
+
+const tabToSettings = tabToRowButton('[data-focused] [data-space-settings]')
+
+export function spaceSettingsKey(event: KeyboardEvent<HTMLDivElement>) {
+  tabToSettings(event)
+  // Keep Shift on the gear so RowButton receives the Tab that follows.
+  if (event.key !== 'Shift' && event.key !== 'Tab' && event.target instanceof HTMLElement && event.target.hasAttribute('data-space-settings')) {
+    event.currentTarget.focus()
+  }
 }

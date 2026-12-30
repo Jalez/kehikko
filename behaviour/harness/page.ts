@@ -50,7 +50,7 @@ export class Pilot {
       this.child.stdin.write(`${JSON.stringify({ id, op, ...said })}\n`)
       this.child.stdin.flush()
     })
-    if (!answer.ok) throw new Error(answer.why ?? `${op} failed`)
+    if (!answer.ok) throw new Error(`${op}${said.selector ? ` ${said.selector}` : ''}: ${answer.why ?? 'failed'}`)
     return answer.value as T
   }
 
@@ -91,6 +91,15 @@ export class Bar {
 /** The space picker in the bar. */
 export class SpacePicker {
   constructor(private readonly pilot: Pilot) {}
+
+  async settings(path: string, name: string) {
+    await this.pilot.order('click', { selector: HERE })
+    if (path) await this.pilot.order('fill', { selector: '[data-space-picker] [data-space-filter]', value: name })
+    // MenuRow hides actions until hover or focus. At Root the first child gets focus.
+    await this.pilot.order('hover', { selector: `[data-space-picker] [data-space-row="${path}"]` })
+    await this.pilot.order('click', { selector: `[data-space-picker] [data-space-settings="${path}"]` })
+    await this.pilot.order('wait', { selector: '[data-settings="space"] [data-settings-target="primary-agent"]' })
+  }
 
   /** Go to a space by its ids and name, in the list of every space: Root by going back up to it, any other by finding it by name. */
   async go(path: Path, name: string): Promise<void> {

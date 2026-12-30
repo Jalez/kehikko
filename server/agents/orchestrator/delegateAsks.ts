@@ -3,7 +3,7 @@ import type { ActivityItem } from 'kehikot-module-protocol'
 import type { DelegateAsks, DelegateChat, Waiting } from '../../../src/shared/delegating.ts'
 import { WHICH_WORDS } from '../../../src/shared/delegating.ts'
 import type { Entry } from '../../../src/shared/inbox.ts'
-import { TURN_SAYS, sameChat, type Address, type Delegating, type SpaceRole } from './delegating.ts'
+import { TURN_SAYS, roleOf, sameChat, type Address, type Delegating, type SpaceRole } from './delegating.ts'
 import type { Project } from '../../projects/projects.ts'
 import type { AgentStarts } from '../agentStarts.ts'
 import { markLimited } from './outOfUsage.ts'
@@ -51,7 +51,7 @@ export function delegateAsks(deps: AskDeps, row: ParentRow): DelegateAsks | null
   if (several && role) {
     asks.which = {
       agent: deps.nameOf(several.module),
-      role: several.module === role.primary ? 'primary' : 'secondary',
+      role: roleOf(role, several.module),
       chats: several.chats.map((one) => chatOf(deps, row.project, one)),
       owner: row.module && row.session ? { module: row.module, session: row.session } : null,
       waiting: waitingFor(deps, row, null),
@@ -86,8 +86,9 @@ function tellTurn(
     if (!to || to.module !== role.standIn) return
     const key = `${TURN_KEY}${JSON.stringify([to.module, to.session])}`
     if (told.includes(key)) return
+    if (told.length) store.untell(row.id, told)
     store.tell(row.id, [key])
-    deps.say(to, TURN_SAYS.takesOver(name, nameOf(role.primary)))
+    deps.say(to, TURN_SAYS.takesOver(name, nameOf(role.primary), roleOf(role, to.module)))
     return
   }
   if (!told.length) return
@@ -98,7 +99,7 @@ function tellTurn(
     const [module, session] = JSON.parse(key.slice(TURN_KEY.length)) as [string, string]
     if (back?.module === module) continue
     deps.say({ module, session }, TURN_SAYS.handsBack(name, nameOf(role.primary)))
-    if (back) deps.say(back, TURN_SAYS.back(name, nameOf(module)))
+    if (back) deps.say(back, TURN_SAYS.back(name, nameOf(module), roleOf(role, module)))
   }
 }
 
@@ -114,7 +115,7 @@ function turnItems(rows: readonly { row: ParentRow; role: SpaceRole | null; name
     said.set(
       id,
       role.standIn
-        ? { id, state: 'done', label: `${nameOf(role.standIn)} takes over while ${out} is out of usage`, detail: `On ${role.kehikko.name}, ${nameOf(role.standIn)}, the secondary agent, hands out the work and does what is started. ${out} does again when its limit resets.`, group, since: role.since, ...(place ? { place } : {}) }
+        ? { id, state: 'done', label: `${nameOf(role.standIn)} takes over while ${out} is out of usage`, detail: `On ${role.kehikko.name}, ${nameOf(role.standIn)}, the ${roleOf(role, role.standIn)} agent, hands out the work and does what is started. ${out} does again when its limit resets.`, group, since: role.since, ...(place ? { place } : {}) }
         : { id, state: 'attention', label: `${out} is out of usage. Who takes over?`, detail: `No other agent takes over on ${role.kehikko.name}. Choose one with “${WHICH_WORDS.open}” in ${name}’s header, or wait until ${out}’s limit resets.`, group, since: role.since, ...(place ? { place } : {}) },
     )
   }

@@ -1993,8 +1993,7 @@
   `src/shared/agentSettings.ts`): the app's (machine directory,
   `frame.sqlite`), the project's (its `.kehikot/`, or rows keyed by its id), one
   kehikko's (rows keyed by its key, its skills folder), and a module's own
-  (`ModuleSettingsDialog`, the module's settings door). There is no Space scope
-  because nothing is kept per space yet. A new setting goes in the window of the
+  (`ModuleSettingsDialog`, the module's settings door). Space settings holds agent choices. A new setting goes in the window of the
   scope it is STORED at; if that reads wrong to a person, fix where it is
   stored, not where it is drawn.
 - A window of several pages has a nav: one tab list with manual activation (Tab
@@ -2010,6 +2009,7 @@
   the open project's or another's. A message naming a place in it says
   `projectSettingsAt(heading)` (`src/shared/settingsPlaces.ts`), never a path
   written by hand.
+- Space: the gear beside Root or any space in the picker (`openSpaceSettings`).
 - Kehikko: the gear on each row of the kehikko menu (`openKehikkoSettings`).
 - Module: the gear and the Container menu's "Settings…" in its container's
   header, and `openModuleSettings(module)` from anywhere (its row in Kehikko
@@ -2328,19 +2328,19 @@
 - People read a module's notes without that section (`withoutForAgents`
   in the release-notes `shown` transform).
 
-## Kehikko settings and the primary agent
+## Space settings and the primary agent
 
-- One kehikko's own settings are the Kehikko "<name>" pages of Settings (`KehikkoPage` in
-  `src/canvas/KehikkoPage.tsx`: General: name; Skills; Agents), opened by the gear on each row
-  of the kehikko menu or `openKehikkoSettings(section, target, kehikko)`, heard by `AgentSettingsHost`.
-  There is no rename form or skills item in the menu any more; both live in those pages.
-- Agent modules are the ones whose manifest declares `declares.agentSessions` (`runsAgents`); never by id.
-- The primary agent is kept in `frame.sqlite` per project id and kehikko key (`server/projects/kehikkoSettings.ts`),
-  written only by `POST /host/kehikko-settings` (`PAGE_ONLY`). No MCP tool reads or changes it.
-- It decides one thing: news to a PLACE (`messages.tell`, the host's tracker news) is handed only to the
-  primary's sessions on that kehikko (`takesNews` in `AgentMessages.handTells`). Messages to a session, a
-  module or the project are untouched. No primary chosen, or the chosen one gone: everyone, as before.
-  Keep `PRIMARY_SAID.implications` true to that rule.
+- Open the gear beside Root or any space in the picker. Space settings shows agents from
+  that space’s layout, inherited from its nearest ancestor if needed. Opening it leaves the
+  current space alone. Keep the project, full space path and layout together through every edit.
+- The person confirms a primary and may choose a distinct secondary, then a distinct tertiary.
+  Clearing secondary clears tertiary. A saved agent missing from a layout remains assigned.
+  Usage exhaustion can pass new work down the list. Direct messages keep their recipients.
+- Agent modules declare `declares.agentSessions`. Choices live in `space_agents` in
+  `frame.sqlite` by project and space path (empty for Root). Use `POST /host/kehikko-settings`
+  with an explicit space. Legacy `kehikko-agents` links open Space settings.
+- Kehikko settings keeps General and Skills. Project-wide primary changes still require preview
+  and approval in the Agents page.
 
 ## A module's call of another module's service (protocol 2.116.0)
 

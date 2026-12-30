@@ -308,7 +308,7 @@ export function nextChordSaid(mac: boolean): string {
  * The pages of the settings windows, in the order each window's nav lists them. Each belongs to one
  * scope (`SECTION_SCOPE`), the place its effect applies — which is where it is stored — and is shown
  * only in that scope's window: the app's (the gear in the strip), a project's (the gear on its row in the projects menu),
- * or one kehikko's (the gear on its row in the kehikko menu). A module's own settings are its own
+ * a space's (the gear beside its name), or one kehikko's (the gear on its row in the kehikko menu). A module's own settings are its own
  * window (`ModuleSettingsDialog`, from its container's menu), not a page here.
  */
 export const SETTINGS_SECTIONS = [
@@ -327,7 +327,7 @@ export const SETTINGS_SECTIONS = [
   'trackers',
   'kehikko-general',
   'kehikko-skills',
-  'kehikko-agents',
+  'space-agents',
 ] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
@@ -338,10 +338,9 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
  * - `kehikko`: one kehikko (rows keyed by its key, its skills folder);
  * - `module`: one module's own settings, kept by the module through its settings door.
  * Each scope is a window of its own, the same window drawn for each, titled with whose settings
- * they are (`settingsTitle`); there are no tabs between scopes. There is no space scope: no setting
- * is kept per space yet.
+ * they are (`settingsTitle`); there are no tabs between scopes. The space scope keeps agent choices by project and full space path.
  */
-export type SettingsScope = 'app' | 'project' | 'kehikko' | 'module'
+export type SettingsScope = 'app' | 'project' | 'kehikko' | 'space' | 'module'
 /** The scopes the host's own settings window draws; a module's is the module's window. */
 export type HostScope = Exclude<SettingsScope, 'module'>
 
@@ -361,11 +360,11 @@ export const SECTION_SCOPE: Record<SettingsSection, HostScope> = {
   trackers: 'project',
   'kehikko-general': 'kehikko',
   'kehikko-skills': 'kehikko',
-  'kehikko-agents': 'kehikko',
+  'space-agents': 'space',
 }
 
 /** The page each window opens at until a link or the person picks another. */
-export const FIRST_PAGE: Record<HostScope, SettingsSection> = { app: 'tools', project: 'project', kehikko: 'kehikko-general' }
+export const FIRST_PAGE: Record<HostScope, SettingsSection> = { app: 'tools', project: 'project', kehikko: 'kehikko-general', space: 'space-agents' }
 
 /**
  * Each window's title: whose settings these are. `name` is the person's own name for the project,
@@ -377,6 +376,8 @@ export function settingsTitle(scope: SettingsScope, name: string | null): string
       return 'App settings'
     case 'project':
       return name ? `${PROJECT_SETTINGS_TITLE}: ${name}` : PROJECT_SETTINGS_TITLE
+    case 'space':
+      return name ? `Space settings: ${name}` : 'Space settings'
     case 'kehikko':
       return name ? `Kehikko settings: ${name}` : 'Kehikko settings'
     case 'module':
@@ -391,6 +392,8 @@ export function scopeLead(scope: SettingsScope, name: string | null): string {
       return 'These apply to every project on this computer.'
     case 'project':
       return name ? `These apply only to the project ${name}.` : 'These apply only to the open project.'
+    case 'space':
+      return 'Agent choices apply across all layouts of this space.'
     case 'kehikko':
       return name ? `These apply only to the kehikko ${name}.` : 'These apply only to this kehikko.'
     case 'module':
@@ -443,11 +446,12 @@ const TARGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 /** What an `openSettings` event carries, read strictly: a section name (older callers), or `{ section, target }`. */
 export function settingsLinkOf(detail: unknown): SettingsLink {
+  if (detail === 'kehikko-agents') return { section: 'space-agents', target: null }
   if (isSection(detail)) return { section: detail, target: null }
   if (detail && typeof detail === 'object') {
     const { section, target } = detail as { section?: unknown; target?: unknown }
     return {
-      section: isSection(section) ? section : null,
+      section: section === 'kehikko-agents' ? 'space-agents' : isSection(section) ? section : null,
       target: typeof target === 'string' && TARGET_ID.test(target) ? target : null,
     }
   }

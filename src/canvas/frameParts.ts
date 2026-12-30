@@ -10,6 +10,7 @@ export interface PrimaryParts {
   crowned: boolean
   inTile?: boolean
   secondary?: boolean
+  tertiary?: boolean
   onSecondary?(): void
   /** The other agent modules on this kehikko, by the names the person knows them by. */
   others: readonly { id: string; name: string }[]
