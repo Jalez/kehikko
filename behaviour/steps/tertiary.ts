@@ -1,3 +1,5 @@
+import { contextSchema } from 'kehikot-module-protocol'
+import { toWireContext, whileFrozen } from '../../src/host/context.ts'
 import { expect } from 'bun:test'
 import { agentsOnIn, rolesOn, whileOut } from '../../server/agents/kehikkoAgents.ts'
 import { Delegating } from '../../server/agents/orchestrator/delegating.ts'
@@ -40,7 +42,12 @@ export function tertiarySteps(define: Define<TwoKehikot>) {
     const agents = ids.map(id => ({ id, name: id, icon: null }))
     const answer = { agents, settings, primary: ALPHA, due: false, agent: null }
     expect(agentRoleFor(third, answer)).toBe('tertiary')
-    expect(ids.map(id => wireAgentRole(id, answer))).toEqual(['primary', 'secondary', null])
+    const context = toWireContext({ project: null, epic: null }, 'dark')
+    const supported = contextSchema.parse({ ...context, agentRole: 'tertiary' }).agentRole ?? null
+    expect(ids.map(id => wireAgentRole(id, answer))).toEqual(['primary', 'secondary', supported])
+    const held = { ...context, agentRole: wireAgentRole(BETA, answer) }
+    const next = { ...context, agentRole: wireAgentRole(third, answer) }
+    expect(whileFrozen(held, next)?.agentRole).toBe(supported)
     const on = agentsOnIn(w.db, () => ids, id => id)(w.project, key, space)
     const limited = new Set<string>()
     const out = (id: string) => limited.has(id) ? 1 : null

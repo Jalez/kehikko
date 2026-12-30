@@ -1,4 +1,4 @@
-import { MODULE_ID, contextAgentSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
+import { MODULE_ID, contextAgentSchema, contextSchema, skillPrefixOf, type ContextAgent, type ProvidingManifest } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 
@@ -171,10 +171,13 @@ export function agentRoleFor(module: string, answer: KehikkoSettingsAnswer | nul
   return shownTertiary(agents, answer.settings) === module ? 'tertiary' : null
 }
 
-// Protocol 2.218 understands primary and secondary only. Clear a previous badge on promotion to tertiary.
+// Ask the installed protocol once. The older host clears the previous role, and
+// older module pages also clear an unfamiliar role when parsing a newer host's context.
+const wireTertiary = contextSchema.shape.agentRole.parse('tertiary') ?? null
+
 export function wireAgentRole(module: string, answer: KehikkoSettingsAnswer | null) {
   const role = agentRoleFor(module, answer)
-  return role === 'tertiary' ? null : role
+  return role === 'tertiary' ? wireTertiary : role
 }
 
 /* ------------------------------------------------------------ opening it */
