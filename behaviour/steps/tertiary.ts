@@ -6,7 +6,7 @@ import { Delegating } from '../../server/agents/orchestrator/delegating.ts'
 import { ParentStore } from '../../server/agents/orchestrator/store.ts'
 import { editKehikkoSettings, readKehikkoSettings, type KehikkoSettingsEdit } from '../../server/projects/kehikkoSettings.ts'
 import { migrateSpaceAgents } from '../../server/projects/spaceAgents.ts'
-import { agentRoleFor, wireAgentRole, missingSpaceAgents } from '../../src/shared/kehikkoSettings.ts'
+import { agentRoleFor, missingSpaceAgents } from '../../src/shared/kehikkoSettings.ts'
 import { ALPHA, BETA, type TwoKehikot } from '../harness/primary.ts'
 import type { Define } from './places.ts'
 
@@ -43,11 +43,11 @@ export function tertiarySteps(define: Define<TwoKehikot>) {
     const answer = { agents, settings, primary: ALPHA, due: false, agent: null }
     expect(agentRoleFor(third, answer)).toBe('tertiary')
     const context = toWireContext({ project: null, epic: null }, 'dark')
-    const supported = contextSchema.parse({ ...context, agentRole: 'tertiary' }).agentRole ?? null
-    expect(ids.map(id => wireAgentRole(id, answer))).toEqual(['primary', 'secondary', supported])
-    const held = { ...context, agentRole: wireAgentRole(BETA, answer) }
-    const next = { ...context, agentRole: wireAgentRole(third, answer) }
-    expect(whileFrozen(held, next)?.agentRole).toBe(supported)
+    expect(ids.map(id => agentRoleFor(id, answer))).toEqual(['primary', 'secondary', 'tertiary'])
+    const held = { ...context, agentRole: agentRoleFor(BETA, answer) }
+    const next = { ...context, agentRole: agentRoleFor(third, answer) }
+    expect(contextSchema.parse(next).agentRole).toBe('tertiary')
+    expect(whileFrozen(held, next)?.agentRole).toBe('tertiary')
     const on = agentsOnIn(w.db, () => ids, id => id)(w.project, key, space)
     const limited = new Set<string>()
     const out = (id: string) => limited.has(id) ? 1 : null
