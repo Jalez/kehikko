@@ -75,11 +75,11 @@ function listed(item: HeaderItem, alone: boolean): boolean {
 }
 
 /** The sentence a refused press came back with, under the row it was about. */
-function Why({ item, rows }: { item: HeaderItem; rows: Pressable }) {
+function Why({ item, rows, sticky = false }: { item: HeaderItem; rows: Pressable; sticky?: boolean }) {
   const said = rows.said
   if (!said || said.item !== item.id || said.tone !== 'refused') return null
   return (
-    <span className="text-destructive text-[10px] leading-tight font-normal whitespace-normal" data-why={item.id}>
+    <span className={`text-destructive text-[10px] leading-tight font-normal whitespace-normal ${sticky ? 'bg-popover sticky top-0 z-10 block px-2 py-1 break-words' : ''}`} data-why={item.id}>
       {said.text}
     </span>
   )
@@ -237,7 +237,10 @@ function Row({ item, alone, rows, slot }: { item: HeaderItem; alone: boolean; ro
           <Cut className="flex-1">{item.label}</Cut>
           {on ? <span className="text-muted-foreground max-w-24 shrink-0 truncate text-[10px]">{on}</span> : null}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent onEscapeKeyDown={keepOptionMenu} className="max-w-64 min-w-40">{options}</DropdownMenuSubContent>
+        <DropdownMenuSubContent onEscapeKeyDown={keepOptionMenu} className="max-w-64 min-w-40">
+          <Why item={item} rows={rows} sticky />
+          {options}
+        </DropdownMenuSubContent>
       </DropdownMenuSub>
     )
   }
