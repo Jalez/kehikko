@@ -50,7 +50,7 @@ export class Pilot {
       this.child.stdin.write(`${JSON.stringify({ id, op, ...said })}\n`)
       this.child.stdin.flush()
     })
-    if (!answer.ok) throw new Error(answer.why ?? `${op} failed`)
+    if (!answer.ok) throw new Error(`${op}${said.selector ? ` ${said.selector}` : ''}: ${answer.why ?? 'failed'}`)
     return answer.value as T
   }
 

@@ -177,6 +177,13 @@ export function SpacePicker({
   const setOpen = (next: boolean) => {
     if (openAsked === undefined) setOpenHere(next)
     onOpenChange?.(next)
+    if (!next) {
+      setFilter('')
+      setNaming(null)
+      setArming(null)
+      moving.close()
+      setTrouble('')
+    }
   }
   /* The space the list shows (its path; empty for the root space, the project): where it opens (`openingAt`), then
      plain state, the person's alone. */
@@ -490,19 +497,7 @@ export function SpacePicker({
   }
 
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) {
-          setFilter('')
-          setNaming(null)
-          setArming(null)
-          moving.close()
-          setTrouble('')
-        }
-      }}
-    >
+    <Popover open={isOpen} onOpenChange={setOpen}>
       {/* Opened by where you are in the breadcrumbs, and placed against it (`PlaceCrumbs.tsx`). */}
       {trigger ? <PopoverTrigger asChild>{trigger}</PopoverTrigger> : <PopoverAnchor asChild><span data-space-anchor="" className="inline-block h-6 w-0" /></PopoverAnchor>}
       <PopoverContent
