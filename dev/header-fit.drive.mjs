@@ -37,6 +37,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { driveBetaResize } from './header-fit-beta.mjs'
+import { driveHeaderOptions } from './header-options.mjs'
 import { appearance, bootHost, drawnIn, scratch, stop } from './scratch-host.mjs'
 
 const BROWSERS = (process.env.BROWSERS ?? 'webkit,chromium').split(',').filter(Boolean)
@@ -479,7 +480,11 @@ async function drive(kind, browserType) {
     await driveBar(page, kind, scheme)
     await context.close()
   }
-  await browser.close()
+  try {
+    await driveHeaderOptions(browser, PAGE, kind)
+  } finally {
+    await browser.close()
+  }
 }
 
 let PAGE
