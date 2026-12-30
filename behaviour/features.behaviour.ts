@@ -37,6 +37,7 @@ import { updateFeedWorld } from './harness/updateFeed.ts'
 import { kehikot } from './harness/world.ts'
 import { agentsSteps } from './steps/agents.ts'
 import { barSteps } from './steps/bar.ts'
+import { footerConfirmationSteps } from './steps/footer-confirmation.ts'
 import { footerMenuSteps } from './steps/footer-menu.ts'
 import { chainSteps } from './steps/chain.ts'
 import { clearingSteps } from './steps/clearing.ts'
@@ -160,6 +161,7 @@ const STEPS = [
   moduleExtrasSteps,
   nativeSteps,
   barSteps,
+  footerConfirmationSteps,
   footerMenuSteps,
   securitySteps,
 ].flat() as unknown as StepDefinition<GherkinWorld>[]
