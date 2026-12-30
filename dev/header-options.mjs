@@ -53,3 +53,11 @@ export async function driveHeaderOptions(browser, url, kind) {
     }
   }
 }
+
+export function foldTooltipGap(page, id) {
+  return page.evaluate((id) => {
+    const a = document.querySelector(`[data-module="${id}"] header.container-grip [data-tour="fold"]`).getBoundingClientRect()
+    const b = document.querySelector('[data-slot="tooltip-content"]').getBoundingClientRect()
+    return Math.round(Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom))
+  }, id)
+}
