@@ -144,6 +144,16 @@ export function footerRow(items: readonly FooterItem[], width: number | null, st
   return footerLayout(items, mode === 'icons' ? FOOTER_ICONS_BELOW - 1 : FOOTER_MERGE_BELOW - 1)
 }
 
+/** The overflow uses the header renderer, but only header presses can obtain an
+ * option action pass. Offer the same choices as the inline footer dropdown. */
+export function footerMenuItems(items: FooterLayout['overflow']): HeaderItem[] {
+  return items.map(item => {
+    if (item.kind !== 'go' && item.kind !== 'switch') return item
+    const options = item.options.map(({ edit: _edit, remove: _remove, token: _token, ...choice }) => choice)
+    return { ...item, options }
+  }) as unknown as HeaderItem[]
+}
+
 /** The most steps down a footer takes: words to icons to one "⋯". */
 export const FOOTER_STEPS = 2
 
@@ -192,6 +202,9 @@ export async function footerPressing(
   name: string,
   send: (press: Pressing) => Promise<Pressed> | null,
 ): Promise<Pressed> {
+  if (press.optionAction !== undefined || press.token !== undefined) {
+    return { ok: false, why: 'Editing and removing choices is only available in the header.' }
+  }
   const refusal = footerPressRefusal(items, press)
   if (refusal) return { ok: false, why: refusal }
   const asked = send({ ...press, place: 'footer' })

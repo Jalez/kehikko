@@ -1,4 +1,4 @@
-import { LIMITS, meterSaid, type FooterItem, type HeaderItem, type InputFooterItem, type PressValue } from 'kehikot-module-protocol'
+import { LIMITS, meterSaid, type FooterItem, type InputFooterItem, type PressValue } from 'kehikot-module-protocol'
 import { ChevronDown, LoaderCircle, OctagonAlert, TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { carry } from '@/host/carry.ts'
-import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerRow, type FooterPressable } from '@/shared/footer.ts'
+import { FOOTER_STEPS, fieldKey, fieldShows, footerCrowded, footerMenuItems, footerRow, type FooterPressable } from '@/shared/footer.ts'
 import type { FooterSource } from '@/host/footerStore.ts'
 import { focusAfter, type Pressed, type Pressing } from '@/shared/header.ts'
 import { focusIsInModule } from '@/host/headerFocus.ts'
@@ -169,7 +169,7 @@ export function FooterBar(props: FooterBarProps) {
           {row.overflow.length ? (
             <span data-footer-overflow className="flex items-center">
               <HeaderMenus
-                items={row.overflow as unknown as HeaderItem[]}
+                items={footerMenuItems(row.overflow)}
                 name={name}
                 mode="merged"
                 pinned={false}

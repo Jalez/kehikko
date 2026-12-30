@@ -41,3 +41,21 @@ draw('Clear four')
 await click('clear')
 assert.deepEqual(calls, ['clear'])
 root.unmount()
+
+// Footer presses cannot carry a header option pass, even in the overflow menu.
+const { footerMenuItems, footerPressing, footerRow } = await import('../../src/shared/footer.ts')
+const options = [{ id: 'b', label: 'Second', detail: 'Details', token: 'rev', edit: { text: 'Old' }, remove: { confirm: 'Remove?' } }]
+const choices = footerItemsSchema.parse([{ kind: 'go', id: 'view', label: 'View', options, menu: true }])
+const menu = footerMenuItems(footerRow(choices, 400).overflow)
+assert.ok(menu[0]?.kind === 'go')
+assert.deepEqual(menu[0].options, [{ id: 'b', label: 'Second', detail: 'Details' }])
+for (const optionAction of ['edit', 'delete'] as const) {
+  const result = await footerPressing(choices, { item: 'view', value: 'b', optionAction, token: 'rev',
+    ...(optionAction === 'edit' ? { text: 'New' } : {}) }, 'Example', () => assert.fail('sent a header action'))
+  assert.equal(result.ok, false)
+}
+await footerPressing(choices, { item: 'view', value: 'b' }, 'Example', async press => {
+  calls.push(press.value as string)
+  return { ok: true, why: '' }
+})
+assert.deepEqual(calls, ['clear', 'b'])
