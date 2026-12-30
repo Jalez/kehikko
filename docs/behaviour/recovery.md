@@ -34,4 +34,8 @@ Feature: A module that fails recovers
     When I open a kehikko containing Alpha
     Then Kehikot asks again without waiting for the retry timer
     And Alpha answers again
+
+  @UC-MOD-6
+  Scenario: I know when a module restart has no confirmed outcome
+    Then I get a warning for a stalled restart and the original reason for a refusal
 ```

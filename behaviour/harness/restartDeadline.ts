@@ -1,8 +1,8 @@
-import { expect, test } from 'bun:test'
-import { askRestart } from '../src/host/restartModule.ts'
+import { expect } from 'bun:test'
+import { askRestart } from '../../src/host/restartModule.ts'
 
-for (const stall of ['ordinary', 'arm', 'confirm']) {
-  test(`restart releases the pending cover when ${stall} stalls`, async () => {
+export async function checkRestartDeadline() {
+  for (const stall of ['ordinary', 'arm', 'confirm']) {
     const calls: string[] = []
     const request = async (_url: string, init: RequestInit) => {
       const press = JSON.parse(String(init.body)).press ?? 'ordinary'
@@ -16,10 +16,9 @@ for (const stall of ['ordinary', 'arm', 'confirm']) {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.why).toContain('may still')
     expect(calls).toEqual(stall === 'confirm' ? ['arm', 'confirm'] : [stall])
-  })
-}
+  }
 
-test('a stalled response body reports the deadline even after headers arrived', async () => {
+  // Headers arrived, but the body never finishes.
   const result = await askRestart('fixture', {}, async (_url, init) => new Response(new ReadableStream({
     start(controller) {
       init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason))
@@ -27,9 +26,7 @@ test('a stalled response body reports the deadline even after headers arrived', 
   })), 30)
   expect(result.ok).toBe(false)
   if (!result.ok) expect(result.why).toContain('may still')
-})
 
-test('an immediate refusal keeps the host reason and detail', async () => {
   const refusal = { ok: false, why: 'Fixture refused', detail: ['Fixture detail'] }
   expect(await askRestart('fixture', {}, async () => Response.json(refusal, { status: 409 }))).toEqual(refusal)
-})
+}

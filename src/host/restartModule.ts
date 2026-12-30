@@ -63,18 +63,22 @@ export async function askRestart(
   decide('press', `restart ${id} pressed`)
   // Allow for the server's 30s readiness wait plus stopping and transport.
   // A lost response must not hold the cover or the per-module lock forever.
-  const signal = AbortSignal.timeout(within)
+  const controller = new AbortController()
+  const { signal } = controller
+  const timer = setTimeout(() => controller.abort(), within)
   const send: RequestRestart = (url, init) => {
-    signal.throwIfAborted()
+    if (signal.aborted) throw new Error('Restart timed out')
     return request(url, { ...init, signal })
   }
   let answer: RestartAnswer
   try {
     answer = how.kept ? await keptRestartAsked(id, send) : await restartAsked(id, send)
-    signal.throwIfAborted() // JSON decoding can also stall and catch the abort.
+    if (signal.aborted) throw new Error('Restart timed out') // JSON decoding can also stall and catch the abort.
   } catch (error) {
     if (!signal.aborted) throw error
     answer = { ok: false, why: 'Kehikot did not confirm the restart in time. The module may still be restarting.', detail: [] }
+  } finally {
+    clearTimeout(timer)
   }
   decide('press', `restart ${id}: ${answer.ok ? 'done' : `not done: ${answer.why}`}`)
   return answer
