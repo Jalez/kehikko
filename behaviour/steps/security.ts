@@ -2,13 +2,15 @@
  * `features/security.feature`: who the app answers. Every request here is a real one to a real host, sent as the caller
  * would send it: a program with or without the launch secret, another site, a module's page, the person's own page.
  */
-import { expect } from 'bun:test'
+import { expect, spyOn } from 'bun:test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PRESS_PASS_PATH, SETTINGS_PASS_PATH } from 'kehikot-module-protocol'
+import { WELL_KNOWN, PRESS_PASS_PATH, SETTINGS_PASS_PATH } from 'kehikot-module-protocol'
 import { SECRET_REFUSAL } from 'kehikot-module-protocol/serve'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { ModuleBook } from '../../server/modules/moduleBook.ts'
+import { hold } from '../../src/shared/grants.ts'
 import { frameOriginFor } from '../../src/shared/moduleAddress.ts'
 import { JSON_HEADERS } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
@@ -157,7 +159,7 @@ const unkeyedSteps = defineSteps<Kehikot>((define) => {
 })
 
 /* What only the person's page may change (UC-SEC-2), and what a module declared (UC-SEC-3). */
-const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
+const pageSteps = defineSteps<Kehikot>((define) => {
   define('another site, a module’s page and a program each send a change to {word}', async (w, said_) => {
     const path = String(said_)
     const answers: Record<string, Said> = {}
@@ -178,7 +180,56 @@ const pageAndGrantSteps = defineSteps<Kehikot>((define) => {
     const page = kept(w, 'page')
     expect([401, 403, 415], words(page)).not.toContain(page.status)
   })
+})
 
+const concurrentGrantSteps = defineSteps<Kehikot>((define) => {
+  define('two grant checks retry together after Alpha’s manifest was unavailable', async (w) => {
+    const id = 'kehikot.alpha'
+    const book = new ModuleBook()
+    book.lastDeclared.set(id, [])
+    const manifest = await (await fetch(w.host.originOf(id) + WELL_KNOWN)).text()
+    let reads = 0
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => (++reads === 1 ? new Response(null, { status: 503 }) : new Response(manifest)),
+    })
+    const previous = process.env.KEHIKOT_MODULES_DIR
+    const registry = join(w.host.root, 'stale-registry')
+    const start = Date.now()
+    const clock = spyOn(Date, 'now').mockReturnValue(start)
+    try {
+      mkdirSync(registry)
+      writeFileSync(join(registry, id + '.json'), JSON.stringify({ url: server.url.origin }))
+      process.env.KEHIKOT_MODULES_DIR = registry
+      expect(await book.reread(id)).toBe(false)
+      expect(reads).toBe(1)
+      expect(book.declared(id, 'agents:message')).toBe(false)
+      clock.mockReturnValue(start + 5000)
+      const check = async (method: string) => {
+        const judge = () => hold(method, (capability) => book.declared(id, capability))
+        expect(judge().held).toBe(true)
+        const changed = await book.reread(id)
+        return { changed, held: judge().held }
+      }
+      const checks = await Promise.all([check('messages.send'), check('traffic.read')])
+      expect(checks.map((one) => one.changed)).toEqual([true, true])
+      w.kept.set('held', checks.map((one) => one.held))
+      expect(await book.reread(id)).toBe(false)
+      expect(reads).toBe(2)
+    } finally {
+      clock.mockRestore()
+      if (previous === undefined) delete process.env.KEHIKOT_MODULES_DIR
+      else process.env.KEHIKOT_MODULES_DIR = previous
+      server.stop(true)
+    }
+  })
+  define('Alpha can send messages but still cannot read traffic', (w) => {
+    expect(w.kept.get('held')).toEqual([false, true])
+  })
+})
+
+const grantSteps = defineSteps<Kehikot>((define) => {
   define('a module that declared only that it sends messages', (w) => w.host.addModule('kehikot.alpha', 'Alpha', { STANDIN_NOTICES: '1' }))
   define('a module that declared that it reads the app’s traffic', (w) => w.host.addModule('kehikot.beta', 'Beta', { STANDIN_NOTICES: '1', STANDIN_TRAFFIC: w.host.api }))
   define('{word}’s server asks the app for its record of traffic', async (w, said_) => {
@@ -281,4 +332,4 @@ const nameSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-export const securitySteps = [...launchSteps, ...passSteps, ...unkeyedSteps, ...pageAndGrantSteps, ...fenceSteps, ...nameSteps]
+export const securitySteps = [...launchSteps, ...passSteps, ...unkeyedSteps, ...pageSteps, ...grantSteps, ...concurrentGrantSteps, ...fenceSteps, ...nameSteps]
