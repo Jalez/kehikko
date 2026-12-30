@@ -80,13 +80,13 @@ export function AgentSettingsHost({
 
   useEffect(() => {
     const show = (at: SettingsSection | null, fallback: HostScope, kehikkoId: number | null, to: string | null, projectId: number | null = null, agent?: string, space = current) => {
-      setProposal(agent)
       const into = at ? SECTION_SCOPE[at] : fallback
       if (into === 'space') {
         const layout = kehikkoId ?? kehikko?.id
         if (!layout || !project || (projectId !== null && projectId !== project.id)) return
         pin({ project: project.id, layout, space })
       }
+      setProposal(agent)
       setScope(into)
       if (at) setPages((was) => ({ ...was, [into]: at }))
       setNamed(kehikkoId)
@@ -94,23 +94,10 @@ export function AgentSettingsHost({
       setTarget(to)
       setOpen(true)
     }
-    const off = [
-      onSettingsShortcut(() => show(null, 'app', null, null)),
-      onOpenSpaceSettings(link => {
-        if ('proposal' in link) show('space-agents', 'space', link.layout, 'project-primary', link.project, link.proposal)
-        else show('space-agents', 'space', link.layout, null, link.project, undefined, link.path.join('/'))
-      }),
-      onOpenSettings((at, to) => show(at, 'app', null, to)),
-      onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
-      onOpenKehikkoSettings((link) => show(link.section === 'agents' ? 'space-agents' : `kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target, null, link.proposal)),
-      onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
-      /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
-      onOpenModuleSettings(() => {
-        setOpen(false)
-        setTarget(null)
-      }),
-    ]
-    return () => off.forEach((one) => one())
+    return listenForSettings(show, () => {
+      setOpen(false)
+      setTarget(null)
+    })
   }, [current, kehikko?.id, project?.id])
 
   const layout = (named !== null ? kehikot.find((one) => one.id === named) : null) ?? kehikko
@@ -147,4 +134,24 @@ export function AgentSettingsHost({
       />
     </AgentSpace.Provider>
   )
+}
+
+function listenForSettings(
+  show: (section: SettingsSection | null, scope: HostScope, layout: number | null, target: string | null, project?: number | null, proposal?: string, space?: string) => void,
+  close: () => void,
+) {
+  const off = [
+    onSettingsShortcut(() => show(null, 'app', null, null)),
+    onOpenSpaceSettings(link => {
+      if ('proposal' in link) show('space-agents', 'space', link.layout, 'project-primary', link.project, link.proposal)
+      else show('space-agents', 'space', link.layout, null, link.project, undefined, link.path.join('/'))
+    }),
+    onOpenSettings((at, to) => show(at, 'app', null, to)),
+    onOpenProjectSettings((id) => show('project', 'project', null, null, id)),
+    onOpenKehikkoSettings((link) => show(link.section === 'agents' ? 'space-agents' : `kehikko-${link.section ?? 'general'}`, 'kehikko', link.kehikko, link.target, null, link.proposal)),
+    onOpenKehikkoSkills(() => show('kehikko-skills', 'kehikko', null, null)),
+    /* A module's own window opens instead of this one, never over it ("Open <name>'s settings"). */
+    onOpenModuleSettings(close),
+  ]
+  return () => off.forEach((one) => one())
 }

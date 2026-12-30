@@ -1,4 +1,4 @@
-import { MODULE_ID, spaceOf, type SpaceNode } from 'kehikot-module-protocol'
+import { MODULE_ID as AGENT_MODULE_ID, spaceOf, type SpaceNode } from 'kehikot-module-protocol'
 import { OPEN_EVENT, settingsLinkOf, type SettingsSection } from '../shared/agentSettings.ts'
 
 /**
@@ -104,7 +104,7 @@ export function onOpenSpaceSettings(show: (link: SpaceLink) => void) {
     const link = (event as CustomEvent<SpaceLink>).detail
     if (!Number.isSafeInteger(link?.project) || !Number.isSafeInteger(link?.layout)) return
     if ('proposal' in link) {
-      if (typeof link.proposal === 'string' && MODULE_ID.test(link.proposal)) show(link)
+      if (typeof link.proposal === 'string' && AGENT_MODULE_ID.test(link.proposal)) show(link)
     } else if (Array.isArray(link.path) && link.path.every(id => typeof id === 'string' && id && !id.includes('/'))) show(link)
   }
   window.addEventListener(SPACE_OPEN, heard)
