@@ -51,6 +51,7 @@ const ops = {
     /* The bar is drawn once the page has heard from its host; a kehikko with nothing on it has no frames. */
     await page.waitForSelector('[data-crumb-current]:not([disabled])', { timeout: 30_000 })
   },
+  hover: async (said) => locate(said).hover({ timeout: CEILING }),
   click: async (said) => {
     await locate(said).click({ timeout: CEILING })
   },
@@ -181,6 +182,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     const value = await ops[op](said)
     process.stdout.write(`${JSON.stringify({ id, ok: true, value: value ?? null })}\n`)
   } catch (error) {
-    process.stdout.write(`${JSON.stringify({ id, ok: false, why: String(error?.message ?? error).split('\n')[0] })}\n`)
+    process.stdout.write(`${JSON.stringify({ id, ok: false, why: String(error?.message ?? error).slice(0, 2000) })}\n`)
   }
 }

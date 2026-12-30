@@ -95,6 +95,8 @@ export class SpacePicker {
   async settings(path: string, name: string) {
     await this.pilot.order('click', { selector: HERE })
     if (path) await this.pilot.order('fill', { selector: '[data-space-picker] [data-space-filter]', value: name })
+    // MenuRow hides actions until hover or focus. At Root the first child gets focus.
+    await this.pilot.order('hover', { selector: `[data-space-picker] [data-space-row="${path}"]` })
     await this.pilot.order('click', { selector: `[data-space-picker] [data-space-settings="${path}"]` })
     await this.pilot.order('wait', { selector: '[data-settings="space"] [data-settings-target="primary-agent"]' })
   }
