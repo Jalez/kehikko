@@ -80,6 +80,12 @@ Feature: Who the app answers
     When Beta’s server asks the app for its record of traffic
     Then Beta is answered
 
+  @UC-SEC-3
+  Scenario: Concurrent grant checks share a fresh manifest after a failed read
+    Given a module that declared only that it sends messages
+    When two grant checks retry together after Alpha’s manifest was unavailable
+    Then Alpha can send messages but still cannot read traffic
+
   @UC-SEC-4
   Scenario Outline: A folder outside my home and my projects is not listed, reached through <how>
     Given a folder outside my home and my projects, reached through <how>
