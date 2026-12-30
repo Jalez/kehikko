@@ -25,6 +25,7 @@ date. Each feature has a page of its own:
 - [Sending feedback as an issue](behaviour/feedback.md) — on every pull request
 - [Selected findings reach the next implementer](behaviour/findings.md) — on every pull request
 - [A kehikko fits the window](behaviour/fits.md) — in a real browser
+- [Confirming a module footer action](behaviour/footer-confirmation.md) — on every pull request
 - [A module's footer items that live in ⋯](behaviour/footer-menu.md) — in a real browser
 - [Keep one review handoff through coordinator restarts](behaviour/handoff.md) — on every pull request
 - [Seeing that another conversation here is working](behaviour/header-signal.md) — on every pull request
