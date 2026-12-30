@@ -27,6 +27,10 @@ const TREE: SpaceNode[] = [
 
 window.fetch = (async () => new Response(JSON.stringify({ ok: false }), { headers: { 'content-type': 'application/json' } })) as typeof fetch
 
+function record(action: string, ids: string[]) {
+  document.body.dataset.actions = (document.body.dataset.actions ?? '') + JSON.stringify([action, ...ids])
+}
+
 createRoot(document.getElementById('root')!).render(
   <div className="bg-background text-foreground min-h-screen w-full min-w-0 p-3" data-shot-page>
     <TooltipProvider>
@@ -35,8 +39,9 @@ createRoot(document.getElementById('root')!).render(
         here={null}
         all={false}
         project={{ id: 1, name: 'Shop' }}
-        onPick={() => {}}
-        onPickAll={() => {}}
+        onPick={(ids) => record('pick', ids)}
+        onPickAll={() => record('pick', [])}
+        onSpaceSettings={(ids) => record('settings', ids)}
         onEdit={async () => ({ outcome: 'changed', why: '', path: null })}
         defaultOpen
         activity={[]}

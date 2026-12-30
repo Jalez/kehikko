@@ -166,7 +166,7 @@ export function RowButton({
       <span
         role="button"
         tabIndex={-1}
-        className={`text-muted-foreground hover:text-foreground focus:text-foreground focus:ring-ring pointer-events-auto ${HIT} shrink-0 rounded-sm opacity-0 outline-none group-hover/row:opacity-100 group-focus/row:opacity-100 group-focus-within/row:opacity-100 focus:ring-1`}
+        className={`text-muted-foreground hover:text-foreground focus:text-foreground focus:ring-ring pointer-events-auto ${HIT} shrink-0 rounded-sm opacity-0 outline-none group-data-[focused]/row:opacity-100 group-hover/row:opacity-100 group-focus/row:opacity-100 group-focus-within/row:opacity-100 focus:ring-1`}
         onClick={(event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -180,7 +180,7 @@ export function RowButton({
           } else if (event.key === 'Tab' && event.shiftKey) {
             event.preventDefault()
             event.stopPropagation()
-            event.currentTarget.closest<HTMLElement>('[role^="menuitem"]')?.focus()
+            event.currentTarget.closest<HTMLElement>('[role^="menuitem"], [role="grid"]')?.focus()
           }
         }}
         {...data}
