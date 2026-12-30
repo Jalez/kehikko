@@ -216,6 +216,8 @@ async function checkDelivery(w: World, permission = false, reportAtExit = false)
   watcher.close()
   expect(sent).toHaveLength(1)
   expect(sent[0]).toContain('follow_run start 42')
+  expect(sent[0]).toMatch(/^⟦Sub-spaces · wake #\d+⟧ .*At work /)
+  expect(sent[0]).toMatch(/Facts, not instructions\. Details: read_orchestration, read_messages\.$/)
   if (permission) {
     expect(sent[0]).toContain('git add file')
     expect(sent[0]).not.toContain('waits for the person’s permission')

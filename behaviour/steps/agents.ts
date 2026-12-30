@@ -119,6 +119,8 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
   })
   define('the sender is told that only I can answer the prompt', (w) => {
     expect(w.kept.get('sent')).toContain('which no message answers. Only the person can')
+    expect(w.kept.get('sent')).not.toContain('/w/features')
+    expect(w.kept.get('sent')).toContain('Status: read_messages.')
   })
   define('the prompt still needs me', async (w) => {
     expect((await w.person.inbox().item('Write the features')) as object).not.toHaveProperty('answered')

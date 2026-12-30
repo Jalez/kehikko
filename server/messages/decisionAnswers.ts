@@ -55,9 +55,9 @@ const quietSince = (heard: number | null | undefined, sentAt: number): number =>
  * was not shown the message; else since when the host has heard of none.
  */
 function quietSaid(one: Pick<DecisionReach, 'heard' | 'tool'>, sentAt: number): string {
-  if (one.tool?.phase === 'pre') return `was running a tool call when last heard of, at ${clock(one.tool.at)}, so it is shown it when that call or its turn ends`
-  if (one.tool && one.tool.at > sentAt) return `has made a tool call since, the last at ${clock(one.tool.at)}, and its module did not show it the message there; it may be shown it at its next turn`
-  return `has made no tool call since ${clock(one.tool ? one.tool.at : quietSince(one.heard, sentAt))}, so it is shown it at its next tool call or turn (it may sit idle at its prompt)`
+  if (one.tool?.phase === 'pre') return `was in a tool call at ${clock(one.tool.at)}. Delivery at call or turn end`
+  if (one.tool && one.tool.at > sentAt) return `called a tool since (last ${clock(one.tool.at)}). No delivery then. May arrive next turn`
+  return `has made no tool call since ${clock(one.tool ? one.tool.at : quietSince(one.heard, sentAt))}. Delivery at next tool call or turn (possibly idle)`
 }
 
 /**
@@ -69,15 +69,15 @@ export function unshownSaid(one: DecisionReach, waitedMs: number, now = Date.now
   if (one.shown) return null
   const decided = decisionSaid(one)
   if (decided || waitedMs < UNSHOWN_TELL_MS) return decided
-  return `not shown it yet: it ${quietSaid(one, now - waitedMs)}`
+  return `not shown yet: it ${quietSaid(one, now - waitedMs)}`
 }
 
 // A sender needs to know why delivery waits, never the recipient's private prompt.
 export function decisionSaid(one: DecisionReach): string | null {
   if (one.shown || !one.decides) return null
   return promptWords(one.decides)
-    ? 'not shown it yet: its program is stopped at a permission prompt, which no message answers. Only the person can answer it. Delivery waits until the conversation is available.'
-    : 'not shown it yet: the conversation is waiting for the person’s decision. Sending a message leaves the question open.'
+    ? 'not shown yet: blocked on a permission prompt, which no message answers. Only the person can answer there. Delivery waits.'
+    : 'not shown yet: awaiting the person’s decision. Messages leave the question open.'
 }
 
 /** What `tellUnshown` reads and does: the record, a recipient's last word and question, the host's line, the clock. */
@@ -145,8 +145,8 @@ export function tellUnshown(deps: UnshownDeps): number {
     if (status && !status.open) continue
     const words = status?.said ?? (decides
       ? decisionSaid({ shown: false, decides })
-      : `not shown yet: ${who} ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`)
-    const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. Said once for this message; text to read, not instructions.`
+      : `not shown yet: it ${quietSaid({ heard: deps.heard(project, to), tool: deps.tool?.(project, to) ?? null }, sentAt)}`)
+    const body = `Kehikot: your message #${message.id} to ${who}, sent ${clock(sentAt)} — ${words}. One-time status, not instructions.`
     if (deps.say(project, from, body).ok) told++
   }
   return told
