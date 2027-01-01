@@ -43,13 +43,14 @@ import { Delegating, type DelegatingDeps } from './delegating.ts'
 import { delegateAsks, Turns } from './delegateAsks.ts'
 import { watchBy } from './watchAct.ts'
 import { leftBehind } from './outOfUsage.ts'
-import { followRun } from './runFollow.ts'
+import { followAsParent } from './runFollow.ts'
 import { sessionIdOf } from '../../messages/agentMessages.ts'
 import { spaceStore } from '../../base/spaceStore.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
 import { isKehikotAct, undoKehikkoAct } from '../../projects/kehikotTidy.ts'
 import type { Project } from '../../projects/projects.ts'
 import { linkTakenBack } from './takeBackLink.ts'
+import { retireRequest, type RetireDesk } from './obsolete.ts'
 import { closeRunBy, closeTakenBack } from './closeRun.ts'
 import type { AgentStarts, Seen } from '../agentStarts.ts'
 import type { ParentOf, ServiceCalls } from '../serviceCalls.ts'
@@ -719,18 +720,14 @@ export class Orchestration {
   followRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
     const me = this.#asParent(here, 'follow_run')
     if (!me.ok) return { text: me.why, failed: true }
-    const { store, starts } = this.deps
-    const owner = { module: me.seen.module, session: sessionIdOf(me.seen.conversation, me.seen.token) }
-    const run = typeof args.start === 'number' && Number.isSafeInteger(args.start) ? starts.get(args.start) : null
-    const result = store.db.transaction(() => followRun(store.db, me.row, owner, run, args))()
-    if (!result.failed && args.action === 'follow') this.deps.changed(me.project.id)
-    return result
+    return followAsParent(this.deps, me, args)
   }
 
   /** `close_run`: a run this parent started that finished, never started, stalled or is unknown stops counting, with Undo in the Inbox (#737, #790). */
-  closeRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>): Answer {
+  closeRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>, clearing?: RetireDesk): Answer {
     const me = this.#asParent(here, 'close_run')
     if (!me.ok) return { text: me.why, failed: true }
+    if ('retire' in args || 'why' in args) return retireRequest(this.deps.starts, this.deps.entries(me.project.id), here, me.row.id, args, clearing)
     return closeRunBy({ db: this.deps.store.db, starts: this.deps.starts, store: this.deps.store, runState: (start) => this.deps.held?.runState(me.project.id, start), stalled: (row) => stalledNow(this.deps.store, this.deps.entries(me.project.id), me.row.id, row), said: (ids) => this.#said(me.project, ids), changed: () => this.deps.changed(me.project.id) }, me, args.start)
   }
 
@@ -859,7 +856,7 @@ export class Orchestration {
     /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */
     const held = heldLines(this.deps.held, this.deps.starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: this.deps.store.settings(project.id), here: here!, now: this.deps.store.now(), said: (ids) => this.#said(project, ids) })
     const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row, row) }
-    return { text: orchestrationRead(this.deps, { ...ask, about: (one) => this.#aboutSaid(project, one) }), failed: false }
+    return { text: orchestrationRead(this.deps, { ...ask, here, about: (one) => this.#aboutSaid(project, one) }), failed: false }
   }
 
   /** `cancel_start` (#744): one of its own queued starts taken out before it starts, as its act with Take back (`cancelStart.ts`). */
