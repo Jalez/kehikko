@@ -348,6 +348,17 @@ const obsoleteSteps = defineSteps<Kehikot>((define) => {
     expect((await parent.call('close_run', stale)).failed).toBe(true)
     expect((await w.person.inbox().item('Which branch?')).dismissed).toBeNull()
     const current = obsolete(w, await revision(w))
+    for (const place of [
+      { epic: 'billing', parts: ['invoices'], space: ['billing', 'invoices'] },
+      { epic: 'auth', parts: ['missing'], space: ['auth', 'missing'] },
+      AUTH,
+    ]) {
+      listOf(w, ALPHA).set('decision', { ...request('Which branch?'), place })
+      await tell(w, ALPHA)
+      expect(await parent.must('read_orchestration')).not.toContain('Decision "' + ALPHA + '/' + request('').id)
+      expect((await parent.call('close_run', current)).failed).toBe(true)
+      expect((await w.person.inbox().item('Which branch?')).dismissed).toBeNull()
+    }
     const prompt = 'Waiting for your permission to use Bash: build'
     listOf(w, ALPHA).set('decision', request(prompt))
     await tell(w, ALPHA)

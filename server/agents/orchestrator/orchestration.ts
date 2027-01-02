@@ -727,7 +727,7 @@ export class Orchestration {
   closeRun(here: Here | null | undefined, _caller: Caller, args: Record<string, unknown>, clearing?: RetireDesk): Answer {
     const me = this.#asParent(here, 'close_run')
     if (!me.ok) return { text: me.why, failed: true }
-    if ('retire' in args || 'why' in args) return retireRequest(this.deps.starts, this.deps.entries(me.project.id), here, me.row.id, args, clearing)
+    if ('retire' in args || 'why' in args) return retireRequest(this.deps.starts, this.deps.entries(me.project.id), here, me.row, this.deps.tree(me.project.path), args, clearing)
     return closeRunBy({ db: this.deps.store.db, starts: this.deps.starts, store: this.deps.store, runState: (start) => this.deps.held?.runState(me.project.id, start), stalled: (row) => stalledNow(this.deps.store, this.deps.entries(me.project.id), me.row.id, row), said: (ids) => this.#said(me.project, ids), changed: () => this.deps.changed(me.project.id) }, me, args.start)
   }
 

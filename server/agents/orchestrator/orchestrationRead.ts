@@ -77,7 +77,8 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
   const runs = starts.startedBy(project.id, row.id)
   const cut = starts.cutOff(runs)
   const now = starts.now()
-  const children = familyOnce(deps.tree(project.path), row.space)?.children ?? []
+  const tree = deps.tree(project.path)
+  const children = familyOnce(tree, row.space)?.children ?? []
   const entries = deps.entries(project.id)
   const queued = store.ownQueue(row)
   const watches = store.ownWatches(row)
@@ -89,7 +90,7 @@ export function orchestrationRead(deps: ReadDeps, ask: ReadAsk): string {
     ...(ask.never ? [PARENT_SAYS.never] : []),
     `Runs this space started (${runs.length}${cut.size ? `, ${cut.size} of them not seen at work since their module restarted` : ''}); target one via send_message to {"session":{"module":<module>,"session":<session>}}:`,
     ...runs.slice(-12).map((one) => runLine(store, entries, row.id, one, cut.has(one.id) ? { since: cut.get(one.id)!, now } : null)),
-    ...childRequests(starts, entries, ask.here, row.id)
+    ...childRequests(starts, entries, ask.here, row, tree)
       .map(({ start, entry, revision }) => `Decision ${JSON.stringify(entry.module + '/' + entry.id)}: start ${start}, retire ${revision}`),
     `Queued (${queued.length} of ${ORCHESTRATION.QUEUED}); cancel_start with queued: <n> before start:`,
     ...queued.map((one) => `- queued ${one.id}: “${clip(one.start.title, 60)}” in ${one.start.space.join('/')}`),
