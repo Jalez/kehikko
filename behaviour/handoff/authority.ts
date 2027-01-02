@@ -28,6 +28,34 @@ function layouts(w: Fixture) {
 
 type Authority = Fixture & { layouts?: ReturnType<typeof layouts> }
 
+async function checkReplacementAuthority(w: Authority) {
+  const { runs, caller } = w.host
+  const { project } = w.here
+  const { door, swap, canvas } = w.layouts!
+  expect(runs.choose(project, [], root, root).ok).toBe(false)
+  expect(swap(false).failed).toBe(true)
+  const stale = canvas('Stale')
+  const removeStale = () => editKehikko.run({ door, canvas: stale, how: '', placed: () => undefined }, { kehikko: stale.id, remove: true })
+  expect((await removeStale()).failed).toBe(true)
+  expect((await runs.readOrchestration(w.here, caller)).text).toContain('Read-only status')
+  expect(runs.watch(w.here, caller, watch).failed).toBe(true)
+  // A parent-started chat later confirmed at Root may orchestrate, but keeps its layout restrictions.
+  const delegated = { ...w.here, conversation: peer.session, token: 'p'.repeat(32) }
+  door.here = delegated
+  const tree = runs.who(delegated)
+  expect(tree.role).toBe('tree')
+  const delegatedRead = await runs.readOrchestration(delegated, tree)
+  expect(delegatedRead.failed, delegatedRead.text).toBe(false)
+  expect(swap(false).text).toContain('a parent started')
+  expect((await removeStale()).text).toContain('a parent started')
+  const child = { ...delegated, space: ['review'] }
+  const place = runs.familyWords(child).join('\n')
+  expect(place).toContain('Start 1 was requested by module test.agent, session coordinator.')
+  expect(place).not.toContain(delegated.token)
+  expect(place).not.toContain('Its conversation is')
+  expect(runs.familyWords({ ...child, conversation: 'unrelated', token: 'unrelated' }).join('\n')).not.toContain('Start 1 was requested')
+}
+
 export const authoritySteps = defineSteps<Authority>(define => {
   define("Root has started Review", async w => {
     await w.start(ask)
@@ -95,31 +123,5 @@ export const authoritySteps = defineSteps<Authority>(define => {
     await w.start(ask)
     expect(runs.choose(project, [], peer, root).ok).toBe(true)
   })
-  define("the former Root has status only and the replacement can orchestrate with layout restrictions", async w => {
-    const { runs, caller } = w.host
-    const { project } = w.here
-    const { door, swap, canvas } = w.layouts!
-    expect(runs.choose(project, [], root, root).ok).toBe(false)
-    expect(swap(false).failed).toBe(true)
-    const stale = canvas('Stale')
-    const removeStale = () => editKehikko.run({ door, canvas: stale, how: '', placed: () => undefined }, { kehikko: stale.id, remove: true })
-    expect((await removeStale()).failed).toBe(true)
-    expect((await runs.readOrchestration(w.here, caller)).text).toContain('Read-only status')
-    expect(runs.watch(w.here, caller, watch).failed).toBe(true)
-    // A parent-started chat later confirmed at Root may orchestrate, but keeps its layout restrictions.
-    const delegated = { ...w.here, conversation: peer.session, token: 'p'.repeat(32) }
-    door.here = delegated
-    const tree = runs.who(delegated)
-    expect(tree.role).toBe('tree')
-    const delegatedRead = await runs.readOrchestration(delegated, tree)
-    expect(delegatedRead.failed, delegatedRead.text).toBe(false)
-    expect(swap(false).text).toContain('a parent started')
-    expect((await removeStale()).text).toContain('a parent started')
-    const child = { ...delegated, space: ['review'] }
-    const place = runs.familyWords(child).join('\n')
-    expect(place).toContain('Start 1 was requested by module test.agent, session coordinator.')
-    expect(place).not.toContain(delegated.token)
-    expect(place).not.toContain('Its conversation is')
-    expect(runs.familyWords({ ...child, conversation: 'unrelated', token: 'unrelated' }).join('\n')).not.toContain('Start 1 was requested')
-  })
+  define("the former Root has status only and the replacement can orchestrate with layout restrictions", checkReplacementAuthority)
 })
