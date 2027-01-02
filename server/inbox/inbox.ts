@@ -1,4 +1,8 @@
-import { answeredOf, eventOf, goOf, parseJson } from './storedFields.ts'
+import type { TrackerRow } from 'kehikot-module-protocol'
+import type { TrackerTarget } from '../../src/shared/trackerDecision.ts'
+import { newTrackerDecision, reconcileDecisions } from './trackerDecisions.ts'
+import { answeredOf, eventOf, goOf, parseJson, type Freshness } from './storedFields.ts'
+export type { Freshness } from './storedFields.ts'
 import { pendingDecision } from '../../src/shared/pendingDecision.ts'
 import { questionOf } from './storedQuestion.ts'
 import type { Database } from 'bun:sqlite'
@@ -80,14 +84,6 @@ const PENDING_MAX = 400
 /** How often a list that says nothing new moves the revision, so that pages learn when it was last heard. */
 export const HEARD_SAID_MS = 60_000
 
-/** What is said of an open entry beside what is stored (protocol 2.113.0). */
-export interface Freshness {
-  /** The host knows the module is not running (`moduleQuiet.ts`). */
-  quiet(module: string): boolean
-  /** When a project's trackers were last read, in ms; null when never, or not known. */
-  trackersRead(project: number): number | null
-}
-
 interface ItemRow {
   project: number
   module: string
@@ -118,7 +114,7 @@ interface ItemRow {
 
 const STATES = new Set<string>(['working', 'attention', 'done'])
 const PRIORITIES = new Set<string>(['urgent', 'normal', 'low'])
-const HOWS = new Set<string>(['answered', 'cancelled', 'superseded', 'listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
+const HOWS = new Set<string>(['tracker-resolved', 'answered', 'cancelled', 'superseded', 'listed', 'silent', 'unreported', 'gone', 'notice', 'imported', 'taken', 'replaced'])
 const ORIGINS = new Set<string>(['activity', 'notice', 'imported', 'offer', 'host'])
 /* The host's own lists, as SQL reads them: an entry the host wrote is `origin = 'host'` in one of these (`isHostEntry`). */
 const LISTS_JSON = JSON.stringify(HOST_LISTS)
@@ -858,6 +854,26 @@ export class Inbox {
     return row ? this.#named([toEntry(row)])[0]! : null
   }
 
+  askTrackerDecision(project: number, entry: Pick<Entry, 'module' | 'name' | 'session' | 'label' | 'place'>, targets: TrackerTarget[]) {
+    const now = this.clock()
+    const item = newTrackerDecision(entry, targets, now)
+    return this.db.transaction(() => {
+      this.#write(project, item)
+      this.#move(project, { module: item.module, id: item.id, state: item.state, at: now, label: item.label })
+      this.#trim(project)
+      return { item, rev: this.#bump(project) }
+    })()
+  }
+
+  reconcileTrackerDecisions(project: number, fresh: readonly TrackerRow[], notify: (entry: Entry) => void): number | null {
+    if (!fresh.length) return null
+    return this.db.transaction(() => {
+      const updates = reconcileDecisions(this.open(project), fresh, this.clock(), notify)
+      for (const entry of updates) this.#write(project, entry)
+      return updates.length ? this.#bump(project) : null
+    }).immediate()
+  }
+
   /** Send and dismiss in one database transaction. A refused send leaves the question open. */
   reply(project: number, entry: Entry, text: string, send: () => { ok: true; id: number } | { ok: false; why: string }) {
     return this.db.transaction(() => {
@@ -870,6 +886,10 @@ export class Inbox {
       if (!sent.ok) return sent
       const marked = this.answer(project, entry.module, entry.id, text, { entered: entry.entered, text: entry.question!.text })
       if (!marked) throw new Error('The question changed while sending the reply.')
+      if (current.question?.trackerTargets) {
+        this.#write(project, { ...marked.entry, closed: marked.entry.answered!.at, how: 'answered' })
+        return { ...sent, rev: this.#bump(project) }
+      }
       const dismissed = this.dismiss(project, [{ module: entry.module, id: entry.id }])
       if (!dismissed.changed) throw new Error('The answered question could not be dismissed.')
       return { ...sent, rev: dismissed.rev }

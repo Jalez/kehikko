@@ -1,3 +1,4 @@
+import { askTrackerDecision } from './tools/trackerDecision.ts'
 import { listing, type Tool, type ToolSchema } from './tool.ts'
 import { arrangeModules } from './tools/arrangeModules.ts'
 import { closeMyItems, proposeClearing } from './tools/clearing.ts'
@@ -56,6 +57,7 @@ const REGISTERED: readonly Tool[] = [
   kehikkoSkills,
   readCanvas,
   readInbox,
+  askTrackerDecision,
   /* An agent clearing Inbox items: its own conversation's, or a proposal for the person. `clearing.ts`. */
   closeMyItems,
   proposeClearing,

@@ -43,3 +43,11 @@ export function goOf(text: string | null | undefined): { go?: EntryGo } {
     },
   }
 }
+
+/** What is said of an open entry beside what is stored (protocol 2.113.0). */
+export interface Freshness {
+  /** The host knows the module is not running (`moduleQuiet.ts`). */
+  quiet(module: string): boolean
+  /** When a project's trackers were last read, in ms; null when never, or not known. */
+  trackersRead(project: number): number | null
+}

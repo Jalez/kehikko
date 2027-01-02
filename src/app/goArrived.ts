@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { shownId } from '@/host/inboxDecisionKeys.ts'
 import { currentPrompt, promptRevision } from '@/shared/conversationPrompt.ts'
 import { captured, focusWhenReleased, goesToConversation, missedSaid, trackLandingKeys, waitForLanding } from '@/host/goToIt.ts'
 import { inboxSession, inboxShowNonce, type InboxSession } from './inboxSession.ts'
@@ -54,7 +55,7 @@ export function tellArrived(presses: Presses, entry: Entry, entries: readonly En
 
 /** `jump` with `inbox` at a conversation's question: gone to as its own Go to it, when the page holds it; false for any other line. */
 export function goToQuestion(entries: readonly Entry[], line: InboxLine, go: (entry: Entry) => void): boolean {
-  const entry = entries.find((one) => one.module === line.module && one.id === line.id && goesToConversation(one) && (!line.prompt || currentPrompt(one, line.prompt)))
+  const entry = entries.find((one) => one.module === line.module && (one.id === line.id || shownId(one) === line.id) && goesToConversation(one) && (!line.prompt || currentPrompt(one, line.prompt)))
   if (entry) go(entry)
   return !!entry
 }

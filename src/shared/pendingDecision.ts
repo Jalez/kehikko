@@ -9,7 +9,7 @@ function identified(entry: Entry): boolean {
 /** Independently tracked questions survive conversation activity and navigation.
  * Older, turn-scoped decisions retain their existing went-on behaviour. */
 export function pendingDecision(entry: Entry): boolean {
-  return entry.state === 'attention' && identified(entry) && entry.answered?.entered !== entry.entered
+  return entry.state === 'attention' && (identified(entry) || !!entry.question?.trackerTargets) && entry.answered?.entered !== entry.entered
 }
 
 export const decisionClosing = (how: unknown): how is DecisionClosing =>

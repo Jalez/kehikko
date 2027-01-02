@@ -199,4 +199,9 @@ Feature: The Inbox remembers what I did with it
       | route    |
       | explicit |
       | ordinary |
+
+  @UC-INBOX-1
+  Scenario: Tracker updates narrow and settle a question across reconnect
+    When tracker updates arrive for an Inbox question after it was shown to me
+    Then a closed unmerged change is recorded without an approval
 ```

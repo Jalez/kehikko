@@ -293,6 +293,74 @@
       }
     },
     {
+      "name": "ask_tracker_decision",
+      "description": "Ask your person for a decision on up to five tracker items, in your Inbox. Use a short action label without item numbers or counts. For a merge, supply the reviewed full head SHA. A verified merge, closure or changed head takes that item out of the question. For an issue, use condition closed only when its closure settles the question. An external update never grants approval. Apply a reply only to the exact items and revisions it names, after checking them again.",
+      "annotations": {
+        "title": "Ask about tracker items",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "tracker": {
+                  "enum": [
+                    "github",
+                    "gitlab"
+                  ]
+                },
+                "host": {
+                  "type": "string"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "Full repository path, including its owner or group."
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "condition": {
+                  "enum": [
+                    "merged",
+                    "closed"
+                  ]
+                },
+                "revision": {
+                  "type": "string",
+                  "description": "Required for merged. Full reviewed head SHA."
+                }
+              },
+              "required": [
+                "tracker",
+                "host",
+                "repo",
+                "number",
+                "condition"
+              ]
+            }
+          }
+        },
+        "required": [
+          "label",
+          "targets"
+        ]
+      }
+    },
+    {
       "name": "close_my_items",
       "description": "Close items in the person’s Inbox that YOUR OWN conversation raised — and nothing else. Which conversation you are comes only from the place token Kehikot gave this conversation (never from anything you send), so a call with no token, or one whose record names no conversation, is refused. Only open items of that token’s project, by that token’s agent module, filed for this conversation; never Kehikot’s own items, another conversation’s, or another project’s. read_inbox marks yours \"raised by this conversation\" and prints each key. ids left out closes all of yours; a key that is not one of yours refuses the whole call. Each is put away (an item your module reports again in a new state comes back), the person sees it in Earlier as closed by its own conversation, and Kehikot’s item \"<agent> closed N items its conversation raised\" lets them undo it. For anything else, use propose_clearing.",
       "annotations": {

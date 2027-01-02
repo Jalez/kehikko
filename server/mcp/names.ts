@@ -33,6 +33,7 @@ export const LISTED_NAMES = [
   'adopt_item',
   'open_address',
   'read_inbox',
+  'ask_tracker_decision',
   'close_my_items',
   'propose_clearing',
   'my_place',

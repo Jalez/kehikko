@@ -41,7 +41,7 @@ import { projectsMine } from './projects/projectsMine.ts'
 import { deliveryWiring } from './agents/orchestrator/deliveryWiring.ts'
 import { deliveryKnocker } from './messages/doorMessages.ts'
 import { providersOf } from './modules/services.ts'
-import { epicPlacesByRef, epicsByRef, Trackers } from './trackers/reading.ts'
+import { Trackers } from './trackers/reading.ts'
 import { Nudges } from './trackers/nudge.ts'
 import { refsOf } from './trackers/spaceRefs.ts'
 import { desks, json } from './base/routes.ts'
@@ -62,7 +62,7 @@ import { Sweeper } from './supervisor/sweep.ts'
 import { isInstalled, supervisorWiring } from './supervisorWiring.ts'
 import { MODULE_HOST_ID, trafficWorkers } from './supervisor/shared.ts'
 import { agentsWiring, factsReaders } from './agentsWiring.ts'
-import { inboxWiring } from './inboxWiring.ts'
+import { inboxWiring, trackerInboxWiring } from './inboxWiring.ts'
 import { moduleDesk } from './modules/moduleRoutes.ts'
 import { callDesk } from './answers/callRoutes.ts'
 import { personDesk } from './settings/personRoutes.ts'
@@ -504,26 +504,15 @@ const trackers = new Trackers({
       if (project.path === root) wakes.trackerChanged(project.id, signal)
     }
   },
-  landed: (root, rows, me) => {
-    startup.mark('tracker first read landed')
-    const here = listProjects(db).filter((project) => project.path === root)
-    if (!here.length) return
-    /* What a step's refs say may have moved: whose turn it is too (protocol 2.119.0). */
-    stepNews.moved(root, null)
-    const epics = epicsByRef(root)
-    const places = epicPlacesByRef(root)
-    for (const project of here) {
-      void objectives.look(project.id)
-      const out = trackerNotices.landed(project.id, { rows, me, epics, places })
-      wakes.inboxChanged(project.id, out.rev)
-      /* Tracker news to agents: to the sessions at each epic, as the host's own (`src/shared/trackerNews.ts`). */
-      for (const one of out.news) tellNews(project.id, one.place, one.body)
-      noticesOnRead(project.id)
-      mergedOnRead(project.id)
-    }
-    /* Who the person is on each forge, kept for "You're mentioned in What's new". */
-    forgeLogins.learned(me)
-  },
+  ...trackerInboxWiring({
+    db, inbox, trackerNotices, wakes,
+    read: (root) => { startup.mark('tracker first read landed'); stepNews.moved(root, null) },
+    look: (project) => void objectives.look(project),
+    changed: (project) => { noticesOnRead(project); mergedOnRead(project) },
+    learned: (me) => forgeLogins.learned(me),
+    tell: (project, place, body) => tellNews(project, place, body),
+    tellDecision: (project, to, body) => messageRoutes.hostSay(project, to, body).ok,
+  }),
 })
 /* A project's own push or fetch, heard in its repository's remote reflog: its sources read at once (`nudge.ts`). */
 const nudges = new Nudges({ run: account.run, nudge: (root) => because('tracker refresh: the repository moved', () => trackers.nudged(root)) })

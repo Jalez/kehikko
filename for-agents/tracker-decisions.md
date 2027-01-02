@@ -1,0 +1,2 @@
+- Use `ask_tracker_decision` when a tracker update could settle a question. Give each item's repository, number and resolving condition, and the reviewed head SHA for a merge.
+- The Inbox narrows or closes tracker decisions as it verifies updates and tells your conversation. Before you act on a reply, check that it names the items and revisions you are about to act on.

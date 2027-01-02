@@ -119,6 +119,7 @@ function logLine(row: LogRow, names: Namer, now: number, muted: ReadonlySet<stri
   return (
     `${saidBy(row)} says ${quoted(row.label)} — ${word(row)}, ${ageWords(now, row.at)}` +
     (where ? ` — at ${where}` : '') +
+    (row.how === 'tracker-resolved' && row.detail ? ` — ${row.detail.split('\n').join(' · ')}` : '') +
     (isMuted(row, muted) ? ` ${MUTED_WORDS}` : '')
   )
 }

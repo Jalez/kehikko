@@ -29,6 +29,7 @@ export interface ReadAt {
   /** Identities the tracker said do not exist: not asked again for each read (`readAgain`). */
   gone: ReadonlySet<string>
   listLimit: number
+  decisionRefs?: ReadonlySet<string>
   /** Whose reading this is (the project's folder): what a probe keeps is kept per reading (`Adapter.changed`). */
   reader: string
 }
@@ -79,7 +80,13 @@ export async function readSource(adapter: Adapter, { source, list, wanted }: Sou
     ;({ got, unread, partial, covered } = listed)
   } else if (probe.changed === false) covered = true
   const have = new Set(got.map(rowIdentity))
-  const rest = [...wanted.entries()].filter(([id]) => !have.has(id) && (at.gone.has(id) && !at.held.has(id) ? goneAgain({ list, whole: out.listedWhole, moved: probe.changed === true }, at) : readAgain(at.held.get(id), source, covered, at))).map(([id, w]) => ({ ...w, id }))
+  const rest = [...wanted.entries()].filter(([id, item]) => {
+    if (have.has(id)) return false
+    // Decisions need verified rows after restart, even if the cached reading already has them.
+    if (item.refs.some((ref) => at.decisionRefs?.has(ref))) return true
+    if (at.gone.has(id) && !at.held.has(id)) return goneAgain({ list, whole: out.listedWhole, moved: probe.changed === true }, at)
+    return readAgain(at.held.get(id), source, covered, at)
+  }).map(([id, item]) => ({ ...item, id }))
   /* And the source's open changes whose CI was still running at the last read, named or not:
      their checks finishing is news no listing of what changed carries. Batched with the rest. */
   if (at.whole) rest.push(...stillChecking(at.held, source, have, wanted))

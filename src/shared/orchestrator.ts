@@ -400,6 +400,7 @@ export function questionForParent(
   if (!at.answersForMe) return { ok: false, why: 'the person did not let a space answer questions meant for them' }
   if (isHostEntry(entry)) return { ok: false, why: 'Kehikot’s own question is the person’s' }
   if (!entry.question || !entry.session || entry.state !== 'attention') return { ok: false, why: 'it asks the person no question of a conversation' }
+  if (entry.question.trackerTargets) return { ok: false, why: 'tracker decisions need the person’s reply on the current items and revisions' }
   if (!isLive(entry) || isAnswered(entry)) return { ok: false, why: 'it no longer asks' }
   if (at.self && entry.module === at.self.module && entry.session.slice(0, LIMITS.SHOW_ID) === at.self.session) return { ok: false, why: 'the parent’s own question is the person’s' }
   if (at.held) return { ok: false, why: 'its conversation is held with a stopped parent' }
