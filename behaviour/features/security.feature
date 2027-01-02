@@ -40,15 +40,17 @@ Feature: Who the app answers
       | press    |
 
   @UC-SEC-1
-  Scenario: A module that calls without the launch secret is refused, and I am told to update it
+  Scenario: An unkeyed server call is refused without asking me to update the module
+    Given my Inbox holds a launch warning from an older host
+    When I restart with the current host
+    Then my Inbox has no launch warning
     Given a module whose server calls without the launch secret
     When its server asks the app something
     Then it is refused, and told it carried no launch key
-    And my Inbox names it and says to update it
+    And my Inbox has no launch warning
     When it is started again by the app, with the launch secret
     And its server asks the app something
     Then it is let past the launch
-    And my Inbox no longer names it
 
   @UC-SEC-2
   Scenario Outline: Only my page changes <what>

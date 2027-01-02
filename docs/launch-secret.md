@@ -36,11 +36,11 @@ both must be checked to key by the public port.
 
 | Older caller | Behaviour once enforcing | The message |
 |---|---|---|
-| Agent module without its PR | its sessions' door calls 401 | protocol `SECRET_REFUSAL` (start from Kehikot or `/kehikot-here`); **new:** the modules list marks the module "Update it: its sessions cannot reach Kehikot without the launch key" (`attention` in `moduleMenu.ts`, decided by its protocol/version) |
+| Agent module without its PR | its sessions' door calls 401 | protocol `SECRET_REFUSAL` (start from Kehikot or `/kehikot-here`) |
 | Session started before its config was keyed | 401 on next call | `SECRET_REFUSAL` |
 | Claude Code saved config | rewritten during the carry phase, so keyed before enforcement | — |
 | Old desktop (no launch code) | **must not happen**: host enforces the page rule only when the shell says it opens with the code (see §4) | page alert line otherwise (`SESSION_REFUSAL`) |
-| Module on protocol < 2.148 | its own doors stay open; it calls the host via `askHost` without a key → 401 on host writes | `SECRET_REFUSAL` in its log; list says update |
+| Module on protocol < 2.148 | its own doors stay open; it calls the host via `askHost` without a key → 401 on host writes | `SECRET_REFUSAL` in its log |
 | Old Queue CLI | `status` 401 | prints the refusal body |
 | A program with no business (curl, another account) | 401 | `SECRET_REFUSAL` |
 
@@ -87,11 +87,10 @@ The Queue CLI keeps its node-only copy (it imports nothing else).
 2. desktop #160, level with main, keyed by the public port, sets `KEHIKKO_SHELL_LAUNCH=1`.
 3. modules: claude#138, codex#92, antigravity#73, vibe#68, opencode#71 (key via `launchKeyOf`), queue#69, terminal#31.
    Terminal and queue `/mcp` fence only under `KEHIKOT_LAUNCH_SECRET`, i.e. in the require phase.
-4. host: flip `KEHIKOT_LAUNCH_REQUIRE` default to on, plus the "update this module" attention. `=0` stays as the escape hatch for one release.
-   **Done** (2026-12-18): `REQUIRED_BY_DEFAULT = true`. A module's server refused at `/host/server-ask` for want of the key is
-   named in ONE Inbox item, "<name> cannot reach Kehikot: it calls without the launch key. Update it." (`server/modules/unkeyed.ts`,
-   list `kehikko.launch`), which it leaves on its first keyed call. The refusal carries `reason: 'failed'`, so `askHost` passes
-   `SECRET_REFUSAL` on to the module instead of reading "no host answered".
+4. host: flip `KEHIKOT_LAUNCH_REQUIRE` default to on. `=0` stays as the escape hatch for one release.
+   **Done** (2026-12-18): `REQUIRED_BY_DEFAULT = true`. Refusals at `/host/server-ask` are logged once per known
+   module name claimed by the caller. A refusal cannot establish what process sent it or whether an update is needed.
+   The refusal carries `reason: 'failed'`, so `askHost` passes `SECRET_REFUSAL` on to the module.
 
 ## 7. Proof
 

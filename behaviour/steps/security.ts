@@ -2,6 +2,7 @@
  * `features/security.feature`: who the app answers. Every request here is a real one to a real host, sent as the caller
  * would send it: a program with or without the launch secret, another site, a module's page, the person's own page.
  */
+import { Database } from 'bun:sqlite'
 import { expect, spyOn } from 'bun:test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +10,7 @@ import { WELL_KNOWN, PRESS_PASS_PATH, SETTINGS_PASS_PATH } from 'kehikot-module-
 import { SECRET_REFUSAL } from 'kehikot-module-protocol/serve'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
+import { Inbox } from '../../server/inbox/inbox.ts'
 import { ModuleBook } from '../../server/modules/moduleBook.ts'
 import { hold } from '../../src/shared/grants.ts'
 import { frameOriginFor } from '../../src/shared/moduleAddress.ts'
@@ -122,10 +124,21 @@ const passSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-/* A module whose server calls without the launch secret (UC-SEC-1): refused, and named in the Inbox (`unkeyed.ts`). */
+/* A module whose server calls without the launch secret (UC-SEC-1): refused without an Inbox warning (`unkeyed.ts`). */
 const OLD = 'kehikot.gamma'
-const UPDATE_IT = /Gamma cannot reach Kehikot: it calls without the launch key\. Update it\./
 const unkeyedSteps = defineSteps<Kehikot>((define) => {
+  define('my Inbox holds a launch warning from an older host', async (w) => {
+    const project = await w.person.project()
+    using db = new Database(join(w.host.root, 'frame.sqlite'))
+    const inbox = new Inbox(db)
+    inbox.report(project.id, 'kehikko.launch', 'Kehikot', [{
+      id: 'unkeyed-modules', state: 'attention', label: 'Gamma cannot reach Kehikot. Update it.',
+    }], { origin: 'host' })
+    expect(inbox.openIn('kehikko.launch', 'unkeyed-modules')).toEqual([project.id])
+  })
+  define('I restart with the current host', async (w) => {
+    await w.host.restart()
+  })
   define('a module whose server calls without the launch secret', async (w) => {
     await w.host.addModule(OLD, 'Gamma', { STANDIN_NOTICES: '1', KEHIKOT_LAUNCH_SECRET: '' })
     await w.person.modules()
@@ -139,9 +152,9 @@ const unkeyedSteps = defineSteps<Kehikot>((define) => {
     expect(answer.ok, JSON.stringify(answer)).toBe(false)
     expect(String(answer.why), JSON.stringify(answer)).toContain('launch key')
   })
-  define('my Inbox names it and says to update it', async (w) => {
-    const labels = (await w.person.inbox().items()).map((one) => one.label)
-    expect(labels.some((label) => UPDATE_IT.test(label)), labels.join('\n')).toBe(true)
+  define('my Inbox has no launch warning', async (w) => {
+    const items = await w.person.inbox().items()
+    expect(items.some((item) => item.module === 'kehikko.launch' && item.id === 'unkeyed-modules')).toBe(false)
   })
   define('it is started again by the app, with the launch secret', async (w) => {
     await w.host.stopModule(OLD)
@@ -151,10 +164,6 @@ const unkeyedSteps = defineSteps<Kehikot>((define) => {
     const answer = w.kept.get('gamma') as { ok: boolean; why?: string }
     /* Past the launch: whatever the host says of a session it does not hold, it is not a refusal for want of the key. */
     expect(String(answer.why ?? ''), JSON.stringify(answer)).not.toContain('launch key')
-  })
-  define('my Inbox no longer names it', async (w) => {
-    const labels = (await w.person.inbox().items()).map((one) => one.label)
-    expect(labels.some((label) => UPDATE_IT.test(label)), labels.join('\n')).toBe(false)
   })
 })
 
