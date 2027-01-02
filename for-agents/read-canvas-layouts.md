@@ -1,0 +1,1 @@
+- `read_canvas` groups modules by kehikko for the exact space, including Root. Look for the conversation’s recorded layout, the space’s assigned layout and any layouts open in that space. Connections are reported per layout. Tool access follows the conversation’s existing grants.

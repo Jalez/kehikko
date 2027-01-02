@@ -1,12 +1,12 @@
 import type { Database } from 'bun:sqlite'
-import { HEADER_MENUS, meterSaid, spaceAt, spaceSaid, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
+import { spaceAt, spaceSaid, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 
 import type { ActivityRow } from '../../src/shared/activity.ts'
 import { addressWords } from '../../src/shared/address.ts'
 import { COLUMNS } from '../../src/shared/canvases.ts'
 import { connectionsOf, connectionsText } from '../../src/shared/connections.ts'
 import { CANVAS_ROWS } from '../../src/shared/fit.ts'
-import { agentStanding, MENU_TITLES, pinnedOf } from '../../src/shared/header.ts'
+import { pinnedOf } from '../../src/shared/header.ts'
 import { locationWords } from '../../src/shared/location.ts'
 import { coveredForScope, scopeOfContainer, type ContainerScope } from '../../src/shared/scope.ts'
 import { readSubject, spaceOfSubject, type Canvas, type Placement, type Subject } from '../projects/canvases.ts'
@@ -15,6 +15,7 @@ import { mutedIn } from '../messages/messageMutes.ts'
 import { MISSING_SAID, projectById, type Project } from '../projects/projects.ts'
 import { spacesUnreadSaid } from '../projects/spacesFile.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
+import { footerItemText, itemText } from './containerItemText.ts'
 import type { Placed, Sighting } from './door.ts'
 import { quoted, spacesText, UNPLACED_LINE, unreadLine } from './words.ts'
 
@@ -57,6 +58,8 @@ export interface CanvasTextOptions {
    * what the person has on screen is said beside them.
    */
   placed?: Placed
+  /** Whether distinct layouts are open when there is no single page to describe. */
+  multipleOpen?: boolean
   /**
    * Where in a change's code somebody is pointing on this kehikko, as the page
    * says (`null` for nobody), or `undefined` to leave it out — no page has the
@@ -70,7 +73,7 @@ export interface CanvasTextOptions {
 }
 
 /** What one canvas is, written out for an agent to read. */
-export function canvasText({ db, canvas, how, seen, declared, describing, activity, earlier, placed, location, address, footed }: CanvasTextOptions): string {
+export function canvasText({ db, canvas, how, seen, declared, describing, activity, earlier, placed, multipleOpen, location, address, footed }: CanvasTextOptions): string {
   const project = canvas.project === null ? null : projectById(db, canvas.project)
   const known = new Map(seen.map((sighting) => [sighting.id, sighting]))
   /* The project's, not the kehikko's: the epic is picked per project and every
@@ -79,7 +82,7 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
   const here = placed?.here && placed.here.project.id === canvas.project ? placed.here : null
 
   const lines: string[] = [`kehikko ${canvas.id}: ${canvas.name} — ${how}.`]
-  lines.push(...placeLines(placed))
+  lines.push(...placeLines(placed, multipleOpen))
   lines.push(projectLine(project))
   lines.push(...spaceLines(project, subject, here, placed))
   lines.push(`scope: ${subject?.scope === 'project' ? 'project — all spaces at once' : 'space — one space at a time (or none)'}.`)
@@ -106,21 +109,29 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
 
   /* How the modules here affect each other, as their manifests say, and which of those the person
      switched off for this kehikko. Read only: no tool here changes them (`src/shared/connections.ts`). */
-  if (canvas.placements.length) {
-    const order = readingOrder(canvas.placements)
-    const modules = order.map((p) => ({ id: p.i, name: known.get(p.i)?.name ?? p.i, manifest: known.get(p.i)?.manifest ?? null }))
-    lines.push('')
-    for (const line of connectionsText(connectionsOf(modules, canvas.connections))) lines.push(line)
-  }
+  if (canvas.placements.length) lines.push('', ...canvasConnections(canvas, known))
 
   lines.push('')
   lines.push(elsewhereLine(seen, canvas.placements))
   return lines.join('\n')
 }
 
+/** Render connections using only the placements and switches of this kehikko. */
+export function canvasConnections(canvas: Canvas, known: ReadonlyMap<string, Sighting>): string[] {
+  const modules = readingOrder(canvas.placements).map(({ i: id }) => ({
+    id, name: known.get(id)?.name ?? id, manifest: known.get(id)?.manifest ?? null,
+  }))
+  return connectionsText(connectionsOf(modules, canvas.connections))
+}
+
 /** Where the conversation belongs and what the person is looking at; nothing for a reading with no place asked. */
-function placeLines(placed: Placed | undefined): string[] {
-  if (placed?.here) return [belongsWords(placed.here), lookingWords(placed.here, placed.looking)]
+function placeLines(placed: Placed | undefined, multipleOpen = false): string[] {
+  if (placed?.here) {
+    const looking = multipleOpen && !placed.looking
+      ? 'Pages of Kehikot have different layouts open.'
+      : lookingWords(placed.here, placed.looking)
+    return [belongsWords(placed.here), looking]
+  }
   if (placed) return [placed.unrecorded ? unreadLine(placed.unrecorded) : UNPLACED_LINE]
   return []
 }
@@ -207,7 +218,7 @@ function pickedPartsLines(epic: string, parts: readonly { id: string; heading: s
  * is the order a person describing it out loud would use. The same ordering
  * `promptFor` uses in `src/shared/canvases.ts`.
  */
-function readingOrder(placements: readonly Placement[]): Placement[] {
+export function readingOrder(placements: readonly Placement[]): Placement[] {
   return [...placements].sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
@@ -436,59 +447,4 @@ export function forText(sighting: Sighting | undefined): string | null {
     parts.push(`guidance: ${quoted(cut)}`)
   }
   return parts.length ? parts.join('; ') : null
-}
-
-/**
- * One header item, as one line: its id, what kind of thing it is and in which
- * menu, how it stands now, and which of the three cases an agent is in.
- *
- * Options are listed by id only for an item an agent may press — those are
- * what `value` takes. For the rest a count is the whole of what is useful,
- * and forty section titles a line is forty strings a stranger wrote.
- */
-export function itemText(item: HeaderItem, pinned = false): string {
-  const standing = agentStanding(item)
-  const state =
-    item.kind === 'switch'
-      ? `on ${item.value}${standing === 'agents' ? `, one of ${item.options.map((o) => o.id).join(', ')}` : ` of ${item.options.length}`}`
-      : item.kind === 'toggle'
-        ? item.checked
-          ? 'on'
-          : 'off'
-        : item.kind === 'go'
-          ? standing === 'agents'
-            ? `to one of ${item.options.map((o) => o.id).join(', ')}`
-            : `${item.options.length} ${item.options.length === 1 ? 'place' : 'places'}`
-          : [
-              item.state === 'busy' ? 'running' : item.state === 'failed' ? 'the last run failed' : 'idle',
-              item.result ? `last came to ${quoted(item.result)}` : null,
-              item.disabled ? `cannot be run now: ${quoted(item.disabled)}` : null,
-            ]
-              .filter((part): part is string => part !== null)
-              .join(', ')
-  const who =
-    standing === 'agents'
-      ? 'An agent may press it.'
-      : standing === 'tool'
-        ? `Not pressed here: the module’s own tool ${quoted(item.tool ?? '')} does this.`
-        : item.kind === 'run' && item.confirm
-          ? 'The person’s: it takes their second press.'
-          : 'The person’s.'
-  return `${item.id} — ${item.kind} ${quoted(item.label)} in ${MENU_TITLES[HEADER_MENUS[item.kind]]}${pinned ? ' (pinned: a button in the container header)' : ''}: ${state}. ${who}`
-}
-
-/**
- * One footer item (protocol 2.38.0), as one line: a text or a meter says what
- * it says; a pressable item is the header's line, said to be in the footer.
- */
-export function footerItemText(item: FooterItem): string {
-  const level = 'level' in item && item.level !== 'normal' ? ` (${item.level})` : ''
-  if (item.kind === 'text') return `${item.id} — text in the footer: ${quoted(item.text)}${level}.`
-  if (item.kind === 'meter') return `${item.id} — meter ${quoted(item.label)} in the footer: ${quoted(meterSaid(item))}${level}.`
-  if (item.kind === 'input') {
-    return `${item.id} — field ${quoted(item.label)} in the footer: holds ${item.value ? quoted(item.value) : 'nothing'}. ${
-      item.agents ? 'An agent may submit text into it (press_item with text).' : 'The person’s.'
-    }`
-  }
-  return itemText(item as unknown as HeaderItem).replace(/ in (View|Go|Run):/, ' in the footer:')
 }

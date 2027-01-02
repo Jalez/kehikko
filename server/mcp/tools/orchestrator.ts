@@ -138,13 +138,18 @@ export const closeRunTool = doorTool({
       + 'nothing says what it does (its state is unknown, or it stalled), so it no longer counts toward the person’s at-work limit. '
       + 'start: its number, as read_orchestration lists it (start N). Refused for a run a turn of which runs or that waits for the '
       + 'person, and for one another space started. It stops nothing and leaves its conversation as it is; the person sees the '
-      + 'close in their Inbox and may undo it.',
+      + 'close in their Inbox and may undo it. To put away ONLY an obsolete child decision (e.g. reassigned work), pass start, '
+      + 'retire and why together. Copy the exact retire revision from read_orchestration after checking the item in read_inbox. '
+      + 'Only the original parent may do this. It never answers, affects permissions or closes the run.',
     annotations: { title: 'Close a finished run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: { type: 'object', properties: { start: { type: 'integer', description: 'The run’s start number (start N in read_orchestration).' } }, required: ['start'] },
+    inputSchema: { type: 'object', properties: { start: { type: 'integer', description: 'The run’s start number (start N in read_orchestration).' },
+      retire: { type: 'string', description: 'Current decision revision from read_orchestration.' },
+      why: { type: 'string', description: 'Why the request is obsolete, for the person (1–200 characters).' },
+    }, required: ['start'] },
   },
   run: async ({ door }, args) => {
     const orchestration = of(door)
-    return orchestration ? orchestration.closeRun(door.here, orchestration.who(door.here), args) : unset('close_run')
+    return orchestration ? orchestration.closeRun(door.here, orchestration.who(door.here), args, door.clearing) : unset('close_run')
   },
 })
 

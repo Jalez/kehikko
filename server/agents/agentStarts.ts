@@ -370,8 +370,13 @@ export class AgentStarts {
     const failed = reportSaid({ name: row.agent.name, title: row.title }, report)
     /* A failed one's id is kept too, when it is said: what failed may run on. */
     const conversation = report.conversation ?? (failed ? null : report.session)
+    // The start report describes acceptance. An Inbox usage event may already have ended the run.
     this.db
-      .query(`update agent_starts set outcome = ?, why = ?, conversation = coalesce(?, conversation), tokens_said = ${NEWEST_TOKEN} where id = ?`)
+      .query(`update agent_starts
+        set outcome = case when out_of_usage is null then ? else outcome end,
+            why = case when out_of_usage is null then ? else why end,
+            conversation = coalesce(?, conversation), tokens_said = ${NEWEST_TOKEN}
+        where id = ?`)
       .run(failed ? 'failed' : 'started', failed ?? '', conversation, row.id)
   }
 

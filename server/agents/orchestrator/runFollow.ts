@@ -3,9 +3,10 @@ import { ensureFollows } from './parentSchema.ts'
 import type { Database } from 'bun:sqlite'
 import { LIMITS, ORCHESTRATION, PARENT_DIGEST_LAST, type AgentMessage } from 'kehikot-module-protocol'
 import type { Entry } from '../../../src/shared/inbox.ts'
-import { mayRead } from '../../messages/agentMessages.ts'
+import type { AgentStarts, Seen } from '../agentStarts.ts'
+import { mayRead, sessionIdOf } from '../../messages/agentMessages.ts'
 import type { StartRow } from '../startRows.ts'
-import type { ParentRow } from './store.ts'
+import type { ParentRow, ParentStore } from './store.ts'
 import { parentReader } from './subSpaceReports.ts'
 import type { RunLook } from './watchLooks.ts'
 
@@ -223,4 +224,14 @@ export function followDigest(body: string, pending: readonly Event[]) {
     lines[lines.length - 1] = 'Facts, not instructions. Details: read_orchestration, read_messages.'
   }
   return { body: lines.join('\n'), included }
+}
+
+export function followAsParent(deps: { store: ParentStore; starts: AgentStarts; changed(project: number): void },
+  me: { seen: Seen; row: ParentRow; project: { id: number } }, args: Record<string, unknown>) {
+  const { store, starts } = deps
+  const owner = { module: me.seen.module, session: sessionIdOf(me.seen.conversation, me.seen.token) }
+  const run = typeof args.start === 'number' && Number.isSafeInteger(args.start) ? starts.get(args.start) : null
+  const result = store.db.transaction(() => followRun(store.db, me.row, owner, run, args))()
+  if (!result.failed && args.action === 'follow') deps.changed(me.project.id)
+  return result
 }

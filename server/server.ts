@@ -422,7 +422,7 @@ const spaceCheckouts = new SpaceCheckouts({
   log: (line) => console.log(line),
   changeBranches: async (root, main) => (await trackers.ready(root), branchesOfChanges(trackers.rowsHeld(root), main, spawnRunner)),
   /* Past the person's limit of folders a project has, they are asked before another is made. `checkoutCare.ts`. */
-  care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project) },
+  care: { limit: () => readCare(db).folders, crowd: (project) => checkoutCare.crowd(project), reclaim: (project) => checkoutCare.reclaimForCapacity(project) },
   /* A space's worktree made, however asked (`my_worktree` included): its branch is news for the pages (protocol 2.166.0). */
   made: (project) => wakes.mapChanged(project),
 })
@@ -2612,6 +2612,7 @@ const checkoutCare = checkoutCareDesk({
   /* What finishing reads a space's worktrees from, and removes the safe ones with (issue #611). `finishWorktrees.ts`. */
   worktreesOf: (project) => checkoutRoutes.factsOf(project, FINISH_SESSIONS_MS),
   clearing: judging.pressed,
+  automaticClearing: judging.onRead,
   keeper: keeperDeps,
   remake: async (project, space, repository) => {
     const made = await spaceCheckouts.spaceCheckout(project, space, { repository, by: 'person', beyond: true })
@@ -2632,13 +2633,10 @@ const mergedWorktrees = new MergedWorktrees({
   }),
   log: (line) => console.log(line),
 })
-mergedOnRead = (project) => void mergedWorktrees.clear(project).catch(() => {})
-/* The quiet folders, looked at on start and every six hours. */
-setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
-// kehikot-polling: allow stats the worktree folders this host made, every six hours: no network, no program
-setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
-/* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
-setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
+mergedOnRead = (project) => {
+  void checkoutCare.reclaim(project).catch(() => {}).then(() => mergedWorktrees.clear(project)).catch(() => {})
+}
+checkoutCare.scheduleMaintenance()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const sessionSources = {
   db,

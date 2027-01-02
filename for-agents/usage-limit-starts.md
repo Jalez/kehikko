@@ -1,0 +1,1 @@
+- A sub-space run that hit a usage limit is shown as ended even if the agent’s start report and usage event arrive in either order. If it did no work, the same task can be started again with another agent.

@@ -32,4 +32,10 @@ Feature: A space's own worktree
   Scenario: A merged worktree stays while an external conversation still uses it
     Given the project is a git repository
     Then automatic cleanup waits for external sessions and processes before reporting removal
+
+  @UC-WT-1
+  Scenario: A full project makes room for the next worktree
+    Given the project is a git repository
+    And the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    Then capacity cleanup makes room only from clean, idle, merged worktrees of finished spaces
 ```

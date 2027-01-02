@@ -59,10 +59,12 @@ export function markLimited(db: Database, starts: Pick<AgentStarts, 'since' | 'l
   const out = entries.filter(saysOut)
   let moved = false
   for (const row of starts.since(project, starts.now() - WEEK)) {
-    if (row.outcome === 'making' || (row.outcome === 'failed' && !row.outOfUsage)) continue
+    if (row.outcome === 'making') continue
+    // A task can report failure before its matching usage event reaches the Inbox.
+    const met = out.find((entry) => isRunEntry(entry, row) && entry.entered >= row.at)
+    if (row.outcome === 'failed' && !row.outOfUsage && !met) continue
     const works = entries.some((entry) => entry.closed === null && entry.state === 'working' && isRunEntry(entry, row))
     if (works && !row.worked) starts.worked(row.id)
-    const met = out.find((entry) => isRunEntry(entry, row) && entry.entered >= row.at)
     if (!met && (!row.outOfUsage || !works)) continue
     const how = !met ? null : row.outOfUsage !== 'worked' && didNothing(db, project, works ? { ...row, worked: true } : row, met.entered) ? 'nothing' : 'worked'
     if (how === (row.outOfUsage ?? null)) continue

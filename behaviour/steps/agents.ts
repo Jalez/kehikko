@@ -1,5 +1,6 @@
 /** `features/agents.feature`: agents and modules. */
 import { expect } from 'bun:test'
+import { until } from 'kehikot-module-protocol/testing'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import type { HandedSkill } from '../harness/host.ts'
@@ -14,6 +15,18 @@ const rootSkill = (w: Kehikot, kept: string) => (w.kept.get(kept) as HandedSkill
 
 const PROMPT = 'waiting for your permission to use EnterWorktree: /w/features'
 const STOPPED = { id: 'conversation-1', state: 'attention' as const, label: 'Write the features', session: 'conversation-1', question: { text: PROMPT, to: { module: 'kehikot.alpha', session: 'conversation-1' } } }
+
+async function recordedWatcherCalls(w: Kehikot, count: number) {
+  const read = () => w.host.calls('kehikot.watcher', 'kehikot.watcher')
+  let calls: Awaited<ReturnType<typeof read>> = []
+  // The host can finish looking up the caller and file the row after sending the response.
+  await until(async () => {
+    calls = await read()
+    return calls.length >= count
+  }, { within: 5000, what: `the Watcher's ${count} recorded calls` })
+  expect(calls).toHaveLength(count)
+  return calls
+}
 
 export const agentsSteps = defineSteps<Kehikot>((define) => {
   define('a conversation that Kehikot does not know, in no project', (w) => w.agent.connect())
@@ -97,14 +110,13 @@ export const agentsSteps = defineSteps<Kehikot>((define) => {
   })
   define('the conversation uses that module’s tools', (w) => w.agent.usesModule('kehikot.watcher', KEY))
   define('the call is said to be from Alpha’s conversation', async (w) => {
-    const [call] = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
+    const [call] = await recordedWatcherCalls(w, 1)
     expect(call?.caller).toMatchObject({ kind: 'session' })
     expect(call?.caller?.name).toContain('session')
   })
   define('someone uses them with a key Kehikot never gave', (w) => w.agent.usesModule('kehikot.watcher', KEY.replaceAll('1', '2')))
   define('that call is said to be from no conversation', async (w) => {
-    const calls = await w.host.calls('kehikot.watcher', 'kehikot.watcher')
-    expect(calls).toHaveLength(2)
+    const calls = await recordedWatcherCalls(w, 2)
     expect(calls[1]?.caller?.kind).not.toBe('session')
   })
 

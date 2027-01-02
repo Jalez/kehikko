@@ -1,0 +1,1 @@
+- At the worktree limit, Kehikot checks for clean, idle worktrees owned by finished spaces and tries again after clearing any whose work is merged. A refusal names the spaces still occupying slots.

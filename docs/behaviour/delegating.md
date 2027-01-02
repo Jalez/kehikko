@@ -55,6 +55,33 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     And Beta can start “Fix sign-in” in Login, and close the run that did not start
 
   @UC-AGENT-6
+  Scenario: A start failure reported before the usage event still releases the space
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha reports starts asynchronously
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    When Alpha reports that the start failed
+    And that run ends on Alpha's usage limit
+    Then the space's work says it did not start because Alpha is out of usage, and it is not at work
+    And my Inbox says “Fix sign-in” did not start: out of usage
+    And Beta can start “Fix sign-in” in Login, and close the run that did not start
+
+  @UC-AGENT-6
+  Scenario: A delayed start confirmation preserves the run's usage-limit outcome
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha reports starts asynchronously
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    When that run ends on Alpha's usage limit
+    Then the space's work says it did not start because Alpha is out of usage, and it is not at work
+    When Alpha confirms the start after it hit the limit
+    Then Beta can start “Fix sign-in” in Login, and close the run that did not start
+
+  @UC-AGENT-6
   Scenario: A run that worked before it met a usage limit stopped, and what it left is read before its task goes on
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     And Alpha is the primary agent and Beta is on the kehikko beside it
@@ -93,4 +120,51 @@ Feature: A space's primary agent hands out its work, and its secondary takes ove
     When I choose “Plan the release” there with the watch it names
     Then “Plan the release” hands out the work of Auth and has the watch
     And the header of Auth asks me nothing
+
+  @UC-AGENT-6
+  Scenario: Only the originating parent can retire an obsolete child request
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    And the child has no host connection
+    When the parent retires the obsolete child request after reassigning the work
+    Then only the terminal request is put away without an answer and I can undo it
+    And a new question in the retired slot appears again
+
+  @UC-AGENT-6
+  Scenario: An obsolete child request key expires when Login asks again
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    When Login replaces the obsolete child request with the same timestamp
+    Then the old revision cannot retire the new question or a permission prompt
+
+  @UC-AGENT-6
+  Scenario: A successor does not inherit authority over an obsolete child request
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    When Alpha says it is out of usage
+    Then Beta can read the run but cannot retire Alpha’s decision
+
+  @UC-AGENT-6
+  Scenario: A waiting child has separate decisions and a program prompt
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And Alpha is the primary agent and Beta is on the kehikko beside it
+    And Beta is the secondary agent
+    And Alpha and Beta each have a conversation in Auth, and Alpha watches Login
+    And Alpha started “Fix sign-in” in Login
+    And Login asks for a terminal and separately asks about release timing
+    And Login waits with a turn question and a program permission prompt too
+    When the parent retires the legacy release question and the turn question separately
+    Then the terminal question and program permission still wait
 ```

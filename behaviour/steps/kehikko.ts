@@ -5,6 +5,7 @@ import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 import { available, changeName, manualOrder, positionItem, footerRows, readSections, storageKey, verticalTarget, type Sections } from '../../src/host/footerSections.ts'
 import { footerGesture, steppedTo } from '../../src/host/kehikkoReel.ts'
 import { AT_EVERY_DEPTH, type Kehikot } from '../harness/world.ts'
+import { defineLayoutDiscoverySteps } from './kehikkoLayouts.ts'
 import { atEach } from './places.ts'
 
 export const kehikkoSteps = defineSteps<Kehikot>((define) => {
@@ -75,6 +76,7 @@ export const kehikkoSteps = defineSteps<Kehikot>((define) => {
   atEach(define, 'Alpha in <space> still shows only red', AT_EVERY_DEPTH, async (w, { path }) => {
     expect(await w.person.containerSetUp(path, 'kehikot.alpha')).toEqual({ colour: 'red' })
   })
+  defineLayoutDiscoverySteps(define)
   define('Alpha in Billing was never set up', async (w) => {
     expect(await w.person.containerSetUp(['billing'], 'kehikot.alpha')).toBeNull()
   })
