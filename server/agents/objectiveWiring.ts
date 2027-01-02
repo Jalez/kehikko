@@ -33,6 +33,7 @@ export const OBJECTIVE_ROUTES = {
 
 export interface Dependencies extends Wiring {
   holders(): string[]
+  firstReconciled(): void
   starts(): AgentStarts
   follows?(db: Wiring['db'], project: number, spaces: string[][], state: 'active' | 'paused' | 'stopped'): void
   trackers: Wiring['trackers'] & {
@@ -190,7 +191,7 @@ export function wireObjectives(deps: Dependencies) {
       () => {
         decisions.planDecisions.look(p.path)
         decisions.retry(p.id)
-        void objectives.look(p.id)
+        void objectives.look(p.id).then(() => deps.firstReconciled())
       },
       5000 + i * 500,
     ).unref()

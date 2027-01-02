@@ -62,8 +62,6 @@ export interface ServerAskDeps {
   may(module: string, capability: string): boolean
   /** A call answered though undeclared (`ANSWERED_UNDECLARED`), for one line in the log. */
   undeclared?(module: string, method: string, capability: string): void
-  /** A call the module vouched for passed the launch (`unkeyed.ts`): it reaches this host, so the Inbox stops saying it cannot. */
-  vouchedFor?(module: string): void
   /** The project this host holds at that folder, or null. Never the unpicked home fallback. */
   projectAt(folder: string): string | null
   /**
@@ -214,9 +212,7 @@ async function vouchedBy(deps: ServerAskDeps, module: string, pass: string): Pro
     const response = await (deps.fetch ?? fetch)(`${origin}${SERVER_PASS_PATH}?pass=${encodeURIComponent(pass)}`, { signal: control.signal, keepalive: false })
     if (!response.ok) return false
     const said = serverPassResult.safeParse(await response.json())
-    const minted = said.success && said.data.minted
-    if (minted) deps.vouchedFor?.(module)
-    return minted
+    return said.success && said.data.minted
   } catch {
     return false
   } finally {

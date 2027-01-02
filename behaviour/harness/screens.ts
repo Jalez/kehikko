@@ -122,6 +122,13 @@ export class Person {
     return row
   }
 
+  /** The milestones in the host's startup diagnostics, read as the page. */
+  async startupSteps(): Promise<string[]> {
+    const response = await this.host.fetch('/host/startup', { headers: { origin: this.host.pageOrigin } })
+    const { steps } = await body(response) as { steps: { step: string }[] }
+    return steps.map(({ step }) => step)
+  }
+
   /** "Record performance" in Settings › About › Diagnostics, waited for: the folder and its summary. */
   async recordPerformance(seconds: number): Promise<{ state: string; dir: string; summary: string }> {
     const said = await body(await this.send('POST', '/host/perf/record', { seconds, wait: true }))
