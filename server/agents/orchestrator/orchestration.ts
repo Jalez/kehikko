@@ -60,7 +60,7 @@ import { DELEGATE_SAYS, NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
-import { orchestrationRead } from './orchestrationRead.ts'
+import { orchestrationRead, orchestrationStatus } from './orchestrationRead.ts'
 import { briefKey, restartRefusal, stalledNow } from './restartRefusal.ts'
 import { cancelQueued, requeued } from './cancelStart.ts'
 
@@ -354,6 +354,14 @@ export class Orchestration {
     return row?.module ? `Its ${this.deps.nameOf(row.module)} conversation is not live now.` : 'It has several conversations, and none handed out its work yet.'
   }
 
+  /** The start record supplies the reply address even after a space chooses a new coordinator. */
+  #starterReceipt(here: Here): string | null {
+    if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return null
+    const run = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
+    if (!run?.asker || run.parent === null || run.project !== here.project.id || run.agent.module !== here.module) return null
+    return `Start ${run.id} was requested by module ${run.asker.module}, session ${run.asker.session}. Send its handoff or questions to that session.`
+  }
+
   /**
    * The family paragraph of `my_place` (protocol 2.128.0, 2.129.0): the parent space and its live conversation (or the
    * person), and the sub-spaces with their conversations, and what this conversation may do as their parent.
@@ -364,14 +372,20 @@ export class Orchestration {
     const space = spaceOfHere(here)
     const family = familyOnce(tree, space)
     if (!family) return []
-    const lines: string[] = []
+    const receipt = this.#starterReceipt(here)
+    const lines: string[] = receipt ? [receipt] : []
     const ownName = this.#names(project, space).at(-1)!
-    if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}: it has no parent and works with the person directly.`)
+    if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}.${receipt ? '' : ' It has no parent and works with the person directly.'}`)
     else {
       const others = family.alsoUnder ?? []
-      lines.push(this.#parentLine(project, space.slice(0, -1), others.length ? 'Its home parent space (where its folder and worktree are)' : 'Its parent space'))
-      for (const steps of others) lines.push(this.#parentLine(project, steps.map((step) => step.id), 'It is also a sub-space of'))
-      if (others.length) lines.push('Report to each of these parents’ conversations, and ask either about the work; a start in this space may come from any of them, one at a time.')
+      if (receipt) {
+        const parents = [space.slice(0, -1), ...others.map(steps => steps.map(step => step.id))]
+        lines.push(`Its parent spaces: ${parents.map(ids => this.#said(project, ids)).join(', ')}.`)
+      } else {
+        lines.push(this.#parentLine(project, space.slice(0, -1), others.length ? 'Its home parent space (where its folder and worktree are)' : 'Its parent space'))
+        for (const steps of others) lines.push(this.#parentLine(project, steps.map((step) => step.id), 'It is also a sub-space of'))
+        if (others.length) lines.push('Report to each of these parents’ conversations, and ask either about the work; a start in this space may come from any of them, one at a time.')
+      }
       /* Its siblings at its home, so a space moved in a reorganization knows its neighbours (`reorganize.ts`). */
       const level = familyOnce(tree, space.slice(0, -1))?.children ?? []
       const siblings = level.filter((one) => one.ids.join('/') !== space.join('/'))
@@ -850,13 +864,30 @@ export class Orchestration {
   /** Its sub-spaces and open business, in words (`orchestrationRead.ts`): each run with its session and what holds it. */
   async readOrchestration(here: Here | null | undefined, _caller: Caller): Promise<Answer> {
     const me = this.#asParent(here, 'read_orchestration', true)
-    if (!me.ok) return monitorRuns(this.deps.starts, me)
+    if (!me.ok) {
+      const own = monitorRuns(this.deps.starts, me)
+      return own.failed && here ? this.#readPeerStatus(here) ?? own : own
+    }
     const { project, row } = me
     const top = this.#top(project.id, row.space)
     /* Its budget as its wake counts it, and the reports it may read, from held state only (#689, #688). */
     const held = heldLines(this.deps.held, this.deps.starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: this.deps.store.settings(project.id), here: here!, now: this.deps.store.now(), said: (ids) => this.#said(project, ids) })
     const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row, row) }
     return { text: orchestrationRead(this.deps, { ...ask, here, about: (one) => this.#aboutSaid(project, one) }), failed: false }
+  }
+
+  #readPeerStatus(here: Here): Answer | null {
+    if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return null
+    const { project } = here
+    const space = spaceOfHere(here)
+    const tree = this.deps.tree(project.path)
+    if (!isParentSpace(tree, space)) return null
+    const row = this.deps.store.find(project.id, space)
+    if (!row?.module || row.off || row.stoppedAt !== null) return null
+    if (row.module === here.module && row.session === here.conversation) return null
+    const attached = this.#placed(project.id, space, 'attached')
+    if (!attached.some(one => one.module === here.module && one.session === here.conversation)) return null
+    return { text: orchestrationStatus(this.deps, project, row, this.#said(project, space)), failed: false }
   }
 
   /** `cancel_start` (#744): one of its own queued starts taken out before it starts, as its act with Take back (`cancelStart.ts`). */

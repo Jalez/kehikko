@@ -35,16 +35,29 @@ export const authoritySteps = defineSteps<Authority>(define => {
   define("another conversation and another module appear at Root", async w => {
     w.entries.push(attachedChat(peer), attachedChat(other))
   })
-  define("only the starter can read and watch Review, without gaining new starts", async w => {
+  define("peers can read run status and only the starter can watch Review", async w => {
     const { runs, caller } = w.host
     const read = await runs.readOrchestration(w.here, caller)
     expect(read.failed).toBe(false)
     expect(read.text).toContain('review')
     expect(read.text).not.toContain('fix')
     expect(runs.who(w.here).role).toBe('none')
-    for (const here of [{ ...w.here, conversation: peer.session }, { ...w.here, module: other.module }, { ...w.here, token: 'wrong' }]) {
-      expect((await runs.readOrchestration(here, caller)).failed).toBe(true)
+    w.host.store.log(w.host.parent.id, 'start', 'Private orchestration activity', null)
+    for (const here of [
+      { ...w.here, conversation: peer.session, token: 'p'.repeat(32) },
+      { ...w.here, module: other.module, token: 'o'.repeat(32) },
+    ]) {
+      const status = await runs.readOrchestration(here, caller)
+      expect(status.failed).toBe(false)
+      expect(status.text).toContain('start 1: review, started, requested by module test.agent, session coordinator')
+      expect(status.text).not.toContain(ask.title)
+      expect(status.text).not.toContain(ask.brief)
+      expect(status.text).not.toContain('Private orchestration activity')
       expect(runs.watch(here, caller, watch).failed).toBe(true)
+      expect((await runs.startInSpace(here, caller, { ...ask, space: ['fix'] })).failed).toBe(true)
+    }
+    for (const here of [{ ...w.here, token: 'wrong' }, { ...w.here, conversation: 'unattached' }, { ...w.here, space: ['missing'] }]) {
+      expect((await runs.readOrchestration(here, caller)).failed).toBe(true)
     }
     expect(runs.watch(w.here, caller, { ...watch, about: { space: ['fix'] } }).failed).toBe(true)
     expect(runs.watch(w.here, caller, watch).failed).toBe(false)
@@ -82,7 +95,7 @@ export const authoritySteps = defineSteps<Authority>(define => {
     await w.start(ask)
     expect(runs.choose(project, [], peer, root).ok).toBe(true)
   })
-  define("the former Root loses access and the replacement can orchestrate but cannot edit layouts", async w => {
+  define("the former Root has status only and the replacement can orchestrate with layout restrictions", async w => {
     const { runs, caller } = w.host
     const { project } = w.here
     const { door, swap, canvas } = w.layouts!
@@ -91,15 +104,22 @@ export const authoritySteps = defineSteps<Authority>(define => {
     const stale = canvas('Stale')
     const removeStale = () => editKehikko.run({ door, canvas: stale, how: '', placed: () => undefined }, { kehikko: stale.id, remove: true })
     expect((await removeStale()).failed).toBe(true)
-    expect((await runs.readOrchestration(w.here, caller)).failed).toBe(true)
+    expect((await runs.readOrchestration(w.here, caller)).text).toContain('Read-only status')
     expect(runs.watch(w.here, caller, watch).failed).toBe(true)
     // A parent-started chat later confirmed at Root may orchestrate, but keeps its layout restrictions.
     const delegated = { ...w.here, conversation: peer.session, token: 'p'.repeat(32) }
     door.here = delegated
     const tree = runs.who(delegated)
     expect(tree.role).toBe('tree')
-    expect((await runs.readOrchestration(delegated, tree)).failed).toBe(false)
+    const delegatedRead = await runs.readOrchestration(delegated, tree)
+    expect(delegatedRead.failed, delegatedRead.text).toBe(false)
     expect(swap(false).text).toContain('a parent started')
     expect((await removeStale()).text).toContain('a parent started')
+    const child = { ...delegated, space: ['review'] }
+    const place = runs.familyWords(child).join('\n')
+    expect(place).toContain('Start 1 was requested by module test.agent, session coordinator.')
+    expect(place).not.toContain(delegated.token)
+    expect(place).not.toContain('Its conversation is')
+    expect(runs.familyWords({ ...child, conversation: 'unrelated', token: 'unrelated' }).join('\n')).not.toContain('Start 1 was requested')
   })
 })
