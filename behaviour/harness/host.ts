@@ -138,6 +138,8 @@ export class Host {
          carry the launch as Kehikot's own programs and window do (`test/launched.ts`); one file per port. */
       KEHIKOT_LAUNCH_DIR: process.env.KEHIKOT_LAUNCH_DIR || at('launch'),
       KEHIKOT_OFFICIAL_LIST: this.officialList,
+      /* The inherited opt-out is stripped above. Keep the startup app-tag refresh off in scenario hosts. */
+      KEHIKOT_APP_PROTOCOLS: 'off',
       KEHIKOT_ONBOARDING: 'off',
       KEHIKOT_SEED_PROJECT: this.project,
       KEHIKKO_RESTART_FILE: at('restart'),

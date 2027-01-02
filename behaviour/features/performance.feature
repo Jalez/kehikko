@@ -11,3 +11,4 @@ Feature: Recording performance
     And the summary names no file contents, issue titles, message text or names of spaces
     And the summary shows no stall of the host
     And the summary shows that nobody asked the host anything, and no module called it
+    And the summary shows that the host made no outside calls

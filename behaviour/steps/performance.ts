@@ -43,4 +43,7 @@ export const performanceSteps = defineSteps<Kehikot>((define) => {
     expect(section(summary, '### By route')).toBe('None in the window.')
     expect(section(summary, '### Module → host')).toBe('None in the window.')
   })
+  define('the summary shows that the host made no outside calls', (w) => {
+    expect(section(recorded(w).summary, '### Outside this computer (trackers, git)')).toBe('None in the window.')
+  })
 })
