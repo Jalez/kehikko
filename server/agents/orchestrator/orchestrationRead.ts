@@ -1,3 +1,4 @@
+import { isParentSpace, spaceOfHere } from './parentIdentity.ts'
 import { childRequests } from './obsolete.ts'
 import type { Here } from '../../messages/doorPlaces.ts'
 import { stackLines } from '../stackRead.ts'
@@ -121,4 +122,22 @@ export function orchestrationStatus({ starts, tree, store }: ReadDeps, project: 
       return `- start ${run.id}: ${space}, ${status}, requested by module ${run.asker?.module}, session ${run.asker?.session}`
     }),
   ].join('\n')
+}
+
+export function readPeerStatus(
+  deps: ReadDeps, here: Here,
+  attachedAt: (project: number, space: readonly string[]) => readonly { module: string; session: string }[],
+  nameOf: (space: readonly string[]) => string,
+): { text: string; failed: false } | null {
+  if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return null
+  const { project } = here
+  const space = spaceOfHere(here)
+  const tree = deps.tree(project.path)
+  if (!isParentSpace(tree, space)) return null
+  const row = deps.store.find(project.id, space)
+  if (!row?.module || row.off || row.stoppedAt !== null) return null
+  if (row.module === here.module && row.session === here.conversation) return null
+  const attached = attachedAt(project.id, space)
+  if (!attached.some(one => one.module === here.module && one.session === here.conversation)) return null
+  return { text: orchestrationStatus(deps, project, row, nameOf(space)), failed: false }
 }
