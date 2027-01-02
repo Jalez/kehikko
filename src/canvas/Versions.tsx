@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx'
 import { fetchVersions, pinVersion, versionLabel, versionRows, type VersionListing } from '@/host/versions.ts'
 import { Hint } from './Hint.tsx'
-import { NotesButton, useReleaseNotes } from './ReleaseNotes.tsx'
+import { NotesButton, useReleaseNotes } from './ReleaseNotesControls.tsx'
 import { SkeletonList } from '@/components/ui/skeleton.tsx'
 
 type VersionPickerProps = {

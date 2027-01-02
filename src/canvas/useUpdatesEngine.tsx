@@ -23,7 +23,7 @@ import { watchApp, type AppEngine, type AppUpdateStatus } from '@/host/appUpdate
 import { openModuleList } from '@/host/moduleList.ts'
 import { askRestart, onRestartChanged, restartNow, restartState } from '@/host/restartQueue.ts'
 import { ON_FOCUS_AFTER_MS, shouldCheckOnOpen } from '@/host/updateModel.ts'
-import { useModuleNotes, useReleaseNotes } from './ReleaseNotes.tsx'
+import { useModuleNotes, useReleaseNotes } from './ReleaseNotesControls.tsx'
 import { hasNotes, worksSaid, type ModuleRelease } from '@/shared/moduleReleases.ts'
 import { pokeWhatsNew } from '@/host/whatsNewClient.ts'
 import { useJobSteps } from './StepProgress.tsx'
