@@ -1,7 +1,7 @@
 import { nodeAt, type CheckoutRemoveResult, type SpaceNode } from 'kehikot-module-protocol'
 
 import { finishedWorktrees, plain, spaceWorktrees, underFinished, type SpaceWorktree } from '../../src/shared/checkouts.ts'
-import type { CareDeps, Known, Row, Said } from './checkoutCare.ts'
+import type { CareDeps, Known, Row, Said } from './checkoutCareDeps.ts'
 import { clearWorktrees, keptLines, removedCount, type Cleared } from './finishWorktrees.ts'
 import { isThere } from './finishedSpaces.ts'
 import { spaceTree } from './spaces.ts'

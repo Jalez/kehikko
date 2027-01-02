@@ -1,22 +1,20 @@
-import type { Database } from 'bun:sqlite'
-
 import {
   LIMITS, inSubtree, nodeAt, spaceIdsSchema, type ActivityItem, type MadeCheckout, type TrackerRow,
 } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 import { CARE_SAYS, quietDays, type CareFolder } from '../../src/shared/checkoutCare.ts'
-import { spaceWorktrees, type CheckoutFacts } from '../../src/shared/checkouts.ts'
-import { changeOn, keptLines, removedCount, type Cleared, type ClearDeps } from './finishWorktrees.ts'
+import { spaceWorktrees } from '../../src/shared/checkouts.ts'
+import { changeOn, keptLines, removedCount, type Cleared } from './finishWorktrees.ts'
 import { capacityCleanupSaid, clearSpaceWorktrees, clearToFinish, count, namesOf, reclaimFinishedWorktrees, removalSaid } from './checkoutCleanup.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
 import type { Project } from './projects.ts'
 import type { HOST_LISTS } from '../../src/shared/hostIds.ts'
-import type { CheckoutRow } from './spaceCheckoutRows.ts'
+import type { CareDeps, Known, Row, Said } from './checkoutCareDeps.ts'
 import { spaceTree } from './spaces.ts'
-import { readCare, FinishedSpaces, activeAt, isThere, madeOf, type KeeperDeps, askKeeper } from './finishedSpaces.ts'
+import { readCare, activeAt, isThere, madeOf, askKeeper } from './finishedSpaces.ts'
 export { ensureCheckoutCare, readCare, writeCare, FinishedSpaces, activeAt, madeOf, type KeeperDeps, askKeeper } from './finishedSpaces.ts'
 
 /* ---- the change on a branch, as the tracker reading holds it (`finishWorktrees.ts`, which judges by it too) ---- */
@@ -39,32 +37,7 @@ export const FINISH_SESSIONS_MS = 5_000
 /** Why every worktree is kept when the modules did not say which conversations work where. */
 export { SESSIONS_UNREAD } from './checkoutCleanup.ts'
 
-export interface CareDeps {
-  db: Database
-  finished: FinishedSpaces
-  rows: { of(project: string): CheckoutRow[]; get(project: string, space: readonly string[], repository: string): CheckoutRow | null }
-  projectById(id: number): Project | null
-  projects(): Project[]
-  /** The repository's main checkout for a row, by its key. */
-  mainOf(root: string, repository: string): Promise<string | null>
-  trackers: { rowsHeld(root: string): readonly TrackerRow[] }
-  /** A project's checkouts now (`checkoutDesk.factsOf`), what finishing reads a space's worktrees from; null where it has no repository. */
-  worktreesOf(project: Project): Promise<CheckoutFacts | null>
-  /** The git a finish removes worktrees with, for a project's folder (`finishWorktrees.ts`). */
-  clearing(root: string): ClearDeps
-  automaticClearing?(root: string): ClearDeps
-  keeper: KeeperDeps
-  /** Make a space's worktree again (`SpaceCheckouts.spaceCheckout`): what Reopen does. */
-  remake(project: number, space: readonly string[], repository: string): Promise<{ ok: true; folder: string } | { ok: false; why: string }>
-  inbox: {
-    report(project: number, module: string, by: string, items: ActivityItem[], options: { origin: 'host' }): { rev: number }
-  }
-  changed(project: number, rev: number): void
-  /** Tell the page that what is finished changed. */
-  news(project: number): void
-  clock?: () => number
-  log?(line: string): void
-}
+export type { CareDeps } from './checkoutCareDeps.ts'
 
 export const CARE_ROUTES = {
   finished: { method: 'GET', path: '/host/spaces/finished' },
@@ -73,10 +46,6 @@ export const CARE_ROUTES = {
 } as const satisfies RouteTable
 
 const asked = z.object({ project: z.number().int().positive(), space: spaceIdsSchema }).strict()
-
-export type Said = { ok: true; said: string[] } | { ok: false; why: string }
-export type Row = CheckoutRow & { space: string }
-export type Known = Project & { uid: string }
 
 const known = (project: Project | null): project is Known => Boolean(project?.uid) && !project!.missing
 const NO_PROJECT = 'That project’s folder is not there.'

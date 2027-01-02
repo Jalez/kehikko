@@ -5,7 +5,6 @@ import {
   LIMITS,
   ORCHESTRATION,
   linkKey,
-  sameSpace,
   strictlyBelowAny,
   type OrchestratorWatch,
   type ActivityItem,
@@ -60,8 +59,9 @@ import { DELEGATE_SAYS, NOT_PLACED, PARENT_SAYS } from './parentSays.ts'
 import { heldLines, type HeldReads } from './heldReads.ts'
 import { heldSaid, holderOf } from './spaceHold.ts'
 import { liveIndexOf } from './liveIndex.ts'
-import { orchestrationRead, orchestrationStatus } from './orchestrationRead.ts'
+import { orchestrationRead, readPeerStatus } from './orchestrationRead.ts'
 import { briefKey, restartRefusal, stalledNow } from './restartRefusal.ts'
+import { starterReceipt, subSpacePurpose } from './familyDescription.ts'
 import { cancelQueued, requeued } from './cancelStart.ts'
 
 /**
@@ -354,14 +354,6 @@ export class Orchestration {
     return row?.module ? `Its ${this.deps.nameOf(row.module)} conversation is not live now.` : 'It has several conversations, and none handed out its work yet.'
   }
 
-  /** The start record supplies the reply address even after a space chooses a new coordinator. */
-  #starterReceipt(here: Here): string | null {
-    if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return null
-    const run = this.deps.starts.rowOf({ module: here.module, conversation: here.conversation, token: here.token })
-    if (!run?.asker || run.parent === null || run.project !== here.project.id || run.agent.module !== here.module) return null
-    return `Start ${run.id} was requested by module ${run.asker.module}, session ${run.asker.session}. Send its handoff or questions to that session.`
-  }
-
   /**
    * The family paragraph of `my_place` (protocol 2.128.0, 2.129.0): the parent space and its live conversation (or the
    * person), and the sub-spaces with their conversations, and what this conversation may do as their parent.
@@ -372,7 +364,7 @@ export class Orchestration {
     const space = spaceOfHere(here)
     const family = familyOnce(tree, space)
     if (!family) return []
-    const receipt = this.#starterReceipt(here)
+    const receipt = starterReceipt(this.deps.starts, here)
     const lines: string[] = receipt ? [receipt] : []
     const ownName = this.#names(project, space).at(-1)!
     if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}.${receipt ? '' : ' It has no parent and works with the person directly.'}`)
@@ -398,7 +390,7 @@ export class Orchestration {
     const kids = family.children.map((child) => {
       const ids = child.ids
       const count = this.liveIn(project.id, ids).length
-      const forWhat = this.#forWhat(project.path, ids)
+      const forWhat = subSpacePurpose(project.path, ids)
       const also = child.also ? `, also under ${ownName}; home: ${this.#said(project, ids.slice(0, -1)) || ROOT_SPACE_NAME}` : ''
       return `${child.name || child.id} (${ids.join('/')}${also}, ${count === 0 ? 'no conversation' : count === 1 ? '1 conversation' : `${count} conversations`})${forWhat ? ` — for: ${forWhat}` : ''}`
     })
@@ -413,24 +405,6 @@ export class Orchestration {
     lines.push(`${listed} Use watch and read_orchestration below you. Ask the person for decisions only they can make.`)
     lines.push(DELEGATE_SAYS)
     return lines
-  }
-
-  /**
-   * What a sub-space is for, in one line: the outcomes its planners keep as its own (`own.doneWhen`, protocol 2.138.0),
-   * the open ones first, at most three. Empty when none says.
-   */
-  #forWhat(root: string, ids: readonly string[]): string {
-    try {
-      const outcomes = spaceStore
-        .plansUnder(root, ids)
-        .filter((one) => sameSpace(one.ids, ids))
-        .flatMap((one) => one.own?.doneWhen ?? [])
-      const open = [...outcomes.filter((one) => !one.done), ...outcomes.filter((one) => one.done)]
-      const said = open.slice(0, 3).map((one) => one.text.replace(/\s+/g, ' ').trim()).filter(Boolean)
-      return said.length ? `${said.join('; ')}${open.length > 3 ? '; …' : ''}` : ''
-    } catch {
-      return ''
-    }
   }
 
   /* ---- the page ---- */
@@ -866,7 +840,8 @@ export class Orchestration {
     const me = this.#asParent(here, 'read_orchestration', true)
     if (!me.ok) {
       const own = monitorRuns(this.deps.starts, me)
-      return own.failed && here ? this.#readPeerStatus(here) ?? own : own
+      return own.failed && here ? readPeerStatus(this.deps, here,
+        (project, space) => this.#placed(project, space, 'attached'), space => this.#said(here.project, space)) ?? own : own
     }
     const { project, row } = me
     const top = this.#top(project.id, row.space)
@@ -874,20 +849,6 @@ export class Orchestration {
     const held = heldLines(this.deps.held, this.deps.starts, { project: project.id, parent: row.id, space: row.space, top, topName: top.length ? this.#said(project, top) : ROOT_SPACE_NAME, limits: this.deps.store.settings(project.id), here: here!, now: this.deps.store.now(), said: (ids) => this.#said(project, ids) })
     const ask = { ...me, held, never: this.deps.rule() === 'never', acts: this.#acts(project, row, row) }
     return { text: orchestrationRead(this.deps, { ...ask, here, about: (one) => this.#aboutSaid(project, one) }), failed: false }
-  }
-
-  #readPeerStatus(here: Here): Answer | null {
-    if (here.via !== 'token' || !here.module || !here.conversation || !here.token) return null
-    const { project } = here
-    const space = spaceOfHere(here)
-    const tree = this.deps.tree(project.path)
-    if (!isParentSpace(tree, space)) return null
-    const row = this.deps.store.find(project.id, space)
-    if (!row?.module || row.off || row.stoppedAt !== null) return null
-    if (row.module === here.module && row.session === here.conversation) return null
-    const attached = this.#placed(project.id, space, 'attached')
-    if (!attached.some(one => one.module === here.module && one.session === here.conversation)) return null
-    return { text: orchestrationStatus(this.deps, project, row, this.#said(project, space)), failed: false }
   }
 
   /** `cancel_start` (#744): one of its own queued starts taken out before it starts, as its act with Take back (`cancelStart.ts`). */
