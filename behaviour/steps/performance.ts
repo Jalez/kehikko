@@ -19,6 +19,7 @@ const section = (summary: string, heading: string) => {
 export const performanceSteps = defineSteps<Kehikot>((define) => {
   /* A fresh host with its project, no page and no agent: what is left after the app has been put aside. */
   define('the app is open, and nobody uses it', async (w) => {
+    // The setup read comes from the page, so its traffic row is filed before the response.
     expect((await w.person.projects()).length).toBe(1)
   })
   define('I record performance for {int} seconds', async (w, seconds) => {

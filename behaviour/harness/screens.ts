@@ -69,7 +69,8 @@ export class Person {
 
   /** The project list, as the page reads it: each project's name, folder and whether its folder is gone. */
   async projects(): Promise<{ id: number; name: string; path: string; missing: boolean }[]> {
-    return (await body(await this.host.fetch('/host/projects'))).projects as { id: number; name: string; path: string; missing: boolean }[]
+    const response = await this.host.fetch('/host/projects', { headers: { origin: this.host.pageOrigin } })
+    return (await body(response)).projects as { id: number; name: string; path: string; missing: boolean }[]
   }
 
   /** "Add project…" with a folder picked. */
