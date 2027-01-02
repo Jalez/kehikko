@@ -58,3 +58,31 @@ Feature: One space, one kehikko
     Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
     When I reopen my footer with named sections
     Then a move updates the section and keeps the saved order as new names arrive
+
+  @UC-KEH-1
+  Scenario Outline: An agent discovers module layouts in its exact space
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    And the project has a kehikko "Review"
+    And an agent is recorded on "Review" for <space>
+    When I choose "Other" for <space>
+    And I open two layouts in <space>
+    Then the agent discovers the recorded, assigned and open module layouts
+    When I switch the project subject to Billing
+    Then the agent discovers only the recorded and assigned layouts for its space
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth › Login › Errors |
+
+  @UC-KEH-1
+  Scenario Outline: An agent reads the layouts relevant to its exact space
+    Given the project’s spaces are Auth › Login › Errors and Billing › Invoices › Overdue
+    When an agent reads layouts for <space> after the person changes layouts
+    Then the reading groups exact-space layouts with their own connections and keeps private data on its layout
+
+    Examples:
+      | space                 |
+      | Root                  |
+      | Auth                  |
+      | Auth › Login › Errors |

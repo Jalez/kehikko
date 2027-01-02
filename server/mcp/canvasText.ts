@@ -57,6 +57,8 @@ export interface CanvasTextOptions {
    * what the person has on screen is said beside them.
    */
   placed?: Placed
+  /** Whether distinct layouts are open when there is no single page to describe. */
+  multipleOpen?: boolean
   /**
    * Where in a change's code somebody is pointing on this kehikko, as the page
    * says (`null` for nobody), or `undefined` to leave it out — no page has the
@@ -70,7 +72,7 @@ export interface CanvasTextOptions {
 }
 
 /** What one canvas is, written out for an agent to read. */
-export function canvasText({ db, canvas, how, seen, declared, describing, activity, earlier, placed, location, address, footed }: CanvasTextOptions): string {
+export function canvasText({ db, canvas, how, seen, declared, describing, activity, earlier, placed, multipleOpen, location, address, footed }: CanvasTextOptions): string {
   const project = canvas.project === null ? null : projectById(db, canvas.project)
   const known = new Map(seen.map((sighting) => [sighting.id, sighting]))
   /* The project's, not the kehikko's: the epic is picked per project and every
@@ -79,7 +81,7 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
   const here = placed?.here && placed.here.project.id === canvas.project ? placed.here : null
 
   const lines: string[] = [`kehikko ${canvas.id}: ${canvas.name} — ${how}.`]
-  lines.push(...placeLines(placed))
+  lines.push(...placeLines(placed, multipleOpen))
   lines.push(projectLine(project))
   lines.push(...spaceLines(project, subject, here, placed))
   lines.push(`scope: ${subject?.scope === 'project' ? 'project — all spaces at once' : 'space — one space at a time (or none)'}.`)
@@ -106,21 +108,29 @@ export function canvasText({ db, canvas, how, seen, declared, describing, activi
 
   /* How the modules here affect each other, as their manifests say, and which of those the person
      switched off for this kehikko. Read only: no tool here changes them (`src/shared/connections.ts`). */
-  if (canvas.placements.length) {
-    const order = readingOrder(canvas.placements)
-    const modules = order.map((p) => ({ id: p.i, name: known.get(p.i)?.name ?? p.i, manifest: known.get(p.i)?.manifest ?? null }))
-    lines.push('')
-    for (const line of connectionsText(connectionsOf(modules, canvas.connections))) lines.push(line)
-  }
+  if (canvas.placements.length) lines.push('', ...canvasConnections(canvas, known))
 
   lines.push('')
   lines.push(elsewhereLine(seen, canvas.placements))
   return lines.join('\n')
 }
 
+/** Render connections using only the placements and switches of this kehikko. */
+export function canvasConnections(canvas: Canvas, known: ReadonlyMap<string, Sighting>): string[] {
+  const modules = readingOrder(canvas.placements).map(({ i: id }) => ({
+    id, name: known.get(id)?.name ?? id, manifest: known.get(id)?.manifest ?? null,
+  }))
+  return connectionsText(connectionsOf(modules, canvas.connections))
+}
+
 /** Where the conversation belongs and what the person is looking at; nothing for a reading with no place asked. */
-function placeLines(placed: Placed | undefined): string[] {
-  if (placed?.here) return [belongsWords(placed.here), lookingWords(placed.here, placed.looking)]
+function placeLines(placed: Placed | undefined, multipleOpen = false): string[] {
+  if (placed?.here) {
+    const looking = multipleOpen && !placed.looking
+      ? 'Pages of Kehikot have different layouts open.'
+      : lookingWords(placed.here, placed.looking)
+    return [belongsWords(placed.here), looking]
+  }
   if (placed) return [placed.unrecorded ? unreadLine(placed.unrecorded) : UNPLACED_LINE]
   return []
 }
@@ -207,7 +217,7 @@ function pickedPartsLines(epic: string, parts: readonly { id: string; heading: s
  * is the order a person describing it out loud would use. The same ordering
  * `promptFor` uses in `src/shared/canvases.ts`.
  */
-function readingOrder(placements: readonly Placement[]): Placement[] {
+export function readingOrder(placements: readonly Placement[]): Placement[] {
   return [...placements].sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
