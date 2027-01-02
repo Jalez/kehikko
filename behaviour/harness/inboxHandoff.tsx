@@ -20,7 +20,7 @@ const root = createRoot(document.body.appendChild(document.createElement('div'))
 
 const module = 'sample.agent'
 const entry = applyList([], module, 'Agent', [{
-  id: 'question-42', state: 'attention', label: 'Which test suite?', session: 'session-9',
+  id: 'session-9:decision:q1', state: 'attention', label: 'Which test suite?', session: 'session-9',
   question: { text: 'Which test suite?', to: { module, session: 'session-9' } }, place: { epic: 'work', kehikko: 'target' },
 }], { now: 1 }).puts[0]!
 
@@ -33,6 +33,7 @@ globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
 }, globalThis.fetch)
 let ready = false
 let note = ''
+let decline = true
 let received: string | undefined
 const page: Pressable = {
   clear() {}, refresh() {},
@@ -43,7 +44,8 @@ const page: Pressable = {
   opened(item, landing: Landing | undefined) {
     events.push(item)
     assert(landing?.go)
-    landing.heard('none', 'Synthetic frame declined')
+    if (decline) landing.heard('none', 'Synthetic frame declined')
+    else landing.heard('question', '')
   },
   focus: () => events.push('focus'),
 }
@@ -130,10 +132,11 @@ async function explicit() {
   assert.deepEqual(events, [])
   ready = true
   await Bun.sleep(125)
-  assert.deepEqual(events, ['question-42', 'focus'])
+  assert.deepEqual(events, [entry.id, 'focus'])
   assert.match(note, /still waits for you/)
 
   // An already visible frame first receives the new show, then the item, then keyboard focus.
+  decline = false
   events.length = 0
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' }))
   flushSync(go)
@@ -141,9 +144,9 @@ async function explicit() {
   assert.deepEqual(events, [])
   received = pendingShow
   await Bun.sleep(125)
-  assert.deepEqual(events, ['question-42'])
+  assert.deepEqual(events, [entry.id])
   window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter' }))
-  assert.deepEqual(events, ['question-42', 'focus'])
+  assert.deepEqual(events, [entry.id, 'focus'])
 
   // A delayed handoff ends when the person leaves its destination.
   events.length = 0
@@ -181,6 +184,7 @@ async function explicit() {
 }
 
 async function ordinary() {
+  decline = false
   // Ordinary space opening changes subject and carries no Inbox item. The header offers the asker only
   // in the exact space, and follows the recorded layout if the offer is pressed.
   ready = true
@@ -201,7 +205,7 @@ async function ordinary() {
   assert(pendingShow)
   received = pendingShow
   await Bun.sleep(125)
-  assert.deepEqual(events, ['focus', 'question-42', 'focus'])
+  assert.deepEqual(events, ['focus', entry.id, 'focus'])
 }
 
 if (ordinaryMode) await ordinary()
