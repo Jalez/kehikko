@@ -50,10 +50,12 @@ export type Which = 'safe' | 'merged'
 export interface ClearDeps {
   git: OwnGit
   /** The pull request whose head is `branch`, asked in its folder; null when none, or it cannot be told. */
-  pull(folder: string, branch: string): Promise<PullState | null>
+  pull(folder: string, branch: string, live?: boolean): Promise<PullState | null>
   inUse?: typeof inUse
   /** A finished space must still own the folder immediately before automatic removal. */
   stillFinished?(worktree: SpaceWorktree): boolean
+  /** Read ownership, tracker and session facts again before automatic removal. */
+  refresh?(worktree: SpaceWorktree): Promise<SpaceWorktree | null>
   atOnce?: number
 }
 
@@ -104,7 +106,7 @@ async function judgeMerged(one: SpaceWorktree, sha: string, base: string | null,
   /* Before the tracker is asked: a new worktree costs no question at each reading. */
   const started = await fresh(base)
   if (started) return started
-  const pull = one.branch === null ? null : await deps.pull(one.folder, one.branch).catch(() => null)
+  const pull = one.branch === null ? null : await deps.pull(one.folder, one.branch, Boolean(deps.refresh)).catch(() => null)
   if (pull?.state === 'open') return kept('open', 'its pull request is open')
   if (pull?.state !== 'merged' || pull.head === null || !/^[0-9a-f]{40,64}$/.test(pull.head)) return kept('unmerged', 'no merged pull request with a known commit was found for it')
   const into = pull.base ? `refs/remotes/origin/${pull.base}` : base
@@ -163,6 +165,20 @@ async function remove(one: SpaceWorktree, head: string | null, git: OwnGit): Pro
   return { folder: one.folder, branch: one.branch, outcome: 'removed' }
 }
 
+/** Refresh automatic cleanup's evidence after any wait for another removal in the same repository. */
+async function recheck(one: SpaceWorktree, head: string | null, deps: ClearDeps, which: Which): Promise<SpaceWorktree | Extract<Cleared, { outcome: 'kept' }>> {
+  if (!deps.refresh) return one
+  const keep = (why: KeptWhy, said: string) => ({ folder: one.folder, branch: one.branch, outcome: 'kept' as const, why, said })
+  const checked = await judge(one, deps, which, new Map()).catch(() => kept('unread', 'git could not read it'))
+  if (!checked.safe) return keep(checked.why, checked.said)
+  if (checked.head !== head) return keep('unread', 'the checkout changed during cleanup')
+  const current = await deps.refresh(one).catch(() => null)
+  if (!current) return keep('unread', 'could not verify the checkout still belongs to a finished space with no open pull request')
+  if (current.locked !== null) return keep('locked', 'it is locked')
+  if (current.othersInside) return keep('busy', 'a live conversation works in it')
+  return current
+}
+
 /** Remove each of `worktrees` that may go (`which`), keep the rest with why. Never throws. */
 export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: ClearDeps, which: Which = 'safe'): Promise<Cleared[]> {
   const defaults = new Map<string, Promise<string | null>>()
@@ -181,8 +197,14 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
   })
   await mapAtOnce([...byMain], size, async ([main, ats]) => {
     for (const at of ats) {
+      const one = worktrees[at]!
       const verdict = verdicts[at]! as { safe: true; head: string | null }
-      const { folder, branch } = worktrees[at]!
+      const { folder, branch } = one
+      const current = await recheck(one, verdict.head, deps, which)
+      if ('outcome' in current) {
+        out[at] = current
+        continue
+      }
       if (which === 'merged' || deps.stillFinished) {
         const busy = await (deps.inUse ?? inUse)(folder).catch(() => null)
         if (busy !== false) {
@@ -191,7 +213,6 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
         }
       }
       if (deps.stillFinished) {
-        const one = worktrees[at]!
         const head = await deps.git(folder, ['rev-parse', '--verify', 'HEAD']).catch(() => null)
         const branchNow = await deps.git(folder, ['symbolic-ref', '-q', '--short', 'HEAD']).catch(() => null)
         if (head?.code !== 0 || head.out.trim() !== verdict.head || branchNow?.code !== 0 ||
@@ -200,7 +221,7 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
           continue
         }
       }
-      out[at] = await remove(worktrees[at]!, verdict.head, deps.git).catch(() => ({ folder: worktrees[at]!.folder, branch: worktrees[at]!.branch, outcome: 'kept' as const, why: 'unread' as const, said: 'git could not remove it' }))
+      out[at] = await remove(current, verdict.head, deps.git).catch(() => ({ folder, branch, outcome: 'kept' as const, why: 'unread' as const, said: 'git could not remove it' }))
     }
     if (!deps.stillFinished && ats.some(at => out[at]!.outcome === 'removed') && worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
   })
@@ -216,7 +237,24 @@ export function changeOn(rows: readonly TrackerRow[], branch: string): TrackerRo
 
 /** A branch's pull request: `gh pr view` in its folder, else the trackers' last reading of the change on that branch. */
 export function pullOf(run: Runner, held: () => readonly TrackerRow[], ms = 15_000): ClearDeps['pull'] {
-  return async (folder, branch) => {
+  return async (folder, branch, live) => {
+    if (live) {
+      // Query every state for this head. A successful view of one merged PR cannot rule out another open PR.
+      const asked = await run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--limit', '100',
+        '--json', 'state,headRefOid,baseRefName'], { cwd: folder, timeoutMs: ms })
+      if (!asked.ok) return null
+      try {
+        const rows: unknown = JSON.parse(asked.out)
+        if (!Array.isArray(rows) || rows.length >= 100) return null
+        if (!rows.every(row => row && ['OPEN', 'MERGED', 'CLOSED'].includes(row.state))) return null
+        if (rows.some(row => row.state === 'OPEN')) return { state: 'open', head: null }
+        const merged = rows.find(row => row.state === 'MERGED')
+        if (!merged || typeof merged.headRefOid !== 'string' || typeof merged.baseRefName !== 'string' || !merged.baseRefName) return null
+        return { state: 'merged', head: merged.headRefOid, base: merged.baseRefName }
+      } catch {
+        return null
+      }
+    }
     const asked = await run(['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,baseRefName'], { cwd: folder, timeoutMs: ms })
     if (asked.ok) {
       try {

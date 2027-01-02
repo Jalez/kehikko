@@ -204,15 +204,17 @@ export class CheckoutCareDesk {
 
   /** Finish on a space, the person's: its worktrees (and those under it) cleared, then folded away. */
   async finish(projectId: number, space: readonly string[]): Promise<Said> {
-    const project = this.deps.projectById(projectId)
-    if (!known(project)) return { ok: false, why: NO_PROJECT }
-    if (!nodeAt(spaceTree(project.path), space)) return { ok: false, why: 'There is no such space in this project.' }
-    const cleared = await this.#clearToFinish(project, space)
-    if (!cleared.ok) return cleared
-    this.deps.finished.finish(project.uid, space)
-    this.deps.news(projectId)
-    this.sweepProject(project)
-    return cleared
+    return this.#withCleanupLock(projectId, async () => {
+      const project = this.deps.projectById(projectId)
+      if (!known(project)) return { ok: false, why: NO_PROJECT }
+      if (!nodeAt(spaceTree(project.path), space)) return { ok: false, why: 'There is no such space in this project.' }
+      const cleared = await this.#clearToFinish(project, space)
+      if (!cleared.ok) return cleared
+      this.deps.finished.finish(project.uid, space)
+      this.deps.news(projectId)
+      this.sweepProject(project)
+      return cleared
+    })
   }
 
   /**
@@ -220,18 +222,20 @@ export class CheckoutCareDesk {
    * then the same fold, said in the space's Inbox with Reopen and in the log.
    */
   async finishBy(projectId: number, space: readonly string[], by: string): Promise<Said> {
-    const project = this.deps.projectById(projectId)
-    if (!known(project)) return { ok: false, why: NO_PROJECT }
-    const tree = spaceTree(project.path)
-    if (!nodeAt(tree, space)) return { ok: false, why: `There is no space ${space.join('/')} in this project.` }
-    if (this.deps.finished.has(project.uid, space)) return { ok: false, why: `${namesOf(tree, space)} is already finished.` }
-    const cleared = await this.#clearToFinish(project, space)
-    if (!cleared.ok) return cleared
-    this.deps.finished.finish(project.uid, space, by)
-    this.deps.news(projectId)
-    this.deps.log?.(`kehikko: ${by} finished the space ${namesOf(tree, space)} in ${project.name}`)
-    this.sayFinished(project)
-    return cleared
+    return this.#withCleanupLock(projectId, async () => {
+      const project = this.deps.projectById(projectId)
+      if (!known(project)) return { ok: false, why: NO_PROJECT }
+      const tree = spaceTree(project.path)
+      if (!nodeAt(tree, space)) return { ok: false, why: `There is no space ${space.join('/')} in this project.` }
+      if (this.deps.finished.has(project.uid, space)) return { ok: false, why: `${namesOf(tree, space)} is already finished.` }
+      const cleared = await this.#clearToFinish(project, space)
+      if (!cleared.ok) return cleared
+      this.deps.finished.finish(project.uid, space, by)
+      this.deps.news(projectId)
+      this.deps.log?.(`kehikko: ${by} finished the space ${namesOf(tree, space)} in ${project.name}`)
+      this.sayFinished(project)
+      return cleared
+    })
   }
 
   /* ---- spaces finished before the rule: swept only on a press ---- */
@@ -243,12 +247,14 @@ export class CheckoutCareDesk {
    * them), each removed when safe, the rest kept and said. The result is a line in the Inbox and the words returned.
    */
   async tidy(projectId: number, within: readonly string[]): Promise<Said> {
-    const project = this.deps.projectById(projectId)
-    if (!known(project)) return { ok: false, why: NO_PROJECT }
-    const tree = spaceTree(project.path)
-    const finished = [...this.deps.finished.of(project.uid)].map((key) => key.split('/')).filter((ids) => nodeAt(tree, ids) && inSubtree(within, ids))
-    const { cleared, unread } = finished.length ? await this.#clear(project, finished) : { cleared: [], unread: [] }
-    return { ok: true, said: this.#sayTidy(project, cleared, unread) }
+    return this.#withCleanupLock(projectId, async () => {
+      const project = this.deps.projectById(projectId)
+      if (!known(project)) return { ok: false, why: NO_PROJECT }
+      const tree = spaceTree(project.path)
+      const finished = [...this.deps.finished.of(project.uid)].map((key) => key.split('/')).filter((ids) => nodeAt(tree, ids) && inSubtree(within, ids))
+      const { cleared, unread } = finished.length ? await this.#clear(project, finished) : { cleared: [], unread: [] }
+      return { ok: true, said: this.#sayTidy(project, cleared, unread) }
+    })
   }
 
   #sayTidy(project: Known, cleared: readonly Cleared[], unread: readonly string[]): string[] {
@@ -365,18 +371,28 @@ export class CheckoutCareDesk {
 
   /** Reopen: back in the tree, and its folders made again from their branches (or the base). */
   async reopen(projectId: number, space: readonly string[]): Promise<Said> {
-    const project = this.deps.projectById(projectId)
-    if (!known(project)) return { ok: false, why: NO_PROJECT }
-    const line = this.deps.finished.said(project.uid).some((one) => one.space === keyOf(space))
-    this.deps.finished.reopen(project.uid, space)
-    if (line) this.sayFinished(project)
-    this.deps.news(projectId)
-    const said: string[] = []
-    for (const row of this.#rowsOf(project, space).filter((one) => !isThere(one.folder))) {
-      const made = await this.deps.remake(projectId, space, row.repository)
-      said.push(made.ok ? `${made.folder} was made again.` : made.why)
+    const reopening = (this.#reopening.get(projectId) ?? 0) + 1
+    this.#reopening.set(projectId, reopening)
+    try {
+      return await this.#withCleanupLock(projectId, async () => {
+        const project = this.deps.projectById(projectId)
+        if (!known(project)) return { ok: false, why: NO_PROJECT }
+        const line = this.deps.finished.said(project.uid).some((one) => one.space === keyOf(space))
+        this.deps.finished.reopen(project.uid, space)
+        if (line) this.sayFinished(project)
+        this.deps.news(projectId)
+        const said: string[] = []
+        for (const row of this.#rowsOf(project, space).filter((one) => !isThere(one.folder))) {
+          const made = await this.deps.remake(projectId, space, row.repository)
+          said.push(made.ok ? `${made.folder} was made again.` : made.why)
+        }
+        return { ok: true, said }
+      })
+    } finally {
+      const remaining = this.#reopening.get(projectId)! - 1
+      if (remaining) this.#reopening.set(projectId, remaining)
+      else this.#reopening.delete(projectId)
     }
-    return { ok: true, said }
   }
 
   /* ---- quiet work: one Inbox line each ---- */
@@ -459,13 +475,31 @@ export class CheckoutCareDesk {
     return project?.uid ? [...this.deps.finished.of(project.uid)] : []
   }
 
+  readonly #reopening = new Map<number, number>()
+  readonly #cleanupLocks = new Map<number, Promise<void>>()
+
+  /** Reopen must observe the results of any removal already in progress. */
+  async #withCleanupLock<T>(projectId: number, work: () => Promise<T>): Promise<T> {
+    const previous = this.#cleanupLocks.get(projectId)
+    const result = Promise.resolve(previous).then(work)
+    const tail = result.then(() => {}, () => {})
+    this.#cleanupLocks.set(projectId, tail)
+    try {
+      return await result
+    } finally {
+      if (this.#cleanupLocks.get(projectId) === tail) this.#cleanupLocks.delete(projectId)
+    }
+  }
+
   readonly #reclaiming = new Map<number, Promise<Cleared[] | null>>()
 
   /** Reuse one sweep when a tracker read and a capacity check arrive together. */
   reclaim(projectId: number): Promise<Cleared[] | null> {
+    // Capacity checks can hold the checkout creation lock that Reopen's remake needs.
+    if (this.#reopening.has(projectId)) return Promise.resolve(null)
     const running = this.#reclaiming.get(projectId)
     if (running) return running
-    const sweep = this.#reclaimFinished(projectId).finally(() => this.#reclaiming.delete(projectId))
+    const sweep = this.#withCleanupLock(projectId, () => this.#reclaimFinished(projectId)).finally(() => this.#reclaiming.delete(projectId))
     this.#reclaiming.set(projectId, sweep)
     return sweep
   }
@@ -478,12 +512,22 @@ export class CheckoutCareDesk {
     const facts = await this.deps.worktreesOf(project)
     if (!facts || facts.sessionsUnread) return null
     const candidates = finishedWorktrees(facts, this.deps.finished.of(project.uid))
+    const currentOwner = (worktree: SpaceWorktree) => this.#rowsOf(project, null).some(row =>
+      row.folder === worktree.folder && row.branch === worktree.branch &&
+      underFinished(row.space, this.deps.finished.of(project.uid)))
+    const clearing = this.deps.clearing(project.path)
     const cleared = await clearWorktrees(candidates, {
-      ...(this.deps.automaticClearing ?? this.deps.clearing)(project.path),
-      stillFinished: (worktree) => this.#rowsOf(project, null).some(row =>
-        row.folder === worktree.folder && row.branch === worktree.branch &&
-        underFinished(row.space, this.deps.finished.of(project.uid))),
-    })
+      ...(this.deps.automaticClearing?.(project.path) ?? clearing),
+      // The tracker-triggered reader caches answers. Reclaim needs a live answer for each removal.
+      pull: clearing.pull,
+      stillFinished: currentOwner,
+      refresh: async (worktree) => {
+        const current = await this.deps.worktreesOf(project)
+        if (!current || current.sessionsUnread || !currentOwner(worktree)) return null
+        return finishedWorktrees(current, this.deps.finished.of(project.uid)).find(one =>
+          one.folder === worktree.folder && one.branch === worktree.branch && one.main === worktree.main) ?? null
+      },
+    }, 'merged')
     if (removedCount(cleared)) this.#sayTidy(project, cleared, [])
     return cleared
   }
