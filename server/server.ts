@@ -2636,12 +2636,7 @@ const mergedWorktrees = new MergedWorktrees({
 mergedOnRead = (project) => {
   void checkoutCare.reclaim(project).catch(() => {}).then(() => mergedWorktrees.clear(project)).catch(() => {})
 }
-/* The quiet folders, looked at on start and every six hours. */
-setTimeout(() => checkoutCare.sweep(), 60_000).unref?.()
-// kehikot-polling: allow stats the worktree folders this host made, every six hours: no network, no program
-setInterval(() => checkoutCare.sweep(), 6 * 60 * 60_000).unref?.()
-/* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
-setTimeout(() => void checkoutCare.offerTidyAll(), 90_000).unref?.()
+checkoutCare.scheduleMaintenance()
 /* Each space's own checkout and the project's other ones: read each time, kept nowhere. `trackers/checkouts.ts`. */
 const sessionSources = {
   db,

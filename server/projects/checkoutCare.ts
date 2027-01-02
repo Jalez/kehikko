@@ -426,6 +426,15 @@ export class CheckoutCareDesk {
   }
 
   /** Look at every project's folders again: on start, and every few hours. */
+  scheduleMaintenance(): void {
+    /* The quiet folders, looked at on start and every six hours. */
+    setTimeout(() => this.sweep(), 60_000).unref?.()
+    // kehikot-polling: allow stats the worktree folders this host made, every six hours: no network, no program
+    setInterval(() => this.sweep(), 6 * 60 * 60_000).unref?.()
+    /* Once on start: where finished spaces still have worktrees, the Inbox offers to remove the merged ones. Removes nothing itself. */
+    setTimeout(() => void this.offerTidyAll(), 90_000).unref?.()
+  }
+
   sweep(): void {
     for (const project of this.deps.projects()) {
       try {
