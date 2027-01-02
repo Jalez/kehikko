@@ -1,3 +1,4 @@
+import { inboxActKeys, shownId, threadKey } from './inboxDecisionKeys.ts'
 import {
   type AgentSessionRef,
   INBOX_ITEMS_MAX,
@@ -223,7 +224,7 @@ export function itemOf(
   const label = clip(entry.label, LIMITS.ACTIVITY_LABEL)
   return {
     module: entry.module,
-    id: entry.id,
+    id: shownId(entry),
     by: clip(byName(entry, from?.name), LIMITS.TITLE),
     ...(isModuleIcon(icon) ? { icon } : {}),
     state: entry.state,
@@ -285,18 +286,6 @@ function asksOf(entry: Entry, count: number): NonNullable<InboxItem['asks']> {
     ...(answered ? { answered } : {}),
     ...(thread !== null ? { thread: threadKey(thread) } : {}),
   }
-}
-
-/** A conversation's key as a page is given it: short, of plain characters, the same for the same conversation. */
-function threadKey(thread: string): string {
-  let a = 0x811c9dc5
-  let b = 0x01000193
-  for (let i = 0; i < thread.length; i += 1) {
-    const code = thread.charCodeAt(i)
-    a = Math.imul(a ^ code, 0x01000193) >>> 0
-    b = Math.imul(b ^ code, 0x5bd1e995) >>> 0
-  }
-  return `c${a.toString(36)}${b.toString(36)}`
 }
 
 /** How many open questions each conversation has in a list, by `threadOf`. */
@@ -380,7 +369,7 @@ const aftersOf = (lines: ReadonlyMap<string, { said: string; undo: boolean }> | 
  */
 export function nextKeyOf({ entry, project }: Found, open: number | null): InboxNextKey | null {
   const fits = entry.module.length > 0 && entry.module.length <= 64 && entry.id.length > 0 && entry.id.length <= LIMITS.ACTIVITY_ID
-  return fits ? { module: entry.module, id: entry.id, ...(project !== null && project !== open ? { project } : {}) } : null
+  return fits ? { module: entry.module, id: shownId(entry), ...(project !== null && project !== open ? { project } : {}) } : null
 }
 
 /** Earlier's rows in the protocol's words: at most a page of them, each held to its schema. */
@@ -406,7 +395,7 @@ export function logRowOf(row: LogRow, names: Namer, projectName: string | null, 
     id: row.id,
     by: clip(byName(row, from?.name), LIMITS.TITLE),
     ...(isModuleIcon(icon) ? { icon } : {}),
-    label: clip(row.label, LIMITS.ACTIVITY_LABEL),
+    label: clip(row.how === 'tracker-resolved' ? `${row.label} (${row.refs.join(', ')})` : row.label, LIMITS.ACTIVITY_LABEL),
     what: clip(what, LIMITS.TITLE),
     where: clip(placeOf(row, names, projectName), LIMITS.TITLE * 2),
     ...(place ? { place } : {}),
@@ -454,8 +443,8 @@ function openItem(door: InboxDoor, entry: Entry, project: number | undefined, ta
   return ok({ outcome: 'opened', why: '' })
 }
 function find(door: InboxDoor, module: string, id: string, project: number | undefined): Entry | null {
-  if (project === undefined) return door.entries().find((one) => one.module === module && one.id === id && isLive(one)) ?? null
-  return door.elsewhere().find((one) => one.project.id === project)?.entries.find((one) => one.module === module && one.id === id) ?? null
+  if (project === undefined) return door.entries().find((one) => one.module === module && shownId(one) === id && isLive(one)) ?? null
+  return door.elsewhere().find((one) => one.project.id === project)?.entries.find((one) => one.module === module && shownId(one) === id) ?? null
 }
 
 /**
@@ -527,7 +516,8 @@ async function answerUnchecked(
       return ok(result)
     }
     case 'inbox.act': {
-      const keys = params.keys as { module: string; id: string }[] | undefined
+      const keys = inboxActKeys(params.keys as { module: string; id: string }[] | undefined, params.do,
+        (key) => find(door, key.module, key.id, project))
       door.act(params.do as 'seen' | 'dismiss' | 'forget' | 'seen-all', keys, params.scope as InboxScope, project)
       return ok({ outcome: 'done', changed: keys?.length ?? 0, why: '' })
     }

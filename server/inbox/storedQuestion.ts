@@ -1,4 +1,5 @@
 import { activityQuestionSchema, LIMITS } from 'kehikot-module-protocol'
+import { trackerDecisionSchema } from '../../src/shared/trackerDecision.ts'
 import type { EntryQuestion } from '../../src/shared/inbox.ts'
 import { isHostEntry, isReservedId } from '../../src/shared/hostIds.ts'
 
@@ -19,5 +20,6 @@ export function questionOf(stored: unknown, row: { module: string; origin: strin
   }
   if (!isHostEntry(row) && isReservedId(read.data.to.module)) return {}
   const { text: said, choices, to, replyTo } = read.data
-  return { question: { text: said, choices: choices ?? [], to: { module: to.module, session: to.session }, ...(replyTo !== undefined ? { replyTo } : {}) } }
+  const targets = trackerDecisionSchema.safeParse(question.trackerTargets)
+  return { question: { ...(targets.success ? { trackerTargets: targets.data } : {}), text: said, choices: choices ?? [], to: { module: to.module, session: to.session }, ...(replyTo !== undefined ? { replyTo } : {}) } }
 }

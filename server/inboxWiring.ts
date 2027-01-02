@@ -28,10 +28,12 @@ import type { Wakes } from './page/wake.ts'
 import { listCanvases } from './projects/canvases.ts'
 import { QUIET_MODULE, type CheckoutCareDesk } from './projects/checkoutCare.ts'
 import { epicSlugs } from './projects/holdings.ts'
-import { projectById } from './projects/projects.ts'
+import { listProjects, projectById } from './projects/projects.ts'
 import { spaceTreeView } from './projects/spaces.ts'
 import type { supervisorWiring } from './supervisorWiring.ts'
-import type { Trackers } from './trackers/reading.ts'
+import { epicsByRef, epicPlacesByRef, type Trackers, type TrackersOptions } from './trackers/reading.ts'
+import type { Entry } from '../src/shared/inboxEntry.ts'
+import { trackerDecisionDetails, trackerDecisionRefs } from './inbox/trackerDecisions.ts'
 
 type Supervised = ReturnType<typeof supervisorWiring>
 
@@ -194,4 +196,48 @@ export function inboxWiring(deps: InboxWiringDeps) {
   setInterval(() => because('inbox: clearings past their undo', () => clearing.restate()), 10 * 60_000).unref?.()
 
   return { moduleQuiet, inboxRoutes, clearing }
+}
+
+type Session = NonNullable<NonNullable<Entry['question']>['to']>
+
+export function trackerInboxWiring(deps: {
+  db: Database
+  inbox: Inbox
+  trackerNotices: TrackerNotices
+  wakes: Wakes
+  read(root: string): void
+  look(project: number): void
+  changed(project: number): void
+  learned(me: ReadonlyMap<string, string>): void
+  tell(project: number, place: { epic: string; parts?: string[] }, body: string): void
+  tellDecision(project: number, to: Session, body: string): boolean
+}): Pick<TrackersOptions, 'decisionRefs' | 'landed'> {
+  const { db, inbox, trackerNotices, wakes } = deps
+  const atRoot = (root: string) => listProjects(db).filter((project) => project.path === root)
+  return {
+    decisionRefs: (root) => atRoot(root).flatMap(({ id }) => trackerDecisionRefs(inbox.open(id))),
+    landed: (root, rows, me, fresh) => {
+      deps.read(root)
+      const projects = atRoot(root)
+      if (!projects.length) return
+      const epics = epicsByRef(root)
+      const places = epicPlacesByRef(root)
+      for (const { id } of projects) {
+        deps.look(id)
+        const revision = inbox.reconcileTrackerDecisions(id, fresh, (entry) =>
+          deps.tellDecision(id, entry.question!.to!, decisionNotice(entry)))
+        if (revision !== null) wakes.inboxChanged(id, revision)
+        const out = trackerNotices.landed(id, { rows, me, epics, places })
+        wakes.inboxChanged(id, out.rev)
+        for (const one of out.news) deps.tell(id, one.place, one.body)
+        deps.changed(id)
+      }
+      deps.learned(me)
+    },
+  }
+}
+
+function decisionNotice(entry: Entry): string {
+  const state = entry.closed === null ? 'The question still awaits a decision on its remaining items.' : 'The question moved to Inbox history.'
+  return `Tracker update for "${entry.label}" (${entry.module}/${entry.id}). ${state} No approval was recorded.\n${trackerDecisionDetails(entry.question!.trackerTargets!)}`
 }

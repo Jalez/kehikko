@@ -98,6 +98,7 @@ export const ORCHESTRATOR_TOOLS: Record<ToolName, ToolClass> = {
   adopt_item: { kind: 'pinned', acts: true },
   open_address: { kind: 'pinned', acts: true },
   read_inbox: { kind: 'pinned', acts: false },
+  ask_tracker_decision: { kind: 'pinned', acts: true },
   my_place: { kind: 'allowed', acts: false },
   set_my_place: { kind: 'pinned', acts: true },
   storage: { kind: 'allowed', acts: false },

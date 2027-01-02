@@ -383,7 +383,7 @@ export function applyList(
 
   const gone = options.gone
   for (const listedItem of items) {
-    if (offers.has(listedItem.id)) continue
+    if (offers.has(listedItem.id) || byId.get(listedItem.id)?.question?.trackerTargets) continue
     /* A place the project does not have is no place to go: the item is held, its place unknown. */
     const lost = listedItem.place !== undefined && gone?.(listedItem.place) === true
     if (lost) out.unplaced.push(listedItem.id)
@@ -410,7 +410,7 @@ export function applyList(
   }
 
   for (const entry of have) {
-    if (entry.closed !== null || listed.has(entry.id)) continue
+    if (entry.closed !== null || listed.has(entry.id) || entry.question?.trackerTargets) continue
     out.puts.push({ ...entry, closed: now, how: gone?.(entry.place) ? 'gone' : (options.how ?? 'listed') })
   }
   return out
@@ -920,6 +920,7 @@ export function closedWords(entry: Pick<Entry, 'state' | 'how' | 'origin'>): str
   if (entry.origin === 'notice' || entry.origin === 'imported' || entry.how === 'notice') {
     return entry.state === 'attention' ? 'needed you' : 'finished'
   }
+  if (entry.how === 'tracker-resolved') return 'settled by tracker changes'
   if (decisionClosing(entry.how)) return entry.how
   if (entry.how === 'silent') return `stopped answering, was ${STATE_WORDS[entry.state]}`
   if (entry.how === 'unreported') return `not said again after the module restarted, was ${STATE_WORDS[entry.state]}`

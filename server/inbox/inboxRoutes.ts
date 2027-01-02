@@ -1,6 +1,7 @@
+import { trackerDecisionAnswer } from './trackerDecisions.ts'
 import { dismissFromPage } from './dismissal.ts'
 import { z } from 'zod'
-import { INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type AgentSessionRef, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
+import { LIMITS, INBOX_VIA, inboxSayParams, placeIsRoot, spaceRefSchema, type AgentSessionRef, type ActivityItem, type InboxEvent } from 'kehikot-module-protocol'
 
 import type { AgentMessages } from '../messages/agentMessages.ts'
 import type { Narrowing, Inbox } from './inbox.ts'
@@ -269,7 +270,11 @@ async function answerQuestion(deps: InboxDeps, project: number, module: string |
     if (body.entered !== entry.entered) return reply({ ok: false, why: ANSWER_SAYS.askedAgain }, 409)
     const { messages } = deps
     const { to } = question
-    const sent = inbox.reply(project, entry, said.text, () => messages.send(project, inboxSender(entry), said.text,
+    const message = question.trackerTargets
+      ? `${said.text}\n\nTracker items covered by this reply:\n${trackerDecisionAnswer(question.trackerTargets)}`
+      : said.text
+    if (message.length > LIMITS.MESSAGE_BODY) return reply({ ok: false, why: 'Use a shorter reply so all tracker items and revisions fit.' }, 409)
+    const sent = inbox.reply(project, entry, said.text, () => messages.send(project, inboxSender(entry), message,
       { session: to }, null, question.replyTo ? { replyTo: question.replyTo } : {
         answers: question.text,
         answerItem: module === to.module && entry.session === to.session ? { module, id } : undefined,

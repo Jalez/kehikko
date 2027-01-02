@@ -1,3 +1,5 @@
+import { sourceKey } from '../../src/shared/trackerIdentity.ts'
+export { sourceKey } from '../../src/shared/trackerIdentity.ts'
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { LIMITS, TRACKERS, readTrackerRef, type Tracker } from 'kehikot-module-protocol'
@@ -460,7 +462,6 @@ export function refAt(sources: readonly Source[], ref: string): { source: Source
 export const listKey = (s: Pick<Source, 'reads' | 'wide'>): string =>
   s.wide ? `${readsKey(s.reads)}|${s.wide.forks ? 'forks' : ''}|${s.wide.except.join(',')}` : readsKey(s.reads)
 
-export const sourceKey = (s: Pick<Source, 'tracker' | 'host' | 'repo'>) => `${s.tracker}|${s.host.toLowerCase()}|${s.repo.toLowerCase()}`
 
 /** One source as a person is shown it: where it came from, and whether it is read at all. */
 export interface Listed extends Source {

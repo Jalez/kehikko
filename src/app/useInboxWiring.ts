@@ -22,6 +22,7 @@ import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postSay } from '@/host/inboxClient.ts'
 import { entriesIn, goToQuestion, useInboxHandoff } from './goArrived.ts'
+import { shownId } from '@/host/inboxDecisionKeys.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
@@ -423,7 +424,7 @@ export function useInboxWiring({
     () => nextOf([{ project: projectId, entries: inbox.open }, ...inbox.others.map((one) => ({ project: one.project.id, entries: one.entries }))], lastNext?.key ?? null, first),
     [projectId, inbox.open, inbox.others, lastNext, first],
   )
-  const nextSaid = nextFound ? foundKey(nextFound) : null
+  const nextSaid = nextFound ? foundKey({ ...nextFound, entry: { ...nextFound.entry, id: shownId(nextFound.entry) } }) : null
   /* The open project's record as the space picker reads it: every open item for when a space last saw
      activity (agent sessions, modules, tracker news alike), the live ones for its dots. One said to be
      working by a module that is not running lights none: that dot says it is going on now. */
@@ -517,7 +518,7 @@ export function useInboxWiring({
         goToEntry(nextFound.entry, nextFound.project)
         return
       }
-      nextToldRef.current = { module: inboxModule.id, key, at: Date.now() }
+      nextToldRef.current = next ? { module: inboxModule.id, key: foundKey({ project: nextFound.project, entry: next }), at: Date.now() } : null
     }
     focusInbox()
     presses.inbox(inboxModule.id, { kind: 'next', rev: inbox.rev, next })

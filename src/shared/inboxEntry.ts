@@ -1,3 +1,4 @@
+import type { TrackerTarget } from './trackerDecision.ts'
 import type { ActivityItem, ActivityState } from 'kehikot-module-protocol'
 
 export type Priority = 'urgent' | 'normal' | 'low'
@@ -13,7 +14,7 @@ export type Place = NonNullable<ActivityItem['place']>
  */
 export type Origin = 'activity' | 'notice' | 'imported' | 'offer' | 'host'
 export type DecisionClosing = 'answered' | 'cancelled' | 'superseded'
-export type Closing = DecisionClosing | 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
+export type Closing = DecisionClosing | 'tracker-resolved' | 'listed' | 'silent' | 'unreported' | 'gone' | 'notice' | 'imported' | 'taken' | 'replaced'
 
 export interface EntryEvent {
   id: string
@@ -32,6 +33,7 @@ export interface EntryQuestion {
   /** Legacy text-only questions may lack a destination. */
   to?: { module: string; session: string }
   replyTo?: number
+  trackerTargets?: TrackerTarget[]
 }
 
 /** The person's answer to an entry's question from the Inbox, held against the `entered` it answered. */

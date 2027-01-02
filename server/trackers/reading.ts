@@ -47,6 +47,8 @@ import { because } from '../base/traffic.ts'
 import { identity, rowIdentity } from './identity.ts'
 import { boardKey, boardsAfter, branchesAfter, keptRows, mergeRows, notFoundAfter, readOutcome, sourcesAfter, trimToReads, wantedIdentities } from './merge.ts'
 import { detailFor, planRead, WHOLE_EVERY_MS, type ReadBy, type ReadPlan } from './readPlan.ts'
+import { unsettledLines } from './unsettledLines.ts'
+export { unsettledLines } from './unsettledLines.ts'
 import { readBoards, readBranches, readDetail, readSources, type Fetched } from './readSources.ts'
 
 /** Why a tracker read is made, for the record of traffic: whose project and how much of it. */
@@ -326,41 +328,6 @@ function closedByDeclarers(rows: TrackerRow[], within: (row: TrackerRow, ref: st
 const clip = (text: string) => (text.length > LIMITS.REASON ? `${text.slice(0, LIMITS.REASON - 1)}…` : text)
 
 /**
- * The refs somebody asked for that a read still did not settle — no row, not said to be gone, their
- * source not failed — each as a log line saying how the read went at its source, so a ref that stays
- * "pending" read after read shows where it falls through (#407).
- */
-export function unsettledLines(r: {
-  refs: readonly string[]
-  sources: readonly Source[]
-  rows: readonly TrackerRow[]
-  notFound: readonly string[]
-  failed: (key: string) => boolean
-  listed: (key: string) => boolean
-  how: (key: string) => { since: boolean } | undefined
-  askedByName: (key: string, id: string) => boolean
-  by: string
-}): string[] {
-  const rowIds = new Set(r.rows.map(rowIdentity))
-  const gone = new Set(r.notFound)
-  const out: string[] = []
-  for (const ref of r.refs) {
-    const name = readTrackerRef(ref)
-    if (!name) continue
-    const found = refAt(r.sources, ref)
-    if (!found) continue
-    const { source } = found
-    const id = identity(found.at, name.kind, name.number)
-    const key = sourceKey(source)
-    if (rowIds.has(id) || gone.has(id) || r.failed(key)) continue
-    const how = r.how(key)
-    const listing = !r.listed(key) ? 'not listed' : how ? (how.since ? 'listed what changed' : 'listed whole') : 'listing not finished'
-    out.push(`tracker: ${ref} is still unread after a ${r.by} read of ${key} (${listing}; ${r.askedByName(key, id) ? 'asked by name' : 'not asked by name'})`)
-  }
-  return out
-}
-
-/**
  * Place each GitLab issue on the boards held for its source. A GitHub row
  * came from its tracker with its column already; a GitLab row says only its
  * labels, so its column is worked out here, every time, from the boards as
@@ -508,11 +475,12 @@ export interface TrackersOptions {
   run: Runner
   /** Told whenever a project's signal changes: a read started, or one landed. */
   told?: (projectPath: string, signal: TrackerSignal) => void
+  decisionRefs?: (projectPath: string) => readonly string[]
   /**
    * Told when a read's rows are stored, with who the person is per
    * `tracker|host` where known: what tracker notices compare (`server/inbox/trackerNotices.ts`).
    */
-  landed?: (projectPath: string, rows: readonly TrackerRow[], me: ReadonlyMap<string, string>) => void
+  landed?: (projectPath: string, rows: readonly TrackerRow[], me: ReadonlyMap<string, string>, fresh: readonly TrackerRow[]) => void
   adapters?: Partial<Record<Source['tracker'], Adapter>>
   now?: () => Date
   listLimit?: number
@@ -533,6 +501,7 @@ export class Trackers {
   #held = new Map<string, Held>()
   #run: Runner
   #told: (projectPath: string, signal: TrackerSignal) => void
+  #decisionRefs: NonNullable<TrackersOptions['decisionRefs']>
   #landed: NonNullable<TrackersOptions['landed']>
   #adapters: Record<Source['tracker'], Adapter>
   #now: () => Date
@@ -554,6 +523,7 @@ export class Trackers {
   constructor(options: TrackersOptions) {
     this.#run = options.run
     this.#told = options.told ?? (() => {})
+    this.#decisionRefs = options.decisionRefs ?? (() => [])
     this.#landed = options.landed ?? (() => {})
     this.#peeks = options.peeks ?? new Peeks({ token: (tracker, host) => cliToken(this.#run, tracker, host) })
     this.#probes = options.probes ?? probeStore()
@@ -1362,13 +1332,14 @@ export class Trackers {
     const ofOwn = (ref: string) => !elsewhere(own, ref)
     const byAgent = 'refs' in scope && scope.agent === true
 
+    const decisionRefs = new Set(whole ? this.#decisionRefs(root).filter(ofOwn) : [])
     let refs: string[]
     if ('refs' in scope) refs = byAgent ? scope.refs.filter(ofOwn) : scope.refs
     else if (!whole) {
       const found = refsOf(root, scope.space)
       if (found === null) return { outcome: 'declined', at: held.stored.at, why: 'There is no space here at that path.' }
       refs = found
-    } else refs = [...new Set([...named, ...held.stored.asked, ...held.stored.agentAsked.filter(ofOwn)])]
+    } else refs = [...new Set([...named, ...held.stored.asked, ...held.stored.agentAsked.filter(ofOwn), ...decisionRefs])]
 
     /* What is read: never a repository that only an agent's ref names. `holding` adds those, whose rows are answered as held. */
     const naming = [...named, ...held.stored.asked, ...(byAgent || whole ? [] : refs)]
@@ -1398,6 +1369,7 @@ export class Trackers {
       listedBefore: new Map(held.stored.sources.map((s) => [sourceKey(s), s])),
       gone: new Set(held.stored.notFound),
       listLimit: this.#listLimit,
+      decisionRefs,
       reader: root,
     })
     if (whole) await readBoards(sources, this.#adapters, fetched)
@@ -1467,7 +1439,7 @@ export class Trackers {
     try {
       const me = new Map<string, string>()
       for (const [key, known] of this.#me) if ('login' in known.me) me.set(key, known.me.login)
-      this.#landed(root, held.stored.rows, me)
+      this.#landed(root, held.stored.rows, me, fresh.filter((row) => !fetched.thin.has(rowIdentity(row))))
     } catch {
       /* A notice that could not be worked out is not a reason to fail the read. */
     }
