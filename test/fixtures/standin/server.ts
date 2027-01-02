@@ -64,6 +64,7 @@ const agentSessions = process.env.STANDIN_AGENT === '1'
 /* `STANDIN_TASKS=1`: this one starts agents for others (`agent.tasks`): each start is a new conversation of its own
    (`<id>-run-<n>`), said at once and doing nothing (`behaviour/features/delegating.feature`). */
 const tasks = process.env.STANDIN_TASKS === '1'
+const pendingTasks = process.env.STANDIN_PENDING_TASKS === '1'
 let runs = 0
 /* `STANDIN_LONG=list|page`: what there is to scroll fills the page — its list, or its whole document, as a module's
    page does one or the other (`dev/containers-scroll.drive.mjs`). */
@@ -134,7 +135,7 @@ const manifest = manifestSchema.parse({
     ...(SETTINGS.length ? { settings: SETTINGS } : {}),
     ...(SKILL ? { skills: [{ name: SKILL, summary: `How to keep notes with ${name}.`, version: '1' }] } : {}),
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
+    uses: [...(trafficHost ? ['traffic:read'] : []), ...(activity || pendingTasks ? ['activity:report'] : []), ...(jump ? ['view:navigate'] : []), ...(inbox ? ['inbox:person'] : []), ...(starts ? ['services:call'] : []), ...(messages || notices ? ['agents:message'] : []), ...(reads ? ['epics:read', 'steps:read', 'spaces:read', 'activity:report'] : [])],
     storage: true,
     prompt: false,
     ...(agentSessions ? { agentSessions: { loadsSkills: false } } : {}),
@@ -232,15 +233,15 @@ Bun.serve({
         knocks.push(said)
         return Response.json({ outcome: 'none', delivered: 0 })
       })
-    if (notices && pathname === '/standin/ask' && request.method === 'POST')
-      return request.json().then(async (said: { method: 'messages.notify' | 'messages.withdraw'; params: never }) => Response.json(await askHost(said.method, said.params, { module: id, env: { ...process.env, KEHIKOT_ORIGINS: origins } })))
+    if ((notices || pendingTasks) && pathname === '/standin/ask' && request.method === 'POST')
+      return request.json().then(async (said: { method: 'messages.notify' | 'messages.withdraw' | 'tasks.report'; params: never }) => Response.json(await askHost(said.method, said.params, { module: id, env: { ...process.env, KEHIKOT_ORIGINS: origins } })))
     if (SETTINGS.length && pathname === SETTINGS_PATH)
       return (request.method === 'POST' ? request.json().catch(() => null) : Promise.resolve(null)).then(async (body) => {
         const said = await settings(request.method, pathname, url.searchParams, body, null)
         return Response.json(said!.body, { status: said!.status })
       })
     if (SKILL && pathname === skillPath(SKILL)) return new Response(skillText, { headers: { 'content-type': 'text/markdown; charset=utf-8' } })
-    if (tasks && pathname === '/api/standin/start') return Response.json({ outcome: 'started', session: `${name.toLowerCase()}-run-${(runs += 1)}` })
+    if (tasks && pathname === '/api/standin/start') return Response.json({ outcome: 'started', session: `${name.toLowerCase()}-run-${(runs += 1)}`, ...(pendingTasks ? { pending: true } : {}) })
     if (pathname === '/healthz') return new Response('ok')
     if (cover && pathname === '/api/served') return Response.json({ served: (served += 1), born })
     /* Its MCP door, enough to say who answered: a door call reached this process (`module-door-restart.test.ts`). */

@@ -12,17 +12,18 @@ import { heldMessages } from '../../messages/heldMessages.ts'
 import { questionDelivery } from '../../messages/questionDelivery.ts'
 import { endedOf } from '../../messages/endedSessions.ts'
 import { readStartsRule } from '../../settings/startsRule.ts'
-import { isDismissed, type Entry } from '../../../src/shared/inbox.ts'
+import { CLEARING_ACTS } from '../../../src/shared/clearing.ts'
+import { isAnswered, isDismissed, rowKey, type Entry } from '../../../src/shared/inbox.ts'
 
 /**
  * Whether an open Inbox item of the conversation keeps it from a turn. A turn that stopped without a word is idle, and so
- * is one whose own question the person put away; a permission prompt, a usage limit and an open question are not.
+ * is one whose decision was answered and put away or resolved by a later turn. Putting a decision away alone does not answer it.
  */
-function holds(entry: Entry, preview: boolean): boolean {
+function holds(entry: Entry, preview: boolean, wentOn: () => boolean): boolean {
   if (entry.state === 'done') return false
   if (entry.state === 'working') return !preview
   if (entry.named?.id === STALLED_EVENT) return entry.question !== undefined
-  return !(entry.named?.id === DECISION_EVENT && isDismissed(entry))
+  return !(entry.named?.id === DECISION_EVENT && isDismissed(entry) && (isAnswered(entry) || wentOn()))
 }
 
 function batchedRefresh(changed: (project: number) => void) {
@@ -43,7 +44,7 @@ export function deliveryWiring(
   orchestratorStore: ParentStore,
   orchestration: Pick<Orchestration, 'conversationOf' | 'withheld'> & { delegating: Pick<Orchestration['delegating'], 'settle'> },
   agentMessages: AgentMessages,
-  inbox: Pick<Inbox, 'all'>,
+  inbox: Pick<Inbox, 'all' | 'clearedActs'>,
   changed: (project: number) => void,
 ) {
   const db = orchestratorStore.db
@@ -68,11 +69,15 @@ export function deliveryWiring(
         orchestration.withheld(project, m.from.module, m.from.session!)
       )
         return 'running or delivery stopped'
-      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview))
+      let acts: ReturnType<Inbox['clearedActs']> | undefined
+      const blocked = inbox.all(project).find((e) => e.closed === null && e.module === to.module && e.session === to.session && holds(e, preview, () => {
+        const act = (acts ??= inbox.clearedActs(project)).get(rowKey(e))
+        return act?.act === CLEARING_ACTS.wentOn && act.at >= e.entered
+      }))
       if (blocked) return blocked.state === 'working' ? 'parent working' : 'parent waiting for the person'
       if (!row) return true
       /* A question names its conversation, and that conversation asked for it with its own token: the parent's record says
-         whether it is the one, not whether the Inbox still shows its last turn. Seen, put away or no longer listed, an idle
+         whether it is the one, not whether the Inbox still shows its last turn. Seen or no longer listed, an idle
          conversation is still there (#1169). A report keeps to a live one: it is no reason for a turn of its own. */
       const at = orchestration.delegating.settle(row)
       if (at.module !== to.module || at.session !== to.session) return 'parent changed'

@@ -29,3 +29,13 @@ Providers that opt into durable delivery preview unread messages through the exi
 The claim reserves the exact eligible prefix in SQLite before input. A provider with a narrower filter can claim an ordered subset using filtered=true. Skipped messages remain available. Concurrent notes can take later messages while a claim is pending. A provider that reports rejection before any write releases the batch for one more attempt, including across restart. A second rejection exhausts that retry. Missing receipts and uncertain writes stay reserved. Submission means the provider reported writing input. It cannot confirm that a turn started or that the agent saw the question.
 
 Older providers keep their existing cursor behavior. An old host cannot recover a batch lost after the cursor moved. There is no replay from history.
+
+## Retiring an obsolete child request
+
+Closing a run leaves its questions alone. If you reassigned work and one of the child’s decisions is obsolete, check the item in `read_inbox`. From the conversation that started it, copy the matching start and retire revision from `read_orchestration`. Call `close_run` with all three fields together.
+
+```json
+{"start":42,"retire":"<current revision>","why":"The build moved to another worker."}
+```
+
+This puts away just that revision, even if the child is offline. Earlier records the parent action and the person can undo it. The run stays unchanged. No answer is sent. A replacement question needs a fresh review. Each question has its own revision, including older turn questions and migrated decisions. Other questions stay open even when the child is waiting. Program permissions stay with the person.

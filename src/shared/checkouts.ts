@@ -256,8 +256,26 @@ export function spaceWorktrees(facts: CheckoutFacts, space: readonly string[]): 
   })
 }
 
+/** Descendants of a finished space are folded with it. */
+export function underFinished(space: string, finished: ReadonlySet<string>): boolean {
+  const ids = space.split('/')
+  return ids.some((_id, at) => finished.has(ids.slice(0, at + 1).join('/')))
+}
+
+/** Finished-space cleanup acts only on folders and branches the host made for those spaces. */
+export function finishedWorktrees(facts: CheckoutFacts, finished: ReadonlySet<string>): SpaceWorktree[] {
+  if (facts.sessionsUnread) return []
+  return joinedOf(facts).flatMap(({ checkout, git, main, sessions, repository }) => {
+    if (git.gone || git.branch === null || checkout.madeOn !== null || checkout.space === null || !underFinished(checkout.space, finished)) return []
+    if (checkout.changes.some(change => change.state === 'open')) return []
+    const folder = trimmed(git.folder)
+    const branchShared = facts.repositories[repository]?.worktrees?.some(one => trimmed(one.folder) !== folder && one.branch === git.branch) ?? false
+    return [{ folder, branch: git.branch, main, locked: git.locked, gone: false, branchShared, othersInside: sessions.length > 0 }]
+  })
+}
+
 /**
- * The worktrees whose work is merged, to be removed after a grace period on tracker readings, with no press
+ * The space-owned worktrees whose work is merged, to be removed after a grace period on tracker readings, with no press
  * (`CheckoutCareDesk.clearMerged`): every change on its branch is merged or closed, at least one merged, and NO live
  * conversation works in it, whatever space it is filed in. `clearWorktrees` still judges each one from git (clean,
  * and at a commit of the merged pull request: a branch's name is used again) and keeps any that is not.
@@ -269,7 +287,7 @@ export function mergedWorktrees(facts: CheckoutFacts): SpaceWorktree[] {
     ({ key }) => [key],
   )
   return joinedOf(facts).flatMap(({ checkout, git, main, sessions, repository }) => {
-    if (git.gone || git.branch === null || sessions.length) return []
+    if (git.gone || git.branch === null || sessions.length || checkout.space === null) return []
     const states = checkout.changes.map((change) => change.state)
     if (!states.includes('merged') || states.some((state) => state !== 'merged' && state !== 'closed')) return []
     const folder = trimmed(git.folder)

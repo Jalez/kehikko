@@ -21,28 +21,10 @@ import type { Screens } from '../harness/page.ts'
 import { Agent, type InboxItem } from '../harness/screens.ts'
 import type { Kehikot } from '../harness/world.ts'
 
-const ALPHA = 'kehikot.alpha'
-const BETA = 'kehikot.beta'
-const NAME: Record<string, string> = { [ALPHA]: 'Alpha', [BETA]: 'Beta' }
-const EVENTS = JSON.stringify([{ id: 'out-of-usage', says: 'Out of usage', state: 'attention' }])
-const AUTH = { epic: 'auth', space: ['auth'] }
-const LOGIN = { epic: 'auth', parts: ['login'], space: ['auth', 'login'] }
+import { ALPHA, AUTH, BETA, LOGIN, NAME, agentOf, listOf, tell, type Item } from './delegatingFixture.ts'
+import { obsoleteSteps, runSteps } from './delegatingRuns.ts'
 
-type Item = Parameters<ReturnType<Kehikot['person']['inbox']>['moduleSays']>[2][number]
-
-/** What each module's page says to the Inbox now, by module: it says its whole list each time. */
-const listOf = (w: Kehikot, module: string): Map<string, Item> => {
-  const key = `list:${module}`
-  if (!w.kept.has(key)) w.kept.set(key, new Map<string, Item>())
-  return w.kept.get(key) as Map<string, Item>
-}
-const tell = (w: Kehikot, module: string) => w.person.inbox().moduleSays(module, NAME[module]!, [...listOf(w, module).values()])
-
-const agentOf = (w: Kehikot, session: string): Agent => {
-  const agent = w.kept.get(`agent:${session}`)
-  if (!agent) throw new Error(`no conversation ${session}`)
-  return agent as Agent
-}
+const EVENTS = JSON.stringify([{ id: 'needs-decision', says: 'Needs a decision', state: 'attention' }, { id: 'out-of-usage', says: 'Out of usage', state: 'attention' }])
 
 async function chat(w: Kehikot, module: string, session: string, label: string): Promise<Agent> {
   const token = `${session}-${'x'.repeat(24)}`
@@ -136,8 +118,12 @@ const choose = async (w: Kehikot, transfer: boolean): Promise<{ ok: boolean; why
 }
 
 const setupSteps = defineSteps<Kehikot>((define) => {
+  define('Alpha reports starts asynchronously', (w) => { w.kept.set('pending-starts', true) })
   define('Alpha is the primary agent and Beta is on the kehikko beside it', async (w) => {
-    for (const module of [ALPHA, BETA]) await w.host.addModule(module, NAME[module]!, { STANDIN_AGENT: '1', STANDIN_TASKS: '1', STANDIN_EVENTS: EVENTS })
+    for (const module of [ALPHA, BETA]) {
+      const pending: Record<string, string> = w.kept.get('pending-starts') && module === ALPHA ? { STANDIN_PENDING_TASKS: '1' } : {}
+      await w.host.addModule(module, NAME[module]!, { STANDIN_AGENT: '1', STANDIN_TASKS: '1', STANDIN_EVENTS: EVENTS, ...pending })
+    }
     await w.person.newKehikko('Build')
     await w.person.useKehikko(['auth'], 'Build')
     await w.person.useKehikko(['auth', 'login'], 'Build')
@@ -229,11 +215,7 @@ const turnSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
-const runSteps = defineSteps<Kehikot>((define) => {
-  define('Alpha started “Fix sign-in” in Login', async (w) => {
-    const said = await agentOf(w, 'alpha-1').must('start_in_space', { space: ['auth', 'login'], title: 'Fix sign-in', brief: 'Sign-in fails twice.' })
-    w.kept.set('start', Number(/start (\d+)/.exec(said)![1]))
-  })
+const limitSteps = defineSteps<Kehikot>((define) => {
   define('that run has worked', async (w) => {
     listOf(w, ALPHA).set('run', { id: 'run', state: 'working', label: 'Fix sign-in', session: 'alpha-run-1', place: LOGIN })
     await tell(w, ALPHA)
@@ -242,9 +224,24 @@ const runSteps = defineSteps<Kehikot>((define) => {
     listOf(w, ALPHA).delete('run')
     await limit(w, 'alpha-run-1', LOGIN)
   })
+  define("Alpha reports that the start failed", async (w) => {
+    const report = await w.host.moduleAsks<{ outcome: string }>(ALPHA, 'tasks.report', {
+      session: 'alpha-run-1', outcome: 'failed', why: 'usage_limit_exceeded',
+    })
+    expect(report.outcome).toBe('told')
+  })
+  define("Alpha confirms the start after it hit the limit", async (w) => {
+    const report = await w.host.moduleAsks<{ outcome: string }>(ALPHA, 'tasks.report', {
+      session: 'alpha-run-1', outcome: 'started',
+    })
+    expect(report.outcome).toBe('told')
+    using db = new Database(join(w.host.root, 'frame.sqlite'), { readonly: true })
+    expect(db.query<{ outcome: string }, [number]>('select outcome from agent_starts where id = ?').get(Number(w.kept.get('start')))?.outcome).toBe('failed')
+  })
   define("the space's work says it did not start because Alpha is out of usage, and it is not at work", async (w) => {
+    const ended = `start ${w.kept.get('start')}: “Fix sign-in” with Alpha, did not start: out of usage`
+    await eventually('the run is marked out of usage', async () => (await agentOf(w, 'beta-1').call('read_orchestration')).text.includes(ended))
     await eventually('the run is not at work', async () => (await auth(w)).atWork === 0)
-    expect(await agentOf(w, 'beta-1').must('read_orchestration')).toContain(`start ${w.kept.get('start')}: “Fix sign-in” with Alpha, did not start: out of usage`)
   })
   define('my Inbox says “Fix sign-in” did not start: out of usage', async (w) => {
     const labels = (await w.person.inbox().items()).map((one) => one.label)
@@ -374,4 +371,4 @@ const pageSteps = defineSteps<Screens>((define) => {
   })
 })
 
-export const delegatingSteps = [...setupSteps, ...turnSteps, ...runSteps, ...questionSteps, ...pageSteps]
+export const delegatingSteps = [...setupSteps, ...turnSteps, ...runSteps, ...obsoleteSteps, ...limitSteps, ...questionSteps, ...pageSteps]

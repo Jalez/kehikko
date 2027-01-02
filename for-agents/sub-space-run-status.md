@@ -1,0 +1,2 @@
+- An attached conversation can use `read_orchestration` to see run status in its own space while another conversation coordinates the work.
+- When a parent started your run, `my_place` gives you the start number and the exact session to send your handoff to, even if the space has since changed coordinators.

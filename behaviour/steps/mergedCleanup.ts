@@ -12,6 +12,7 @@ export async function mergedCleanup(scratch: string) {
   await writeFile(record, JSON.stringify({ pid: process.pid, cwd: join(folder, 'server'), background: true }))
   const head = 'a'.repeat(40)
   const tree = { folder, branch: 'fix', locked: null, bare: false, gone: false, main: false, head }
+  const loose = { ...tree, folder: folder + '-external', branch: 'external' }
   const remote = { host: 'github.com', repo: 'org/repo' }
   let now = 0
   let cwd = folder + '-other'
@@ -22,9 +23,9 @@ export async function mergedCleanup(scratch: string) {
     now: () => now,
     projectById: () => ({ id: 1, uid: 'one', path: '/main' }) as Project,
     worktreesOf: async () => ({
-      project: '/main', own: '/main', owned: [], sessions: [],
-      repositories: [{ name: 'repo', key: null, remotes: [remote], worktrees: [{ ...tree, main: true, folder: '/main', branch: 'main' }, tree] }],
-      changes: [{ ...remote, ref: '#1', number: 1, state: 'merged', branch: 'fix', spaces: [] }],
+      project: '/main', own: '/main', owned: [{ folder, space: 'auth', repository: '.', branch: 'fix' }], sessions: [],
+      repositories: [{ name: 'repo', key: '.', remotes: [remote], worktrees: [{ ...tree, main: true, folder: '/main', branch: 'main' }, tree, loose] }],
+      changes: [{ ...remote, ref: '#1', number: 1, state: 'merged', branch: 'fix', spaces: [] }, { ...remote, ref: '#2', number: 2, state: 'merged', branch: 'external', spaces: [] }],
     }),
     clearing: () => ({
       inUse: dir => inUse(dir, () => claudeFolders(records), async () => [cwd]),
@@ -62,4 +63,5 @@ export async function mergedCleanup(scratch: string) {
   expect(await later()).toMatchObject({ outcome: 'removed' })
   expect(commands).toContain('worktree remove ' + folder)
   expect(notices).toEqual([[folder]])
+  expect(commands).not.toContain('worktree remove ' + loose.folder)
 }

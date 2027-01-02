@@ -9,7 +9,8 @@ import { answerDoorMessage, deliveryKnocker } from '../../server/messages/doorMe
 import { ensureDoorPlaces, issue, type Here } from '../../server/messages/doorPlaces.ts'
 import { messageDesk } from '../../server/messages/messageRoutes.ts'
 import type { Project } from '../../server/projects/projects.ts'
-import type { Entry } from '../../src/shared/inbox.ts'
+import { CLEARING_ACTS } from '../../src/shared/clearing.ts'
+import { rowKey, type Entry } from '../../src/shared/inbox.ts'
 
 const project = { id: 1, uid: 'fixture', path: '/fixture', name: 'Fixture' } as Project
 const module = 'test.agent'
@@ -29,10 +30,11 @@ function fixture() {
     db.query('update door_tokens set session=? where token=?').run(here(token).conversation, token)
   }
   const entries: Entry[] = []
+  const acts = new Map<string, { act: string; at: number; by: string }>()
   const messages = new AgentMessages(db)
   const { delivery, options } = deliveryWiring(new ParentStore(db), {
     conversationOf: () => null, withheld: () => false, delegating: { settle: row => row },
-  }, messages, { all: () => entries }, () => {})
+  }, messages, { all: () => entries, clearedActs: () => acts }, () => {})
   const posts: string[][] = []
   const timers: (() => void)[] = []
   let online = true
@@ -60,7 +62,7 @@ function fixture() {
     if (!result.ok) throw Error(result.error)
     return (result.data as { messages: unknown[] }).messages.length
   }
-  return { db, desk, host, messages, delivery, entries, posts, claim, offline: () => { online = false },
+  return { db, desk, host, messages, delivery, entries, acts, posts, claim, offline: () => { online = false },
     ready: (id: string) => { online = true; delivery.ready(id, knocker.wakeSession) },
     recover: () => { time += 5000; timers.shift()!() },
     release: () => delivery.lifted(1).forEach(target => knocker.wakeSession(1, target)) }
@@ -75,11 +77,20 @@ export async function directRoutes() {
     expect(f.posts).toHaveLength(1)
     expect(f.delivery.status(1)).toEqual([])
     const decides = 'Private decision text?'
-    f.entries[0] = { ...to.session, state: 'attention', entered: 1, dismissed: null, closed: null, named: { id: DECISION_EVENT }, question: { text: decides } } as Entry
+    f.entries[0] = { ...to.session, id: 'recipient:decision', state: 'attention', entered: 1, dismissed: null, closed: null, named: { id: DECISION_EVENT }, question: { text: decides } } as Entry
     expect(decisionSaid({ shown: false, decides })).not.toContain(decides)
     f.release()
     expect(await f.claim()).toBe(0)
-    f.entries.pop()
+    f.entries[0] = { ...f.entries[0]!, seen: 1 }
+    expect(await f.claim()).toBe(0)
+    f.entries[0] = { ...f.entries[0]!, dismissed: 1 }
+    f.release()
+    expect(await f.claim()).toBe(0)
+    const key = rowKey(f.entries[0]!)
+    f.acts.set(key, { act: CLEARING_ACTS.retired, at: 2, by: 'Parent' })
+    expect(await f.claim()).toBe(0)
+    if (kind === 'report') f.acts.set(key, { act: CLEARING_ACTS.wentOn, at: 3, by: 'its conversation' })
+    else f.entries[0] = { ...f.entries[0]!, answered: { entered: 1, text: 'Proceed', at: 3 } }
     f.release()
     f.release()
     await Bun.sleep(0)

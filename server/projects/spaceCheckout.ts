@@ -68,7 +68,7 @@ export interface SpaceCheckoutDeps {
    * The person's limit of folders per project, and the folders it counts (`checkoutCare.ts`): past it, a new one is
    * made only when the person was asked (`CheckoutAsk.beyond`). Absent: no limit.
    */
-  care?: { limit(): number; crowd(project: Project & { uid: string }): CareFolder[]; now?(): number }
+  care?: { limit(): number; crowd(project: Project & { uid: string }): CareFolder[]; reclaim?(project: number): Promise<string>; now?(): number }
   /**
    * A space's worktree was made (or finished, or made again): told with the project's id, so the pages read the
    * space's branch again (`context.space.branch`, protocol 2.166.0). However it was asked: a start, the person's
@@ -307,12 +307,14 @@ export class SpaceCheckouts {
     const asked = await this.#place(projectId, space, ask.repository)
     if (!asked.ok) return declined(asked.why)
     const { place } = asked
-    return this.#held(place.repository.common, async () => {
+    const make = () => this.#held(place.repository.common, async () => {
       const row = this.deps.rows.get(place.project.uid, place.space, place.repository.key)
-      const out = await (row ? this.#again(row, place) : this.#make(place, ask))
+      const out = await (row ? this.#again(row, place, ask) : this.#make(place, ask))
       if (out.outcome === 'made') this.deps.made?.(projectId)
       return out
     })
+    // The limit spans repositories, even when two spaces ask for different ones.
+    return this.deps.care ? this.#held(`project:${place.project.uid}`, make) : make()
   }
 
   async #held(common: string, work: () => Promise<CheckoutOutcome>): Promise<CheckoutOutcome> {
@@ -330,10 +332,17 @@ export class SpaceCheckouts {
     }
   }
 
-  async #make(place: Place, ask: CheckoutAsk): Promise<CheckoutOutcome> {
-    /* Past the person's limit, another folder is made only when they were asked and pressed for it. */
+  async #capacityRefusal(place: Place, ask: CheckoutAsk): Promise<string | null> {
+    if (ask.beyond || !this.#full(place)) return null
+    const details = await this.deps.care?.reclaim?.(place.project.id).catch(() => 'Worktree cleanup could not be checked.')
     const full = this.#full(place)
-    if (full && !ask.beyond) return declined(CARE_SAYS.fullNobody(full.count, full.limit, full.suggestions))
+    if (!full) return null
+    return [CARE_SAYS.fullNobody(full.count, full.limit, details ? [] : full.suggestions), details].filter(Boolean).join(' ')
+  }
+
+  async #make(place: Place, ask: CheckoutAsk): Promise<CheckoutOutcome> {
+    const refusal = await this.#capacityRefusal(place, ask)
+    if (refusal) return declined(refusal)
     const planned = await this.#plan(place, ask.from ?? 'base', ask.onBranch)
     if (!planned.ok) return declined(planned.why)
     const { folder, branch, base, facts, notes } = planned
@@ -361,14 +370,17 @@ export class SpaceCheckouts {
   }
 
   /** The one a space has, whatever became of it. */
-  async #again(row: CheckoutRow, place: Place): Promise<CheckoutOutcome> {
+  async #again(row: CheckoutRow, place: Place, ask: CheckoutAsk): Promise<CheckoutOutcome> {
     const looked = await this.#look(row, place)
     if (!looked.ok) return declined(looked.why)
     const { checkout, links, listed } = looked
     if (checkout.state === 'ready') return { outcome: 'kept', checkout: await this.#changed(checkout), base: null }
     if (checkout.state === 'unfinished' && links.ok) return this.#finish(row, place, checkout, links.entry)
     if (checkout.state === 'moved' && !links.ok && links.reason === 'moved') return this.#relink(row, place, checkout, links)
-    if (checkout.state === 'gone') return this.#remake(row, place, listed)
+    if (checkout.state === 'gone') {
+      const refusal = await this.#capacityRefusal(place, ask)
+      return refusal ? declined(refusal) : this.#remake(row, place, listed)
+    }
     return declined(checkout.why)
   }
 
