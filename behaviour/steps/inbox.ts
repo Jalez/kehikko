@@ -54,8 +54,8 @@ const conversationSteps = defineSteps<Kehikot>((define) => {
     const errors = await new Response(run.stderr).text()
     expect(await run.exited, errors).toBe(0)
   })
-  define('Go to it reaches only the destination frame, while plain space opening sends no item', async () => {
-    const run = Bun.spawn([process.execPath, 'behaviour/harness/inboxHandoff.tsx'], { stderr: 'pipe' })
+  define('the synthetic host routes the {word} opening', async (_world, route) => {
+    const run = Bun.spawn([process.execPath, 'behaviour/harness/inboxHandoff.tsx', String(route)], { stderr: 'pipe' })
     const errors = await new Response(run.stderr).text()
     expect(await run.exited, errors).toBe(0)
   })

@@ -5,6 +5,7 @@ import { contextSchema } from 'kehikot-module-protocol'
 import { useInboxHandoff } from '../../src/app/goArrived.ts'
 import { contextsBeforeSwitch, exactInboxShow, handoffContexts, questionsHere, useInboxSession } from '../../src/app/inboxSession.ts'
 import { useSpaceMoves } from '../../src/app/useSpaceKehikot.ts'
+import { ContainerActivity } from '../../src/canvas/Activity.tsx'
 import { useGoToPlace } from '../../src/canvas/useGoToPlace.ts'
 import { whileFrozen } from '../../src/host/frozenContext.ts'
 import type { Here, Target } from '../../src/host/goToPlace.ts'
@@ -12,6 +13,7 @@ import { Presses, type Landing, type Pressable } from '../../src/host/presses.ts
 import { applyList } from '../../src/shared/inbox.ts'
 
 GlobalRegistrator.register()
+const ordinaryMode = process.argv[2] === 'ordinary'
 const { createRoot } = await import('react-dom/client')
 const { flushSync } = await import('react-dom')
 const root = createRoot(document.body.appendChild(document.createElement('div')))
@@ -98,75 +100,95 @@ function Harness() {
     arrived: handoff.arrived,
   })
   go = () => navigation.go(entry, 1)
-  return null
+  const waiting = ordinaryMode ? questionsHere(recorded, here, target).get(module) : undefined
+  return <ContainerActivity activity={null} onWaitingQuestion={waiting ? () => navigation.go(waiting, 1) : undefined} />
 }
 
 const draw = () => flushSync(() => root.render(<Harness />))
 draw()
 
-// The source has a ready instance of the same module. It cannot get the destination's item.
-presses.join(module, { ...page, canOpenConversation: () => true, opened: () => assert.fail('Source received the item') })
-flushSync(go)
-presses.leave(module)
-assert(pendingShow, 'The intended session is available before the destination page mounts')
-received = pendingShow
-const first = received
-await Bun.sleep(350)
-assert.deepEqual(events, [])
+async function explicit() {
+  // The source has a ready instance of the same module. It cannot get the destination's item.
+  presses.join(module, { ...page, canOpenConversation: () => true, opened: () => assert.fail('Source received the item') })
+  flushSync(go)
+  presses.leave(module)
+  assert(pendingShow, 'The intended session is available before the destination page mounts')
+  received = pendingShow
+  const first = received
+  await Bun.sleep(350)
+  assert.deepEqual(events, [])
 
-// First the destination frame mounts, then its document answers.
-presses.join(module, page)
-await Bun.sleep(125)
-assert.deepEqual(events, [])
-ready = true
-await Bun.sleep(125)
-assert.deepEqual(events, ['question-42', 'focus'])
-assert.match(note, /still waits for you/)
+  // First the destination frame mounts, then its document answers.
+  presses.join(module, page)
+  await Bun.sleep(125)
+  assert.deepEqual(events, [])
+  ready = true
+  await Bun.sleep(125)
+  assert.deepEqual(events, ['question-42', 'focus'])
+  assert.match(note, /still waits for you/)
 
-// An already visible frame first receives the new show, then the item, then keyboard focus.
-events.length = 0
-window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' }))
-flushSync(go)
-assert(pendingShow && pendingShow !== first)
-assert.deepEqual(events, [])
-received = pendingShow
-await Bun.sleep(125)
-assert.deepEqual(events, ['question-42'])
-window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter' }))
-assert.deepEqual(events, ['question-42', 'focus'])
+  // An already visible frame first receives the new show, then the item, then keyboard focus.
+  events.length = 0
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' }))
+  flushSync(go)
+  assert(pendingShow && pendingShow !== first)
+  assert.deepEqual(events, [])
+  received = pendingShow
+  await Bun.sleep(125)
+  assert.deepEqual(events, ['question-42'])
+  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter' }))
+  assert.deepEqual(events, ['question-42', 'focus'])
 
-// A delayed handoff ends when the person leaves its destination.
-events.length = 0
-ready = false
-flushSync(go)
-here = before
-draw()
-ready = true
-received = pendingShow
-await Bun.sleep(125)
-assert.deepEqual(events, [])
-assert.equal(pendingShow, undefined)
+  // A delayed handoff ends when the person leaves its destination.
+  events.length = 0
+  ready = false
+  flushSync(go)
+  here = before
+  draw()
+  ready = true
+  received = pendingShow
+  await Bun.sleep(125)
+  assert.deepEqual(events, [])
+  assert.equal(pendingShow, undefined)
 
-// An item withdrawn before the frame answers does not send an opened message.
-here = destination
-draw()
-ready = false
-flushSync(go)
-received = pendingShow
-recorded = []
-draw()
-ready = true
-await Bun.sleep(125)
-assert.deepEqual(events, [])
+  // An item withdrawn before the frame answers does not send an opened message.
+  here = destination
+  draw()
+  ready = false
+  flushSync(go)
+  received = pendingShow
+  recorded = []
+  draw()
+  ready = true
+  await Bun.sleep(125)
+  assert.deepEqual(events, [])
+}
 
-// Ordinary space opening changes subject and carries no Inbox item. The header offers the asker only
-// in the exact space, and follows the recorded layout if the offer is pressed.
-flushSync(normalOpen)
-assert.deepEqual(ordinarySpace, ['work'])
-assert(presses.focus(module))
-assert.deepEqual(events, ['focus'])
-assert.equal(questionsHere([entry], { ...destination, kehikko: 'source' }, target).get(module)?.session, 'session-9')
-assert.equal(questionsHere([entry], before, target).size, 0)
-assert.equal(questionsHere([entry], destination, { ...target, kehikot: [target.kehikot[0]!] }).size, 0)
-assert.equal(questionsHere([{ ...entry, session: 'somebody-else' }], destination, target).size, 0)
+async function ordinary() {
+  // Ordinary space opening changes subject and carries no Inbox item. The header offers the asker only
+  // in the exact space, and follows the recorded layout if the offer is pressed.
+  here = destination
+  draw()
+  ready = true
+  presses.join(module, page)
+  flushSync(normalOpen)
+  assert.deepEqual(ordinarySpace, ['work'])
+  assert(presses.focus(module))
+  assert.deepEqual(events, ['focus'])
+  assert.equal(pendingShow, undefined)
+  assert.equal(questionsHere([entry], { ...destination, kehikko: 'source' }, target).get(module)?.session, 'session-9')
+  assert.equal(questionsHere([entry], before, target).size, 0)
+  assert.equal(questionsHere([entry], destination, { ...target, kehikot: [target.kehikot[0]!] }).size, 0)
+  assert.equal(questionsHere([{ ...entry, session: 'somebody-else' }], destination, target).size, 0)
+  const offer = document.querySelector<HTMLButtonElement>('button[aria-label="Open waiting conversation"]')
+  assert(offer)
+  flushSync(() => offer.click())
+  assert(pendingShow)
+  received = pendingShow
+  await Bun.sleep(125)
+  assert.deepEqual(events, ['focus', 'question-42', 'focus'])
+}
+
+if (ordinaryMode) await ordinary()
+else await explicit()
 root.unmount()

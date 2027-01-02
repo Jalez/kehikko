@@ -185,5 +185,10 @@ Feature: The Inbox remembers what I did with it
     Then an agent reading the Inbox finds nothing needing me
 
   @UC-INBOX-1 @UC-AGENT-3
-  Scenario: Go to the asking conversation after its frame mounts
-    Then Go to it reaches only the destination frame, while plain space opening sends no item
+  Scenario Outline: Go to the asking conversation from Inbox or the agent header
+    Then the synthetic host routes the <route> opening
+
+    Examples:
+      | route    |
+      | explicit |
+      | ordinary |
