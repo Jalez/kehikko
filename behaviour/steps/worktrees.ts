@@ -1,4 +1,5 @@
 import { mergedCleanup } from './mergedCleanup.ts'
+import { worktreeCapacity } from './worktreeCapacity.ts'
 /** `features/worktrees.feature`: a space's own worktree. */
 import { expect } from 'bun:test'
 import { realpathSync } from 'node:fs'
@@ -67,5 +68,8 @@ export const worktreesSteps = defineSteps<Kehikot>((define) => {
   })
   define('automatic cleanup waits for external sessions and processes before reporting removal', async w => {
     await mergedCleanup(w.host.project)
+  })
+  define('capacity cleanup makes room only from clean, idle, merged worktrees of finished spaces', async w => {
+    await worktreeCapacity(w.host.project)
   })
 })

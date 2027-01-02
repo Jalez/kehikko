@@ -6,8 +6,8 @@ import {
 import { z } from 'zod'
 
 import { CARE_SAYS, quietDays, type CareFolder } from '../../src/shared/checkoutCare.ts'
-import { spaceWorktrees, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
-import { changeOn, clearWorktrees, keptLines, removedCount, type ClearDeps } from './finishWorktrees.ts'
+import { finishedWorktrees, plain, spaceWorktrees, underFinished, type CheckoutFacts, type SpaceWorktree } from '../../src/shared/checkouts.ts'
+import { changeOn, clearWorktrees, keptLines, removedCount, type Cleared, type ClearDeps } from './finishWorktrees.ts'
 import { keyOf } from '../../src/shared/spaces.ts'
 import { FINISHED_CHOICES, FINISHED_LINE, finishedLineId, SPACES_INBOX_MODULE } from '../../src/shared/spaceLifecycle.ts'
 import { json, routes, type Desk, type RouteTable } from '../base/routes.ts'
@@ -53,6 +53,7 @@ export interface CareDeps {
   worktreesOf(project: Project): Promise<CheckoutFacts | null>
   /** The git a finish removes worktrees with, for a project's folder (`finishWorktrees.ts`). */
   clearing(root: string): ClearDeps
+  automaticClearing?(root: string): ClearDeps
   keeper: KeeperDeps
   /** Make a space's worktree again (`SpaceCheckouts.spaceCheckout`): what Reopen does. */
   remake(project: number, space: readonly string[], repository: string): Promise<{ ok: true; folder: string } | { ok: false; why: string }>
@@ -247,6 +248,10 @@ export class CheckoutCareDesk {
     const tree = spaceTree(project.path)
     const finished = [...this.deps.finished.of(project.uid)].map((key) => key.split('/')).filter((ids) => nodeAt(tree, ids) && inSubtree(within, ids))
     const { cleared, unread } = finished.length ? await this.#clear(project, finished) : { cleared: [], unread: [] }
+    return { ok: true, said: this.#sayTidy(project, cleared, unread) }
+  }
+
+  #sayTidy(project: Known, cleared: readonly Cleared[], unread: readonly string[]): string[] {
     const removed = removedCount(cleared)
     const left = keptLines(cleared)
     const said = [
@@ -264,7 +269,7 @@ export class CheckoutCareDesk {
       } as ActivityItem,
     ])
     this.sweepProject(project)
-    return { ok: true, said }
+    return said
   }
 
   /** Answered once: the offer is not made again in that project (`settings`). */
@@ -454,13 +459,57 @@ export class CheckoutCareDesk {
     return project?.uid ? [...this.deps.finished.of(project.uid)] : []
   }
 
-  /** The folders of a project Kehikot made that are there and not finished: what the limit counts. */
-  crowd(project: Known): CareFolder[] {
+  readonly #reclaiming = new Map<number, Promise<Cleared[] | null>>()
+
+  /** Reuse one sweep when a tracker read and a capacity check arrive together. */
+  reclaim(projectId: number): Promise<Cleared[] | null> {
+    const running = this.#reclaiming.get(projectId)
+    if (running) return running
+    const sweep = this.#reclaimFinished(projectId).finally(() => this.#reclaiming.delete(projectId))
+    this.#reclaiming.set(projectId, sweep)
+    return sweep
+  }
+
+  async #reclaimFinished(projectId: number): Promise<Cleared[] | null> {
+    const project = this.deps.projectById(projectId)
+    if (!known(project)) return null
     const finished = this.deps.finished.of(project.uid)
+    if (!finished.size || !this.#rowsOf(project, null).some(row => underFinished(row.space, finished) && isThere(row.folder))) return []
+    const facts = await this.deps.worktreesOf(project)
+    if (!facts || facts.sessionsUnread) return null
+    const candidates = finishedWorktrees(facts, this.deps.finished.of(project.uid))
+    const cleared = await clearWorktrees(candidates, {
+      ...(this.deps.automaticClearing ?? this.deps.clearing)(project.path),
+      stillFinished: (worktree) => this.#rowsOf(project, null).some(row =>
+        row.folder === worktree.folder && row.branch === worktree.branch &&
+        underFinished(row.space, this.deps.finished.of(project.uid))),
+    })
+    if (removedCount(cleared)) this.#sayTidy(project, cleared, [])
+    return cleared
+  }
+
+  async reclaimForCapacity(projectId: number): Promise<string> {
+    const cleared = await this.reclaim(projectId)
+    const project = this.deps.projectById(projectId)
+    if (!cleared || !known(project)) return 'Could not verify which finished worktrees are safe to remove.'
+    const byFolder = new Map(cleared.map(one => [one.folder, one]))
+    const tree = spaceTree(project.path)
+    const remaining = this.#rowsOf(project, null).filter(row => isThere(row.folder))
+    const reasons = remaining.slice(0, 12).map(row => {
+      const result = byFolder.get(row.folder)
+      const name = plain(namesOf(tree, row.space.split('/')))
+      return result?.outcome === 'kept' ? `${name} (${result.said})` : name
+    })
+    if (remaining.length > reasons.length) reasons.push(`and ${remaining.length - reasons.length} more`)
+    return `Automatic cleanup freed ${count(removedCount(cleared), 'folder')}. ${remaining.length} still occupy slots: ${reasons.join(', ')}.`
+  }
+
+  /** The folders of a project Kehikot made that are still there: what the limit counts. */
+  crowd(project: Known): CareFolder[] {
     const held = this.deps.trackers.rowsHeld(project.path)
     const tree = spaceTree(project.path)
     return this.#rowsOf(project, null)
-      .filter((row) => !finished.has(row.space) && isThere(row.folder))
+      .filter((row) => isThere(row.folder))
       .map((row) => {
         const change = changeOn(held, row.branch)
         return { space: row.space.split('/'), name: namesOf(tree, row.space.split('/')), merged: change ? change.state === 'merged' : null, activeAt: activeAt(row.folder) }

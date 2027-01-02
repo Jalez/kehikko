@@ -24,8 +24,8 @@ import type { SpaceChange } from './spaceChanges.ts'
  * Finishing a space needs none of its worktrees left, at any depth under it (issue #611). Every finish — the
  * person's Finish, an agent's `finish_space` (`finishBy`), Finish on a quiet line — first removes the ones that are
  * safe through `clearWorktrees` (`finishWorktrees.ts`, the one place this host removes a worktree) and is refused,
- * with each one left said, while any holds work. Spaces finished before that rule are swept the same way only on a
- * press: `tidy_worktrees`, or the Inbox offer the person accepts (`offerTidy`); never on a timer.
+ * with each one left said, while any holds work. Legacy finished spaces can also leave folders behind. Their own clean, idle worktrees are
+ * checked on tracker readings and when the project reaches its limit, as well as on a tidy press.
  *
  * Any other folder goes only through the ONE module that provides `checkouts.keeper` (protocol 2.127.0), asked as
  * this host's own (`vouchHost`) and only on the person's press: Remove on the Inbox line of quiet work, or clearing

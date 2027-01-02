@@ -52,6 +52,8 @@ export interface ClearDeps {
   /** The pull request whose head is `branch`, asked in its folder; null when none, or it cannot be told. */
   pull(folder: string, branch: string): Promise<PullState | null>
   inUse?: typeof inUse
+  /** A finished space must still own the folder immediately before automatic removal. */
+  stillFinished?(worktree: SpaceWorktree): boolean
   atOnce?: number
 }
 
@@ -119,7 +121,7 @@ async function judgeMerged(one: SpaceWorktree, sha: string, base: string | null,
 async function judge(one: SpaceWorktree, deps: ClearDeps, which: Which, defaults: Map<string, Promise<string | null>>): Promise<Verdict> {
   if (one.gone) return { safe: true, head: null }
   if (one.locked !== null) return kept('locked', `it is locked${one.locked ? ` (${plain(one.locked)})` : ''}`)
-  if (one.othersInside) return kept('busy', 'a live conversation of another space works in it')
+  if (one.othersInside) return kept('busy', deps.stillFinished ? 'a live conversation works in it' : 'a live conversation of another space works in it')
   if (one.main === null) return kept('unread', 'its repository’s main checkout is not known')
   /* A clean filter is a program the repository names: off, as every git of this host's has it. */
   const programs = await withNoPrograms(deps.git, one.folder)
@@ -181,16 +183,26 @@ export async function clearWorktrees(worktrees: readonly SpaceWorktree[], deps: 
     for (const at of ats) {
       const verdict = verdicts[at]! as { safe: true; head: string | null }
       const { folder, branch } = worktrees[at]!
-      if (which === 'merged') {
+      if (which === 'merged' || deps.stillFinished) {
         const busy = await (deps.inUse ?? inUse)(folder).catch(() => null)
         if (busy !== false) {
           out[at] = { folder, branch, outcome: 'kept', why: busy ? 'busy' : 'unread', said: busy ? 'a program works in it' : 'could not check running programs' }
           continue
         }
       }
+      if (deps.stillFinished) {
+        const one = worktrees[at]!
+        const head = await deps.git(folder, ['rev-parse', '--verify', 'HEAD']).catch(() => null)
+        const branchNow = await deps.git(folder, ['symbolic-ref', '-q', '--short', 'HEAD']).catch(() => null)
+        if (head?.code !== 0 || head.out.trim() !== verdict.head || branchNow?.code !== 0 ||
+            branchNow.out.trim() !== branch || !deps.stillFinished(one)) {
+          out[at] = { folder, branch, outcome: 'kept', why: 'unread', said: 'the checkout or its finished space changed during cleanup' }
+          continue
+        }
+      }
       out[at] = await remove(worktrees[at]!, verdict.head, deps.git).catch(() => ({ folder: worktrees[at]!.folder, branch: worktrees[at]!.branch, outcome: 'kept' as const, why: 'unread' as const, said: 'git could not remove it' }))
     }
-    if (ats.some(at => out[at]!.outcome === 'removed') && worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
+    if (!deps.stillFinished && ats.some(at => out[at]!.outcome === 'removed') && worktrees[ats[0]!]!.main !== null) await deps.git(main, ['worktree', 'prune'])
   })
   return out
 }
