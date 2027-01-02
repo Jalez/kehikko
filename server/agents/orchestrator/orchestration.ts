@@ -367,7 +367,7 @@ export class Orchestration {
     const receipt = starterReceipt(this.deps.starts, here)
     const lines: string[] = receipt ? [receipt] : []
     const ownName = this.#names(project, space).at(-1)!
-    if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}.${receipt ? '' : ' It has no parent and works with the person directly.'}`)
+    if (space.length === 0) lines.push(`This conversation is in the root space, called ${ROOT_SPACE_NAME}${receipt ? '.' : ': it has no parent and works with the person directly.'}`)
     else {
       const others = family.alsoUnder ?? []
       if (receipt) {

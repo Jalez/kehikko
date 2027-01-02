@@ -150,6 +150,8 @@ const setupSteps = defineSteps<Kehikot>((define) => {
   })
 })
 
+const watchLogin = { about: { space: ['auth', 'login'] }, when: 'done', why: 'The release needs it' }
+
 const turnSteps = defineSteps<Kehikot>((define) => {
   define('Alpha opens a conversation in Auth', async (w) => void (await chat(w, ALPHA, 'alpha-1', 'Fix the login page')))
   define("Alpha's conversation reads what Auth has open and hands out its work", async (w) => {
@@ -159,7 +161,9 @@ const turnSteps = defineSteps<Kehikot>((define) => {
     expect(said).toContain('Alpha is the primary agent there')
   })
   define("Beta's conversation is refused in words that name Alpha as the primary agent and no setting of a parent", async (w) => {
-    const { text, failed } = await agentOf(w, 'beta-1').call('read_orchestration')
+    const beta = agentOf(w, 'beta-1')
+    expect(await beta.must('read_orchestration')).toContain('Read-only status for Auth')
+    const { text, failed } = await beta.call('watch', watchLogin)
     expect(failed).toBe(true)
     expect(text).toContain('Alpha, the primary agent, hands out Auth’s work')
     expect(text).toContain('make Beta the primary agent')
@@ -206,7 +210,7 @@ const turnSteps = defineSteps<Kehikot>((define) => {
   })
   define("Alpha's conversation hands out the work of Auth again and still has its watch", async (w) => {
     expect(await agentOf(w, 'alpha-1').must('read_orchestration')).toContain('Open watches (1 of')
-    expect((await agentOf(w, 'beta-1').call('read_orchestration')).failed).toBe(true)
+    expect((await agentOf(w, 'beta-1').call('watch', watchLogin)).failed).toBe(true)
   })
   define('both conversations are told once that it was handed back', async (w) => {
     await toldOnce(w, 'beta-1', '⟦Sub-spaces · handed back⟧')
@@ -297,7 +301,7 @@ const questionSteps = defineSteps<Kehikot>((define) => {
   define('Alpha opens a second conversation in Auth, “Plan the release”', async (w) => void (await chat(w, ALPHA, 'alpha-2', 'Plan the release')))
   define('both are refused in words that send me to the header of Auth', async (w) => {
     for (const session of ['alpha-1', 'alpha-2']) {
-      const { text, failed } = await agentOf(w, session).call('read_orchestration')
+      const { text, failed } = await agentOf(w, session).call('watch', watchLogin)
       expect(failed).toBe(true)
       expect(text).toContain(`several Alpha conversations, and the person has not said which one hands out its work. Ask them to choose: “${WHICH_WORDS.open}” in Auth’s header`)
       expect(text).not.toMatch(NO_PARENT)
@@ -317,7 +321,7 @@ const questionSteps = defineSteps<Kehikot>((define) => {
   define('I choose “Plan the release” there with the watch it names', async (w) => expect(await choose(w, true)).toMatchObject({ ok: true }))
   define('“Plan the release” hands out the work of Auth and has the watch', async (w) => {
     expect(await agentOf(w, 'alpha-2').must('read_orchestration')).toContain('Open watches (1 of')
-    expect((await agentOf(w, 'alpha-1').call('read_orchestration')).text).toContain('the person chose another one')
+    expect((await agentOf(w, 'alpha-1').call('watch', watchLogin)).text).toContain('the person chose another one')
   })
 })
 
