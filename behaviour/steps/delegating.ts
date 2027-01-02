@@ -136,8 +136,12 @@ const choose = async (w: Kehikot, transfer: boolean): Promise<{ ok: boolean; why
 }
 
 const setupSteps = defineSteps<Kehikot>((define) => {
+  define('Alpha reports starts asynchronously', (w) => { w.kept.set('pending-starts', true) })
   define('Alpha is the primary agent and Beta is on the kehikko beside it', async (w) => {
-    for (const module of [ALPHA, BETA]) await w.host.addModule(module, NAME[module]!, { STANDIN_AGENT: '1', STANDIN_TASKS: '1', STANDIN_EVENTS: EVENTS })
+    for (const module of [ALPHA, BETA]) {
+      const pending: Record<string, string> = w.kept.get('pending-starts') && module === ALPHA ? { STANDIN_PENDING_TASKS: '1' } : {}
+      await w.host.addModule(module, NAME[module]!, { STANDIN_AGENT: '1', STANDIN_TASKS: '1', STANDIN_EVENTS: EVENTS, ...pending })
+    }
     await w.person.newKehikko('Build')
     await w.person.useKehikko(['auth'], 'Build')
     await w.person.useKehikko(['auth', 'login'], 'Build')
@@ -362,9 +366,24 @@ const limitSteps = defineSteps<Kehikot>((define) => {
     listOf(w, ALPHA).delete('run')
     await limit(w, 'alpha-run-1', LOGIN)
   })
+  define("Alpha reports that the start failed", async (w) => {
+    const report = await w.host.moduleAsks<{ outcome: string }>(ALPHA, 'tasks.report', {
+      session: 'alpha-run-1', outcome: 'failed', why: 'usage_limit_exceeded',
+    })
+    expect(report.outcome).toBe('told')
+  })
+  define("Alpha confirms the start after it hit the limit", async (w) => {
+    const report = await w.host.moduleAsks<{ outcome: string }>(ALPHA, 'tasks.report', {
+      session: 'alpha-run-1', outcome: 'started',
+    })
+    expect(report.outcome).toBe('told')
+    using db = new Database(join(w.host.root, 'frame.sqlite'), { readonly: true })
+    expect(db.query<{ outcome: string }, [number]>('select outcome from agent_starts where id = ?').get(Number(w.kept.get('start')))?.outcome).toBe('failed')
+  })
   define("the space's work says it did not start because Alpha is out of usage, and it is not at work", async (w) => {
+    const ended = `start ${w.kept.get('start')}: “Fix sign-in” with Alpha, did not start: out of usage`
+    await eventually('the run is marked out of usage', async () => (await agentOf(w, 'beta-1').call('read_orchestration')).text.includes(ended))
     await eventually('the run is not at work', async () => (await auth(w)).atWork === 0)
-    expect(await agentOf(w, 'beta-1').must('read_orchestration')).toContain(`start ${w.kept.get('start')}: “Fix sign-in” with Alpha, did not start: out of usage`)
   })
   define('my Inbox says “Fix sign-in” did not start: out of usage', async (w) => {
     const labels = (await w.person.inbox().items()).map((one) => one.label)
