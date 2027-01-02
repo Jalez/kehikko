@@ -258,6 +258,8 @@ export interface ContainerProps {
   activity?: ActivityState | null
   /** The finished dot was pressed: this module's finished items were seen. */
   onActivitySeen?(): void
+  /** Open the waiting conversation offered at this place. */
+  onWaitingQuestion?(): void
   /**
    * "Use inbox" for this module (`host/inboxUse.ts`): whether what it says reaches the Inbox, and the
    * person's change. A checkbox row of the Container menu at every width and fold. Absent: no row.

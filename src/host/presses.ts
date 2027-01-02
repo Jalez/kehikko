@@ -116,7 +116,7 @@ export interface Pressable {
    */
   opened?(item: string, land?: Landing): void
   /** Whether this page can receive a conversation handoff at its current place. */
-  canOpenConversation?(): boolean
+  canOpenConversation?(showAt?: string): boolean
   /** The build actually framed, which can differ from the registry’s current version. */
   protocol?: string | null
   /**
@@ -273,12 +273,12 @@ export class Presses {
 
   /** Send a conversation handoff only once the destination frame can hear it.
    * The returned focus action belongs to that same frame, even if the registry changes. */
-  openConversation(id: string, item: string, landing: (protocol: string | null | undefined) => Landing): (() => void) | null {
+  openConversation(id: string, item: string, landing: (protocol: string | null | undefined) => Landing, showAt?: string): (() => void) | null {
     const frame = this.frames.get(id)
-    if (!frame?.opened || !frame.canOpenConversation?.()) return null
+    if (!frame?.opened || !frame.canOpenConversation?.(showAt)) return null
     frame.opened(item, landing(frame.protocol))
     return () => {
-      if (this.frames.get(id) === frame && frame.canOpenConversation?.()) frame.focus()
+      if (this.frames.get(id) === frame && frame.canOpenConversation?.(showAt)) frame.focus()
     }
   }
 

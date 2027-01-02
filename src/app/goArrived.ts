@@ -1,5 +1,8 @@
-import { currentPrompt } from '@/shared/conversationPrompt.ts'
-import { captured, focusWhenReleased, goesToConversation, missedSaid, waitForLanding } from '@/host/goToIt.ts'
+import { useCallback, useEffect, useRef } from 'react'
+import { currentPrompt, promptRevision } from '@/shared/conversationPrompt.ts'
+import { captured, focusWhenReleased, goesToConversation, missedSaid, trackLandingKeys, waitForLanding } from '@/host/goToIt.ts'
+import { inboxSession, inboxShowNonce, type InboxSession } from './inboxSession.ts'
+import type { GoToPlaceDeps } from '@/canvas/useGoToPlace.ts'
 import { postWent } from '@/host/inboxClient.ts'
 import type { Presses } from '@/host/presses.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
@@ -19,14 +22,14 @@ export function entriesIn(inbox: { open: readonly Entry[]; others: readonly { pr
  * let go. The captured entries are cleared only when the page landed (or, a module before 2.120.0, said
  * nothing); a go that did not reach it clears none. Any other item: the module is told, as before. `say` is told when the page could not open it.
  */
-export function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, say: (text: string) => void): (stillThere?: () => boolean) => void {
+export function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, say: (text: string) => void, showAt?: string): (stillThere?: () => boolean) => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
   return (stillThere: () => boolean = () => true) => {
     const until = Date.now() + 10_000
     const tryOpen = () => {
       if (!stillThere()) return
-      const focus = presses.openConversation(entry.module, entry.id, landing)
+      const focus = presses.openConversation(entry.module, entry.id, landing, showAt)
       if (focus) {
         focusWhenReleased(() => { if (stillThere()) focus() })
       } else if (Date.now() < until) {
@@ -48,4 +51,41 @@ export function goToQuestion(entries: readonly Entry[], line: InboxLine, go: (en
   const entry = entries.find((one) => one.module === line.module && one.id === line.id && goesToConversation(one) && (!line.prompt || currentPrompt(one, line.prompt)))
   if (entry) go(entry)
   return !!entry
+}
+
+/** Keep the Inbox's explicit route and transient landing together while the destination is reached. */
+export function useInboxHandoff(
+  presses: Presses,
+  inbox: Parameters<typeof entriesIn>[0] & { snapshotOf(project: number): readonly Entry[] },
+  projectId: number | null,
+  setSession: (session: InboxSession | null) => void,
+  whenShown: { readonly current: (then: () => void) => void },
+  say: (text: string) => void,
+) {
+  useEffect(trackLandingKeys, [])
+  const latest = useRef(0)
+  const inboxNow = useRef(inbox)
+  inboxNow.current = inbox
+  const cancel = useCallback(() => {
+    latest.current++
+    setSession(null)
+  }, [setSession])
+
+  const currentEntry = useCallback((entry: Entry, project: number) => {
+    if (!goesToConversation(entry)) return true
+    const revision = promptRevision(entry)
+    return inboxNow.current.snapshotOf(project).some((item) =>
+      item.module === entry.module && item.id === entry.id && currentPrompt(item, revision))
+  }, [])
+  const arrived: NonNullable<GoToPlaceDeps['arrived']> = (entry, later, project, destination, stillThere) => {
+    const handoff = ++latest.current
+    const isCurrent = () => currentEntry(entry, project)
+    const session = isCurrent() ? inboxSession(entry, destination, inboxShowNonce()) : null
+    setSession(session)
+    const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, say, session?.show.at)
+    const open = () => tell(() => handoff === latest.current && stillThere() && isCurrent())
+    if (later) window.setTimeout(() => whenShown.current(open), 300)
+    else whenShown.current(open)
+  }
+  return { arrived, cancel, currentEntry }
 }

@@ -125,6 +125,7 @@ export function Container({
   onVersion = () => {},
   activity = null,
   onActivitySeen,
+  onWaitingQuestion,
   inboxUse,
   messagesUse,
   moveSessions,
@@ -340,6 +341,7 @@ export function Container({
         onSelect={onSelect}
         activity={activity}
         onActivitySeen={onActivitySeen}
+        onWaitingQuestion={onWaitingQuestion}
         canvas={canvas}
         version={version}
         current={current}

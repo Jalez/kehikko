@@ -1,15 +1,17 @@
-/** Synthetic host navigation: no module service or agent process is started. */
+/** Synthetic routing and module documents. There are no agent processes or service calls. */
 import assert from 'node:assert/strict'
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
-import { tellArrived } from '../../src/app/goArrived.ts'
+import { contextSchema } from 'kehikot-module-protocol'
+import { useInboxHandoff } from '../../src/app/goArrived.ts'
+import { contextsBeforeSwitch, exactInboxShow, handoffContexts, questionsHere, useInboxSession } from '../../src/app/inboxSession.ts'
 import { useSpaceMoves } from '../../src/app/useSpaceKehikot.ts'
 import { useGoToPlace } from '../../src/canvas/useGoToPlace.ts'
-import { trackLandingKeys } from '../../src/host/goToIt.ts'
+import { whileFrozen } from '../../src/host/frozenContext.ts'
+import type { Here, Target } from '../../src/host/goToPlace.ts'
 import { Presses, type Landing, type Pressable } from '../../src/host/presses.ts'
 import { applyList } from '../../src/shared/inbox.ts'
 
 GlobalRegistrator.register()
-trackLandingKeys()
 const { createRoot } = await import('react-dom/client')
 const { flushSync } = await import('react-dom')
 const root = createRoot(document.body.appendChild(document.createElement('div')))
@@ -19,16 +21,18 @@ const entry = applyList([], module, 'Agent', [{
   id: 'question-42', state: 'attention', label: 'Which test suite?', session: 'session-9',
   question: { text: 'Which test suite?', to: { module, session: 'session-9' } }, place: { epic: 'work', kehikko: 'target' },
 }], { now: 1 }).puts[0]!
+
 const presses = new Presses()
 const events: string[] = []
 let ready = false
 let note = ''
+let received: string | undefined
 const page: Pressable = {
   clear() {}, refresh() {},
   walk: async () => ({ found: false, why: '' }),
   item: async () => ({ ok: false, why: '' }),
   protocol: '2.219.0',
-  canOpenConversation: () => ready,
+  canOpenConversation: showAt => ready && received === showAt,
   opened(item, landing: Landing | undefined) {
     events.push(item)
     assert(landing?.go)
@@ -37,10 +41,17 @@ const page: Pressable = {
   focus: () => events.push('focus'),
 }
 
+const target: Target = { project: 1, epics: ['before', 'work'], kehikot: [
+  { key: 'source', name: 'Source', modules: [module, 'sample.other'] },
+  { key: 'target', name: 'Target', modules: [module, 'sample.other'] },
+] }
+const before: Here = { project: 1, epic: 'before', parts: [], kehikko: 'source' }
+const destination: Here = { project: 1, epic: 'work', parts: [], kehikko: 'target' }
+let here = before
+let recorded = [entry]
+let pendingShow: string | undefined
 let go!: () => void
 let normalOpen!: () => void
-let finishMove!: () => void
-let destination = false
 let ordinarySpace: string[] | undefined
 const canvases = { current: [] }
 
@@ -50,28 +61,41 @@ function Harness() {
     changeSubject: edit => { ordinarySpace = edit.space?.ids },
   })
   normalOpen = () => ordinary.toSpace({ space: { ids: ['work'] } })
+  const [session, setSession] = useInboxSession(here)
+  const handoff = useInboxHandoff(presses, {
+    open: recorded, others: [], snapshotOf: () => recorded,
+  }, 1, setSession, { current: fn => fn() }, said => { note = said })
+  const exact = exactInboxShow(session, here, [{ i: module }, { i: 'sample.other' }])
+  const context = contextSchema.parse({ projectPath: '/scratch/fixture' })
+  const incoming = exact ? { [exact.module]: { ...context, show: exact.show } } : {}
+  const frameContexts = handoffContexts({ 'sample.other': context }, incoming, exact?.module)
+  assert.equal(frameContexts?.['sample.other']?.show, null)
+  pendingShow = frameContexts?.[module]?.show?.at
+  if (exact) {
+    assert.equal(frameContexts?.[module]?.show?.id, 'session-9')
+    assert.equal(contextsBeforeSwitch(frameContexts, module)?.[module]?.show, null)
+    assert.equal(exactInboxShow(session, { ...here, project: 2 }, [{ i: module }]), null)
+    assert.equal(exactInboxShow(session, { ...here, kehikko: 'source' }, [{ i: module }]), null)
+    assert.equal(exactInboxShow(session, { ...here, epic: 'before' }, [{ i: module }]), null)
+    assert.equal(exactInboxShow(session, here, [{ i: 'sample.other' }]), null)
+    const routed = frameContexts?.[module]
+    assert(routed)
+    assert.equal(whileFrozen(context, routed)?.show?.id, 'session-9')
+    assert.equal(whileFrozen({ ...context, projectPath: '/scratch/other' }, routed)?.show?.id, undefined)
+  }
   const navigation = useGoToPlace({
-    here: { project: 1, epic: destination ? 'work' : 'before', parts: [], kehikko: destination ? 'target' : 'source' },
-    targetOf: () => ({ project: 1, epics: ['before', 'work'], kehikot: [
-      { key: 'source', name: 'Source', modules: [module] },
-      { key: 'target', name: 'Target', modules: [module] },
-    ] }),
+    here,
+    targetOf: () => target,
     switchProject: () => assert.fail('Unexpected project switch'),
     openKehikko: () => assert.fail('Layout and space should change together'),
     goto: ({ epic, kehikko }) => {
       assert.equal(epic, 'work')
       assert.equal(kehikko, 'target')
-      finishMove = () => { destination = true; draw() }
+      here = destination
       return { outcome: 'moved', why: '' }
     },
     highlight() {},
-    arrived(entry, later, project, stillThere) {
-      const tell = tellArrived(presses, entry, [entry], project, said => { note = said })
-      if (later) {
-        const finish = finishMove
-        finishMove = () => { finish(); tell(stillThere) }
-      } else tell(stillThere)
-    },
+    arrived: handoff.arrived,
   })
   go = () => navigation.go(entry, 1)
   return null
@@ -80,11 +104,14 @@ function Harness() {
 const draw = () => flushSync(() => root.render(<Harness />))
 draw()
 
-// The source has a ready instance of the same module. It must not get the target's item.
+// The source has a ready instance of the same module. It cannot get the destination's item.
 presses.join(module, { ...page, canOpenConversation: () => true, opened: () => assert.fail('Source received the item') })
-go()
+flushSync(go)
 presses.leave(module)
-finishMove()
+assert(pendingShow, 'The intended session is available before the destination page mounts')
+received = pendingShow
+const first = received
+await Bun.sleep(350)
 assert.deepEqual(events, [])
 
 // First the destination frame mounts, then its document answers.
@@ -96,10 +123,14 @@ await Bun.sleep(125)
 assert.deepEqual(events, ['question-42', 'focus'])
 assert.match(note, /still waits for you/)
 
-// Pressing the item again on an already visible canvas sends exactly once, immediately.
+// An already visible frame first receives the new show, then the item, then keyboard focus.
 events.length = 0
 window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' }))
-go()
+flushSync(go)
+assert(pendingShow && pendingShow !== first)
+assert.deepEqual(events, [])
+received = pendingShow
+await Bun.sleep(125)
 assert.deepEqual(events, ['question-42'])
 window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter' }))
 assert.deepEqual(events, ['question-42', 'focus'])
@@ -107,16 +138,35 @@ assert.deepEqual(events, ['question-42', 'focus'])
 // A delayed handoff ends when the person leaves its destination.
 events.length = 0
 ready = false
-go()
-destination = false
+flushSync(go)
+here = before
+draw()
+ready = true
+received = pendingShow
+await Bun.sleep(125)
+assert.deepEqual(events, [])
+assert.equal(pendingShow, undefined)
+
+// An item withdrawn before the frame answers does not send an opened message.
+here = destination
+draw()
+ready = false
+flushSync(go)
+received = pendingShow
+recorded = []
 draw()
 ready = true
 await Bun.sleep(125)
 assert.deepEqual(events, [])
 
-// Plain space opening changes subject and carries no Inbox item, even with a ready agent frame.
+// Ordinary space opening changes subject and carries no Inbox item. The header offers the asker only
+// in the exact space, and follows the recorded layout if the offer is pressed.
 flushSync(normalOpen)
 assert.deepEqual(ordinarySpace, ['work'])
 assert(presses.focus(module))
 assert.deepEqual(events, ['focus'])
+assert.equal(questionsHere([entry], { ...destination, kehikko: 'source' }, target).get(module)?.session, 'session-9')
+assert.equal(questionsHere([entry], before, target).size, 0)
+assert.equal(questionsHere([entry], destination, { ...target, kehikot: [target.kehikot[0]!] }).size, 0)
+assert.equal(questionsHere([{ ...entry, session: 'somebody-else' }], destination, target).size, 0)
 root.unmount()

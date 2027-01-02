@@ -51,6 +51,7 @@ import { fetchProjects } from './host/projectsClient.ts'
 import { useHeld } from './app/useHeld.ts'
 import { pointed } from '@/host/said.ts'
 import { located } from '@/shared/location.ts'
+import { inboxHere, useInboxSession } from './app/inboxSession.ts'
 import type { HeldShow } from '@/shared/navigate.ts'
 import { accepted, noteReacts, SHOWS_PAGES } from '@/shared/address.ts'
 import { AddressOffer } from './canvas/AddressOffer.tsx'
@@ -612,6 +613,7 @@ export function App() {
 
   /* What every module on the open kehikko is told, and the pointing it is made of: who said what,
      the code location, the address, and each receiver's own context. See `app/useModuleContext.ts`. */
+  const [inboxSession, setInboxSession] = useInboxSession(inboxHere(projectId, about, open?.key ?? null))
   const {
     picked,
     kehikko,
@@ -629,7 +631,8 @@ export function App() {
     context,
     switches,
     contextsFor,
-  } = useModuleContext({ projectId, openId, open, registry, subjects, about, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo })
+  } = useModuleContext({ projectId, openId, open, registry, subjects, about, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo, inboxSession })
+
 
   /* What a module's settings need of this page (protocol 2.15.0): "Open the file" with a module that
      opens files (protocol 2.33.0, `opens: ['file']`; `fileOpenerFor`) — one on the open kehikko, or
@@ -1075,7 +1078,7 @@ export function App() {
   /* "Restart module" in the Container menu: one word per module while it is out, and a look when it is in. */
   const restarts = useRestarts(useCallback(() => void look(true), [look]))
   /* The Inbox's record, and going to an item of it: see `useInboxRecord` in `app/useInboxWiring.ts`. */
-  const { inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry } = useInboxRecord({
+  const { openWaitingQuestion, inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry } = useInboxRecord({
     registry,
     here,
     canvases,
@@ -1085,6 +1088,7 @@ export function App() {
     projects,
     held,
     presses,
+    setInboxSession,
     setOpenId,
     onProject,
     setTrouble,
@@ -1225,16 +1229,6 @@ export function App() {
   useLayoutEffect(() => {
     if (released(calm.phase)) measure()
   }, [calm.phase, measure])
-  /* And what the pages being left are told, held with them: while they are on
-     screen fading out, they go on showing what they showed. An epic switch is
-     the case that needs it — the same pages, told a new epic, would redraw
-     themselves in the middle of their own fade — and the new context is
-     theirs the moment they are released, as they fade in. */
-  const heldContext = useRef(context)
-  if (!calm.pagesStill) heldContext.current = context
-  const heldContexts = useRef(contextsFor)
-  if (!calm.pagesStill) heldContexts.current = contextsFor
-
   /* Measure before the browser paints, not after. A canvas switch replaces
      every container in one commit, and a page positioned over where the last
      canvas's container used to be — even for a single frame — is a visible jump. */
@@ -1363,8 +1357,7 @@ export function App() {
         drawnFramings={drawnFramings}
         context={context}
         contextsFor={contextsFor}
-        heldContext={heldContext}
-        heldContexts={heldContexts}
+        inboxSessionModule={inboxSession?.module}
         controls={controls}
         bus={bus}
         presses={presses}
@@ -1408,6 +1401,7 @@ export function App() {
           reloadMarks,
           clearReloadMark,
           inbox,
+          openWaitingQuestion,
           messagesMuted,
           muteMessages,
           expandedNow,

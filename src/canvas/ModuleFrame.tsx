@@ -5,7 +5,7 @@ import { SHOWN_ITEM, type FilterChoice, type ModuleContext, type ModuleScope } f
 import { agentRoleFor } from '@/shared/kehikkoSettings.ts'
 import { readableBy } from '@/host/readableBy.ts'
 import { usePrimaryAnswer } from '@/host/primaryStore.ts'
-import { whileAway, whileFrozen } from '@/host/context.ts'
+import { sameFramePlace, whileAway, whileFrozen, withoutInboxShow } from '@/host/frozenContext.ts'
 import { Conversation, type ConversationWatcher } from '@/host/conversation.ts'
 import { mintPressPass } from '@/host/pressPassClient.ts'
 import { answeredFor } from '@/shared/division.ts'
@@ -361,7 +361,7 @@ export function ModuleFrame({
       const uses = usesRef.current
       /* A page that reloads while its kehikko is not open is greeted with
          what it was last told there, not with the open kehikko's context. */
-      const greeting = awayRef.current && sentContext.current ? sentContext.current : contextRef.current
+      const greeting = awayRef.current && sentContext.current ? withoutInboxShow(sentContext.current) : contextRef.current
       conversation.greet(greeting, stateRef.current, Array.isArray(uses) ? answeredFor(uses) : null)
       onDocumentRef.current?.(framed.id, 'loaded')
     }
@@ -410,14 +410,10 @@ export function ModuleFrame({
       /* And an Inbox item of its own that the person opened, once the host came to its place. */
       opened: (item, land) => conversation.sendOpened(item, land),
       protocol: framed.build?.protocol,
-      canOpenConversation: () => {
-        if (!visibleRef.current || awayRef.current || !conversation.canOpenConversation()) return false
-        const current = contextRef.current
-        const sent = sentContext.current
-        return sent?.projectPath === current.projectPath &&
-          sent?.kehikko?.key === current.kehikko?.key &&
-          sent?.instance?.key === current.instance?.key
-      },
+      canOpenConversation: (showAt) =>
+        visibleRef.current && !awayRef.current && conversation.canOpenConversation() &&
+        sameFramePlace(sentContext.current, contextRef.current) &&
+        (showAt === undefined || sentContext.current.show?.at === showAt),
       /* And the person's Inbox changed, or they asked for the next thing (protocol 2.79.0). */
       inbox: (signal) => conversation.sendInbox(signal),
       /* And a search for the find bar over its container (protocol 2.69.0, `host/find.ts`). */
@@ -467,48 +463,7 @@ export function ModuleFrame({
    * page is still loading is dropped here and carried in the greeting instead,
    * which is why `hello` carries the context at all.
    *
-   * ## The pin, and the one message that still goes out after it
-   *
-   * A pinned container keeps what it was last told and hears nothing more about this
-   * canvas. That is the whole feature: two containers on two epics, side by side.
-   *
-   * But the pin itself is sent, in both directions, and that is not a
-   * contradiction. The message announcing the freeze is the last one through and
-   * the message lifting it is the first — because a module that was pinned and
-   * never told would go on describing itself as showing the open epic while
-   * showing a remembered one, with no way to tell a person's pin from the canvas
-   * not having moved. That is precisely why this host refused to pin at all
-   * until the protocol grew a word for it; see `pinned` in the protocol's
-   * `wire.ts`.
-   *
-   * So: while pinned, send only when the pin itself changed. The ref remembers
-   * what was last SENT rather than what is current, which is the distinction
-   * that makes "the transition, and only the transition" expressible.
-   *
-   * ## And the theme, which is not part of what was pinned
-   *
-   * A pin freezes the SUBJECT: the epic, the project, the passage, the
-   * selection — what this container is about. It was implemented as freezing the
-   * whole context, which also froze the one field in there that is not about
-   * anything: `theme`.
-   *
-   * What that cost was reported as two modules having no light mode. Somebody
-   * switched the host from dark to light and the pinned containers stayed dark,
-   * for as long as they stayed pinned — which is forever, since a pin is what
-   * you press on the containers you want held still. Nothing errored, and the
-   * two modules involved were the two the person happened to have pinned, so it
-   * read as a fault in them. Both were checked first, and both apply the theme
-   * correctly; they had simply never been told.
-   *
-   * The theme is not a fact about this canvas. It is how the page is being
-   * drawn, and a pinned container is still on the same screen as everything
-   * else. A person who makes the room light and is left with one dark rectangle
-   * in it has not been shown a frozen subject; they have been shown a bug.
-   *
-   * So a pinned container is sent its OWN last context with the current theme
-   * substituted, rather than the live one. That is the distinction the pin is
-   * for, kept exactly: every field the pin froze stays frozen, and the field it
-   * never had any business freezing gets through.
+   * A pin keeps the last context, with the limited changes allowed by `whileFrozen`.
    */
   const sentPinned = useRef<boolean | null>(null)
   /* What went out last, so a pinned container can be re-sent ITS context rather

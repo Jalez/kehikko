@@ -636,18 +636,6 @@ export class Conversation {
   }
 
   /**
-   * Tell this module the person opened one of its Inbox items (protocol
-   * 2.35.0, `kehikot.opened`): pressed it in the Inbox, on a toast or with
-   * Next, and the host has come to its place. Carries the item's id and nothing
-   * else, and is not answered: the module shows that thing and counts it as
-   * seen, and says what became of the item in its next list.
-   *
-   * A page that has not answered its greeting yet — loading, or reloading
-   * because the person's arrival put it on screen — is told once it does, if
-   * that is within `OPENED_HOLD_MS`; only the latest item is held. A module
-   * before 2.35.0 drops the message unread.
-   */
-  /**
    * Hand this module a file another module's page was dragging and let go over this frame
    * (`kehikot.drop`, protocol 2.94.0), with where in this page. Only to a page that answered its
    * greeting; the caller sends it only to a module that opens files. A drop is a moment: nothing is
@@ -667,6 +655,7 @@ export class Conversation {
    * message carries a fresh `go` token, and `land.heard` is told, once, where the page says it put the
    * person (`kehikot.landed` with that token, for that item). A page that says nothing is the caller's to
    * wait for (`waitForLanding`). Nothing is ever typed into it.
+   * For ordinary items the latest press waits up to OPENED_HOLD_MS for a greeting.
    */
   sendOpened(item: string, land?: { go: string; heard: (landed: Landing, why: string) => void }): void {
     if (this.closed) return

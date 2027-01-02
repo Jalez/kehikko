@@ -1,6 +1,7 @@
-import type { ComponentProps, MutableRefObject, ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { LayoutTemplate } from 'lucide-react'
 
+import { contextsBeforeSwitch, handoffContexts } from './inboxSession.ts'
 import { Expanded } from '../canvas/Expanded.tsx'
 import { Frames } from '../canvas/Frames.tsx'
 import { MissingProject } from '../canvas/MissingProject.tsx'
@@ -43,8 +44,7 @@ export interface CanvasSurfaceProps {
   drawnFramings: FramesProps['framings']
   context: FramesProps['context']
   contextsFor: FramesProps['contextsFor']
-  heldContext: MutableRefObject<FramesProps['context']>
-  heldContexts: MutableRefObject<FramesProps['contextsFor']>
+  inboxSessionModule?: string
   controls: FramesProps['canvas']
   bus: FramesProps['bus']
   presses: FramesProps['presses']
@@ -87,8 +87,7 @@ export function CanvasSurface({
   drawnFramings,
   context,
   contextsFor,
-  heldContext,
-  heldContexts,
+  inboxSessionModule,
   controls,
   bus,
   presses,
@@ -103,6 +102,15 @@ export function CanvasSurface({
   remeasure,
   finds,
 }: CanvasSurfaceProps): ReactNode {
+  // Keep the outgoing pages' context during the fade. An exact Inbox route must also
+  // be available to its arriving frame's first greeting, before its module restores a chat.
+  const heldContext = useRef(context)
+  const heldContexts = useRef(contextsFor)
+  if (!calm.pagesStill) {
+    heldContext.current = context
+    heldContexts.current = contextsBeforeSwitch(contextsFor, inboxSessionModule)
+  }
+  const frameContexts = calm.pagesStill ? handoffContexts(heldContexts.current, contextsFor, inboxSessionModule) : contextsFor
   return (
     <>
       {/*
@@ -248,7 +256,7 @@ export function CanvasSurface({
         <Frames
           framings={drawnFramings}
           context={calm.pagesStill ? heldContext.current : context}
-          contextsFor={calm.pagesStill ? heldContexts.current : contextsFor}
+          contextsFor={frameContexts}
           canvas={controls}
           bus={bus}
           presses={presses}
@@ -269,6 +277,7 @@ export function CanvasSurface({
             id={expandedNow.module.id}
             name={byId.get(expandedNow.module.id)?.name ?? expandedNow.module.id}
             body={body(EXPANDED_BODY)}
+            onWaitingQuestion={wiring.openWaitingQuestion(expandedNow.module.id)}
             onShrink={() => setExpanded(null)}
             onMoved={remeasure}
             find={findControls(finds, expandedNow.module.id)}

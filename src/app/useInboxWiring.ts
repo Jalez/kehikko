@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { schemaFor } from 'kehikot-module-protocol'
 import { useInboxColour, type InboxCountView } from '@/canvas/InboxCount.tsx'
 import { useGoToPlace } from '@/canvas/useGoToPlace.ts'
-import type { Here, Target } from '@/host/goToPlace.ts'
+import type { Target } from '@/host/goToPlace.ts'
+import { inboxHere, questionsHere, type InboxSession } from './inboxSession.ts'
 import { useInbox } from '@/canvas/useInbox.ts'
 import { useInboxNames } from './useInboxNames.ts'
 import { placePieces, type Namer } from '@/shared/activity.ts'
@@ -20,9 +21,7 @@ import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postSay } from '@/host/inboxClient.ts'
-import { goesToConversation, trackLandingKeys } from '@/host/goToIt.ts'
-import { promptRevision } from '@/shared/conversationPrompt.ts'
-import { entriesIn, goToQuestion, tellArrived } from './goArrived.ts'
+import { entriesIn, goToQuestion, useInboxHandoff } from './goArrived.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
 import { clearingDoor } from '@/host/clearingClient.ts'
@@ -72,6 +71,7 @@ export interface InboxRecordInputs {
   projects: readonly Project[]
   held: HeldEpics | null
   presses: Presses
+  setInboxSession: Dispatch<SetStateAction<InboxSession | null>>
   setOpenId: (next: number | null) => void
   onProject: (id: number) => void
   setTrouble: Dispatch<SetStateAction<string | null>>
@@ -132,18 +132,6 @@ function goTarget(project: number, canvases: readonly Canvas[], held: HeldEpics 
   }
 }
 
-/** Where the person stands, for a go: the open space by its path, and Root when they stand in the whole project. */
-function goHere(project: number | null, about: InboxRecordInputs['about'], kehikko: string | null): Here {
-  return {
-    project,
-    epic: about.epic,
-    parts: about.parts,
-    kehikko,
-    ...(about.space ? { space: about.space.ids } : {}),
-    ...(about.scope === 'project' ? { scope: 'project' as const } : {}),
-  }
-}
-
 /** Only a current review request may use the review action. */
 function directAction(entry: Entry, project: number, show: (link: NoticeLink) => void, trouble: (why: string) => void) {
   void fetchLink(project, entry.module, entry.id).then((link) => {
@@ -162,6 +150,7 @@ export function useInboxRecord({
   projects,
   held,
   presses,
+  setInboxSession,
   setOpenId,
   onProject,
   setTrouble,
@@ -269,13 +258,11 @@ export function useInboxRecord({
    * short, or the item named no place (its place is unknown, and nothing is
    * opened), a line says so (`WentTo`).
    */
-  useEffect(trackLandingKeys, [])
-  const latestHandoff = useRef(0)
-  const inboxNow = useRef({ inbox, projectId })
-  inboxNow.current = { inbox, projectId }
   const sayRef = useRef<(text: string) => void>(() => undefined)
+  const handoff = useInboxHandoff(presses, inbox, projectId, setInboxSession, whenShownRef, (text) => sayRef.current(text))
+  const at = inboxHere(projectId, about, open?.key ?? null)
   const placeGo = useGoToPlace({
-    here: goHere(projectId, about, open?.key ?? null),
+    here: at,
     targetOf: (project) => goTarget(project, canvases, projectId === project ? held : null),
     switchProject: (project, entry) => {
       goElsewhere.current = { project, entry, cleared: false }
@@ -290,19 +277,7 @@ export function useInboxRecord({
     /* The module is told which of its items the person opened (protocol 2.35.0), once it is
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
-    arrived: (entry, later, project, stillThere) => {
-      const handoff = ++latestHandoff.current
-      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, (text) => sayRef.current(text))
-      const revision = goesToConversation(entry) ? promptRevision(entry) : null
-      const openItem = () => tell(() => {
-        if (handoff !== latestHandoff.current || !stillThere()) return false
-        const current = inboxNow.current
-        return revision === null || entriesIn(current.inbox, project, current.projectId).some((item) =>
-          item.module === entry.module && item.id === entry.id && promptRevision(item) === revision)
-      })
-      if (later) window.setTimeout(() => whenShownRef.current(openItem), 300)
-      else whenShownRef.current(openItem)
-    },
+    arrived: handoff.arrived,
     /* A tracker notice goes to a kehikko where a module reacts to what is picked, and picks its
        ref there — the host's own pick, so nobody is its setter. */
     reactsOf,
@@ -324,10 +299,12 @@ export function useInboxRecord({
     },
   })
   sayRef.current = placeGo.say
+  const { cancel: cancelHandoff, currentEntry } = handoff
   const goToEntry = useCallback(
     (entry: Entry, project: number | null = projectId, how: { place?: boolean; action?: boolean } = {}) => {
       if (project === null) return
-      latestHandoff.current++
+      cancelHandoff()
+      if (!currentEntry(entry, project)) return placeGo.say('This Inbox question is no longer waiting.')
       if (how.action) return directAction(entry, project, link => showLinkRef.current(link), setTrouble)
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */
@@ -354,10 +331,15 @@ export function useInboxRecord({
       goFrom.current = from
       placeGo.go(entry, project)
     },
-    [inbox, projectId, placeGo.go, origin],
+    [inbox, projectId, placeGo.go, placeGo.say, origin, cancelHandoff, currentEntry],
   )
 
-  return { inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry }
+  const questions = useMemo(() => questionsHere(inbox.open, at, goTarget(projectId ?? -1, canvases, held)), [inbox.open, projectId, about, open?.key, canvases, held])
+  const openWaitingQuestion = useCallback((module: string) => {
+    const question = questions.get(module)
+    return question ? () => goToEntry(question) : undefined
+  }, [questions, goToEntry])
+  return { openWaitingQuestion, inbox, inboxGreetedRef, moduleName, activityNames, namesOf, flashContainer, inboxOpen, setInboxOpen, goElsewhere, placeGo, goToEntry }
 }
 
 /**

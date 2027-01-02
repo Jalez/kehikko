@@ -13,6 +13,7 @@ import type { Canvas } from '../shared/canvases.ts'
 import { NO_LOCATIONS, locationOn, readLocations, stillStanding, writeLocations, type Locations } from '../shared/location.ts'
 import { showReceivers, type HeldShow } from '../shared/navigate.ts'
 import type { subjectOf } from '../shared/subject.ts'
+import { exactInboxShow, inboxHere, type InboxSession } from './inboxSession.ts'
 import { placedStanding, useKehikkoAgent } from './useKehikkoAgent.ts'
 import { useSpaceBranch } from './useSpaceBranch.ts'
 import type { useTrackerReading } from './useTrackerReading.ts'
@@ -38,6 +39,7 @@ export interface ModuleContextDeps {
   /** `context.parts` as one string; see `epicParts` in `App.tsx`. */
   narrowedTo: string
   shownTo: HeldShow | null
+  inboxSession: InboxSession | null
 }
 
 /**
@@ -300,7 +302,7 @@ function usePointing({ projectId, open, registry, subjects, about }: ModuleConte
 
 /** The shared context and each receiver's own, made of the pointing (`usePointing`) and the place. */
 function useContexts(
-  { projectId, openId, open, registry, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo }: ModuleContextDeps,
+  { projectId, openId, open, registry, subject, theme, marks, tracker, rewritten, narrowedTo, shownTo, inboxSession, about }: ModuleContextDeps,
   { picked, kehikko, said, selectedBy, locations, addresses, placedIds, agent, passage }: ReturnType<typeof usePointing>,
 ) {
   /**
@@ -400,13 +402,15 @@ function useContexts(
   const showTold = showReceivers(shownTo, open?.id ?? null, placedIds ? placedIds.split('\n') : [], (id) =>
     registry?.presences.find((one) => one.id === id)?.module as ShowingManifest | undefined,
   ).join('\n')
+  const exact = exactInboxShow(inboxSession, inboxHere(projectId, about, open?.key ?? null), open?.placements ?? [])
+  const exactKey = exact ? JSON.stringify([exact.module, exact.show]) : ''
   const showKey = showTold ? JSON.stringify(shownTo?.show) : ''
   const contextsFor = useMemo<Readonly<Record<string, ModuleContext>>>(
     () => {
       const told = showTold ? showTold.split('\n') : []
       const withShow = (out: Record<string, ModuleContext>) => {
-        if (shownTo === null) return out
-        for (const id of told) out[id] = { ...(out[id] ?? context), show: shownTo.show }
+        if (shownTo) for (const id of told) out[id] = { ...(out[id] ?? context), show: shownTo.show }
+        if (exact) out[exact.module] = { ...(out[exact.module] ?? context), show: exact.show }
         return out
       }
       if (!switches || (switches.off.length === 0 && switches.only.length === 0)) return withShow({})
@@ -441,7 +445,7 @@ function useContexts(
     /* By value, for the shared context's reasons; the shared context is a dependency so a change
        anything else made is a change here too. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [context, switchesKey, placedIds, showTold, showKey],
+    [context, switchesKey, placedIds, showTold, showKey, exactKey],
   )
 
   return { codeAt, addressAt, context, switches, contextsFor }
