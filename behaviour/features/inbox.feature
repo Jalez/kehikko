@@ -183,3 +183,7 @@ Feature: The Inbox remembers what I did with it
     Given Alpha reports a single decision for its conversation
     When I dismiss the single decision and Alpha repeats it
     Then an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario: Go to the asking conversation after its frame mounts
+    Then Go to it reaches only the destination frame, while plain space opening sends no item

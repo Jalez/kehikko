@@ -20,6 +20,8 @@ import { heldSpaceOf } from '@/shared/spaces.ts'
 import { namerOf, spacesChanged } from '@/host/inboxNames.ts'
 import { INBOX_CAPABILITY, addWords, chordGoes, countLook, inboxModuleOf, needingCount, readsNextProject, topItems, type InboxListed } from '@/host/inboxBar.ts'
 import { fetchLink, fetchLog, postSay } from '@/host/inboxClient.ts'
+import { goesToConversation, trackLandingKeys } from '@/host/goToIt.ts'
+import { promptRevision } from '@/shared/conversationPrompt.ts'
 import { entriesIn, goToQuestion, tellArrived } from './goArrived.ts'
 import { answerInbox, nextKeyOf, type InboxDoor, type NextTold } from '@/host/inboxDoor.ts'
 import { readNotices, postNoticeAct, postNoticeReply, postNoticeUse, postNoticeWrite } from '@/host/noticesClient.ts'
@@ -267,6 +269,10 @@ export function useInboxRecord({
    * short, or the item named no place (its place is unknown, and nothing is
    * opened), a line says so (`WentTo`).
    */
+  useEffect(trackLandingKeys, [])
+  const latestHandoff = useRef(0)
+  const inboxNow = useRef({ inbox, projectId })
+  inboxNow.current = { inbox, projectId }
   const sayRef = useRef<(text: string) => void>(() => undefined)
   const placeGo = useGoToPlace({
     here: goHere(projectId, about, open?.key ?? null),
@@ -284,10 +290,18 @@ export function useInboxRecord({
     /* The module is told which of its items the person opened (protocol 2.35.0), once it is
        there to hear it: after the place's context has gone out, on the kehikko now shown —
        `flashContainer`'s timing. A page still loading is told when it answers. */
-    arrived: (entry, later, project) => {
-      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, registry, (text) => sayRef.current(text))
-      if (later) window.setTimeout(() => whenShownRef.current(tell), 300)
-      else tell()
+    arrived: (entry, later, project, stillThere) => {
+      const handoff = ++latestHandoff.current
+      const tell = tellArrived(presses, entry, entriesIn(inbox, project, projectId), project, (text) => sayRef.current(text))
+      const revision = goesToConversation(entry) ? promptRevision(entry) : null
+      const openItem = () => tell(() => {
+        if (handoff !== latestHandoff.current || !stillThere()) return false
+        const current = inboxNow.current
+        return revision === null || entriesIn(current.inbox, project, current.projectId).some((item) =>
+          item.module === entry.module && item.id === entry.id && promptRevision(item) === revision)
+      })
+      if (later) window.setTimeout(() => whenShownRef.current(openItem), 300)
+      else whenShownRef.current(openItem)
     },
     /* A tracker notice goes to a kehikko where a module reacts to what is picked, and picks its
        ref there — the host's own pick, so nobody is its setter. */
@@ -313,6 +327,7 @@ export function useInboxRecord({
   const goToEntry = useCallback(
     (entry: Entry, project: number | null = projectId, how: { place?: boolean; action?: boolean } = {}) => {
       if (project === null) return
+      latestHandoff.current++
       if (how.action) return directAction(entry, project, link => showLinkRef.current(link), setTrouble)
       /* A go pressed while another is on its way to its project takes its place: the person is back
          from both where the first began, which is the last place they stood. */

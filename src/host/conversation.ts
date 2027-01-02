@@ -658,6 +658,10 @@ export class Conversation {
     this.post({ type: MESSAGE.DROP, protocol: PROTOCOL, file, at })
   }
 
+  canOpenConversation(): boolean {
+    return this.greeted && this.answered && !this.closed
+  }
+
   /**
    * Protocol 2.120.0: with `land`, the item asks a question and the page is asked to land on it — the
    * message carries a fresh `go` token, and `land.heard` is told, once, where the page says it put the

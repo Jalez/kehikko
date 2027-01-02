@@ -28,7 +28,7 @@ export interface GoToPlaceDeps {
    * on the open kehikko: the module is told which item (`kehikot.opened`).
    * `later` as for `highlight`. Not called when the plan stopped short.
    */
-  arrived?(entry: Entry, later: boolean, project: number): void
+  arrived?(entry: Entry, later: boolean, project: number, stillThere: () => boolean): void
   /** What a module reacts to, by its manifest (`reacts`): where a tracker notice's ref can be picked. */
   reactsOf?(module: string): readonly string[] | undefined
   /** Pick refs as the open project's selection, after the move (`pick`). */
@@ -94,7 +94,13 @@ export function useGoToPlace(deps: GoToPlaceDeps) {
       }
       if (lit) {
         d.highlight(lit.module, Boolean(kehikko || epic))
-        d.arrived?.(entry, Boolean(kehikko || epic), project)
+        const key = kehikko?.key ?? d.here.kehikko
+        d.arrived?.(entry, Boolean(kehikko || epic), project, () => {
+          const now = depsRef.current
+          if (now.here.project !== project || now.here.kehikko !== key) return false
+          const current = planGo(entry, now.here, now.targetOf(project), now.reactsOf)
+          return current.steps.length === 1 && current.steps[0]?.kind === 'highlight'
+        })
       }
       /* After the move: a different epic clears the selection, so the pick comes last. */
       if (pick) d.pick?.(pick.refs)

@@ -2,7 +2,6 @@ import { currentPrompt } from '@/shared/conversationPrompt.ts'
 import { captured, focusWhenReleased, goesToConversation, missedSaid, waitForLanding } from '@/host/goToIt.ts'
 import { postWent } from '@/host/inboxClient.ts'
 import type { Presses } from '@/host/presses.ts'
-import type { RegistryView } from '@/host/registry.ts'
 import { moduleSaid } from '@/shared/hostIds.ts'
 import type { Entry } from '@/shared/inbox.ts'
 import type { InboxLine } from '@/shared/inboxLine.ts'
@@ -20,21 +19,27 @@ export function entriesIn(inbox: { open: readonly Entry[]; others: readonly { pr
  * let go. The captured entries are cleared only when the page landed (or, a module before 2.120.0, said
  * nothing); a go that did not reach it clears none. Any other item: the module is told, as before. `say` is told when the page could not open it.
  */
-export function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, registry: RegistryView | null, say: (text: string) => void): () => void {
+export function tellArrived(presses: Presses, entry: Entry, entries: readonly Entry[], project: number, say: (text: string) => void): (stillThere?: () => boolean) => void {
   if (!goesToConversation(entry)) return () => void presses.opened(entry.module, entry.id)
   const keys = captured(entries, entry)
-  /* How long to wait, and what silence means, follows the page's protocol (`waitForLanding`). */
-  const protocol = registry?.presences.find((one) => one.id === entry.module)?.module?.build?.protocol
-  return () => {
-    const landing = waitForLanding(keys, (went) => void postWent(project, went), (gone) => {
-      const missed = missedSaid(gone, moduleSaid(entry.module, entry.name))
-      if (missed) say(missed)
-    }, undefined, undefined, protocol)
-    if (!presses.opened(entry.module, entry.id, landing)) {
-      landing.cancel()
-      return
+  return (stillThere: () => boolean = () => true) => {
+    const until = Date.now() + 10_000
+    const tryOpen = () => {
+      if (!stillThere()) return
+      const focus = presses.openConversation(entry.module, entry.id, landing)
+      if (focus) {
+        focusWhenReleased(() => { if (stillThere()) focus() })
+      } else if (Date.now() < until) {
+        setTimeout(tryOpen, 100) // kehikot-polling: allow this explicit handoff to wait for its frame, with a deadline
+      } else {
+        say(`${moduleSaid(entry.module, entry.name)} did not open the conversation. It still waits for you.`)
+      }
     }
-    focusWhenReleased(() => void presses.focus(entry.module))
+    const landing = (protocol: string | null | undefined) => waitForLanding(keys, (went) => void postWent(project, went), (gone) => {
+      const missed = missedSaid(gone, moduleSaid(entry.module, entry.name))
+      if (missed && stillThere()) say(missed)
+    }, undefined, undefined, protocol)
+    tryOpen()
   }
 }
 

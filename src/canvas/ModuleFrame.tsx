@@ -409,6 +409,15 @@ export function ModuleFrame({
       item: (press) => conversation.press(press),
       /* And an Inbox item of its own that the person opened, once the host came to its place. */
       opened: (item, land) => conversation.sendOpened(item, land),
+      protocol: framed.build?.protocol,
+      canOpenConversation: () => {
+        if (!visibleRef.current || awayRef.current || !conversation.canOpenConversation()) return false
+        const current = contextRef.current
+        const sent = sentContext.current
+        return sent?.projectPath === current.projectPath &&
+          sent?.kehikko?.key === current.kehikko?.key &&
+          sent?.instance?.key === current.instance?.key
+      },
       /* And the person's Inbox changed, or they asked for the next thing (protocol 2.79.0). */
       inbox: (signal) => conversation.sendInbox(signal),
       /* And a search for the find bar over its container (protocol 2.69.0, `host/find.ts`). */
