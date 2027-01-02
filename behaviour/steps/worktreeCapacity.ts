@@ -105,9 +105,10 @@ async function checkReclaimGuards(
   }
   state.sessions = [{ key: 'active', folders: [auth], space: 'auth' }]
   const refused = await checkouts.spaceCheckout(1, next, { by: 'fixture' })
-  expect(refused).toMatchObject({ outcome: 'declined', why: expect.stringContaining('3 worktree folders') })
-  expect(refused).toMatchObject({ why: expect.stringContaining('live conversation') })
-  expect(refused).toMatchObject({ why: expect.stringContaining('Billing (no merged pull request') })
+  if (refused.outcome !== 'declined') throw Error(JSON.stringify(refused))
+  expect(refused.why).toContain('3 worktree folders')
+  expect(refused.why).toContain('live conversation')
+  expect(refused.why).toContain('Billing (no merged pull request')
   expect([auth, login, billing, loose].every(existsSync)).toBe(true)
 
   await intoMain(login)
