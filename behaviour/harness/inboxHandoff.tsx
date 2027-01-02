@@ -26,6 +26,11 @@ const entry = applyList([], module, 'Agent', [{
 
 const presses = new Presses()
 const events: string[] = []
+const calls: string[] = []
+globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+  calls.push(String(input))
+  return Response.json({ ok: true })
+}, globalThis.fetch)
 let ready = false
 let note = ''
 let received: string | undefined
@@ -157,8 +162,9 @@ async function explicit() {
   ready = false
   flushSync(go)
   received = pendingShow
-  recorded = []
+  recorded = [{ ...entry, session: 'replacement', entered: 2 }]
   draw()
+  assert.equal(pendingShow, undefined)
   ready = true
   await Bun.sleep(125)
   assert.deepEqual(events, [])
@@ -191,4 +197,5 @@ async function ordinary() {
 
 if (ordinaryMode) await ordinary()
 else await explicit()
+assert.deepEqual(calls, [])
 root.unmount()
