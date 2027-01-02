@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 
 import { ModuleList } from '@/canvas/Modules.tsx'
-import { useModuleNotes } from '@/canvas/ReleaseNotes.tsx'
+import { useModuleNotes } from '@/canvas/ReleaseNotesControls.tsx'
 import { UpdatesContext, type UpdatesEngine } from '@/canvas/Updates.tsx'
 import { TooltipProvider } from '@/components/ui/tooltip.tsx'
 import type { Outcome } from '@/host/updates.ts'
