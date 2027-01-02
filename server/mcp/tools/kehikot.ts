@@ -66,6 +66,7 @@ export const EDIT_KEHIKKO_SAYS = {
   shape: 'Nothing was changed — name the kehikko (its number, as read_kehikot prints it) and one of rename: { name } or remove: true; or kehikot (several numbers) with remove: true.',
   notParent: 'Nothing was changed — only Root’s conversation, or a parent space’s conversation within its subtree, renames or removes a kehikko. Ask the person.',
   stopped: 'Nothing was changed — the person stopped this space’s running of its sub-spaces.',
+  delegated: 'Nothing was changed — a parent started this conversation. Choosing it to delegate work does not lift the layout restriction. Ask the person to make this change or use an independently opened parent conversation.',
   held: 'Nothing was changed — the person stopped the space that started this work.',
   outside: 'Nothing was changed — a space outside your subtree uses that kehikko (or none does); only Root’s conversation renames it.',
   used: (spaces: readonly string[]) => `Nothing was changed — ${spaces.slice(0, SPACES_SHOWN).map(spaceWord).join(', ')} ${spaces.length === 1 ? 'uses' : 'use'} that kehikko. Swap them to another (edit_space swap) first.`,
@@ -108,7 +109,7 @@ export const editKehikko = kehikkoTool({
 function mayAct(door: Door, project: Project, line: KehikkoLine, removing: boolean): { ok: true; parent: number } | { ok: false; why: string } {
   const here = door.here && door.here.project.id === project.id ? door.here : null
   const caller = here ? door.orchestration?.who(here) : undefined
-  if (caller?.role === 'tree') return { ok: false, why: caller.held ? EDIT_KEHIKKO_SAYS.held : EDIT_KEHIKKO_SAYS.notParent }
+  if (caller?.role === 'tree') return { ok: false, why: caller.held ? EDIT_KEHIKKO_SAYS.held : EDIT_KEHIKKO_SAYS.delegated }
   if (caller?.role !== 'parent') return { ok: false, why: EDIT_KEHIKKO_SAYS.notParent }
   if (!caller.on) return { ok: false, why: EDIT_KEHIKKO_SAYS.stopped }
   if (removing && line.spaces.length) return { ok: false, why: EDIT_KEHIKKO_SAYS.used(line.spaces) }
