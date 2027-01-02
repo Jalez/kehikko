@@ -135,7 +135,7 @@ import { STARTS_MODULE } from '../src/shared/serviceCalls.ts'
 import { answerLogged, failedAnswer } from './routeFailure.ts'
 import { migrateRetired } from './inbox/retiredMove.ts'
 import { BY as HOST_BY, retiredOffer, retiredStill } from './modules/retired.ts'
-import { UnkeyedModules } from './modules/unkeyed.ts'
+import { retireUnkeyedWarning, UnkeyedModules } from './modules/unkeyed.ts'
 import { sayOnce } from './inbox/machineHome.ts'
 import { runCleanUp, uninstallDesk } from './modules/uninstall.ts'
 import { agentUninstallsDesk, refusedStop, retiredStops } from './modules/uninstallWiring.ts'
@@ -1726,8 +1726,8 @@ const uninstalling = uninstallDesk({
   log: (line) => console.log(line),
 })
 
-/* A module's server refused for want of the launch key: ONE Inbox item names it, "… Update it." (`unkeyed.ts`). */
-const unkeyed = new UnkeyedModules({ inbox, where: () => machineWhere(), changed: (project, rev) => wakes.inboxChanged(project, rev), known: (id) => (callers.has(id) ? spokenName(id) : null), log: (line) => console.log(line) })
+retireUnkeyedWarning(inbox, (project, rev) => wakes.inboxChanged(project, rev))
+const unkeyed = new UnkeyedModules((id) => (callers.has(id) ? spokenName(id) : null), (line) => console.log(line))
 
 /* The retired modules still installed: ONE Inbox item, "… are retired and still installed. Uninstall
    them?", answered with one press. See `retired.ts`. */
@@ -2140,7 +2140,6 @@ const serverAsk = serverAskDesk({
   originOf: async (module) => (await readRegistrations()).registrations.find((r) => r.id === module)?.url ?? null,
   may: declared,
   undeclared: (module, method, capability) => console.warn(`[host] ${undeclaredLine(module, method, capability)}`),
-  vouchedFor: (module) => unkeyed.carried(module),
   /* A folder nobody picked is not answered for: a module is told of no project there either. */
   projectAt: (folder) => {
     const at = projectAt(db, folder)
