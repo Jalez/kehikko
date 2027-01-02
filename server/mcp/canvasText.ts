@@ -1,12 +1,12 @@
 import type { Database } from 'bun:sqlite'
-import { HEADER_MENUS, meterSaid, spaceAt, spaceSaid, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
+import { spaceAt, spaceSaid, type FooterItem, type HeaderItem, type SharedAddress, type SharedLocation } from 'kehikot-module-protocol'
 
 import type { ActivityRow } from '../../src/shared/activity.ts'
 import { addressWords } from '../../src/shared/address.ts'
 import { COLUMNS } from '../../src/shared/canvases.ts'
 import { connectionsOf, connectionsText } from '../../src/shared/connections.ts'
 import { CANVAS_ROWS } from '../../src/shared/fit.ts'
-import { agentStanding, MENU_TITLES, pinnedOf } from '../../src/shared/header.ts'
+import { pinnedOf } from '../../src/shared/header.ts'
 import { locationWords } from '../../src/shared/location.ts'
 import { coveredForScope, scopeOfContainer, type ContainerScope } from '../../src/shared/scope.ts'
 import { readSubject, spaceOfSubject, type Canvas, type Placement, type Subject } from '../projects/canvases.ts'
@@ -15,6 +15,7 @@ import { mutedIn } from '../messages/messageMutes.ts'
 import { MISSING_SAID, projectById, type Project } from '../projects/projects.ts'
 import { spacesUnreadSaid } from '../projects/spacesFile.ts'
 import { spaceTreeView } from '../projects/spaces.ts'
+import { footerItemText, itemText } from './containerItemText.ts'
 import type { Placed, Sighting } from './door.ts'
 import { quoted, spacesText, UNPLACED_LINE, unreadLine } from './words.ts'
 
@@ -446,59 +447,4 @@ export function forText(sighting: Sighting | undefined): string | null {
     parts.push(`guidance: ${quoted(cut)}`)
   }
   return parts.length ? parts.join('; ') : null
-}
-
-/**
- * One header item, as one line: its id, what kind of thing it is and in which
- * menu, how it stands now, and which of the three cases an agent is in.
- *
- * Options are listed by id only for an item an agent may press — those are
- * what `value` takes. For the rest a count is the whole of what is useful,
- * and forty section titles a line is forty strings a stranger wrote.
- */
-export function itemText(item: HeaderItem, pinned = false): string {
-  const standing = agentStanding(item)
-  const state =
-    item.kind === 'switch'
-      ? `on ${item.value}${standing === 'agents' ? `, one of ${item.options.map((o) => o.id).join(', ')}` : ` of ${item.options.length}`}`
-      : item.kind === 'toggle'
-        ? item.checked
-          ? 'on'
-          : 'off'
-        : item.kind === 'go'
-          ? standing === 'agents'
-            ? `to one of ${item.options.map((o) => o.id).join(', ')}`
-            : `${item.options.length} ${item.options.length === 1 ? 'place' : 'places'}`
-          : [
-              item.state === 'busy' ? 'running' : item.state === 'failed' ? 'the last run failed' : 'idle',
-              item.result ? `last came to ${quoted(item.result)}` : null,
-              item.disabled ? `cannot be run now: ${quoted(item.disabled)}` : null,
-            ]
-              .filter((part): part is string => part !== null)
-              .join(', ')
-  const who =
-    standing === 'agents'
-      ? 'An agent may press it.'
-      : standing === 'tool'
-        ? `Not pressed here: the module’s own tool ${quoted(item.tool ?? '')} does this.`
-        : item.kind === 'run' && item.confirm
-          ? 'The person’s: it takes their second press.'
-          : 'The person’s.'
-  return `${item.id} — ${item.kind} ${quoted(item.label)} in ${MENU_TITLES[HEADER_MENUS[item.kind]]}${pinned ? ' (pinned: a button in the container header)' : ''}: ${state}. ${who}`
-}
-
-/**
- * One footer item (protocol 2.38.0), as one line: a text or a meter says what
- * it says; a pressable item is the header's line, said to be in the footer.
- */
-export function footerItemText(item: FooterItem): string {
-  const level = 'level' in item && item.level !== 'normal' ? ` (${item.level})` : ''
-  if (item.kind === 'text') return `${item.id} — text in the footer: ${quoted(item.text)}${level}.`
-  if (item.kind === 'meter') return `${item.id} — meter ${quoted(item.label)} in the footer: ${quoted(meterSaid(item))}${level}.`
-  if (item.kind === 'input') {
-    return `${item.id} — field ${quoted(item.label)} in the footer: holds ${item.value ? quoted(item.value) : 'nothing'}. ${
-      item.agents ? 'An agent may submit text into it (press_item with text).' : 'The person’s.'
-    }`
-  }
-  return itemText(item as unknown as HeaderItem).replace(/ in (View|Go|Run):/, ' in the footer:')
 }
