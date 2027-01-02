@@ -52,6 +52,7 @@ const target: Target = { project: 1, epics: ['before', 'work'], kehikot: [
   { key: 'source', name: 'Source', modules: [module, 'sample.other'] },
   { key: 'target', name: 'Target', modules: [module, 'sample.other'] },
 ] }
+let layouts = target
 const before: Here = { project: 1, epic: 'before', parts: [], kehikko: 'source' }
 const destination: Here = { project: 1, epic: 'work', parts: [], kehikko: 'target' }
 let here = before
@@ -65,7 +66,7 @@ const canvases = { current: [] }
 function Harness() {
   const ordinary = useSpaceMoves({
     projectId: 1, canvasesRef: canvases, subjects: {}, setOpenId() {},
-    changeSubject: edit => { ordinarySpace = edit.space?.ids },
+    changeSubject: edit => { ordinarySpace = edit.space?.ids; here = destination },
   })
   normalOpen = () => ordinary.toSpace({ space: { ids: ['work'] } })
   const [session, setSession] = useInboxSession(here)
@@ -92,19 +93,19 @@ function Harness() {
   }
   const navigation = useGoToPlace({
     here,
-    targetOf: () => target,
+    targetOf: () => layouts,
     switchProject: () => assert.fail('Unexpected project switch'),
     openKehikko: () => assert.fail('Layout and space should change together'),
     goto: ({ epic, kehikko }) => {
       assert.equal(epic, 'work')
-      assert.equal(kehikko, 'target')
-      here = destination
+      assert(kehikko === undefined || kehikko === 'target')
+      here = kehikko === undefined ? { ...destination, kehikko: 'source' } : destination
       return { outcome: 'moved', why: '' }
     },
     highlight() {},
     arrived: handoff.arrived,
   })
-  go = () => navigation.go(entry, 1)
+  go = () => { handoff.cancel(); navigation.go(entry, 1) }
   const waiting = ordinaryMode ? questionsHere(recorded, here, target).get(module) : undefined
   return <ContainerActivity activity={null} onWaitingQuestion={waiting ? () => navigation.go(waiting, 1) : undefined} />
 }
@@ -156,7 +157,7 @@ async function explicit() {
   assert.deepEqual(events, [])
   assert.equal(pendingShow, undefined)
 
-  // An item withdrawn before the frame answers does not send an opened message.
+  // A replacement for the same item before the frame answers cancels the original handoff.
   here = destination
   draw()
   ready = false
@@ -168,16 +169,24 @@ async function explicit() {
   ready = true
   await Bun.sleep(125)
   assert.deepEqual(events, [])
+
+  // A missing destination may open the space, but cannot send the question to the source layout.
+  recorded = [entry]
+  layouts = { ...target, kehikot: [target.kehikot[0]!] }
+  here = before
+  draw()
+  flushSync(go)
+  assert.equal(pendingShow, undefined)
+  assert.deepEqual(events, [])
 }
 
 async function ordinary() {
   // Ordinary space opening changes subject and carries no Inbox item. The header offers the asker only
   // in the exact space, and follows the recorded layout if the offer is pressed.
-  here = destination
-  draw()
   ready = true
   presses.join(module, page)
   flushSync(normalOpen)
+  draw()
   assert.deepEqual(ordinarySpace, ['work'])
   assert(presses.focus(module))
   assert.deepEqual(events, ['focus'])
