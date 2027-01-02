@@ -2,6 +2,7 @@
 import { expect } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { until } from 'kehikot-module-protocol/testing'
 import { defineSteps } from 'kehikot-module-protocol/testing/gherkin'
 
 import type { Kehikot } from '../harness/world.ts'
@@ -21,6 +22,11 @@ export const performanceSteps = defineSteps<Kehikot>((define) => {
   define('the app is open, and nobody uses it', async (w) => {
     // The setup read comes from the page, so its traffic row is filed before the response.
     expect((await w.person.projects()).length).toBe(1)
+    // The seeded project gets a delayed first scan on startup. Record once that work has settled.
+    await until(async () => (await w.person.startupSteps()).includes('first objective reconciliation done'), {
+      within: 20_000,
+      what: 'the first objective reconciliation for the project',
+    })
   })
   define('I record performance for {int} seconds', async (w, seconds) => {
     w.kept.set('recorded', await w.person.recordPerformance(Number(seconds)))

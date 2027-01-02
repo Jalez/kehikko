@@ -255,7 +255,8 @@ export class Host {
     const until = Date.now() + 30_000
     while (Date.now() < until) {
       if (this.child.exitCode !== null) throw new Error(`the host ended (${this.child.exitCode}) before it answered:\n${this.said(20)}`)
-      if (await fetch(`${this.api}/host/health`).then((one) => one.ok, () => false)) return this.servePage()
+      // A page-origin probe files its traffic before the response, even when caller lookup is slow.
+      if (await fetch(`${this.api}/host/health`, { headers: { origin: this.pageOrigin } }).then((one) => one.ok, () => false)) return this.servePage()
       await Bun.sleep(25)
     }
     throw new Error(`the host did not answer in 30 s:\n${this.said(20)}`)

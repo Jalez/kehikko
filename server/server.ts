@@ -623,6 +623,7 @@ let questionsFreed = (_project: number): void => {}
 const {planDecisions,decisionAnswers,objectives,objectiveRoutes} = wireObjectives({
   follows: (db, project, spaces, state) => (setObjectiveFollows(db, project, spaces, state), queueMicrotask(() => questionsFreed(project))),
   holders:()=>[...lastPresences.keys()], starts:()=>agentStarts,
+  firstReconciled: () => startup.mark('first objective reconciliation done'),
   refsOf, parents:() => orchestratorStore, holder:module => declared(module, 'objectives:person') && lastPresences.get(module)?.module?.services?.['checklist.holder'],
   db, inbox, trackers, agentMessages, wakes, agentModulesOn,
   recipients: project => decisionSessions(project),
