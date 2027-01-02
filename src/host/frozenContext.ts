@@ -37,6 +37,18 @@ const sameAppearance = (held: { appearance?: unknown }, told: { appearance?: unk
   JSON.stringify(held.appearance ?? null) === JSON.stringify(told.appearance ?? null)
 const appearanceOf = (told: ModuleContext | WireContext) => (told.appearance ? { appearance: told.appearance } : {})
 
+/** Whether the same framed module has kept the same project, layout and instance. */
+export function sameFramePlace(held: ModuleContext | null, told: ModuleContext): held is ModuleContext {
+  return held !== null && held.projectPath === told.projectPath &&
+    held.kehikko?.key === told.kehikko?.key && held.instance?.key === told.instance?.key
+}
+
+const isInboxShow = (show: ModuleContext['show']) => show?.subject === 'agent-session' && show.at?.startsWith('inbox-')
+
+export function withoutInboxShow(context: ModuleContext): ModuleContext {
+  return isInboxShow(context.show) ? { ...context, show: null } : context
+}
+
 /**
  * What a PINNED container should be sent, if anything.
  *
@@ -135,7 +147,9 @@ export function whileFrozen(
      different container, and is told which, with that container's kept view.
      What the pinned container is about stays as it was held. */
   const moved = (held.kehikko?.id ?? null) !== (told.kehikko?.id ?? null)
-  if (!relit && !refiltered && !relocated && !remarked && !reread && !rewritten && !rebased && !rescoped && !moved) return null
+  const inboxShow = sameFramePlace(held, told) &&
+    (isInboxShow(held.show) || isInboxShow(told.show)) && held.show?.at !== told.show?.at
+  if (!inboxShow && !relit && !refiltered && !relocated && !remarked && !reread && !rewritten && !rebased && !rescoped && !moved) return null
   const { baseBranch: _held, ...frozen } = held
   return {
     ...(sameProject ? frozen : held),
@@ -144,6 +158,7 @@ export function whileFrozen(
     agentRole: told.agentRole,
     filters: told.filters,
     ...(rescoped ? { scope: told.scope } : {}),
+    ...(inboxShow ? { show: isInboxShow(told.show) ? told.show : null } : {}),
     ...(moved ? { kehikko: told.kehikko, kept: told.kept } : {}),
     ...(sameProject
       ? {

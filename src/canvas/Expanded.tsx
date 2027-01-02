@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button.tsx'
 import { EXPANDED_SHARE, SHRINK_WORD } from '@/host/expand.ts'
+import { ContainerActivity } from './Activity.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
 import { FindBar } from './FindBar.tsx'
 import type { FindControls } from './containerProps.ts'
@@ -22,6 +23,7 @@ export function Expanded({
   name,
   icon,
   body,
+  onWaitingQuestion,
   onShrink,
   onMoved,
   find = null,
@@ -33,6 +35,7 @@ export function Expanded({
   icon?: string | null
   /** The body's ref, from `useRects().body(EXPANDED_BODY)`. */
   body: (element: HTMLElement | null) => void
+  onWaitingQuestion?(): void
   onShrink(): void
   onMoved(): void
 }) {
@@ -89,6 +92,7 @@ export function Expanded({
           <span className="min-w-0 flex-1 truncate text-xs font-medium" title={name}>
             {name}
           </span>
+          <ContainerActivity activity={null} onWaitingQuestion={onWaitingQuestion} />
           <Button ref={shrink} variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" title={`${SHRINK_WORD} to its place on the kehikko (Esc)`} onClick={onShrink} data-shrink>
             <Minimize2 className="size-3.5" aria-hidden />
             {SHRINK_WORD}

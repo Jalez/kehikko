@@ -115,6 +115,10 @@ export interface Pressable {
    * With `land` (protocol 2.120.0), Go to it on a question: the page lands on it and says where.
    */
   opened?(item: string, land?: Landing): void
+  /** Whether this page can receive a conversation handoff at its current place. */
+  canOpenConversation?(showAt?: string): boolean
+  /** The build actually framed, which can differ from the registry’s current version. */
+  protocol?: string | null
   /**
    * Tell this module the person's Inbox changed, or that they asked for the next thing that needs
    * them (protocol 2.79.0, `kehikot.inbox`). Sent only to a module that declares `inbox:person`.
@@ -265,6 +269,17 @@ export class Presses {
     if (!frame?.opened) return false
     frame.opened(item, land)
     return true
+  }
+
+  /** Send a conversation handoff only once the destination frame can hear it.
+   * The returned focus action belongs to that same frame, even if the registry changes. */
+  openConversation(id: string, item: string, landing: (protocol: string | null | undefined) => Landing, showAt?: string): (() => void) | null {
+    const frame = this.frames.get(id)
+    if (!frame?.opened || !frame.canOpenConversation?.(showAt)) return null
+    frame.opened(item, landing(frame.protocol))
+    return () => {
+      if (this.frames.get(id) === frame && frame.canOpenConversation?.(showAt)) frame.focus()
+    }
   }
 
   /** Tell one module about the person's Inbox (`kehikot.inbox`), if its frame is there. Answers whether it was. */

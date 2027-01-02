@@ -1,7 +1,8 @@
 /*
  * Every window the page fetches when it is first opened, as one file: Settings (`SettingsHost.tsx`), the
  * introduction, the layout picker and the tour (`Onboarding.tsx`, `useGuide.ts`), and a module's windows
- * (`app/ModuleDialogs.tsx`), and what stands under a space's question (`WhoHandsOut.tsx`). Apart, each file is compressed on its own and the code they share is a file of its
+ * (`app/ModuleDialogs.tsx`), what stands under a space's question (`WhoHandsOut.tsx`), and release notes
+ * (`ReleaseNotesControls.tsx`). Apart, each file is compressed on its own and the code they share is a file of its
  * own too, which costs the whole page more than it saves; the first window opened fetches them all, once. Nothing
  * in the first load may import this, only `import()` it.
  */
@@ -18,3 +19,4 @@ export { MergeStackDialog } from './MergeStackDialog.tsx'
 export { WhoPanel } from './WhoPanel.tsx'
 export { WriteFeedback } from './WriteFeedback.tsx'
 export { WhatsNewDialog } from './WhatsNewDialog.tsx'
+export { ReleaseNotesDialog, ModuleNotesDialog, MovedNotesDialog } from './ReleaseNotes.tsx'

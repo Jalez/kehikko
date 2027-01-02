@@ -183,3 +183,12 @@ Feature: The Inbox remembers what I did with it
     Given Alpha reports a single decision for its conversation
     When I dismiss the single decision and Alpha repeats it
     Then an agent reading the Inbox finds nothing needing me
+
+  @UC-INBOX-1 @UC-AGENT-3
+  Scenario Outline: Go to the asking conversation from Inbox or the agent header
+    Then the synthetic host routes the <route> opening
+
+    Examples:
+      | route    |
+      | explicit |
+      | ordinary |

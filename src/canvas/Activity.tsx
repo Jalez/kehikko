@@ -2,6 +2,7 @@ import type { ActivityState } from 'kehikot-module-protocol'
 
 import { cn } from '@/lib/utils'
 import { markWords } from '@/shared/activity.ts'
+import { IconButton } from './IconButton.tsx'
 import { Hint } from './Hint.tsx'
 
 /**
@@ -49,5 +50,33 @@ export function ActivityDot({
         )}
       />
     </Hint>
+  )
+}
+
+/** The existing attention dot can offer an exact conversation without interrupting the module's view. */
+export function ContainerActivity({ activity, onWaitingQuestion, onSeen }: {
+  activity: ActivityState | null
+  onWaitingQuestion?: () => void
+  onSeen?: () => void
+}) {
+  const state = onWaitingQuestion ? 'attention' : activity
+  if (!state) return null
+  const press = onWaitingQuestion ?? (state === 'done' ? onSeen : undefined)
+  const label = onWaitingQuestion ? 'Open waiting conversation' : 'finished — mark as seen'
+  const dot = <ActivityDot state={state} className="ring-border size-2 ring-1" />
+  return (
+    <span className="border-border mr-0.5 flex shrink-0 items-center border-r pr-1.5">
+      {press ? (
+        <IconButton
+          look="bare"
+          label={label}
+          className="flex shrink-0 cursor-default items-center"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={press}
+        >
+          {dot}
+        </IconButton>
+      ) : dot}
+    </span>
   )
 }

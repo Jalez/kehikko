@@ -8,7 +8,7 @@ import type { Standing } from '@/host/coverFit.ts'
 import type { HeaderFit } from '@/host/headerFit.ts'
 import type { HeaderLayout } from '@/host/headerOffer.ts'
 import { releaseShown } from '@/shared/source.ts'
-import { ActivityDot } from './Activity.tsx'
+import { ContainerActivity } from './Activity.tsx'
 import { BranchMark } from './Branch.tsx'
 import { ClearButton } from './Clearing.tsx'
 import { ConditionDot } from './Conditions.tsx'
@@ -39,6 +39,7 @@ export type ContainerHeaderProps = Pick<
   | 'selected'
   | 'onSelect'
   | 'onActivitySeen'
+  | 'onWaitingQuestion'
   | 'onKeyboard'
   | 'surface'
   | 'filters'
@@ -100,6 +101,7 @@ export function ContainerHeader({
   onSelect,
   activity,
   onActivitySeen,
+  onWaitingQuestion,
   canvas,
   version,
   current,
@@ -275,29 +277,7 @@ export function ContainerHeader({
           />
         </Hint>
 
-        {/* What this module says it is doing (`shared/activity.ts`): one dot
-            beside the condition dot, the same size, drawn only when something
-            is held. A finished one can be pressed to say it was seen. */}
-        {activity ? (
-          /* Not the condition dot's twin: a hair larger, with a thin ring of
-             the header's own colour round it and a thin divider after it, so the
-             two read as two things and not as one state. */
-          <span className="border-border mr-0.5 flex shrink-0 items-center border-r pr-1.5">
-            {activity === 'done' && onActivitySeen ? (
-              <IconButton
-                look="bare"
-                label="finished — mark as seen"
-                className="flex shrink-0 cursor-default items-center"
-                onMouseDown={(event) => event.stopPropagation()}
-                onClick={onActivitySeen}
-              >
-                <ActivityDot state="done" className="ring-border size-2 ring-1" />
-              </IconButton>
-            ) : (
-              <ActivityDot state={activity} className="ring-border size-2 ring-1" />
-            )}
-          </span>
-        ) : null}
+        <ContainerActivity activity={activity} onWaitingQuestion={onWaitingQuestion} onSeen={onActivitySeen} />
         <ConditionDot condition={conditionOf(showing, presence)} lifecycle={lifecycleOf(showing)} />
         {/*
          * The name, and the module's own description behind it.

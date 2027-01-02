@@ -122,6 +122,7 @@ export interface CanvasWiring {
   reloadMarks: ReloadMarks
   clearReloadMark: (id: string) => void
   inbox: ReturnType<typeof useInbox>
+  openWaitingQuestion(module: string): (() => void) | undefined
   messagesMuted: ReadonlySet<string>
   muteMessages: (module: string, muted: boolean) => void
   expandedNow: { module: { id: string } } | null
@@ -291,7 +292,7 @@ function CanvasContainerNow({ placement, wiring, primary }: { placement: Placeme
   const {
     byId, registry, lastModules, pinViews, live, staleOf, drawing, loadingCovers, askedFor, restarts, setGenerations, look,
     open, openId, about, drawn, signed, arrangeMark, body, headers, footerStore, reveals, presses, pressNotes, reloadMarks, clearReloadMark,
-    inbox, messagesMuted, muteMessages, expandedNow, setExpanded, finds, onUnplace, onGrow, onPin, onCollapse, onTile,
+    inbox, openWaitingQuestion, messagesMuted, muteMessages, expandedNow, setExpanded, finds, onUnplace, onGrow, onPin, onCollapse, onTile,
     onPressItem, onFooterPressItem, onChooseFilter, onEverything, onRefreshEvery, onSelect,
   } = wiring
   const { openPrompts, openTools, openSkills, openHelp, openIntro, openSettings: openModuleSettings } = wiring.dialogs
@@ -445,6 +446,7 @@ function CanvasContainerNow({ placement, wiring, primary }: { placement: Placeme
             }
           : undefined
       }
+      onWaitingQuestion={openWaitingQuestion(presence.id)}
       onActivitySeen={() =>
         inbox.see(inbox.open.filter((one) => one.module === presence.id && one.state === 'done'))
       }

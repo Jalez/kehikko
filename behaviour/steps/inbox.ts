@@ -54,6 +54,11 @@ const conversationSteps = defineSteps<Kehikot>((define) => {
     const errors = await new Response(run.stderr).text()
     expect(await run.exited, errors).toBe(0)
   })
+  define('the synthetic host routes the {word} opening', async (_world, route) => {
+    const run = Bun.spawn([process.execPath, 'behaviour/harness/inboxHandoff.tsx', String(route)], { stderr: 'pipe' })
+    const errors = await new Response(run.stderr).text()
+    expect(await run.exited, errors).toBe(0)
+  })
   define('Alpha receives a question and a report addressed to its conversation', async (w) => {
     await w.host.addModule(ALPHA, 'Alpha')
     await w.host.placeConversation(ALPHA, KEY, CONVERSATION, [])

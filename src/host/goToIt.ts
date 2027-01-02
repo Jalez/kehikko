@@ -109,6 +109,11 @@ function listen(target: Pick<Window, 'addEventListener'> | null): void {
   target.addEventListener('blur', () => held.clear())
 }
 
+/** Begin before the Inbox can receive the key that starts a handoff. */
+export function trackLandingKeys(): void {
+  if (typeof window !== 'undefined') listen(window)
+}
+
 /**
  * Run `focus` once no key is held in the host's document — at once when none is — so the Enter or the
  * chord that pressed Go never reaches the conversation it lands in (where it could accept a permission

@@ -11,7 +11,7 @@ import { ago, type Checkout } from '@/host/updates.ts'
 import { openModuleList } from '@/host/moduleList.ts'
 import { KehikkoMark } from './Mark.tsx'
 import { ModuleIcon } from './ModuleIcon.tsx'
-import { MovedNotesDialog } from './ReleaseNotes.tsx'
+import { MovedNotesWindow } from './ReleaseNotesControls.tsx'
 import { APP_NAME, APP_REPO, tagFor } from '@/host/releaseNotes.ts'
 import { openWhatsNew } from '@/host/whatsNewClient.ts'
 import { StepList } from './StepProgress.tsx'
@@ -174,7 +174,7 @@ function UpdatesMenu({ engine, folded }: { engine: UpdatesEngine; folded?: Folde
         {notes.dialog}
         {/* A module's "What's new" is opened from its row in the module list, which draws that dialog. */}
         {moved ? (
-          <MovedNotesDialog key={`${moved.one.id}-${moved.one.at}`} repo={moved.repo} name={moved.one.name} from={moved.one.from} to={moved.one.to} open={movedOpen} onOpenChange={setMovedOpen} opener={moved.opener} />
+          <MovedNotesWindow key={`${moved.one.id}-${moved.one.at}`} repo={moved.repo} name={moved.one.name} from={moved.one.from} to={moved.one.to} open={movedOpen} onOpenChange={setMovedOpen} opener={moved.opener} />
         ) : null}
       </PopoverContent>
     </Popover>
